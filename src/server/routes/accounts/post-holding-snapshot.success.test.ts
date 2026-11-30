@@ -831,15 +831,17 @@ describe("post-holding-snapshot create mode stores a value on the snapshot row",
     expect(snapshotValues).not.toContain(2997);
   });
 
-  test("with no known price the snapshot stores zero, not null", async () => {
+  test("with no known price the snapshot leaves the value out, so a re-post keeps the stored one", async () => {
     securityRows = [existingSecurityRow()];
     accountRows = [accountRow()];
 
     const result = await postHoldingSnapshotRoute.execute(formPost(), fakeRes());
 
     expect(result?.status).toBe("success");
-    expect(result?.body?.institution_value).toBe(0);
-    expect(findCall(/insert\s+into\s+snapshots/i)!.values).toContain(0);
+    expect(result?.body?.institution_price).toBeNull();
+    expect(result?.body?.institution_value).toBeNull();
+    expect(findCall(/insert\s+into\s+snapshots/i)!.sql).not.toMatch(/institution_value/i);
+    expect(findCall(/insert\s+into\s+holdings/i)!.values).toContain(0);
   });
 
   test("refuses a resolved price whose derived value would overflow, writing nothing", async () => {
@@ -933,5 +935,53 @@ describe("post-holding-snapshot update mode recomputes a stored value", () => {
     expect(result?.status).toBe("failed");
     expect(findCall(/update\s+snapshots/i)).toBeNull();
     expect(findCall(/insert\s+into\s+holdings/i)).toBeNull();
+  });
+  test("a quantity edit on a snapshot with no price resolves one and derives the value", async () => {
+    snapshotRows = [holdingSnapshotRow({ quantity: 10, institution_price: null, institution_value: null })];
+    securityRows = [existingSecurityRow({ close_price: 40 })];
+
+    const result = await postHoldingSnapshotRoute.execute(
+      makeReq({ snapshot_id: "snap-1", quantity: 20 }),
+      fakeRes(),
+    );
+
+    expect(result?.status).toBe("success");
+    expect(result?.body?.institution_price).toBe(40);
+    expect(result?.body?.institution_value).toBe(800);
+    expect(findCall(/update\s+snapshots/i)!.values).toEqual(expect.arrayContaining([40, 800]));
+  });
+
+  test("a quantity edit with no price to be found leaves the stored value alone", async () => {
+    snapshotRows = [holdingSnapshotRow({ quantity: 10, institution_price: null, institution_value: 54 })];
+    securityRows = [existingSecurityRow()];
+
+    const result = await postHoldingSnapshotRoute.execute(
+      makeReq({ snapshot_id: "snap-1", quantity: 20 }),
+      fakeRes(),
+    );
+
+    expect(result?.status).toBe("success");
+    expect(result?.body?.institution_value).toBeUndefined();
+    expect(findCall(/update\s+snapshots/i)!.sql).not.toMatch(/institution_value/i);
+  });
+
+  test("a ticker change to a security with no known close clears the price and value, not keeps the old security's", async () => {
+    snapshotRows = [holdingSnapshotRow({ quantity: 10, institution_price: 50, institution_value: 500 })];
+    securityRows = [existingSecurityRow({ security_id: "sec-2", ticker_symbol: "VTI" })];
+
+    const result = await postHoldingSnapshotRoute.execute(
+      makeReq({ snapshot_id: "snap-1", ticker_symbol: "VTI" }),
+      fakeRes(),
+    );
+
+    expect(result?.status).toBe("success");
+    expect(result?.body?.security_id).toBe("sec-2");
+    expect(result?.body?.institution_price).toBeNull();
+    expect(result?.body?.institution_value).toBeNull();
+    const upd = findCall(/update\s+snapshots/i)!;
+    expect(upd.sql).toMatch(/institution_price/i);
+    expect(upd.sql).toMatch(/institution_value/i);
+    expect(upd.values).not.toContain(50);
+    expect(upd.values).not.toContain(500);
   });
 });

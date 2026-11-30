@@ -226,11 +226,12 @@ export const postHoldingSnapshotRoute = new Route<HoldingSnapshotPostResponse>(
       }
 
       // A stored value is quantity * price on the snapshot's date, so an edit
-      // to any of those inputs recomputes it — and a date or security edit
-      // re-resolves the price first — unless the caller sets the value itself.
+      // to any of those inputs recomputes it — and a date or security edit, or
+      // one to a snapshot with no price, resolves the price first — unless the
+      // caller sets the value itself.
       const securityChanged = patch.holding_security_id !== undefined;
       const repriced = securityChanged || patch.snapshot_date !== undefined;
-      const rederive =
+      const recompute =
         body.institution_value === undefined &&
         (repriced || body.quantity !== undefined || body.institution_price !== undefined);
 
@@ -240,7 +241,7 @@ export const postHoldingSnapshotRoute = new Route<HoldingSnapshotPostResponse>(
         body.institution_price !== undefined
           ? (body.institution_price as number | null)
           : existing.institution_price;
-      if (rederive && repriced && body.institution_price === undefined) {
+      if (recompute && body.institution_price === undefined && (repriced || effectivePrice == null)) {
         const resolvedPrice = await resolveInstitutionPrice(
           (patch.holding_security_id as string | undefined) ?? existing.holding_security_id,
           (patch.snapshot_date as string | undefined) ?? existing.snapshot_date,
@@ -248,6 +249,9 @@ export const postHoldingSnapshotRoute = new Route<HoldingSnapshotPostResponse>(
         effectivePrice = resolvedPrice ?? (securityChanged ? null : effectivePrice);
         patch.institution_price = effectivePrice;
       }
+      // Nothing to derive from: the stored value stays, unless it belongs to
+      // the security the edit moved away from.
+      const rederive = recompute && (effectivePrice != null || securityChanged);
       const effectiveValue = rederive
         ? null
         : body.institution_value !== undefined
@@ -263,7 +267,8 @@ export const postHoldingSnapshotRoute = new Route<HoldingSnapshotPostResponse>(
       );
       if (patchDerivedOverflow) return validationError(patchDerivedOverflow);
       if (rederive) {
-        patch.institution_value = (effectiveQuantity ?? 0) * (effectivePrice ?? 0);
+        patch.institution_value =
+          effectivePrice != null ? (effectiveQuantity ?? 0) * effectivePrice : null;
       }
 
       try {
@@ -299,7 +304,7 @@ export const postHoldingSnapshotRoute = new Route<HoldingSnapshotPostResponse>(
             security_id: new_security_id ?? existing.holding_security_id,
             ...(rederive && {
               institution_price: effectivePrice,
-              institution_value: patch.institution_value as number,
+              institution_value: patch.institution_value as number | null,
             }),
           },
         };
@@ -383,7 +388,9 @@ export const postHoldingSnapshotRoute = new Route<HoldingSnapshotPostResponse>(
       (institution_value == null ? await resolveInstitutionPrice(security_id, snapshot_date) : null);
     const resolvedOverflow = derivedInstitutionValueOverflow(quantity, price, institution_value);
     if (resolvedOverflow) return validationError(resolvedOverflow);
-    const value = institution_value ?? quantity * (price ?? 0);
+    // With no price to derive from, the value is written as the caller sent
+    // it: absent leaves a re-posted snapshot's stored value alone.
+    const value = institution_value ?? (price != null ? quantity * price : institution_value);
 
     const snapshot: HoldingSnapshot = {
       snapshot_id,
@@ -392,7 +399,7 @@ export const postHoldingSnapshotRoute = new Route<HoldingSnapshotPostResponse>(
       holding_security_id: security_id,
       quantity,
       cost_basis,
-      institution_price: price ?? undefined,
+      institution_price: price ?? institution_price,
       institution_value: value,
     };
 
@@ -407,7 +414,7 @@ export const postHoldingSnapshotRoute = new Route<HoldingSnapshotPostResponse>(
         cost_basis: cost_basis ?? null,
         institution_price: price ?? 0,
         institution_price_as_of: date.toISOString(),
-        institution_value: value,
+        institution_value: value ?? 0,
         iso_currency_code: null,
         unofficial_currency_code: null,
       };
@@ -428,7 +435,7 @@ export const postHoldingSnapshotRoute = new Route<HoldingSnapshotPostResponse>(
 
       return {
         status: "success",
-        body: { snapshot_id, security_id, institution_price: price, institution_value: value },
+        body: { snapshot_id, security_id, institution_price: price, institution_value: value ?? null },
       };
     } catch (error: unknown) {
       logger.error("Failed to upsert holding snapshot", { snapshot_id }, error);
