@@ -8,6 +8,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { createUser, startStack, type Stack } from "../harness";
 import { blsAnswer, type BlsObservation } from "../harness/upstreams/bls";
 import { polygonAnswer } from "../harness/upstreams/polygon";
+import { seedSnapshot } from "../harness/seed/snapshots";
 
 const SERIES = "CUUR0000SA0";
 
@@ -216,13 +217,13 @@ describe("the security price refresh", () => {
     );
     expect(snapshots.length).toBeGreaterThan(0);
     for (const { snapshot_id } of snapshots) expect(snapshot_id).toMatch(/^benchmark-VOO-\d{8}$/);
-    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0 });
+    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
 
     // The next start is inside the skip window and asks nothing.
     stack.upstream.hub.clearSeen();
     await stack.restart();
     expect(stack.upstream.polygon.seen()).toEqual([]);
-    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 0, fresh: 1, cash: 0, empty: 0, errors: 0 });
+    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 0, fresh: 1, cash: 0, empty: 0, errors: 0, anomalous: 0 });
   });
 
   test("prices every held security, skips cash and tickerless ones, falls back to Yahoo, and counts what failed", async () => {
@@ -260,7 +261,7 @@ describe("the security price refresh", () => {
     s.upstream.hub.clearSeen();
     await s.restart();
 
-    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 2, empty: 1, errors: 1 });
+    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 2, empty: 1, errors: 1, anomalous: 0 });
     const priced = await stack.db.query<{ security_id: string; close_price: string }>(
       `SELECT DISTINCT ON (security_id) security_id, close_price::text FROM snapshots
        WHERE snapshot_type = 'security' AND security_id IN ('sec-aapl', 'sec-fund', 'sec-gone', 'sec-down', 'sec-sold')
@@ -271,5 +272,60 @@ describe("the security price refresh", () => {
     for (const ticker of ["CASHX", "CUR:USD", "SOLD"]) expect(stack.upstream.polygon.about(ticker)).toEqual([]);
     // DOWN's server error was retried before it counted as an error.
     expect(stack.upstream.polygon.about("DOWN", "aggs").length).toBeGreaterThan(1);
+  });
+
+  test("rejects a close more than 20x from a recent stored close, or of zero or less, and lets an old close age out", async () => {
+    const stack = await start();
+    const s = stack;
+    const owner = await createUser(s, `gated-${Date.now()}`);
+    for (const [security_id, ticker_symbol] of [
+      ["sec-jump", "JUMP"],
+      ["sec-zero", "ZERO"],
+      ["sec-steady", "STDY"],
+      ["sec-stale", "OLDS"],
+    ]) {
+      await s.db.insert("securities", { security_id, ticker_symbol, type: "equity" });
+      await s.db.insert("holdings", { holding_id: `h-${security_id}`, user_id: owner.user_id, account_id: "acct-1", security_id, quantity: 1 });
+    }
+    // Stored closes from outside the 22-hour skip window, so each security is priced.
+    const updated = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    const stored = async (security_id: string, day: number, close_price: number) =>
+      seedSnapshot(s, {
+        snapshot_id: `${security_id}-stored`,
+        snapshot_type: "security",
+        snapshot_date: `${localDay(day)}T12:00:00Z`,
+        security_id,
+        close_price,
+        updated,
+      });
+    await stored("sec-jump", -2, 10);
+    await stored("sec-steady", -2, 100);
+    // Older than the five-day seed window: it judges nothing.
+    await stored("sec-stale", -30, 2);
+
+    s.upstream.polygon.setTicker("JUMP", { bars: recentBars(5, 500) });
+    s.upstream.polygon.setTicker("ZERO", { bars: recentBars(5, 0).map((bar) => ({ ...bar, close: 0 })) });
+    s.upstream.polygon.setTicker("STDY", { bars: recentBars(5, 101) });
+    s.upstream.polygon.setTicker("OLDS", { bars: recentBars(5, 50) });
+    s.upstream.polygon.setTicker("VOO", { bars: recentBars(60, 500) });
+    await s.restart();
+
+    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 2 });
+    const snapshotsOf = (security_id: string) =>
+      stack.db.query<{ snapshot_id: string; close_price: string }>(
+        "SELECT snapshot_id, close_price::text FROM snapshots WHERE security_id = $1 AND snapshot_type = 'security' ORDER BY snapshot_date",
+        [security_id],
+      );
+    // Rejected closes write nothing.
+    expect(await snapshotsOf("sec-jump")).toEqual([{ snapshot_id: "sec-jump-stored", close_price: "10.000000" }]);
+    expect(await snapshotsOf("sec-zero")).toEqual([]);
+    // In range of its stored close, and past an old one: written.
+    expect((await snapshotsOf("sec-steady")).map((row) => row.snapshot_id)).toEqual(["sec-steady-stored", expect.stringMatching(/^sec-steady-\d{8}$/)]);
+    expect((await snapshotsOf("sec-stale")).map((row) => row.snapshot_id)).toEqual(["sec-stale-stored", expect.stringMatching(/^sec-stale-\d{8}$/)]);
+
+    await stack.waitForLog('refreshActiveSecuritySnapshots: anomalous close rejected {"security_id":"sec-jump","polygon_ticker":"JUMP","tradingDate":');
+    await stack.waitForLog('"previousClose":10}');
+    await stack.waitForLog('refreshActiveSecuritySnapshots: anomalous close rejected {"security_id":"sec-zero","polygon_ticker":"ZERO","tradingDate":');
+    await stack.waitForLog('"fetchedClose":0,"previousClose":null}');
   });
 });
