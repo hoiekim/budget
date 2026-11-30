@@ -273,6 +273,54 @@ describe("the per-user fallback budget", () => {
   });
 });
 
+describe("an id Plaid says does not exist", () => {
+  test("is asked once, then left out for every user without asking Plaid or charging the budget", async () => {
+    const { client } = await freshUser("institutions-catalog-miss");
+    const before = lookups().length;
+    expect(await resolved("ins_catalog_miss", client)).toEqual([]);
+    expect(lookedUp(before)).toEqual(["ins_catalog_miss"]);
+
+    // More repeats than the budget has slots: none of them is charged.
+    for (let i = 0; i < 25; i++) expect(await resolved("ins_catalog_miss", client)).toEqual([]);
+    expect(lookedUp(before)).toEqual(["ins_catalog_miss"]);
+
+    // Its siblings still reach Plaid, on a budget the repeats left whole.
+    const sibling = stack.upstream.plaid.addInstitution("ins_catalog_sibling");
+    expect(await resolved("ins_catalog_miss,ins_catalog_sibling", client)).toEqual([fetchedJson(sibling)]);
+    expect(lookedUp(before)).toEqual(["ins_catalog_miss", "ins_catalog_sibling"]);
+
+    const other = await freshUser("institutions-catalog-miss-other");
+    expect(await resolved("ins_catalog_miss", other.client)).toEqual([]);
+    expect(lookedUp(before)).toEqual(["ins_catalog_miss", "ins_catalog_sibling"]);
+  });
+
+  test("is not what a lookup that failed any other way becomes: that one is asked again", async () => {
+    const { client } = await freshUser("institutions-transient-miss");
+    const plaid = stack.upstream.plaid.addInstitution("ins_transient_miss");
+    stack.upstream.plaid.fail("/institutions/get_by_id", { error_code: "RATE_LIMIT_EXCEEDED" }, { times: 1 });
+    const before = lookups().length;
+    expect(await resolved("ins_transient_miss", client)).toEqual([]);
+    expect(await resolved("ins_transient_miss", client)).toEqual([fetchedJson(plaid)]);
+    expect(lookedUp(before)).toEqual(["ins_transient_miss", "ins_transient_miss"]);
+  });
+
+  test("is asked again once an item at that institution is connected", async () => {
+    const { client } = await freshUser("institutions-connected-late");
+    const before = lookups().length;
+    expect(await resolved("ins_connected_late", client)).toEqual([]);
+    expect(await resolved("ins_connected_late", client)).toEqual([]);
+    expect(lookedUp(before)).toEqual(["ins_connected_late"]);
+
+    const plaid = stack.upstream.plaid.addInstitution("ins_connected_late");
+    const { public_token } = stack.upstream.plaid.createPublicToken({ products: [] });
+    const connected = await client.post("/public-token", { public_token, institution_id: "ins_connected_late" }, { query: { provider: "plaid" } });
+    expect(connected.json.status).toBe("success");
+
+    expect(await resolved("ins_connected_late", client)).toEqual([fetchedJson(plaid)]);
+    expect(lookedUp(before)).toEqual(["ins_connected_late", "ins_connected_late"]);
+  });
+});
+
 describe("without Plaid configured", () => {
   let bare: Stack;
   beforeAll(async () => {
