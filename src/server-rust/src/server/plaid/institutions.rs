@@ -1,18 +1,80 @@
 //! Institutions by id: `src/server/lib/plaid/institutions.ts`.
 
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 
+use indexmap::IndexMap;
 use serde_json::json;
 
-use super::util::get_client;
+use super::util::{error_code_of, get_client, plaid_error_of};
 use crate::common::queue::Queue;
-use crate::js::{Json, Obj};
+use crate::js::{Json, JsDate, Obj};
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 
 /// Process-wide rather than per request: Plaid meters these calls against one
 /// app-level credential shared by every user of the deployment.
 static INSTITUTION_QUEUE: LazyLock<Queue> = LazyLock::new(|| Queue::new(|| 0, 60_000.0).with_max_inflight(4));
+
+/// Plaid ids come from Link's own catalog, so an id it rejects is not expected
+/// to start resolving soon; the one that plausibly could, a freshly connected
+/// item's, is forgotten when the item is created.
+pub const UNRESOLVABLE_INSTITUTION_TTL: f64 = 1000.0 * 60.0 * 60.0;
+const MAX_UNRESOLVABLE_INSTITUTIONS: usize = 10_000;
+
+/// Ids Plaid said do not exist, each with the time its entry expires, oldest
+/// first.
+#[derive(Default)]
+struct UnresolvableInstitutions {
+    until: IndexMap<String, f64>,
+}
+
+impl UnresolvableInstitutions {
+    fn remember(&mut self, id: &str, now: f64) {
+        self.until.shift_remove(id);
+        if self.until.len() >= MAX_UNRESOLVABLE_INSTITUTIONS {
+            // Insertion order with one TTL: the first key is the soonest to expire.
+            self.until.shift_remove_index(0);
+        }
+        self.until.insert(id.to_string(), now + UNRESOLVABLE_INSTITUTION_TTL);
+    }
+
+    fn contains(&mut self, id: &str, now: f64) -> bool {
+        match self.until.get(id) {
+            None => false,
+            Some(expires_at) if now < *expires_at => true,
+            Some(_) => {
+                self.until.shift_remove(id);
+                false
+            }
+        }
+    }
+
+    fn forget(&mut self, id: &str) {
+        self.until.shift_remove(id);
+    }
+}
+
+// Same scope as the queue: the round trips it saves are metered per deployment.
+static UNRESOLVABLE: LazyLock<Mutex<UnresolvableInstitutions>> = LazyLock::new(Mutex::default);
+
+fn unresolvable() -> std::sync::MutexGuard<'static, UnresolvableInstitutions> {
+    UNRESOLVABLE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Plaid's answer for an institution_id outside its catalog.
+fn is_unknown_institution_error(error: &anyhow::Error) -> bool {
+    error_code_of(plaid_error_of(error)) == Some("INVALID_INSTITUTION")
+}
+
+/// True while Plaid's last answer for `id` was that no such institution exists.
+/// Transient failures are never recorded, so they are asked again next time.
+pub fn is_unresolvable_institution(id: &str) -> bool {
+    unresolvable().contains(id, JsDate::now_ms())
+}
+
+pub fn forget_unresolvable_institution(id: &str) {
+    unresolvable().forget(id);
+}
 
 /// The fields of Plaid's institution a `JSONInstitution` keeps, in order.
 const INSTITUTION_FIELDS: [&str; 10] =
@@ -51,6 +113,9 @@ async fn get_institution(user: &MaskedUser, id: &str) -> anyhow::Result<Option<J
     match fetched.await {
         Ok(institution) => Ok(Some(institution)),
         Err(error) => {
+            if is_unknown_institution_error(&error) {
+                unresolvable().remember(id, JsDate::now_ms());
+            }
             logger::error("Failed to get institution data", Some(&crate::ctx! { "institutionId": id }), Some(&error));
             Ok(None)
         }
@@ -79,6 +144,7 @@ pub async fn get_institutions_by_ids(user: &MaskedUser, ids: &[String]) -> anyho
 
 #[cfg(test)]
 mod tests {
+    use super::super::util::PlaidError;
     use super::*;
 
     #[test]
@@ -116,5 +182,51 @@ mod tests {
         assert!(institution_of(&json!(null)).is_err());
         assert!(institution_of(&json!({ "institution": null })).is_err());
         assert_eq!(institution_of(&json!("text")).ok(), None);
+    }
+
+    #[test]
+    fn only_plaids_catalog_miss_counts_as_unknown() {
+        let miss = anyhow::Error::from(PlaidError::from_response(400, json!({ "error_code": "INVALID_INSTITUTION" })));
+        let other = anyhow::Error::from(PlaidError::from_response(400, json!({ "error_code": "RATE_LIMIT_EXCEEDED" })));
+        let transport = anyhow::Error::from(PlaidError::transport("connection reset"));
+        assert!(is_unknown_institution_error(&miss));
+        assert!(!is_unknown_institution_error(&other));
+        assert!(!is_unknown_institution_error(&transport));
+        assert!(!is_unknown_institution_error(&anyhow::anyhow!("INVALID_INSTITUTION")));
+    }
+
+    #[test]
+    fn a_remembered_id_is_unresolvable_until_its_ttl() {
+        let mut cache = UnresolvableInstitutions::default();
+        assert!(!cache.contains("ins_bogus", 0.0));
+        cache.remember("ins_bogus", 1_000.0);
+        assert!(cache.contains("ins_bogus", 1_000.0 + UNRESOLVABLE_INSTITUTION_TTL - 1.0));
+        assert!(!cache.contains("ins_bogus", 1_000.0 + UNRESOLVABLE_INSTITUTION_TTL));
+        assert!(!cache.contains("ins_bogus", 1_000.0), "an expired entry is dropped, not revived");
+    }
+
+    #[test]
+    fn a_forgotten_id_is_asked_again() {
+        let mut cache = UnresolvableInstitutions::default();
+        cache.remember("ins_new", 0.0);
+        cache.remember("ins_other", 0.0);
+        cache.forget("ins_new");
+        assert!(!cache.contains("ins_new", 1.0));
+        assert!(cache.contains("ins_other", 1.0));
+    }
+
+    #[test]
+    fn a_full_cache_drops_the_soonest_to_expire() {
+        let mut cache = UnresolvableInstitutions::default();
+        for i in 0..MAX_UNRESOLVABLE_INSTITUTIONS {
+            cache.remember(&format!("ins_{i}"), i as f64);
+        }
+        cache.remember("ins_0", MAX_UNRESOLVABLE_INSTITUTIONS as f64);
+        cache.remember("ins_last", MAX_UNRESOLVABLE_INSTITUTIONS as f64);
+        assert_eq!(cache.until.len(), MAX_UNRESOLVABLE_INSTITUTIONS);
+        let now = MAX_UNRESOLVABLE_INSTITUTIONS as f64;
+        assert!(!cache.contains("ins_1", now), "the oldest entry is evicted");
+        assert!(cache.contains("ins_0", now), "re-remembering moves an id to the back");
+        assert!(cache.contains("ins_last", now));
     }
 }

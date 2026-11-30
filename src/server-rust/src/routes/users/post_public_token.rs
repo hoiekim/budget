@@ -7,7 +7,7 @@ use crate::common::utils::get_random_id;
 use crate::js::{Json, JsDate, Obj};
 use crate::server::compute_tools::sync_plaid::{sync_plaid_accounts_of, sync_plaid_transactions_of};
 use crate::server::compute_tools::sync_simple_fin::sync_simple_fin_data;
-use crate::server::plaid::{exchange_public_token, get_item, is_plaid_configured};
+use crate::server::plaid::{exchange_public_token, forget_unresolvable_institution, get_item, is_plaid_configured};
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::items::{get_user_item, search_items, to_client_item, upsert_items, SearchItemsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
@@ -80,6 +80,7 @@ async fn post_public_token(ctx: &mut Ctx) -> HandlerResult {
 
             let item = exchange_plaid_token(&user, public_token, institution_id).await?;
             upsert_items(&user, std::slice::from_ref(&item), None).await;
+            forget_unresolvable_institution(institution_id);
 
             // Both syncs at once, each on the item as it was stored here,
             // whatever the other changes on it. In the TypeScript both reads
