@@ -25,8 +25,11 @@ const maskString = (text: string): string =>
   text
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<uuid>")
     .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, "<timestamp>")
-    .replace(/bk_[A-Za-z0-9_-]{43}/g, "<api-key>")
-    .replace(/bk_[A-Za-z0-9_-]{8}(?![A-Za-z0-9_-])/g, "<api-key-prefix>")
+    // An API key and the prefix the API shows of one count only as a whole run of token characters:
+    // a random token (a sign-in's nonce, a login cookie) can hold `bk_` anywhere, and is left whole
+    // for the `<token>` rule below, or the rest of it would be compared as is.
+    .replace(/(?<![A-Za-z0-9_-])bk_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, "<api-key>")
+    .replace(/(?<![A-Za-z0-9_-])bk_[A-Za-z0-9_-]{8}(?![A-Za-z0-9_-])/g, "<api-key-prefix>")
     .replace(/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/g, "<jwt>")
     .replace(/[A-Za-z0-9_-]{40,}/g, "<token>")
     .replace(/(127\.0\.0\.1|localhost):\d{2,5}/g, "$1:<port>")
