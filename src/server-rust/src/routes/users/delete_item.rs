@@ -1,5 +1,6 @@
 //! `DELETE /item`: `src/server/routes/users/delete-item.ts`.
 
+use crate::server::logger;
 use crate::server::plaid;
 use crate::server::postgres::repositories::items::{self, search_items, SearchItemsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
@@ -25,7 +26,20 @@ async fn delete_item(ctx: &mut Ctx) -> HandlerResult {
     // Without Plaid credentials the remote revocation can't run: the item is
     // still deleted here, since there is nothing reachable to clean up.
     if item.get("provider").and_then(|provider| provider.as_str()) == Some("plaid") && plaid::is_plaid_configured() {
-        plaid::delete_item(&user, item).await?;
+        match plaid::delete_item(&user, item, Some(plaid::PLAID_FOREGROUND_WAIT_MS)).await {
+            Ok(_) => {}
+            Err(error) if plaid::is_queue_wait_timeout(&error) => {
+                // The remote revocation never ran, so the local row stays for a retry.
+                logger::warn(
+                    "Plaid item removal shed by the shared gate",
+                    Some(&crate::ctx! { "userId": user.user_id, "itemId": item.get("item_id").cloned().unwrap_or(crate::js::Json::Null) }),
+                    None,
+                );
+                ctx.status = 503;
+                return Ok(ApiResponse::failed(plaid::PLAID_BUSY_MESSAGE).into());
+            }
+            Err(error) => return Err(error),
+        }
     }
 
     items::delete_item(&user, &item_id).await?;

@@ -89,7 +89,7 @@ async fn get_institutions(ctx: &mut Ctx) -> HandlerResult {
     }
 
     INSTITUTION_FALLBACK_RATE_LIMITER.consume(&user.user_id, fetchable.len() as i64);
-    let fetched = plaid::get_institutions_by_ids(&user, &fetchable).await?;
+    let fetched = plaid::get_institutions_by_ids(&user, &fetchable, Some(plaid::PLAID_FOREGROUND_WAIT_MS)).await?;
 
     if !fetched.is_empty() {
         // Off the latency path: only the next request's read depends on the

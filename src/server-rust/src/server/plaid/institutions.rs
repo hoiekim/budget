@@ -5,14 +5,14 @@ use std::sync::{LazyLock, Mutex};
 use indexmap::IndexMap;
 use serde_json::json;
 
-use super::util::{error_code_of, get_client, plaid_error_of};
+use super::util::{error_code_of, get_client, is_queue_wait_timeout, plaid_error_of};
 use crate::common::queue::Queue;
-use crate::js::{Json, JsDate, Obj};
+use crate::js::{JsDate, Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 
-/// Process-wide rather than per request: Plaid meters these calls against one
-/// app-level credential shared by every user of the deployment.
+/// A sub-cap inside the shared Plaid gate, so one institutions batch cannot
+/// take every slot from the sync paths.
 static INSTITUTION_QUEUE: LazyLock<Queue> = LazyLock::new(|| Queue::new(|| 0, 60_000.0).with_max_inflight(4));
 
 /// Plaid ids come from Link's own catalog, so an id it rejects is not expected
@@ -102,16 +102,23 @@ pub fn institution_of(data: &Json) -> anyhow::Result<Json> {
     Ok(Json::Object(picked))
 }
 
-/// One institution from Plaid, or `None` when it could not be fetched (logged).
-async fn get_institution(user: &MaskedUser, id: &str) -> anyhow::Result<Option<Json>> {
+/// One institution from Plaid, or `None` when it could not be fetched
+/// (logged). A shared-gate slot that does not come by `deadline` (ms since
+/// the epoch) fails it with `QueueWaitTimeoutError`, which is not logged here.
+async fn get_institution(user: &MaskedUser, id: &str, deadline: Option<f64>) -> anyhow::Result<Option<Json>> {
     let client = get_client(Some(user))?;
+    // At least 1 ms: a bound of zero or less would wait as long as it takes.
+    let max_wait_ms = deadline.map(|deadline| (deadline - JsDate::now_ms()).max(1.0));
 
     let fetched = async {
-        let data = client.call("/institutions/get_by_id", &json!({ "institution_id": id, "country_codes": ["US"] })).await?;
+        let data = client
+            .call_within("/institutions/get_by_id", &json!({ "institution_id": id, "country_codes": ["US"] }), max_wait_ms)
+            .await?;
         institution_of(&data)
     };
     match fetched.await {
         Ok(institution) => Ok(Some(institution)),
+        Err(error) if is_queue_wait_timeout(&error) => Err(error),
         Err(error) => {
             if is_unknown_institution_error(&error) {
                 unresolvable().remember(id, JsDate::now_ms());
@@ -124,12 +131,21 @@ async fn get_institution(user: &MaskedUser, id: &str) -> anyhow::Result<Option<J
 
 /// Resolves a set of institution ids through the shared concurrency gate. Ids
 /// Plaid cannot resolve are absent from the result rather than failing the
-/// batch.
-pub async fn get_institutions_by_ids(user: &MaskedUser, ids: &[String]) -> anyhow::Result<Vec<Json>> {
+/// batch. `max_wait_ms` bounds the whole batch, both queues included, not each
+/// id: an id that gets no slot by then is left out and logged at warn.
+pub async fn get_institutions_by_ids(user: &MaskedUser, ids: &[String], max_wait_ms: Option<f64>) -> anyhow::Result<Vec<Json>> {
+    let deadline = max_wait_ms.filter(|wait| *wait > 0.0).map(|wait| JsDate::now_ms() + wait);
     let lookups = ids.iter().map(|id| async move {
-        match INSTITUTION_QUEUE.add(|| get_institution(user, id), None).await {
+        let looked_up = match INSTITUTION_QUEUE.add(|| get_institution(user, id, deadline), max_wait_ms).await {
             Ok(result) => result,
             Err(error) => Err(error.into()),
+        };
+        match looked_up {
+            Err(error) if is_queue_wait_timeout(&error) => {
+                logger::warn("Institution lookup shed by the Plaid concurrency gate", Some(&crate::ctx! { "institutionId": id }), None);
+                Ok(None)
+            }
+            other => other,
         }
     });
     let settled = futures::future::join_all(lookups).await;

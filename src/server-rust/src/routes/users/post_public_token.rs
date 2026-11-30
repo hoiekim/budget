@@ -7,7 +7,11 @@ use crate::common::utils::get_random_id;
 use crate::js::{Json, JsDate, Obj};
 use crate::server::compute_tools::sync_plaid::{sync_plaid_accounts_of, sync_plaid_transactions_of};
 use crate::server::compute_tools::sync_simple_fin::sync_simple_fin_data;
-use crate::server::plaid::{exchange_public_token, forget_unresolvable_institution, get_item, is_plaid_configured};
+use crate::server::logger;
+use crate::server::plaid::{
+    exchange_public_token, forget_unresolvable_institution, get_item, is_plaid_configured, is_queue_wait_timeout, PLAID_BUSY_MESSAGE,
+    PLAID_FOREGROUND_WAIT_MS,
+};
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::items::{get_user_item, search_items, to_client_item, upsert_items, SearchItemsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
@@ -78,7 +82,15 @@ async fn post_public_token(ctx: &mut Ctx) -> HandlerResult {
                 return Ok(ApiResponse::failed("Plaid integration is not configured").into());
             }
 
-            let item = exchange_plaid_token(&user, public_token, institution_id).await?;
+            let item = match exchange_plaid_token(&user, public_token, institution_id).await {
+                Ok(item) => item,
+                Err(error) if is_queue_wait_timeout(&error) => {
+                    logger::warn("Plaid public token exchange shed by the shared gate", Some(&crate::ctx! { "userId": user.user_id }), None);
+                    ctx.status = 503;
+                    return Ok(ApiResponse::failed(PLAID_BUSY_MESSAGE).into());
+                }
+                Err(error) => return Err(error),
+            };
             upsert_items(&user, std::slice::from_ref(&item), None).await;
             forget_unresolvable_institution(institution_id);
 
@@ -142,7 +154,7 @@ fn spread_products(value: Option<&Json>, name: &str) -> anyhow::Result<Vec<Json>
 /// Exchanges the public token Link handed the browser for the item's access
 /// token, and reads the item's products.
 async fn exchange_plaid_token(user: &MaskedUser, public_token: &str, institution_id: &str) -> anyhow::Result<Obj> {
-    let exchanged = exchange_public_token(user, public_token).await?;
+    let exchanged = exchange_public_token(user, public_token, Some(PLAID_FOREGROUND_WAIT_MS)).await?;
     let access_token = exchanged.get("access_token").cloned();
     let item_id = exchanged.get("item_id").cloned();
     let access_token_text = match &access_token {
@@ -150,6 +162,8 @@ async fn exchange_plaid_token(user: &MaskedUser, public_token: &str, institution
         Some(other) => crate::js::to_js_string(other),
         None => "undefined".to_string(),
     };
+    // Unbounded: the item now exists at Plaid, and shedding here would lose
+    // its single-use access token.
     let Some(plaid_item) = get_item(&access_token_text).await?.filter(|item| !item.is_null()) else {
         anyhow::bail!("Right side of assignment cannot be destructured");
     };

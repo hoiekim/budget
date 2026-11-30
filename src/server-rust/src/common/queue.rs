@@ -12,7 +12,7 @@ use tokio::sync::Semaphore;
 
 use crate::js::JsDate;
 
-/// The rate gate could not produce a slot within the wait budget. A caller
+/// The queue could not start the task within the wait budget. A caller
 /// someone is waiting on should surface a retryable failure.
 #[derive(Debug, Clone, Copy)]
 pub struct QueueWaitTimeoutError {
@@ -21,7 +21,7 @@ pub struct QueueWaitTimeoutError {
 
 impl fmt::Display for QueueWaitTimeoutError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "No rate slot available within {}ms", crate::js::number_to_string(self.waited_ms))
+        write!(f, "No queue slot available within {}ms", crate::js::number_to_string(self.waited_ms))
     }
 }
 
@@ -56,26 +56,29 @@ impl Queue {
     }
 
     /// Runs `task` once the gates allow it. `max_wait_ms` bounds the wait for
-    /// a rate slot (`None` takes the queue's default; zero or less waits indefinitely).
+    /// a rate slot and an in-flight slot combined (`None` takes the queue's
+    /// default; zero or less waits indefinitely). A task that has started is
+    /// never timed out.
     pub async fn add<T, F, Fut>(&self, task: F, max_wait_ms: Option<f64>) -> Result<T, QueueWaitTimeoutError>
     where
         F: FnOnce() -> Fut,
         Fut: Future<Output = T>,
     {
-        self.wait_for_rate_slot(max_wait_ms.unwrap_or(self.default_max_wait_ms)).await?;
+        let max_wait_ms = max_wait_ms.unwrap_or(self.default_max_wait_ms);
+        let deadline = if max_wait_ms > 0.0 { JsDate::now_ms() + max_wait_ms } else { f64::INFINITY };
+        self.wait_for_rate_slot(max_wait_ms, deadline).await?;
         let _permit = match &self.inflight {
-            Some(semaphore) => semaphore.acquire().await.ok(),
+            Some(semaphore) => Some(acquire_inflight(semaphore, max_wait_ms, deadline).await?),
             None => None,
         };
         Ok(task().await)
     }
 
-    async fn wait_for_rate_slot(&self, max_wait_ms: f64) -> Result<(), QueueWaitTimeoutError> {
+    async fn wait_for_rate_slot(&self, max_wait_ms: f64, deadline: f64) -> Result<(), QueueWaitTimeoutError> {
         let cap = (self.capacity)();
         if cap <= 0 {
             return Ok(());
         }
-        let deadline = if max_wait_ms > 0.0 { JsDate::now_ms() + max_wait_ms } else { f64::INFINITY };
         loop {
             let now = JsDate::now_ms();
             let sleep_ms = {
@@ -104,6 +107,31 @@ impl Queue {
     }
 }
 
+/// An in-flight slot, waiting for one until `deadline` at the latest. A free
+/// slot is taken even past the deadline.
+async fn acquire_inflight(
+    semaphore: &Semaphore,
+    max_wait_ms: f64,
+    deadline: f64,
+) -> Result<tokio::sync::SemaphorePermit<'_>, QueueWaitTimeoutError> {
+    let timed_out = QueueWaitTimeoutError { waited_ms: max_wait_ms };
+    if let Ok(permit) = semaphore.try_acquire() {
+        return Ok(permit);
+    }
+    // The semaphore is never closed, so `acquire` only ever answers a permit.
+    if deadline == f64::INFINITY {
+        return semaphore.acquire().await.map_err(|_| timed_out);
+    }
+    let remaining = deadline - JsDate::now_ms();
+    if remaining <= 0.0 {
+        return Err(timed_out);
+    }
+    match tokio::time::timeout(Duration::from_secs_f64(remaining / 1000.0), semaphore.acquire()).await {
+        Ok(permit) => permit.map_err(|_| timed_out),
+        Err(_) => Err(timed_out),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,7 +141,57 @@ mod tests {
         let queue = Queue::new(|| 1, 60_000.0);
         assert_eq!(queue.add(|| async { 1 }, None).await.unwrap(), 1);
         let error = queue.add(|| async { 2 }, Some(50.0)).await.unwrap_err();
-        assert_eq!(error.to_string(), "No rate slot available within 50ms");
+        assert_eq!(error.to_string(), "No queue slot available within 50ms");
+    }
+
+    #[tokio::test]
+    async fn a_full_concurrency_gate_times_out_within_the_budget_and_frees_its_place() {
+        let queue = std::sync::Arc::new(Queue::new(|| 0, 60_000.0).with_max_inflight(1));
+        let (release, released) = tokio::sync::oneshot::channel::<()>();
+        let holder = {
+            let queue = queue.clone();
+            tokio::spawn(async move { queue.add(|| async { released.await.ok() }, None).await })
+        };
+        while queue.inflight.as_ref().unwrap().available_permits() > 0 {
+            tokio::task::yield_now().await;
+        }
+        let started = std::time::Instant::now();
+        let error = queue.add(|| async { 2 }, Some(50.0)).await.unwrap_err();
+        assert_eq!(error.to_string(), "No queue slot available within 50ms");
+        assert!(started.elapsed() >= Duration::from_millis(45), "{:?}", started.elapsed());
+
+        // The timed-out waiter left no claim behind: the next task runs once the slot frees.
+        release.send(()).unwrap();
+        holder.await.unwrap().unwrap();
+        assert_eq!(queue.add(|| async { 3 }, Some(50.0)).await.unwrap(), 3);
+    }
+
+    #[tokio::test]
+    async fn the_rate_wait_and_the_inflight_wait_share_one_budget() {
+        // A rate slot frees after about 60 ms, inside the 100 ms budget; the
+        // in-flight slot never does, so only the 40 ms left may be spent on it.
+        let queue = std::sync::Arc::new(Queue::new(|| 1, 60.0).with_max_inflight(1));
+        let (release, released) = tokio::sync::oneshot::channel::<()>();
+        let holder = {
+            let queue = queue.clone();
+            tokio::spawn(async move { queue.add(|| async { released.await.ok() }, None).await })
+        };
+        while queue.inflight.as_ref().unwrap().available_permits() > 0 {
+            tokio::task::yield_now().await;
+        }
+        let started = std::time::Instant::now();
+        let error = queue.add(|| async { 2 }, Some(100.0)).await.unwrap_err();
+        assert_eq!(error.to_string(), "No queue slot available within 100ms");
+        let waited = started.elapsed();
+        assert!(waited >= Duration::from_millis(90) && waited < Duration::from_millis(160), "{waited:?}");
+        release.send(()).unwrap();
+        holder.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_free_inflight_slot_is_taken_without_waiting() {
+        let queue = Queue::new(|| 0, 60_000.0).with_max_inflight(2);
+        assert_eq!(queue.add(|| async { 1 }, Some(1.0)).await.unwrap(), 1);
     }
 
     #[tokio::test]

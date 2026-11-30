@@ -1,5 +1,6 @@
 //! `GET /link-token`: `src/server/routes/users/get-link-token.ts`.
 
+use crate::server::logger;
 use crate::server::plaid;
 use crate::server::postgres::repositories::items::get_item;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
@@ -33,7 +34,15 @@ async fn get_link_token(ctx: &mut Ctx) -> HandlerResult {
         return Ok(ApiResponse::failed("Plaid integration is not configured on this server.").into());
     }
 
-    let response = plaid::get_link_token(&user, access_token.as_deref()).await?;
+    let response = match plaid::get_link_token(&user, access_token.as_deref(), Some(plaid::PLAID_FOREGROUND_WAIT_MS)).await {
+        Ok(response) => response,
+        Err(error) if plaid::is_queue_wait_timeout(&error) => {
+            logger::warn("Plaid link token request shed by the shared gate", Some(&crate::ctx! { "userId": user.user_id }), None);
+            ctx.status = 503;
+            return Ok(ApiResponse::failed(plaid::PLAID_BUSY_MESSAGE).into());
+        }
+        Err(error) => return Err(error),
+    };
     if !crate::js::truthy(&response) {
         anyhow::bail!("Server failed to get link token.");
     }

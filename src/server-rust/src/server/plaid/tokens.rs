@@ -35,21 +35,23 @@ pub fn link_token_request(user: &MaskedUser, access_token: Option<&str>) -> Json
 }
 
 /// Creates a link token; answers Plaid's response data (`link_token`,
-/// `expiration`, `request_id`).
-pub async fn get_link_token(user: &MaskedUser, access_token: Option<&str>) -> anyhow::Result<Json> {
+/// `expiration`, `request_id`). `max_wait_ms` bounds the wait for a
+/// shared-gate slot (`None` waits as long as it takes).
+pub async fn get_link_token(user: &MaskedUser, access_token: Option<&str>, max_wait_ms: Option<f64>) -> anyhow::Result<Json> {
     let client = get_client(Some(user))?;
-    client.call("/link/token/create", &link_token_request(user, access_token)).await
+    client.call_within("/link/token/create", &link_token_request(user, access_token), max_wait_ms).await
 }
 
 /// Exchanges a public token from Link for the item's access token; answers
-/// the response data unchanged (`access_token`, `item_id`).
-pub async fn exchange_public_token(user: &MaskedUser, public_token: &str) -> anyhow::Result<Json> {
-    exchange_public_token_with(&get_client(Some(user))?, public_token).await
+/// the response data unchanged (`access_token`, `item_id`). `max_wait_ms`
+/// bounds the wait for a shared-gate slot.
+pub async fn exchange_public_token(user: &MaskedUser, public_token: &str, max_wait_ms: Option<f64>) -> anyhow::Result<Json> {
+    exchange_public_token_with(&get_client(Some(user))?, public_token, max_wait_ms).await
 }
 
 /// [`exchange_public_token`] on a given client: the TypeScript's `deps` seam.
-pub async fn exchange_public_token_with(client: &PlaidClient, public_token: &str) -> anyhow::Result<Json> {
-    client.call("/item/public_token/exchange", &json!({ "public_token": public_token })).await
+pub async fn exchange_public_token_with(client: &PlaidClient, public_token: &str, max_wait_ms: Option<f64>) -> anyhow::Result<Json> {
+    client.call_within("/item/public_token/exchange", &json!({ "public_token": public_token }), max_wait_ms).await
 }
 
 /// The item an access token belongs to (`response.data.item`), on the default
@@ -60,15 +62,16 @@ pub async fn get_item(access_token: &str) -> anyhow::Result<Option<Json>> {
     Ok(data.get("item").cloned())
 }
 
-/// Removes the item at Plaid; answers the response data.
-pub async fn delete_item(user: &MaskedUser, item: &Json) -> anyhow::Result<Json> {
+/// Removes the item at Plaid; answers the response data. `max_wait_ms`
+/// bounds the wait for a shared-gate slot.
+pub async fn delete_item(user: &MaskedUser, item: &Json, max_wait_ms: Option<f64>) -> anyhow::Result<Json> {
     let client = get_client(Some(user))?;
     // `{ access_token }`: a missing token is left out, as `JSON.stringify` leaves out `undefined`.
     let mut request = Obj::new();
     if let Some(access_token) = item.get("access_token") {
         request.insert("access_token".into(), access_token.clone());
     }
-    client.call("/item/remove", &Json::Object(request)).await
+    client.call_within("/item/remove", &Json::Object(request), max_wait_ms).await
 }
 
 #[cfg(test)]
@@ -93,7 +96,7 @@ mod tests {
             Ok(json!({ "access_token": "access-sandbox-1", "item_id": "item-1" }))
         });
 
-        let result = exchange_public_token_with(&client, "public-sandbox-1").await.unwrap();
+        let result = exchange_public_token_with(&client, "public-sandbox-1", None).await.unwrap();
 
         assert_eq!(result, json!({ "access_token": "access-sandbox-1", "item_id": "item-1" }));
         assert_eq!(
@@ -105,7 +108,7 @@ mod tests {
     #[tokio::test]
     async fn propagates_an_exchange_failure_instead_of_answering_with_a_partial_token() {
         let client = PlaidClient::answering(|_, _| Err(PlaidError::transport("INVALID_PUBLIC_TOKEN")));
-        let error = exchange_public_token_with(&client, "public-bad").await.unwrap_err();
+        let error = exchange_public_token_with(&client, "public-bad", None).await.unwrap_err();
         assert_eq!(error.to_string(), "INVALID_PUBLIC_TOKEN");
     }
 
@@ -115,7 +118,7 @@ mod tests {
         // and item_id from this return, so a shape missing either surfaces as
         // undefined downstream.
         let client = PlaidClient::answering(|_, _| Ok(json!({})));
-        assert_eq!(exchange_public_token_with(&client, "public-sandbox-1").await.unwrap(), json!({}));
+        assert_eq!(exchange_public_token_with(&client, "public-sandbox-1", None).await.unwrap(), json!({}));
     }
 
     #[test]
