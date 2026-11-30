@@ -21,7 +21,8 @@ const MAX_REQUESTED_IDS: usize = 100;
 /// `institutions` is a global table with no owner column, so any string the
 /// caller invents reaches it. It is bounded on three axes: ids per request,
 /// Plaid round trips per user per minute, and round trips in flight
-/// process-wide.
+/// process-wide. An id Plaid has said does not exist is not asked again for an
+/// hour, and never charges the limiter while it is remembered.
 ///
 /// A fallback failure omits that one id rather than failing the response: one
 /// unresolvable institution shouldn't blank every other institution's logo
@@ -55,8 +56,12 @@ async fn get_institutions(ctx: &mut Ctx) -> HandlerResult {
 
     let stored = search_institutions_by_id(&requested).await?;
     let stored_ids: Vec<&Json> = stored.iter().filter_map(|institution| institution.get("institution_id")).collect();
-    let missing: Vec<String> =
-        requested.into_iter().filter(|id| !stored_ids.iter().any(|stored| stored.as_str() == Some(id.as_str()))).collect();
+    let missing: Vec<String> = requested
+        .into_iter()
+        .filter(|id| {
+            !stored_ids.iter().any(|stored| stored.as_str() == Some(id.as_str())) && !plaid::is_unresolvable_institution(id)
+        })
+        .collect();
 
     if missing.is_empty() {
         return Ok(ApiResponse::success_with(Json::Array(stored)).into());
@@ -84,7 +89,7 @@ async fn get_institutions(ctx: &mut Ctx) -> HandlerResult {
     }
 
     INSTITUTION_FALLBACK_RATE_LIMITER.consume(&user.user_id, fetchable.len() as i64);
-    let fetched = plaid::get_institutions_by_ids(&user, &fetchable).await?;
+    let fetched = plaid::get_institutions_by_ids(&user, &fetchable, Some(plaid::PLAID_FOREGROUND_WAIT_MS)).await?;
 
     if !fetched.is_empty() {
         // Off the latency path: only the next request's read depends on the

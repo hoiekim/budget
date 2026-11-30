@@ -7,9 +7,11 @@
 //! `error_code` of the answer.
 
 use std::sync::{Arc, LazyLock, OnceLock};
+use std::time::Duration;
 
 use futures::future::BoxFuture;
 
+use crate::common::queue::Queue;
 use crate::js::{json_parse, json_stringify, Json};
 use crate::server::alarm::http_client;
 use crate::server::logger;
@@ -59,6 +61,39 @@ pub fn warn_if_not_configured() {
     if !is_plaid_configured() {
         logger::warn("Plaid is not configured. Check env vars.", None, None);
     }
+}
+
+/// Every call made with a [`get_client`] client holds a [`PLAID_QUEUE`] slot
+/// until it settles, so one stalled connection would hold a shared slot
+/// forever. 30 s leaves room for a large `transactionsSync` page while still
+/// handing a stuck slot back.
+pub const PLAID_REQUEST_TIMEOUT_MS: u64 = 30_000;
+
+/// Every Plaid call made with a [`get_client`] client is metered against one
+/// app-level credential shared by every user of the deployment, so their
+/// concurrency is one process-wide budget. Webhook verification, on the
+/// [`get_production_client`] client, stays outside it: Plaid waits on the
+/// webhook's answer meanwhile, and it has a cap of its own.
+pub const PLAID_MAX_INFLIGHT: usize = 8;
+static PLAID_QUEUE: LazyLock<Queue> = LazyLock::new(|| Queue::new(|| 0, 60_000.0).with_max_inflight(PLAID_MAX_INFLIGHT));
+
+/// How long a call made while someone waits on the HTTP response may queue
+/// for a [`PLAID_QUEUE`] slot before it fails with `QueueWaitTimeoutError`.
+///
+/// Only the route knows whether shedding is safe, so it passes this, and only
+/// on a request's first Plaid call: once a call has created state at Plaid,
+/// the calls after it must finish late rather than not at all.
+pub const PLAID_FOREGROUND_WAIT_MS: f64 = 5_000.0;
+
+/// Message for a foreground call shed by [`PLAID_FOREGROUND_WAIT_MS`].
+/// Shedding is expected under load, so routes answer it with a 503 and a warn
+/// log, never an alarm.
+pub const PLAID_BUSY_MESSAGE: &str = "The bank connection service is busy. Please try again shortly.";
+
+/// Whether `error` is a Plaid call that could not get a [`PLAID_QUEUE`] slot
+/// within its wait bound.
+pub fn is_queue_wait_timeout(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<crate::common::queue::QueueWaitTimeoutError>().is_some()
 }
 
 const NOT_CONFIGURED: &str = "Plaid is not configured — refusing to make Plaid API calls";
@@ -133,6 +168,10 @@ pub struct PlaidClient {
     client_id: Option<String>,
     secret: Option<String>,
     transport: Transport,
+    /// Whether its calls go through [`PLAID_QUEUE`], each with a
+    /// [`PLAID_REQUEST_TIMEOUT_MS`] timeout: every client but the one that
+    /// verifies webhooks.
+    gated: bool,
 }
 
 impl std::fmt::Debug for PlaidClient {
@@ -144,8 +183,9 @@ impl std::fmt::Debug for PlaidClient {
 impl PlaidClient {
     /// A client that answers from `transport` instead of the network: the
     /// seam the TypeScript's injected `getClient` dependencies give its tests.
+    /// Its calls go through the shared gate, as theirs do.
     pub fn fake(transport: FakeTransport) -> Self {
-        PlaidClient { base_path: PLAID_PRODUCTION, client_id: None, secret: None, transport: Transport::Fake(transport) }
+        PlaidClient { base_path: PLAID_PRODUCTION, client_id: None, secret: None, transport: Transport::Fake(transport), gated: true }
     }
 
     /// A fake client whose every call is answered at once by `answer`.
@@ -167,12 +207,13 @@ impl PlaidClient {
 
     /// POSTs `body` to `endpoint` (`/link/token/create`) and answers with the
     /// response's data: its parsed JSON, or its text when it is not JSON.
+    /// Outside the shared gate: what [`PlaidClient::call`] does once it has a slot.
     pub async fn request(&self, endpoint: &str, body: &Json) -> Result<Json, PlaidError> {
-        // Inside `in_call_order`, wait for the calls asked for before this one.
-        let _turn = match CALL_ORDER.try_with(Arc::clone) {
-            Ok(order) => Some(order.lock_owned().await),
-            Err(_) => None,
-        };
+        let _turn = take_turn().await;
+        self.send(endpoint, body).await
+    }
+
+    async fn send(&self, endpoint: &str, body: &Json) -> Result<Json, PlaidError> {
         if let Transport::Fake(transport) = &self.transport {
             return transport(endpoint, body).await;
         }
@@ -189,9 +230,12 @@ impl PlaidClient {
         if let Some(secret) = &self.secret {
             request = request.header("PLAID-SECRET", secret);
         }
-        let response = request.body(json_stringify(body)).send().await.map_err(|error| PlaidError::transport(error.to_string()))?;
+        if self.gated {
+            request = request.timeout(Duration::from_millis(PLAID_REQUEST_TIMEOUT_MS));
+        }
+        let response = request.body(json_stringify(body)).send().await.map_err(transport_error)?;
         let status = response.status().as_u16();
-        let text = response.text().await.map_err(|error| PlaidError::transport(error.to_string()))?;
+        let text = response.text().await.map_err(transport_error)?;
         // axios parses a JSON answer and leaves anything else as text.
         let data = json_parse(&text).unwrap_or(Json::String(text));
         if (200..300).contains(&status) {
@@ -201,9 +245,42 @@ impl PlaidClient {
         }
     }
 
-    /// `client.<method>(request)` for a method that answers `response.data`.
+    /// `client.<method>(request)` for a method that answers `response.data`,
+    /// waiting as long as it takes for a shared-gate slot.
     pub(crate) async fn call(&self, endpoint: &str, body: &Json) -> anyhow::Result<Json> {
-        Ok(self.request(endpoint, body).await?)
+        self.call_within(endpoint, body, None).await
+    }
+
+    /// [`PlaidClient::call`], failing with `QueueWaitTimeoutError` when no
+    /// shared-gate slot comes within `max_wait_ms` (`None` waits as long as it
+    /// takes).
+    ///
+    /// Inside `in_call_order` the call takes its turn first and its slot
+    /// second, so the calls of one task, which go one at a time anyway, hold
+    /// one slot between them rather than one each while they wait their turn.
+    pub(crate) async fn call_within(&self, endpoint: &str, body: &Json, max_wait_ms: Option<f64>) -> anyhow::Result<Json> {
+        let _turn = take_turn().await;
+        if !self.gated {
+            return Ok(self.send(endpoint, body).await?);
+        }
+        Ok(PLAID_QUEUE.add(|| self.send(endpoint, body), max_wait_ms).await??)
+    }
+}
+
+/// How a request that got no answer failed, in axios's words where they
+/// differ: the request timeout reads `timeout of 30000ms exceeded`.
+fn transport_error(error: reqwest::Error) -> PlaidError {
+    if error.is_timeout() {
+        return PlaidError::transport(format!("timeout of {PLAID_REQUEST_TIMEOUT_MS}ms exceeded"));
+    }
+    PlaidError::transport(error.to_string())
+}
+
+/// Inside `in_call_order`, waits for the calls asked for before this one.
+async fn take_turn() -> Option<tokio::sync::OwnedMutexGuard<()>> {
+    match CALL_ORDER.try_with(Arc::clone) {
+        Ok(order) => Some(order.lock_owned().await),
+        Err(_) => None,
     }
 }
 
@@ -242,7 +319,7 @@ pub fn get_client(user: Option<&MaskedUser>) -> anyhow::Result<PlaidClient> {
     } else {
         (PLAID_PRODUCTION, env.secret_development.clone())
     };
-    Ok(PlaidClient { base_path, client_id: env.client_id.clone(), secret, transport: Transport::Http })
+    Ok(PlaidClient { base_path, client_id: env.client_id.clone(), secret, transport: Transport::Http, gated: true })
 }
 
 /// A production client, for what needs production credentials (webhook
@@ -267,6 +344,7 @@ pub fn get_production_client() -> anyhow::Result<PlaidClient> {
                 client_id: env.client_id.clone(),
                 secret: env.secret_production.clone(),
                 transport: Transport::Http,
+                gated: false,
             }
         })
         .clone())
@@ -345,6 +423,52 @@ mod tests {
             *log.lock().unwrap(),
             ["start tx#1", "end tx#1", "start inv#1", "end inv#1", "start tx#2", "end tx#2", "start tx#3", "end tx#3"]
         );
+    }
+
+    #[tokio::test]
+    async fn at_most_eight_calls_are_in_flight_and_a_bounded_call_is_shed() {
+        let in_flight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let peak = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let release = Arc::new(tokio::sync::Semaphore::new(0));
+        let transport: FakeTransport = {
+            let (in_flight, peak, release) = (in_flight.clone(), peak.clone(), release.clone());
+            Arc::new(move |_endpoint: &str, _body: &Json| {
+                let (in_flight, peak, release) = (in_flight.clone(), peak.clone(), release.clone());
+                Box::pin(async move {
+                    let now = in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                    peak.fetch_max(now, std::sync::atomic::Ordering::SeqCst);
+                    release.acquire().await.unwrap().forget();
+                    in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    Ok(json!({}))
+                })
+            })
+        };
+        let client = PlaidClient::fake(transport);
+        let calls: Vec<_> = (0..12)
+            .map(|_| {
+                let client = client.clone();
+                tokio::spawn(async move { client.call("/accounts/get", &json!({})).await })
+            })
+            .collect();
+        while in_flight.load(std::sync::atomic::Ordering::SeqCst) < PLAID_MAX_INFLIGHT {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+
+        let error = client.call_within("/link/token/create", &json!({}), Some(20.0)).await.unwrap_err();
+        assert!(is_queue_wait_timeout(&error), "{error}");
+        assert_eq!(error.to_string(), "No queue slot available within 20ms");
+
+        release.add_permits(12);
+        for call in calls {
+            call.await.unwrap().unwrap();
+        }
+        assert_eq!(peak.load(std::sync::atomic::Ordering::SeqCst), PLAID_MAX_INFLIGHT);
+    }
+
+    #[test]
+    fn only_a_queue_wait_timeout_is_a_shed() {
+        assert!(is_queue_wait_timeout(&anyhow::Error::new(crate::common::queue::QueueWaitTimeoutError { waited_ms: 5000.0 })));
+        assert!(!is_queue_wait_timeout(&anyhow::Error::new(PlaidError::transport("timeout of 30000ms exceeded"))));
     }
 
     #[tokio::test]
