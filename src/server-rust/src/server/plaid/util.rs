@@ -168,10 +168,10 @@ pub struct PlaidClient {
     client_id: Option<String>,
     secret: Option<String>,
     transport: Transport,
-    /// Whether its calls go through [`PLAID_QUEUE`], each with a
-    /// [`PLAID_REQUEST_TIMEOUT_MS`] timeout: every client but the one that
-    /// verifies webhooks.
-    gated: bool,
+    /// The gate its calls go through, each with a [`PLAID_REQUEST_TIMEOUT_MS`]
+    /// timeout: [`PLAID_QUEUE`] for every client but the one that verifies
+    /// webhooks, which has none.
+    gate: Option<&'static Queue>,
 }
 
 impl std::fmt::Debug for PlaidClient {
@@ -185,7 +185,7 @@ impl PlaidClient {
     /// seam the TypeScript's injected `getClient` dependencies give its tests.
     /// Its calls go through the shared gate, as theirs do.
     pub fn fake(transport: FakeTransport) -> Self {
-        PlaidClient { base_path: PLAID_PRODUCTION, client_id: None, secret: None, transport: Transport::Fake(transport), gated: true }
+        PlaidClient { base_path: PLAID_PRODUCTION, client_id: None, secret: None, transport: Transport::Fake(transport), gate: Some(&PLAID_QUEUE) }
     }
 
     /// A fake client whose every call is answered at once by `answer`.
@@ -230,7 +230,7 @@ impl PlaidClient {
         if let Some(secret) = &self.secret {
             request = request.header("PLAID-SECRET", secret);
         }
-        if self.gated {
+        if self.gate.is_some() {
             request = request.timeout(Duration::from_millis(PLAID_REQUEST_TIMEOUT_MS));
         }
         let response = request.body(json_stringify(body)).send().await.map_err(transport_error)?;
@@ -260,10 +260,10 @@ impl PlaidClient {
     /// one slot between them rather than one each while they wait their turn.
     pub(crate) async fn call_within(&self, endpoint: &str, body: &Json, max_wait_ms: Option<f64>) -> anyhow::Result<Json> {
         let _turn = take_turn().await;
-        if !self.gated {
-            return Ok(self.send(endpoint, body).await?);
+        match self.gate {
+            None => Ok(self.send(endpoint, body).await?),
+            Some(gate) => Ok(gate.add(|| self.send(endpoint, body), max_wait_ms).await??),
         }
-        Ok(PLAID_QUEUE.add(|| self.send(endpoint, body), max_wait_ms).await??)
     }
 }
 
@@ -319,7 +319,7 @@ pub fn get_client(user: Option<&MaskedUser>) -> anyhow::Result<PlaidClient> {
     } else {
         (PLAID_PRODUCTION, env.secret_development.clone())
     };
-    Ok(PlaidClient { base_path, client_id: env.client_id.clone(), secret, transport: Transport::Http, gated: true })
+    Ok(PlaidClient { base_path, client_id: env.client_id.clone(), secret, transport: Transport::Http, gate: Some(&PLAID_QUEUE) })
 }
 
 /// A production client, for what needs production credentials (webhook
@@ -344,7 +344,7 @@ pub fn get_production_client() -> anyhow::Result<PlaidClient> {
                 client_id: env.client_id.clone(),
                 secret: env.secret_production.clone(),
                 transport: Transport::Http,
-                gated: false,
+                gate: None,
             }
         })
         .clone())
@@ -469,6 +469,42 @@ mod tests {
     fn only_a_queue_wait_timeout_is_a_shed() {
         assert!(is_queue_wait_timeout(&anyhow::Error::new(crate::common::queue::QueueWaitTimeoutError { waited_ms: 5000.0 })));
         assert!(!is_queue_wait_timeout(&anyhow::Error::new(PlaidError::transport("timeout of 30000ms exceeded"))));
+    }
+
+    #[tokio::test]
+    async fn in_call_order_calls_take_their_turn_before_a_slot_so_one_task_holds_one_slot() {
+        // A gate of its own: other tests share `PLAID_QUEUE`, so its slots can't be counted.
+        let gate: &'static Queue = Box::leak(Box::new(Queue::new(|| 0, 60_000.0).with_max_inflight(2)));
+        let started = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Semaphore::new(0));
+        let transport: FakeTransport = {
+            let (started, release) = (started.clone(), release.clone());
+            Arc::new(move |_endpoint: &str, _body: &Json| {
+                let (started, release) = (started.clone(), release.clone());
+                Box::pin(async move {
+                    started.notify_one();
+                    release.acquire().await.unwrap().forget();
+                    Ok(json!({}))
+                })
+            })
+        };
+        let client = PlaidClient { gate: Some(gate), ..PlaidClient::fake(transport) };
+        let call = move |name: &'static str| {
+            let client = client.clone();
+            async move { client.call(name, &json!({})).await.unwrap() }
+        };
+        let both = tokio::spawn(in_call_order(async move { futures::join!(call("/transactions/sync"), call("/investments/transactions/get")) }));
+
+        // The first call is held at Plaid; the second has had every chance to queue.
+        started.notified().await;
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(gate.available_inflight(), Some(1), "the call waiting for its turn must not hold a slot");
+
+        release.add_permits(2);
+        both.await.unwrap();
+        assert_eq!(gate.available_inflight(), Some(2));
     }
 
     #[tokio::test]

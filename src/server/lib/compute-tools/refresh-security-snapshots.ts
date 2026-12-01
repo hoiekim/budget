@@ -246,7 +246,12 @@ const getClosesToWrite = async (
  * steady-state runs at one SELECT total (no polygon calls) and bounds
  * the polygon load to roughly one call per security per day in the
  * limit, instead of paying one round trip per security to decide
- * nothing needs doing.
+ * nothing needs doing. A pass that writes nothing for a security (no
+ * data, an error, or every close rejected by the sanity gate) leaves its
+ * `updated` where it was, so that security is asked again every hour
+ * until a close is written. A ratio rejection ends once the stored seed
+ * ages out of `MAX_SEED_AGE_DAYS`; a ticker that keeps pricing at zero
+ * or less is asked every hour for as long as it is held.
  *
  * Provider-synced securities go through `upsertSecuritiesWithSnapshots`
  * during sync, which writes a snapshot with `updated = CURRENT_TIMESTAMP`

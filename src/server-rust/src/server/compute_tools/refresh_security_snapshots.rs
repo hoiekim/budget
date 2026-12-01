@@ -258,6 +258,12 @@ async fn get_closes_to_write(security: &Json, benchmark: Option<&str>, today: Js
 /// One batched pre-flight read of `snapshots.updated` gates the whole pass:
 /// a security whose snapshot was touched within `REFRESH_SKIP_WINDOW_HOURS`
 /// is skipped, so a steady-state run costs one query and no price call.
+/// A pass that writes nothing for a security (no data, an error, or every
+/// close rejected by the sanity gate) leaves its `updated` where it was, so
+/// that security is asked again every hour until a close is written. A ratio
+/// rejection ends once the stored seed ages out of `MAX_SEED_AGE_DAYS`; a
+/// ticker that keeps pricing at zero or less is asked every hour for as long
+/// as it is held.
 /// Cash-equivalents (`type = 'cash'` or a `CUR:` ticker) are skipped.
 pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result<RefreshSecuritySnapshotsResult> {
     let mut result = RefreshSecuritySnapshotsResult::default();
