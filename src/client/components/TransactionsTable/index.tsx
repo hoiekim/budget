@@ -7,9 +7,13 @@ import "./index.css";
 
 interface Props {
   transactions: (Transaction | InvestmentTransaction | SplitTransaction)[];
+  emptyMessage?: string;
 }
 
-export const TransactionsTable = ({ transactions }: Props) => {
+export const TransactionsTable = ({
+  transactions,
+  emptyMessage = "No transactions in this period.",
+}: Props) => {
   const { data } = useAppContext();
   const { transfers } = data;
 
@@ -52,7 +56,7 @@ export const TransactionsTable = ({ transactions }: Props) => {
       {transactionRows.length ? (
         <div>{transactionRows}</div>
       ) : (
-        <Placeholder>No transactions in this period.</Placeholder>
+        <Placeholder>{emptyMessage}</Placeholder>
       )}
     </div>
   );

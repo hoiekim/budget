@@ -1,23 +1,29 @@
-export const getHitScore = (searchWord: string, document: string) => {
-  if (!searchWord || !document) return 0;
+const FUZZY_SIMILARITY_FLOOR = 0.75;
 
-  const words = document.toLowerCase().split(/\W+/);
-  const search = searchWord.toLowerCase();
+const similarity = (a: string, b: string) =>
+  1 - levenshteinDistance(a, b) / Math.max(a.length, b.length);
 
-  let total = 0;
-  let max = 0;
+/**
+ * Whether `document` matches every whitespace-separated term of `query`.
+ * A term matches when it appears verbatim (case-insensitive) anywhere in
+ * the document, or when it is within one typo per four letters of a
+ * single word of it.
+ *
+ * @example matchesSearch("costco gas", "Costco Gas Station #42") // true
+ * @example matchesSearch("cotsco", "Costco") // false — two edits on six letters
+ */
+export const matchesSearch = (query: string, document: string) => {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return true;
 
-  words.forEach((word) => {
-    const distance = levenshteinDistance(search, word);
-    const maxLength = Math.max(search.length, word.length);
-    const score = 1 - distance / maxLength;
-    total += score;
-    max = Math.max(max, score);
-  });
+  const text = document.toLowerCase();
+  const words = text.split(/\W+/).filter(Boolean);
 
-  const average = total / words.length;
-
-  return (max + average) / 2;
+  return terms.every(
+    (term) =>
+      text.includes(term) ||
+      words.some((word) => similarity(term, word) >= FUZZY_SIMILARITY_FLOOR),
+  );
 };
 
 const levenshteinDistance = (a: string, b: string) => {
