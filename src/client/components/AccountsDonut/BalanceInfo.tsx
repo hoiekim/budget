@@ -1,4 +1,4 @@
-import { DonutData, getDisplayBalance, useAppContext } from "client";
+import { DonutData, getDisplayBalance, isLiabilityAccount, useAppContext } from "client";
 import { Changes } from "client/components";
 
 interface Props {
@@ -32,7 +32,8 @@ export const BalanceInfo = ({
   const previousAmount = donutData.reduce((a, { id }) => {
     const account = accounts.get(id);
     if (!account) return a;
-    return a + getDisplayBalance(balanceData, account, previousDate, today, data.status.isLoading);
+    const value = getDisplayBalance(balanceData, account, previousDate, today, data.status.isLoading);
+    return a + (isLiabilityAccount(account.type) ? -value : value);
   }, 0);
 
   return (

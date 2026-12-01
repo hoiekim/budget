@@ -6,7 +6,12 @@ import {
   InvestmentTransactionSubtype,
 } from "client/common/lib/plaid-enums";
 import { getYearMonthString } from "client/common";
-import { getAccountBalance, getBalanceData, getDisplayBalance } from "./accounts";
+import {
+  getAccountBalance,
+  getBalanceData,
+  getDisplayBalance,
+  isLiabilityAccount,
+} from "./accounts";
 import {
   Account,
   AccountDictionary,
@@ -745,5 +750,21 @@ describe("investment balance history from transactions", () => {
       expect(balanceData.get(DEPOSITORY_ID, new Date("2022-02-15"))).toBeCloseTo(1000, 2);
       expect(balanceData.get(DEPOSITORY_ID, new Date("2022-03-15"))).toBeCloseTo(900, 2);
     });
+  });
+});
+describe("isLiabilityAccount", () => {
+  test("credit and loan are liabilities", () => {
+    expect(isLiabilityAccount(AccountType.Credit)).toBe(true);
+    expect(isLiabilityAccount(AccountType.Loan)).toBe(true);
+  });
+
+  test("depository, investment, brokerage and other are not", () => {
+    const nonLiabilities = [
+      AccountType.Depository,
+      AccountType.Investment,
+      AccountType.Brokerage,
+      AccountType.Other,
+    ].map(isLiabilityAccount);
+    expect(nonLiabilities).toEqual([false, false, false, false]);
   });
 });
