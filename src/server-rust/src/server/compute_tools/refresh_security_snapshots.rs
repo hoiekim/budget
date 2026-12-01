@@ -28,6 +28,8 @@ pub struct RefreshSecuritySnapshotsResult {
     pub empty: i64,
     /// Polygon API or upsert errors.
     pub errors: i64,
+    /// Fetched closes rejected by the write-time sanity gate.
+    pub anomalous: i64,
 }
 
 impl RefreshSecuritySnapshotsResult {
@@ -38,6 +40,7 @@ impl RefreshSecuritySnapshotsResult {
             "cash": self.cash,
             "empty": self.empty,
             "errors": self.errors,
+            "anomalous": self.anomalous,
         }
     }
 }
@@ -148,6 +151,54 @@ fn security_snapshot_of(security: &Json, close: &Close) -> anyhow::Result<Obj> {
 fn shift_day(date: &str, days: i64) -> anyhow::Result<String> {
     let shifted = noon_utc(date).plus_ms(days as f64 * 86_400_000.0);
     Ok(iso(shifted)?.chars().take(10).collect())
+}
+
+/// Maximum single-step close-price move the write-time sanity gate accepts,
+/// as a ratio against the previous close. Generous on purpose: real
+/// volatility and thin instruments never trip a 20x bound. Stored closes are
+/// not split-adjusted, so a large reverse split can trip it; the seed-age
+/// bound below is what lets the gate recover from that.
+pub const MAX_SINGLE_STEP_RATIO: f64 = 20.0;
+
+/// How far before the first fetched trading date a stored close may be and
+/// still seed the gate. An older close, or a wrong one that keeps every
+/// fetched close rejected, ages out of the window and the next fetched close
+/// re-seeds the chain, so a security is never frozen for longer than this.
+pub const MAX_SEED_AGE_DAYS: i64 = 5;
+
+/// Whether a fetched close is implausible: zero or less on its own, or more
+/// than `MAX_SINGLE_STEP_RATIO` away from a positive previous close in either
+/// direction. A previous close of zero or less carries no ratio information,
+/// so no positive close is anomalous against it.
+pub fn is_anomalous_close(fetched: f64, previous: Option<f64>) -> bool {
+    // NaN is not positive either, as `!(fetched > 0)` reads in JS.
+    if fetched.is_nan() || fetched <= 0.0 {
+        return true;
+    }
+    let Some(previous) = previous.filter(|previous| *previous > 0.0) else {
+        return false;
+    };
+    fetched < previous / MAX_SINGLE_STEP_RATIO || fetched > previous * MAX_SINGLE_STEP_RATIO
+}
+
+/// The most recent stored close for a security dated on or after `since`
+/// (`YYYY-MM-DD`), or `None` when it has none in that window.
+async fn get_recent_stored_close(security_id: &str, since: &str) -> anyhow::Result<Option<f64>> {
+    let latest = pool()
+        .query(
+            "SELECT close_price
+     FROM snapshots
+     WHERE security_id = $1
+       AND snapshot_type = 'security'
+       AND close_price IS NOT NULL
+       AND snapshot_date >= $2::date
+       AND (is_deleted IS NULL OR is_deleted = FALSE)
+     ORDER BY snapshot_date DESC
+     LIMIT 1",
+            &[json!(security_id), json!(since)],
+        )
+        .await?;
+    Ok(latest.rows.first().and_then(|row| row.get("close_price")).and_then(Json::as_f64))
 }
 
 /// The date of a security's latest live price snapshot, `YYYY-MM-DD`.
@@ -289,9 +340,38 @@ pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result
             }
         };
 
+        let mut previous = match closes.first().map(|close| close.trading_date.as_str()).filter(|date| !date.is_empty()) {
+            Some(first_trading_date) => get_recent_stored_close(&security_id, &shift_day(first_trading_date, -MAX_SEED_AGE_DAYS)?).await?,
+            None => None,
+        };
+        let mut kept: Vec<&Close> = Vec::new();
+        for close in &closes {
+            if is_anomalous_close(close.price, previous) {
+                result.anomalous += 1;
+                let ticker_symbol = text(security, "ticker_symbol").unwrap_or("");
+                logger::warn(
+                    "refreshActiveSecuritySnapshots: anomalous close rejected",
+                    Some(&crate::ctx! {
+                        "security_id": security_id,
+                        "polygon_ticker": polygon::to_polygon_ticker(ticker_symbol, text(security, "type")),
+                        "tradingDate": close.trading_date,
+                        "fetchedClose": crate::js::num(close.price),
+                        "previousClose": previous.map(crate::js::num).unwrap_or(Json::Null),
+                    }),
+                    None,
+                );
+                continue;
+            }
+            kept.push(close);
+            previous = Some(close.price);
+        }
+        if kept.is_empty() {
+            continue;
+        }
+
         // `upsert_snapshots` reports each row's status instead of failing;
         // a 4xx / 5xx status means the row didn't land.
-        let snapshots: Vec<Obj> = closes.iter().map(|close| security_snapshot_of(security, close)).collect::<anyhow::Result<_>>()?;
+        let snapshots: Vec<Obj> = kept.iter().map(|close| security_snapshot_of(security, close)).collect::<anyhow::Result<_>>()?;
         let upserted = upsert_snapshots(&snapshots).await;
         let failed: Vec<u16> = upserted.iter().filter(|r| r.status >= 400).map(|r| r.status).collect();
         if !failed.is_empty() || upserted.is_empty() {
@@ -299,7 +379,7 @@ pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result
                 "refreshActiveSecuritySnapshots: upsert failed",
                 Some(&crate::ctx! {
                     "security_id": security_id,
-                    "tradingDates": closes.iter().map(|c| c.trading_date.clone()).collect::<Vec<_>>(),
+                    "tradingDates": kept.iter().map(|c| c.trading_date.clone()).collect::<Vec<_>>(),
                     "statuses": failed,
                 }),
                 None,
@@ -328,6 +408,29 @@ mod tests {
         assert!(is_cash(&json!({ "type": "equity", "ticker_symbol": "CUR:USD" })));
         assert!(!is_cash(&json!({ "type": "etf", "ticker_symbol": "VOO" })));
         assert!(!is_cash(&json!({ "type": null, "ticker_symbol": null })));
+    }
+
+    #[test]
+    fn a_close_more_than_twenty_times_away_from_the_previous_one_is_anomalous() {
+        // A 2,000x single-step drop.
+        assert!(is_anomalous_close(27.0, Some(67_890.0)));
+        // Exactly 20x either way is kept; just beyond is not.
+        assert!(!is_anomalous_close(2_000.0, Some(100.0)));
+        assert!(!is_anomalous_close(5.0, Some(100.0)));
+        assert!(is_anomalous_close(2_000.01, Some(100.0)));
+        assert!(is_anomalous_close(4.99, Some(100.0)));
+        assert!(!is_anomalous_close(101.0, Some(100.0)));
+    }
+
+    #[test]
+    fn a_close_of_zero_or_less_is_anomalous_on_its_own_and_no_baseline_judges_nothing() {
+        for fetched in [0.0, -0.0, -5.0, f64::NAN] {
+            assert!(is_anomalous_close(fetched, None), "{fetched}");
+            assert!(is_anomalous_close(fetched, Some(100.0)), "{fetched}");
+        }
+        assert!(!is_anomalous_close(1_000_000.0, None));
+        assert!(!is_anomalous_close(1_000_000.0, Some(0.0)));
+        assert!(!is_anomalous_close(1_000_000.0, Some(-3.0)));
     }
 
     #[test]
