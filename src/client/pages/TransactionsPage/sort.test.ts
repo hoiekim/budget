@@ -6,6 +6,7 @@ import {
   buildSortKey,
   formatSortValue,
   getSearchPool,
+  matchesRowSearch,
   orderRows,
   type OrderingContext,
   type TransactionRow,
@@ -304,61 +305,27 @@ describe("orderRows — the ordering tail both views share", () => {
     makeInvestment("D-1", "2026-02-04", -500),
     makeInvestment("1-1", "2026-02-13", -200),
   ];
-  const noHit = () => 0;
-
   test("the header's date-descending default is applied to investment rows", () => {
-    const sorted = orderRows(
-      rows(),
-      new Map([["date", "descending"]]),
-      makeCtx(),
-      noHit,
-      "",
-    );
+    const sorted = orderRows(rows(), new Map([["date", "descending"]]), makeCtx());
     expect(idsOf(sorted)).toEqual(["a-1", "1-1", "D-1", "o-1"]);
   });
 
   test("date ascending", () => {
-    const sorted = orderRows(rows(), new Map([["date", "ascending"]]), makeCtx(), noHit, "");
+    const sorted = orderRows(rows(), new Map([["date", "ascending"]]), makeCtx());
     expect(idsOf(sorted)).toEqual(["o-1", "D-1", "1-1", "a-1"]);
   });
 
   test("amount descending then ascending give opposite orders", () => {
-    const desc = orderRows(rows(), new Map([["amount", "descending"]]), makeCtx(), noHit, "");
+    const desc = orderRows(rows(), new Map([["amount", "descending"]]), makeCtx());
     expect(idsOf(desc)).toEqual(["a-1", "1-1", "o-1", "D-1"]);
 
-    const asc = orderRows(rows(), new Map([["amount", "ascending"]]), makeCtx(), noHit, "");
+    const asc = orderRows(rows(), new Map([["amount", "ascending"]]), makeCtx());
     expect(idsOf(asc)).toEqual(["D-1", "o-1", "1-1", "a-1"]);
   });
 
   test("with no sortings at all the base order is ascending id, not input order", () => {
-    const sorted = orderRows(rows(), new Map(), makeCtx(), noHit, "");
+    const sorted = orderRows(rows(), new Map(), makeCtx());
     expect(idsOf(sorted)).toEqual(["1-1", "D-1", "a-1", "o-1"]);
-  });
-
-  test("a search re-ranks on top of the column sort", () => {
-    const ctx = makeCtx();
-    const scored = (searchValue: string, row: TransactionRow) =>
-      row.id === "o-1" && searchValue === "match" ? 1 : 0;
-
-    const unsearched = orderRows(rows(), new Map([["date", "descending"]]), ctx, scored, "");
-    expect(idsOf(unsearched)[3]).toBe("o-1");
-
-    const searched = orderRows(rows(), new Map([["date", "descending"]]), ctx, scored, "match");
-    expect(idsOf(searched)[0]).toBe("o-1");
-  });
-
-  test("a search scores each row once, not once per comparison", () => {
-    const scoredRows: TransactionRow[] = [];
-    const counting = (_searchValue: string, row: TransactionRow) => {
-      scoredRows.push(row);
-      return 0;
-    };
-
-    const input = rows();
-    orderRows(input, new Map([["date", "descending"]]), makeCtx(), counting, "match");
-
-    expect(scoredRows).toHaveLength(input.length);
-    expect(new Set(scoredRows).size).toBe(input.length);
   });
 
   test("a split keys its base order on its parent, so it stays with the parent", () => {
@@ -373,15 +340,48 @@ describe("orderRows — the ordering tail both views share", () => {
       account_id: OTHER_ACCOUNT_ID,
     });
 
-    const sorted = orderRows([parentA, parentB, splitOfA], new Map(), ctx, noHit, "");
+    const sorted = orderRows([parentA, parentB, splitOfA], new Map(), ctx);
     expect(idsOf(sorted)).toEqual(["txn-a", "zzz-split", "txn-b"]);
   });
 
   test("the caller's array is not mutated", () => {
     const input = rows();
     const before = idsOf(input);
-    orderRows(input, new Map([["date", "descending"]]), makeCtx(), noHit, "");
+    orderRows(input, new Map([["date", "descending"]]), makeCtx());
     expect(idsOf(input)).toEqual(before);
+  });
+});
+
+describe("search — filters rows, then the column sort orders what is left", () => {
+  const rows = (): TransactionRow[] => [
+    makeInvestment("o-1", "2026-02-03", -300, "Costco Wholesale"),
+    makeInvestment("a-1", "2026-02-17", -100, "Amazon"),
+    makeInvestment("D-1", "2026-02-04", -500, "Costco Gas"),
+    makeInvestment("1-1", "2026-02-13", -200, "Canopy"),
+  ];
+  const search = (query: string, ctx: OrderingContext) =>
+    rows().filter((row) => matchesRowSearch(query, row, ctx));
+
+  test("a query that matches no row leaves no row", () => {
+    expect(search("zzzznomatch", makeCtx())).toEqual([]);
+  });
+
+  test("a query keeps only the rows whose text contains it", () => {
+    expect(idsOf(search("costco", makeCtx())).sort()).toEqual(["D-1", "o-1"]);
+  });
+
+  test("the matches keep the user's column order, not a relevance order", () => {
+    const ctx = makeCtx();
+    const byAmountDesc = orderRows(search("costco", ctx), new Map([["amount", "descending"]]), ctx);
+    expect(idsOf(byAmountDesc)).toEqual(["o-1", "D-1"]);
+
+    const byAmountAsc = orderRows(search("costco", ctx), new Map([["amount", "ascending"]]), ctx);
+    expect(idsOf(byAmountAsc)).toEqual(["D-1", "o-1"]);
+  });
+
+  test("a row matches through its account and institution names", () => {
+    expect(search("fidelity", makeCtx())).toHaveLength(4);
+    expect(search("brokerage canopy", makeCtx()).map((e) => e.id)).toEqual(["1-1"]);
   });
 });
 
