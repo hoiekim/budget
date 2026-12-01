@@ -10,6 +10,8 @@ use serde_json::json;
 use crate::common::date::get_squashed_date_string;
 use crate::common::utils::is_equal;
 use crate::js::{self, JsDate, Json, Obj};
+use crate::server::compute_tools::refresh_security_snapshots::{get_seed_close, is_anomalous_close};
+use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::upsert_accounts;
 use crate::server::postgres::repositories::holdings::{delete_holdings, upsert_holdings};
@@ -209,11 +211,38 @@ fn security_writes(securities: &[Obj], price_date: PriceSnapshotDate) -> Securit
 /// them by ticker on read. Returns the ids of the securities written, so
 /// callers can drop holdings whose security was filtered out here (no ticker
 /// or no close price). An id that is not a string is held as its `String()`.
-pub async fn upsert_securities_with_snapshots(securities: &[Obj], price_date: PriceSnapshotDate) -> HashSet<String> {
-    let writes = security_writes(securities, price_date);
+///
+/// A close the price refresh's sanity gate would reject (zero or less, or more
+/// than 20x from the security's stored close of the last five days) is left
+/// out of the snapshots and logged. The security row is still written, so its
+/// holdings are kept.
+pub async fn upsert_securities_with_snapshots(securities: &[Obj], price_date: PriceSnapshotDate) -> anyhow::Result<HashSet<String>> {
+    let mut writes = security_writes(securities, price_date);
+    let mut snapshots = Vec::with_capacity(writes.snapshots.len());
+    for snapshot in std::mem::take(&mut writes.snapshots) {
+        let security = &snapshot["security"];
+        let security_id = security["security_id"].as_str().unwrap_or_default().to_string();
+        let close_price = security.get("close_price").cloned().unwrap_or(Json::Null);
+        let previous = get_seed_close(&security_id, JsDate::now()).await?;
+        // A close that is not a number is not positive, as in JS.
+        if is_anomalous_close(close_price.as_f64().unwrap_or(f64::NAN), previous) {
+            logger::warn(
+                "upsertSecuritiesWithSnapshots: anomalous close rejected",
+                Some(&crate::ctx! {
+                    "security_id": security_id,
+                    "ticker_symbol": security.get("ticker_symbol").cloned().unwrap_or(Json::Null),
+                    "closePrice": close_price,
+                    "previousClose": previous.map(js::num).unwrap_or(Json::Null),
+                }),
+                None,
+            );
+        } else {
+            snapshots.push(snapshot);
+        }
+    }
     upsert_securities(&writes.securities).await;
-    upsert_snapshots(&writes.snapshots).await;
-    writes.ids
+    upsert_snapshots(&snapshots).await;
+    Ok(writes.ids)
 }
 
 #[cfg(test)]

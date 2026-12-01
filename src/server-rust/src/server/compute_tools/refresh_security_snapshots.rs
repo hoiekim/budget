@@ -204,6 +204,13 @@ async fn get_recent_stored_close(security_id: &str, since: &str) -> anyhow::Resu
     Ok(latest.rows.first().and_then(|row| row.get("close_price")).and_then(Json::as_f64))
 }
 
+/// The stored close the gate judges a new close for `security_id` against:
+/// the newest one dated no more than `MAX_SEED_AGE_DAYS` before `today`, or
+/// `None` when there is none.
+pub async fn get_seed_close(security_id: &str, today: JsDate) -> anyhow::Result<Option<f64>> {
+    get_recent_stored_close(security_id, &shift_day(&get_date_string(today), -MAX_SEED_AGE_DAYS)?).await
+}
+
 /// The date of a security's latest live price snapshot, `YYYY-MM-DD`.
 async fn get_latest_snapshot_date(security_id: &str) -> anyhow::Result<Option<String>> {
     let latest = pool()
@@ -350,7 +357,7 @@ pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result
         };
 
         let mut previous = match closes.first().map(|close| close.trading_date.as_str()).filter(|date| !date.is_empty()) {
-            Some(_) => get_recent_stored_close(&security_id, &shift_day(&get_date_string(today), -MAX_SEED_AGE_DAYS)?).await?,
+            Some(_) => get_seed_close(&security_id, today).await?,
             None => None,
         };
         let mut kept: Vec<&Close> = Vec::new();

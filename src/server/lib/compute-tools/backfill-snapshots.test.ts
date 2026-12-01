@@ -145,7 +145,7 @@ const polygonFromDate = (url: string): string => {
 describe("backfillMonthlySecuritySnapshotsForward", () => {
   test("returns zero counts on empty refs", async () => {
     const result = await backfillMonthlySecuritySnapshotsForward([]);
-    expect(result).toEqual({ filled: 0, skipped: 0, empty: 0, errors: 0 });
+    expect(result).toEqual({ filled: 0, skipped: 0, empty: 0, errors: 0, anomalous: 0 });
     // No DB or polygon traffic on the empty path.
     expect(mockUnsafe).toHaveBeenCalledTimes(0);
     expect(polygonCalls()).toHaveLength(0);

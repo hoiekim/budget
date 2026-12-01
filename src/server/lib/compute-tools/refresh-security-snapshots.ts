@@ -202,6 +202,14 @@ const getRecentStoredClose = async (security_id: string, since: string): Promise
 };
 
 /**
+ * The stored close the gate judges a new close for `security_id` against:
+ * the newest one dated no more than `MAX_SEED_AGE_DAYS` before `today`, or
+ * null when there is none.
+ */
+export const getSeedClose = (security_id: string, today: Date): Promise<number | null> =>
+  getRecentStoredClose(security_id, shiftDay(getDateString(today), -MAX_SEED_AGE_DAYS));
+
+/**
  * The closes to write for a security: the latest trading day's. The
  * benchmark also gets every settled trading day since its last snapshot, or
  * since the static history's last row when it has none, so a window can
@@ -337,7 +345,7 @@ export const refreshActiveSecuritySnapshots = async (now = new Date()): Promise<
 
     const firstTradingDate = closes.data[0]?.tradingDate;
     let previous = firstTradingDate
-      ? await getRecentStoredClose(security_id, shiftDay(getDateString(today), -MAX_SEED_AGE_DAYS))
+      ? await getSeedClose(security_id, today)
       : null;
     const kept: Close[] = [];
     for (const close of closes.data) {

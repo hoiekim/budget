@@ -310,6 +310,59 @@ describe("the scheduled sync of a Plaid item", () => {
     expect(await rowOf(stack, "holdings", `${brokerage}-sync-usd-cash`)).toBeUndefined();
   });
 
+  test("leaves out a security's price snapshot whose close is more than 20x from its stored close, and keeps the security and holding", async () => {
+    const brokerage = "sync-gate-brokerage";
+    const { item_id } = await plaidItem(
+      adminId,
+      "sync-gate",
+      {},
+      {
+        products: ["investments"],
+        accounts: [
+          plaidAccount({
+            account_id: brokerage,
+            name: "Gate Brokerage",
+            type: "investment",
+            subtype: "ira",
+            balances: { available: null, current: 511, iso_currency_code: "USD", limit: null, unofficial_currency_code: null },
+          }),
+        ],
+        holdings: [
+          plaidHolding({ account_id: brokerage, security_id: "sync-gate-jump", quantity: 1, institution_price: 500, institution_value: 500 }),
+          plaidHolding({ account_id: brokerage, security_id: "sync-gate-steady", quantity: 1, institution_price: 11, institution_value: 11 }),
+        ],
+        securities: [
+          plaidSecurity({ security_id: "sync-gate-jump", ticker_symbol: "GJMP", close_price: 500, close_price_as_of: localDay(-1) }),
+          plaidSecurity({ security_id: "sync-gate-steady", ticker_symbol: "GSTD", close_price: 11, close_price_as_of: localDay(-1) }),
+        ],
+      },
+    );
+    // Both stored at 10 two days ago: 500 is 50x that, 11 is not.
+    for (const security_id of ["sync-gate-jump", "sync-gate-steady"]) {
+      await seedSecurity(stack, security_id, { ticker_symbol: security_id === "sync-gate-jump" ? "GJMP" : "GSTD" });
+      await stack.db.insert("snapshots", {
+        snapshot_id: `${security_id}-stored`,
+        snapshot_type: "security",
+        snapshot_date: `${localDay(-2)}T12:00:00Z`,
+        security_id,
+        close_price: 10,
+      });
+    }
+    await unordered(() => stack.restart());
+
+    expect(logged("Synced Plaid item")).toMatchObject({ itemId: item_id });
+    await stack.waitForLog(
+      'upsertSecuritiesWithSnapshots: anomalous close rejected {"security_id":"sync-gate-jump","ticker_symbol":"GJMP","closePrice":500,"previousClose":10}',
+    );
+    const priced = async (security_id: string) =>
+      (await rowsOf(stack, "snapshots", { snapshot_type: "security", security_id })).map((s) => s.snapshot_id).sort();
+    expect(await priced("sync-gate-jump")).toEqual(["sync-gate-jump-stored"]);
+    expect(await priced("sync-gate-steady")).toEqual([`sync-gate-steady-${squashed(localDay(-1))}`, "sync-gate-steady-stored"]);
+    // The rejected close's security and holding are still stored.
+    expect(await rowOf(stack, "securities", "sync-gate-jump")).toMatchObject({ ticker_symbol: "GJMP", close_price: 500 });
+    expect(await rowOf(stack, "holdings", `${brokerage}_sync-gate-jump`)).toMatchObject({ quantity: 1, is_deleted: false });
+  });
+
   test("warns and alarms when Plaid re-issues the id of an account it already has", async () => {
     const { item_id } = await plaidItem(
       adminId,

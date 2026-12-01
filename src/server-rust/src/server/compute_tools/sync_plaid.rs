@@ -733,7 +733,7 @@ pub async fn sync_plaid_accounts_of(item_id: &str, read: anyhow::Result<Option<U
             upsert_accounts_with_snapshots(&user, &accounts, &stored_account_rows).await;
             // Securities first, so holdings never reference a securities row
             // not written yet within the same sync.
-            upsert_securities_with_snapshots(&securities, PriceSnapshotDate::ClosePriceAsOf).await;
+            upsert_securities_with_snapshots(&securities, PriceSnapshotDate::ClosePriceAsOf).await?;
             upsert_and_delete_holdings_with_snapshots(&user, &all_holdings, &stored_holdings).await?;
             anyhow::Ok(accounts)
         };

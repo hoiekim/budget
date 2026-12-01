@@ -93,7 +93,7 @@ pub async fn sync_simple_fin_data(item_id: &str) -> anyhow::Result<Option<SyncSi
     // (no ticker or no close price) are dropped, so no orphan reference is
     // stored.
     let securities: Vec<Obj> = securities.iter().map(into_obj).collect();
-    let upserted_ids = upsert_securities_with_snapshots(&securities, PriceSnapshotDate::SyncTime).await;
+    let upserted_ids = upsert_securities_with_snapshots(&securities, PriceSnapshotDate::SyncTime).await?;
     let mapped_holdings: Vec<Obj> =
         holdings.iter().filter(|h| text_id(h, "security_id").is_some_and(|id| upserted_ids.contains(id))).map(into_obj).collect();
 
