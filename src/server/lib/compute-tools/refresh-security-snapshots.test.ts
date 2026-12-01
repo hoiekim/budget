@@ -607,7 +607,7 @@ describe("refreshActiveSecuritySnapshots sanity gate", () => {
     latestStoredClose = { "sec-btc": { price: 67890.0625, date: "2026-08-31" } };
     setPolygonResponse({ results: [{ c: 27.44, t: Date.UTC(2026, 8, 1) }] });
 
-    const r = await refreshActiveSecuritySnapshots();
+    const r = await refreshActiveSecuritySnapshots(new Date("2026-09-02T12:00:00Z"));
 
     expect(upsertCalls).toHaveLength(0);
     expect(r.anomalous).toBe(1);
@@ -623,7 +623,7 @@ describe("refreshActiveSecuritySnapshots sanity gate", () => {
     latestStoredClose = { "sec-btc": { price: 67890.0625, date: "2026-08-31" } };
     setPolygonResponse({ results: [{ c: 70000, t: Date.UTC(2026, 8, 1) }] });
 
-    const r = await refreshActiveSecuritySnapshots();
+    const r = await refreshActiveSecuritySnapshots(new Date("2026-09-02T12:00:00Z"));
 
     expect(upsertCalls).toHaveLength(1);
     expect(r.anomalous).toBe(0);
@@ -654,7 +654,7 @@ describe("refreshActiveSecuritySnapshots sanity gate", () => {
       ],
     });
 
-    const r = await refreshActiveSecuritySnapshots(NOW);
+    const r = await refreshActiveSecuritySnapshots(new Date("2026-10-10T12:00:00Z"));
 
     const written = upsertCalls.flatMap((c) => c.values.map(String));
     expect(written).toContain(`${BENCHMARK_SECURITY_ID}-20261006`);
@@ -676,7 +676,7 @@ describe("refreshActiveSecuritySnapshots sanity gate", () => {
       ],
     });
 
-    const r = await refreshActiveSecuritySnapshots(NOW);
+    const r = await refreshActiveSecuritySnapshots(new Date("2026-10-10T12:00:00Z"));
 
     const written = upsertCalls.flatMap((c) => c.values.map(String));
     expect(written).toContain(`${BENCHMARK_SECURITY_ID}-20261006`);
@@ -690,15 +690,48 @@ describe("refreshActiveSecuritySnapshots sanity gate", () => {
     latestStoredClose = { "sec-rs": { price: 2, date: "2026-08-31" } };
 
     setPolygonResponse({ results: [{ c: 50, t: Date.UTC(2026, 8, 1) }] });
-    const rejected = await refreshActiveSecuritySnapshots();
+    const rejected = await refreshActiveSecuritySnapshots(new Date("2026-09-02T12:00:00Z"));
     expect(upsertCalls).toHaveLength(0);
     expect(rejected.anomalous).toBe(1);
 
     clearPriceCache();
     clearYahooCache();
     setPolygonResponse({ results: [{ c: 50, t: Date.UTC(2026, 8, 6) }] });
-    const recovered = await refreshActiveSecuritySnapshots();
+    const recovered = await refreshActiveSecuritySnapshots(new Date("2026-09-07T12:00:00Z"));
     expect(upsertCalls).toHaveLength(1);
+    expect(recovered.anomalous).toBe(0);
+    expect(recovered.refreshed).toBe(1);
+  });
+
+  test("a wrong benchmark close ages out though its range always starts the day after it", async () => {
+    recentBySecurity = new Set();
+    latestSnapshotDate = { [BENCHMARK_SECURITY_ID]: "2026-10-05" };
+    latestStoredClose = { [BENCHMARK_SECURITY_ID]: { price: 1, date: "2026-10-05" } };
+    setPolygonResponse({
+      results: [
+        { c: 400, t: Date.UTC(2026, 9, 6) },
+        { c: 401, t: Date.UTC(2026, 9, 7) },
+      ],
+    });
+
+    // Inside the window, the wrong close still rejects the range.
+    const frozen = await refreshActiveSecuritySnapshots(new Date("2026-10-08T12:00:00Z"));
+    expect(upsertCalls).toHaveLength(0);
+    expect(frozen.anomalous).toBe(2);
+
+    // More than five days on, the same range is written.
+    clearPriceCache();
+    clearYahooCache();
+    setPolygonResponse({
+      results: [
+        { c: 400, t: Date.UTC(2026, 9, 6) },
+        { c: 401, t: Date.UTC(2026, 9, 7) },
+      ],
+    });
+    const recovered = await refreshActiveSecuritySnapshots(new Date("2026-10-12T12:00:00Z"));
+    const written = upsertCalls.flatMap((c) => c.values.map(String));
+    expect(written).toContain(`${BENCHMARK_SECURITY_ID}-20261006`);
+    expect(written).toContain(`${BENCHMARK_SECURITY_ID}-20261007`);
     expect(recovered.anomalous).toBe(0);
     expect(recovered.refreshed).toBe(1);
   });

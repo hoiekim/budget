@@ -159,10 +159,13 @@ const getLatestSnapshotDate = async (security_id: string): Promise<string | null
 export const MAX_SINGLE_STEP_RATIO = 20;
 
 /**
- * How far before the first fetched trading date a stored close may be and
- * still seed the gate. An older close, or a wrong one that keeps every
- * fetched close rejected, ages out of the window and the next fetched close
- * re-seeds the chain, so a security is never frozen for longer than this.
+ * How many days before today a stored close may be and still seed the gate.
+ * An older close, or a wrong one that keeps every fetched close rejected,
+ * ages out of the window and the next fetched close re-seeds the chain, so a
+ * security is never frozen for longer than this. The window is counted from
+ * today, not from the first fetched date: the benchmark's range starts the
+ * day after its latest stored close, so a window counted from there would
+ * never let that close age out.
  */
 export const MAX_SEED_AGE_DAYS = 5;
 
@@ -246,7 +249,12 @@ const getClosesToWrite = async (
  * steady-state runs at one SELECT total (no polygon calls) and bounds
  * the polygon load to roughly one call per security per day in the
  * limit, instead of paying one round trip per security to decide
- * nothing needs doing.
+ * nothing needs doing. A pass that writes nothing for a security (no
+ * data, an error, or every close rejected by the sanity gate) leaves its
+ * `updated` where it was, so that security is asked again every hour
+ * until a close is written. A ratio rejection ends once the stored seed
+ * is more than `MAX_SEED_AGE_DAYS` old; a ticker that keeps pricing at
+ * zero or less is asked every hour for as long as it is held.
  *
  * Provider-synced securities go through `upsertSecuritiesWithSnapshots`
  * during sync, which writes a snapshot with `updated = CURRENT_TIMESTAMP`
@@ -329,7 +337,7 @@ export const refreshActiveSecuritySnapshots = async (now = new Date()): Promise<
 
     const firstTradingDate = closes.data[0]?.tradingDate;
     let previous = firstTradingDate
-      ? await getRecentStoredClose(security_id, shiftDay(firstTradingDate, -MAX_SEED_AGE_DAYS))
+      ? await getRecentStoredClose(security_id, shiftDay(getDateString(today), -MAX_SEED_AGE_DAYS))
       : null;
     const kept: Close[] = [];
     for (const close of closes.data) {

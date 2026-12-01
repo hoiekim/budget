@@ -328,4 +328,53 @@ describe("the security price refresh", () => {
     await stack.waitForLog('refreshActiveSecuritySnapshots: anomalous close rejected {"security_id":"sec-zero","polygon_ticker":"ZERO","tradingDate":');
     await stack.waitForLog('"fetchedClose":0,"previousClose":null}');
   });
+
+  test("judges each close against the last close kept, not only the stored one", async () => {
+    // The first start creates the benchmark's row; Polygon has nothing for it yet.
+    const stack = await start();
+    await seedSnapshot(stack, {
+      snapshot_id: "benchmark-VOO-seed",
+      snapshot_type: "security",
+      snapshot_date: `${localDay(-3)}T12:00:00Z`,
+      security_id: "benchmark-VOO",
+      close_price: 1,
+      updated: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+    });
+    // 15 is 15x the stored 1; 300 is exactly 20x the 15 kept before it, but 300x the stored close.
+    stack.upstream.polygon.setTicker("VOO", {
+      bars: [
+        { date: localDay(-2), close: 15 },
+        { date: localDay(-1), close: 300 },
+      ],
+    });
+    await stack.restart();
+
+    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    const closes = await stack.db.query<{ close_price: string }>(
+      "SELECT close_price::text FROM snapshots WHERE security_id = 'benchmark-VOO' AND snapshot_type = 'security' ORDER BY snapshot_date",
+    );
+    expect(closes.map((row) => Number(row.close_price))).toEqual([1, 15, 300]);
+  });
+
+  test("lets a wrong benchmark close age out, though the benchmark's range always starts the day after it", async () => {
+    const stack = await start();
+    // Eight days old: outside the five-day seed window counted from today.
+    await seedSnapshot(stack, {
+      snapshot_id: "benchmark-VOO-wrong",
+      snapshot_type: "security",
+      snapshot_date: `${localDay(-8)}T12:00:00Z`,
+      security_id: "benchmark-VOO",
+      close_price: 1,
+      updated: new Date(Date.now() - 8 * 86_400_000).toISOString(),
+    });
+    // Its range runs from the day after it to yesterday: seven settled days, all about 400x the wrong close.
+    stack.upstream.polygon.setTicker("VOO", { bars: range(1, 7).reverse().map((ago, i) => ({ date: localDay(-ago), close: 400 + i })) });
+    await stack.restart();
+
+    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    const closes = await stack.db.query<{ close_price: string }>(
+      "SELECT close_price::text FROM snapshots WHERE security_id = 'benchmark-VOO' AND snapshot_type = 'security' ORDER BY snapshot_date",
+    );
+    expect(closes.map((row) => Number(row.close_price))).toEqual([1, 400, 401, 402, 403, 404, 405, 406]);
+  });
 });

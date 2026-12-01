@@ -101,6 +101,11 @@ impl Queue {
         }
     }
 
+    /// How many in-flight slots are free, or `None` when concurrency is unbounded.
+    pub fn available_inflight(&self) -> Option<usize> {
+        self.inflight.as_ref().map(Semaphore::available_permits)
+    }
+
     /// Forgets every slot counted so far.
     pub fn reset(&self) {
         self.timestamps.lock().unwrap().clear();
