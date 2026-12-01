@@ -17,7 +17,7 @@ import {
   upsertSecurities,
   upsertSnapshots,
 } from "server";
-import { getSeedClose, isAnomalousClose } from "./refresh-security-snapshots";
+import { getSeedCloses, isAnomalousClose } from "./refresh-security-snapshots";
 
 export const upsertAccountsWithSnapshots = async (
   user: MaskedUser,
@@ -152,23 +152,30 @@ export const upsertSecuritiesWithSnapshots = async (
         date: new Date().toISOString(),
       };
     }
-    const previous = await getSeedClose(newSecurity.security_id, new Date());
-    if (isAnomalousClose(close_price, previous)) {
-      logger.warn("upsertSecuritiesWithSnapshots: anomalous close rejected", {
-        security_id: newSecurity.security_id,
-        ticker_symbol,
-        closePrice: close_price,
-        previousClose: previous,
-      });
-    } else {
-      snapshots.push({ snapshot, security: newSecurity });
-    }
+    snapshots.push({ snapshot, security: newSecurity });
 
     newSecurities.push(newSecurity);
     upsertedIds.add(newSecurity.security_id);
   }
 
+  // Every seed in one query: this runs on every hourly sync, for every item.
+  const seeds = await getSeedCloses(
+    snapshots.map(({ security }) => security.security_id),
+    new Date(),
+  );
+  const kept = snapshots.filter(({ security }) => {
+    const previous = seeds.get(security.security_id) ?? null;
+    if (!isAnomalousClose(security.close_price as number, previous)) return true;
+    logger.warn("upsertSecuritiesWithSnapshots: anomalous close rejected", {
+      security_id: security.security_id,
+      ticker_symbol: security.ticker_symbol,
+      closePrice: security.close_price,
+      previousClose: previous,
+    });
+    return false;
+  });
+
   await upsertSecurities(newSecurities);
-  await upsertSnapshots(snapshots);
+  await upsertSnapshots(kept);
   return upsertedIds;
 };

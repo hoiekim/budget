@@ -10,7 +10,7 @@ use serde_json::json;
 use crate::common::date::get_squashed_date_string;
 use crate::common::utils::is_equal;
 use crate::js::{self, JsDate, Json, Obj};
-use crate::server::compute_tools::refresh_security_snapshots::{get_seed_close, is_anomalous_close};
+use crate::server::compute_tools::refresh_security_snapshots::{get_seed_closes, is_anomalous_close};
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::upsert_accounts;
@@ -218,12 +218,15 @@ fn security_writes(securities: &[Obj], price_date: PriceSnapshotDate) -> Securit
 /// holdings are kept.
 pub async fn upsert_securities_with_snapshots(securities: &[Obj], price_date: PriceSnapshotDate) -> anyhow::Result<HashSet<String>> {
     let mut writes = security_writes(securities, price_date);
+    // Every seed in one query: this runs on every hourly sync, for every item.
+    let ids: Vec<String> = writes.snapshots.iter().map(|s| js::to_js_string(&s["security"]["security_id"])).collect();
+    let seeds = get_seed_closes(&ids, JsDate::now()).await?;
     let mut snapshots = Vec::with_capacity(writes.snapshots.len());
     for snapshot in std::mem::take(&mut writes.snapshots) {
         let security = &snapshot["security"];
-        let security_id = security["security_id"].as_str().unwrap_or_default().to_string();
+        let security_id = js::to_js_string(&security["security_id"]);
         let close_price = security.get("close_price").cloned().unwrap_or(Json::Null);
-        let previous = get_seed_close(&security_id, JsDate::now()).await?;
+        let previous = seeds.get(&security_id).copied();
         // A close that is not a number is not positive, as in JS.
         if is_anomalous_close(close_price.as_f64().unwrap_or(f64::NAN), previous) {
             logger::warn(

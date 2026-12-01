@@ -211,6 +211,35 @@ pub async fn get_seed_close(security_id: &str, today: JsDate) -> anyhow::Result<
     get_recent_stored_close(security_id, &shift_day(&get_date_string(today), -MAX_SEED_AGE_DAYS)?).await
 }
 
+/// [`get_seed_close`] for many securities in one query: each id that has a
+/// seed, mapped to it.
+pub async fn get_seed_closes(security_ids: &[String], today: JsDate) -> anyhow::Result<std::collections::HashMap<String, f64>> {
+    let mut seeds = std::collections::HashMap::new();
+    if security_ids.is_empty() {
+        return Ok(seeds);
+    }
+    let ids = Json::Array(security_ids.iter().map(|id| json!(id)).collect());
+    let latest = pool()
+        .query(
+            "SELECT DISTINCT ON (security_id) security_id, close_price
+     FROM snapshots
+     WHERE security_id = ANY($1::text[])
+       AND snapshot_type = 'security'
+       AND close_price IS NOT NULL
+       AND snapshot_date >= $2::date
+       AND (is_deleted IS NULL OR is_deleted = FALSE)
+     ORDER BY security_id, snapshot_date DESC",
+            &[ids, json!(shift_day(&get_date_string(today), -MAX_SEED_AGE_DAYS)?)],
+        )
+        .await?;
+    for row in &latest.rows {
+        if let (Some(id), Some(close)) = (row.get("security_id").and_then(Json::as_str), row.get("close_price").and_then(Json::as_f64)) {
+            seeds.insert(id.to_string(), close);
+        }
+    }
+    Ok(seeds)
+}
+
 /// The date of a security's latest live price snapshot, `YYYY-MM-DD`.
 async fn get_latest_snapshot_date(security_id: &str) -> anyhow::Result<Option<String>> {
     let latest = pool()
