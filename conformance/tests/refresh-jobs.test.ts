@@ -355,4 +355,26 @@ describe("the security price refresh", () => {
     );
     expect(closes.map((row) => Number(row.close_price))).toEqual([1, 15, 300]);
   });
+
+  test("lets a wrong benchmark close age out, though the benchmark's range always starts the day after it", async () => {
+    const stack = await start();
+    // Eight days old: outside the five-day seed window counted from today.
+    await seedSnapshot(stack, {
+      snapshot_id: "benchmark-VOO-wrong",
+      snapshot_type: "security",
+      snapshot_date: `${localDay(-8)}T12:00:00Z`,
+      security_id: "benchmark-VOO",
+      close_price: 1,
+      updated: new Date(Date.now() - 8 * 86_400_000).toISOString(),
+    });
+    // Its range runs from the day after it to yesterday: seven settled days, all about 400x the wrong close.
+    stack.upstream.polygon.setTicker("VOO", { bars: range(1, 7).reverse().map((ago, i) => ({ date: localDay(-ago), close: 400 + i })) });
+    await stack.restart();
+
+    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    const closes = await stack.db.query<{ close_price: string }>(
+      "SELECT close_price::text FROM snapshots WHERE security_id = 'benchmark-VOO' AND snapshot_type = 'security' ORDER BY snapshot_date",
+    );
+    expect(closes.map((row) => Number(row.close_price))).toEqual([1, 400, 401, 402, 403, 404, 405, 406]);
+  });
 });

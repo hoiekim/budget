@@ -160,10 +160,13 @@ fn shift_day(date: &str, days: i64) -> anyhow::Result<String> {
 /// bound below is what lets the gate recover from that.
 pub const MAX_SINGLE_STEP_RATIO: f64 = 20.0;
 
-/// How far before the first fetched trading date a stored close may be and
-/// still seed the gate. An older close, or a wrong one that keeps every
-/// fetched close rejected, ages out of the window and the next fetched close
-/// re-seeds the chain, so a security is never frozen for longer than this.
+/// How many days before today a stored close may be and still seed the gate.
+/// An older close, or a wrong one that keeps every fetched close rejected,
+/// ages out of the window and the next fetched close re-seeds the chain, so a
+/// security is never frozen for longer than this. The window is counted from
+/// today, not from the first fetched date: the benchmark's range starts the
+/// day after its latest stored close, so a window counted from there would
+/// never let that close age out.
 pub const MAX_SEED_AGE_DAYS: i64 = 5;
 
 /// Whether a fetched close is implausible: zero or less on its own, or more
@@ -261,9 +264,9 @@ async fn get_closes_to_write(security: &Json, benchmark: Option<&str>, today: Js
 /// A pass that writes nothing for a security (no data, an error, or every
 /// close rejected by the sanity gate) leaves its `updated` where it was, so
 /// that security is asked again every hour until a close is written. A ratio
-/// rejection ends once the stored seed ages out of `MAX_SEED_AGE_DAYS`; a
-/// ticker that keeps pricing at zero or less is asked every hour for as long
-/// as it is held.
+/// rejection ends once the stored seed is more than `MAX_SEED_AGE_DAYS` old;
+/// a ticker that keeps pricing at zero or less is asked every hour for as
+/// long as it is held.
 /// Cash-equivalents (`type = 'cash'` or a `CUR:` ticker) are skipped.
 pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result<RefreshSecuritySnapshotsResult> {
     let mut result = RefreshSecuritySnapshotsResult::default();
@@ -347,7 +350,7 @@ pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result
         };
 
         let mut previous = match closes.first().map(|close| close.trading_date.as_str()).filter(|date| !date.is_empty()) {
-            Some(first_trading_date) => get_recent_stored_close(&security_id, &shift_day(first_trading_date, -MAX_SEED_AGE_DAYS)?).await?,
+            Some(_) => get_recent_stored_close(&security_id, &shift_day(&get_date_string(today), -MAX_SEED_AGE_DAYS)?).await?,
             None => None,
         };
         let mut kept: Vec<&Close> = Vec::new();
