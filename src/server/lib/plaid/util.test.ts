@@ -66,17 +66,28 @@ describe("handlePlaidSyncError", () => {
     expect(mockUpsertItems).not.toHaveBeenCalled();
   });
 
-  it("stays silent on ignorable codes", () => {
+  it("stays silent on ignorable codes on the investment paths", () => {
     const item = makeItem();
     const { plaidError, outcome } = handlePlaidSyncError(
       plaidFailure("NO_INVESTMENT_ACCOUNTS"),
-      baseOpts(item),
+      { ...baseOpts(item), logLabel: "holdings", unsupportedMessage: "Holdings not supported for item" },
     );
 
     expect(outcome).toBe("ignorable");
     expect(plaidError?.error_code).toBe("NO_INVESTMENT_ACCOUNTS");
     expect(mockUpsertItems).not.toHaveBeenCalled();
     expect(mockUpdateItemStatus).not.toHaveBeenCalled();
+  });
+
+  it("treats an ignorable code as a failure on the per-item paths", () => {
+    const item = makeItem();
+    const { outcome } = handlePlaidSyncError(
+      plaidFailure("NO_INVESTMENT_ACCOUNTS", PlaidErrorType.ItemError),
+      { ...baseOpts(item), warnOnLoginRequired: true },
+    );
+
+    expect(outcome).toBe("failed");
+    expect(mockUpdateItemStatus).toHaveBeenCalledTimes(1);
   });
 
   it("escalates an ItemError failure to BAD", () => {

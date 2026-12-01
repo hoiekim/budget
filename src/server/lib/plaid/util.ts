@@ -145,9 +145,9 @@ export const ignorable_error_codes = new Set(["NO_INVESTMENT_ACCOUNTS"]);
  *   the item's available_products; the caller decides whether the item is
  *   still pushed (holdings: no; investment transactions: only if a page
  *   already succeeded).
- * - `"ignorable"`: an error code in `ignorable_error_codes` — nothing was
- *   logged and nothing escalated; the caller carries on (investment
- *   transactions keeps paging).
+ * - `"ignorable"`: an error code in `ignorable_error_codes` on an
+ *   investment path — nothing was logged and nothing escalated; the caller
+ *   carries on (investment transactions keeps paging).
  * - `"failed"`: anything else, including ITEM_LOGIN_REQUIRED and transport
  *   errors with no Plaid payload — logged, escalated when it is an
  *   ItemError, and the caller pushes the item carrying the plaidError.
@@ -163,10 +163,10 @@ export interface HandlePlaidSyncErrorOptions {
    */
   logLabel: string;
   /**
-   * Exact info message for the PRODUCTS_NOT_SUPPORTED recovery. Only
-   * callers that recover from it pass this — the per-item sync paths
-   * (accounts, transactions) do not special-case the code, so for them
-   * it falls through to the `"failed"` branch exactly as before.
+   * Exact info message for the PRODUCTS_NOT_SUPPORTED recovery, passed by
+   * the investment paths only. It also enables the `ignorable_error_codes`
+   * short-circuit, which is investment-specific; without it both codes
+   * fall through to the `"failed"` branch.
    */
   unsupportedMessage?: string;
   /**
@@ -180,14 +180,11 @@ export interface HandlePlaidSyncErrorOptions {
 }
 
 /**
- * Shared handling for the four Plaid sync catch blocks (see #949):
- * extracts the Plaid error payload, recovers from PRODUCTS_NOT_SUPPORTED
- * (log + strip Investments + persist), skips ignorable codes silently,
- * logs the failure, and escalates ItemErrors to BAD. The caller keeps
- * ownership of what happens next — push, break, return, or keep paging —
- * because that differs per site and is the part that must not be shared.
- * Behavior at each site is unchanged; the branching above is the union
- * of the four original blocks.
+ * Extracts the Plaid error payload, recovers from PRODUCTS_NOT_SUPPORTED
+ * (log + strip Investments + persist), skips ignorable codes silently on
+ * the investment paths, logs the failure, and escalates ItemErrors to BAD.
+ * The caller decides what happens next — push, break, return, or keep
+ * paging.
  */
 export const handlePlaidSyncError = (
   error: unknown,
@@ -217,7 +214,7 @@ export const handlePlaidSyncError = (
     return { plaidError, outcome: "unsupported" };
   }
 
-  if (errorCode && ignorable_error_codes.has(errorCode)) {
+  if (unsupportedMessage && errorCode && ignorable_error_codes.has(errorCode)) {
     return { plaidError, outcome: "ignorable" };
   }
 
