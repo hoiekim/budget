@@ -1,0 +1,2185 @@
+{
+  "day": {
+    "local": "2026-12-02",
+    "utc": "2026-12-02"
+  },
+  "requests": [
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "alice"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/transfers",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 100,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-12",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-p1-out",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-p1-out",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-sav",
+                "account_owner": null,
+                "amount": -100,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-12",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-p1-in",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-p1-in",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 200,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-02",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-p2-out",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-p2-out",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-sav",
+                "account_owner": null,
+                "amount": -200,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-09",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-p2-in",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-p2-in",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 300.5,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-p3-out",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": true,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-p3-out",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-sav",
+                "account_owner": null,
+                "amount": -300.5,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-p3-in",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": true,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-p3-in",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 400,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-13",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-p4-out",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-p4-out",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-sav",
+                "account_owner": null,
+                "amount": -400,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-11",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-p4-in",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-p4-in",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 3,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "alice"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 3,
+      "request": "GET /api/transfers",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "pair_id": "<uuid>",
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 500,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-02",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-held",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-held",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "bob-sav",
+                "account_owner": null,
+                "amount": -500,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-02",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction bob-holder",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "bob-holder",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 300,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-out",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-out",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "bob-sav",
+                "account_owner": null,
+                "amount": -300,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction bob-in",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "bob-in",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 400,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-12",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction x-～",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "x-～",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "bob-sav",
+                "account_owner": null,
+                "amount": -400,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-12",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction x-😀",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "x-😀",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 600,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-shared",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-shared",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-sav",
+                "account_owner": null,
+                "amount": -600,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-partner",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-partner",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 3,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "bob"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 3,
+      "request": "GET /api/transfers",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "pair_id": "<uuid>",
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 500,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-02",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-held",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-held",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "bob-sav",
+                "account_owner": null,
+                "amount": -500,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-02",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction bob-holder",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "bob-holder",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 300,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-out",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-out",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "bob-sav",
+                "account_owner": null,
+                "amount": -300,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction bob-in",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "bob-in",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 400,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-12",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction x-～",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "x-～",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "bob-sav",
+                "account_owner": null,
+                "amount": -400,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-12",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction x-😀",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "x-😀",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "pair_id": "<uuid>",
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 600,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-shared",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-shared",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-sav",
+                "account_owner": null,
+                "amount": -600,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Transaction alice-partner",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-partner",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 3,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "carol"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 3,
+      "request": "GET /api/transfers",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    }
+  ],
+  "upstream": {
+    "server 0 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 0 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 0 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 1 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 1 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 1 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 2 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 2 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 2 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 3 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 3 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 3 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 4 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 4 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 4 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 5 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 5 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 5 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ]
+  }
+}

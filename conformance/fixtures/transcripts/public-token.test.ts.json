@@ -1,0 +1,1869 @@
+{
+  "day": {
+    "local": "2026-12-02",
+    "utc": "2026-12-02"
+  },
+  "requests": [
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "admin"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "token-partner"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=manual",
+      "status": 401,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Not authenticated.",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Missing required parameter: provider",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Parameter provider cannot be empty",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=%20%20",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Parameter provider cannot be empty",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid&provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Parameter provider must be a single value, not an array",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=carrier_pigeon",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request has wrong type of provider",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=PLAID",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request has wrong type of provider",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=%20plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request has wrong type of provider",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/events",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "text/event-stream",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "x-accel-buffering": "no",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": ": connected\n\nid: <epoch-ms>\nevent: connected\ndata: {}\n\nid: <epoch-ms>\nevent: accounts-updated\ndata: {\"originTabId\":\"connecting-tab\"}\n\n"
+    },
+    {
+      "server": 0,
+      "request": "GET /api/events",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "text/event-stream",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "x-accel-buffering": "no",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": ": connected\n\nid: <epoch-ms>\nevent: connected\ndata: {}\n\nid: <epoch-ms>\nevent: accounts-updated\ndata: {\"originTabId\":\"connecting-tab\"}\n\n"
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "item": {
+            "available_products": [],
+            "institution_id": null,
+            "item_id": "<uuid>",
+            "provider": "simple_fin",
+            "status": "ok"
+          }
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "item": {
+            "available_products": [],
+            "institution_id": null,
+            "item_id": "<uuid>",
+            "provider": "simple_fin",
+            "status": "ok"
+          }
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=simple_fin",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 1,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "admin"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 1,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Request body has wrong type of public_token",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 1,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Plaid integration is not configured",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "item": {
+            "available_products": [],
+            "institution_id": "ins_token",
+            "item_id": "item-<uuid>",
+            "provider": "plaid",
+            "status": "ok"
+          }
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "item": {
+            "available_products": [
+              "transactions",
+              "investments"
+            ],
+            "institution_id": "ins_both",
+            "item_id": "item-<uuid>",
+            "provider": "plaid",
+            "status": "ok"
+          }
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "item": {
+            "available_products": [
+              "transactions",
+              "investments"
+            ],
+            "institution_id": "ins_unsupported",
+            "item_id": "item-<uuid>",
+            "provider": "plaid",
+            "status": "ok"
+          }
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "demo"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "item": {
+            "available_products": [],
+            "institution_id": "ins_demo",
+            "item_id": "item-<uuid>",
+            "provider": "plaid",
+            "status": "ok"
+          }
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 500,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Internal server error",
+        "status": "error"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "token-manual-solo"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/events",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "text/event-stream",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "x-accel-buffering": "no",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": ": connected\n\nid: <epoch-ms>\nevent: connected\ndata: {}\n\nid: <epoch-ms>\nevent: accounts-updated\ndata: {\"originTabId\":\"manual-tab\"}\n\n"
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=manual",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Manual item already exists for the user",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=manual",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Manual item already exists for the user",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=manual",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Manual item already exists for the user",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=manual",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Manual item already exists for the user",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=manual",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Manual item already exists for the user",
+        "status": "failed"
+      }
+    }
+  ],
+  "upstream": {
+    "server 0 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 0 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 0 → bridge.simplefin.test": [
+      {
+        "body": {
+          "body": "",
+          "headers": {
+            "authorization": "Basic dG9rZW4tdXNlcjp0b2tlbi1zZWNyZXQ="
+          }
+        },
+        "call": "GET /simplefin/accounts",
+        "search": "start-date=<epoch-s:day 20776>&end-date=<epoch-s:day 20790>&pending=1"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {
+            "authorization": "Basic <token>=="
+          }
+        },
+        "call": "GET /simplefin/accounts",
+        "search": "start-date=<epoch-s:day 20776>&end-date=<epoch-s:day 20790>&pending=1"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {
+            "authorization": "Basic <token>"
+          }
+        },
+        "call": "GET /simplefin/accounts",
+        "search": "start-date=<epoch-s:day 20776>&end-date=<epoch-s:day 20790>&pending=1"
+      }
+    ],
+    "server 0 → claim.simplefin.test": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "POST /claim/<uuid>",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "POST /claim/<uuid>",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "POST /claim/<uuid>",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "POST /claim/<uuid>",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "POST /claim/<uuid>",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "POST /claim/<uuid>",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "POST /claim/<uuid>",
+        "search": ""
+      }
+    ],
+    "server 0 → discord.com": [
+      {
+        "body": {
+          "body": {
+            "embeds": [
+              {
+                "color": 16711680,
+                "description": "**Error:** SimpleFin token exchange failed: 403 Forbidden",
+                "timestamp": "<timestamp>",
+                "title": "🚨 Budget Server Error: Route Error: POST /public-token"
+              }
+            ]
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /api/webhooks/conformance/token",
+        "search": ""
+      }
+    ],
+    "server 0 → production.plaid.com": [
+      {
+        "body": {
+          "body": {
+            "public_token": "public-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/public_token/exchange",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /accounts/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>",
+            "end_date": "2026-12-02",
+            "options": {
+              "count": 100,
+              "offset": 0
+            },
+            "start_date": "2026-11-18"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /investments/transactions/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /accounts/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /investments/holdings/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /transactions/sync",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "public_token": "public-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/public_token/exchange",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>",
+            "end_date": "2026-12-02",
+            "options": {
+              "count": 100,
+              "offset": 0
+            },
+            "start_date": "2026-11-18"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /investments/transactions/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /accounts/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /investments/holdings/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /transactions/sync",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "public_token": "public-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/public_token/exchange",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "public_token": "public-production-unknown"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/public_token/exchange",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "public_token": "public-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/public_token/exchange",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/get",
+        "search": ""
+      }
+    ],
+    "server 0 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 0 → sandbox.plaid.com": [
+      {
+        "body": {
+          "body": {
+            "public_token": "public-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-sandbox"
+          }
+        },
+        "call": "POST /item/public_token/exchange",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-sandbox"
+          }
+        },
+        "call": "POST /accounts/get",
+        "search": ""
+      }
+    ],
+    "server 1 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 1 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 1 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ]
+  }
+}

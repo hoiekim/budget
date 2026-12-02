@@ -33,3 +33,6 @@ GEMINI.md
 
 # Rust build output
 /target
+
+# Conformance run transcripts
+/conformance/.transcripts

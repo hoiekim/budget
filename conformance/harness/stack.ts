@@ -19,6 +19,7 @@ import {
 } from "./config";
 import { ApiClient } from "./client";
 import { Database } from "./postgres";
+import { callerTestFile, flush, record } from "./transcript";
 import { UpstreamHub } from "./upstreams/hub";
 import { FakeIssuer } from "./upstreams/issuer";
 import { DISCORD_WEBHOOK_URL, FakeDiscord } from "./upstreams/discord";
@@ -43,12 +44,10 @@ export interface StackOptions {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The test file a call came from, from the stack; its database is named after it. */
-const callerTestFile = (): string => {
-  const stack = new Error().stack ?? "";
-  const match = /\/conformance\/tests\/([^\s:)]+\.test\.ts)/.exec(stack);
-  return match ? match[1] : "unknown";
-};
+const fileStackCounts = new Map<string, number>();
+
+/** Request headers of the server's upstream calls that go into the transcript. */
+const UPSTREAM_HEADERS = ["authorization", "plaid-client-id", "plaid-secret", "x-real-ip", "content-type"];
 
 export class Stack {
   readonly logs: string[] = [];
@@ -66,10 +65,13 @@ export class Stack {
   private process: ReturnType<typeof Bun.spawn> | null = null;
   private env: Record<string, string> = {};
   private stopped = false;
+  private upstreamRecorded = 0;
 
   private constructor(
     readonly db: Database,
     hub: UpstreamHub,
+    private readonly file: string,
+    private readonly index: number,
   ) {
     this.upstream = {
       hub,
@@ -84,8 +86,10 @@ export class Stack {
   }
 
   static async start(options: StackOptions = {}, file = callerTestFile()): Promise<Stack> {
+    const index = fileStackCounts.get(file) ?? 0;
+    fileStackCounts.set(file, index + 1);
     const [db, hub] = await Promise.all([Database.create(file.replace(/\.test\.ts$/, "")), UpstreamHub.start()]);
-    const stack = new Stack(db, hub);
+    const stack = new Stack(db, hub, file, index);
     try {
       stack.port = await serverPort();
       stack.env = stack.buildEnv(options);
@@ -222,7 +226,7 @@ export class Stack {
 
   /** A client with no session. */
   anonymous(): ApiClient {
-    return new ApiClient(this.origin);
+    return new ApiClient(this.origin, this.file, this.index);
   }
 
   /** A client signed in with a password; by default as the seeded `admin`. */
@@ -265,10 +269,33 @@ export class Stack {
     }
   }
 
+  /** Copies the upstream calls made since the last call into the transcript. */
+  private recordUpstream(): void {
+    const { requests } = this.upstream.hub;
+    for (const request of requests.slice(this.upstreamRecorded)) {
+      const headers: Record<string, string> = {};
+      for (const name of UPSTREAM_HEADERS) if (request.headers[name] !== undefined) headers[name] = request.headers[name];
+      record(this.file, {
+        kind: "upstream",
+        stack: this.index,
+        host: request.host,
+        method: request.method,
+        path: request.path,
+        search: request.search,
+        body: { headers, body: request.json ?? request.body },
+        ...(request.unordered === undefined ? {} : { unordered: request.unordered }),
+        at: request.at,
+      });
+    }
+    this.upstreamRecorded = requests.length;
+  }
+
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
     await this.kill();
+    this.recordUpstream();
+    flush(this.file);
     this.upstream.issuer.stop();
     await this.upstream.hub.stop();
     await this.db.drop();

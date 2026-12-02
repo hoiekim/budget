@@ -467,7 +467,9 @@ describe("reconnecting with the last id seen", () => {
     const tip = plus(base, 3);
     const covered = `: connected\n\n${event(tip, "w3")}${opening(tip).slice(13)}`;
     for (const id of [`${plus(base, 2)}.9`, `${plus(base, 2)}abc`, `  ${plus(base, 2)}`, `+${plus(base, 2)}`]) {
-      expect(await reconnect(client, { query: { "last-event-id": id } })).toBe(covered);
+      // Kept out of the transcript: the id sits in the request's own URL, run together with other
+      // characters, where the normalization cannot tell it from text that should be the same.
+      expect(await reconnect(client, { query: { "last-event-id": id }, noCompare: true })).toBe(covered);
     }
   });
 });
@@ -523,7 +525,8 @@ describe("the cap on open streams", () => {
     await opened[0].close();
     const reopened = await stack.waitFor(
       async () => {
-        const attempt = await openEventStream(client);
+        // Kept out of the transcript: how many attempts it takes is a matter of timing.
+        const attempt = await openEventStream(client, { noCompare: true });
         streams.push(attempt);
         if (attempt.status === 200) return attempt;
         await attempt.json();

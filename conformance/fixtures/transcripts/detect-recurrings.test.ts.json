@@ -1,0 +1,5140 @@
+{
+  "day": {
+    "local": "2026-12-02",
+    "utc": "2026-12-02"
+  },
+  "requests": [
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "alice"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/recurrings",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "cadence": "annual",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "domain",
+            "merchant_name": "Domain",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2024-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Domain",
+                "name": "Domain purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-domain-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2025-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Domain",
+                "name": "Domain purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-domain-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Domain",
+                "name": "Domain purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-domain-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "biweekly",
+            "is_income": true,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "payroll",
+            "merchant_name": "Payroll",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": -2000,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-16",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Payroll",
+                "name": "Payroll purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-pay-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": -2000,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-30",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Payroll",
+                "name": "Payroll purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-pay-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": -2000,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-13",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Payroll",
+                "name": "Payroll purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-pay-2",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": -2000,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-27",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Payroll",
+                "name": "Payroll purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-pay-3",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "housing",
+            "merchant_name": "Housing",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 3900,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-08-29",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Housing",
+                "name": "Housing purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-rent-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 3900,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-28",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Housing",
+                "name": "Housing purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-rent-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 3900,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-28",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Housing",
+                "name": "Housing purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-rent-2",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 3900,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-27",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Housing",
+                "name": "Housing purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-rent-3",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "manual db bkrg",
+            "merchant_name": "Manual DB-Bkrg 01/03",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 9,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-02",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Manual DB-Bkrg 01/03",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-posted-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 9,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-02",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Manual DB-Bkrg 02/03",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-posted-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 9,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-01",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Manual DB-Bkrg 03/03",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-posted-2",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 9,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-12-01",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": null,
+                "name": "Manual DB-Bkrg 04/03",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-posted-3",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "marketplace",
+            "merchant_name": "Marketplace",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 30,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-21",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Marketplace",
+                "name": "Marketplace purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-buy-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 30,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-21",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Marketplace",
+                "name": "Marketplace purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-buy-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 30,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-20",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Marketplace",
+                "name": "Marketplace purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-buy-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "netflix",
+            "merchant_name": "NETFLIX.COM",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 15.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-24",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "NETFLIX.COM",
+                "name": null,
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-netflix-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 15.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-24",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "NETFLIX.COM",
+                "name": null,
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-netflix-3",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 15.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-08-25",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Netflix 8665795717",
+                "name": null,
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-netflix-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 15.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-25",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Netflix",
+                "name": null,
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-netflix-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": true,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "marketplace",
+            "merchant_name": "Marketplace",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": -50,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-18",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Marketplace",
+                "name": "Marketplace purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-sale-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": -50,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-18",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Marketplace",
+                "name": "Marketplace purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-sale-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": -50,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-17",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Marketplace",
+                "name": "Marketplace purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-sale-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "quarterly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "insurance",
+            "merchant_name": "Insurance",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 300,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-05-14",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Insurance",
+                "name": "Insurance purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-insurance-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 300,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-08-13",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Insurance",
+                "name": "Insurance purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-insurance-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 300,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-12",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Insurance",
+                "name": "Insurance purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-insurance-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "semiannual",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "car reg",
+            "merchant_name": "Car Reg",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 150,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2025-11-01",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Car Reg",
+                "name": "Car Reg purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-car-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 150,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-05-03",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Car Reg",
+                "name": "Car Reg purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-car-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 150,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-02",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Car Reg",
+                "name": "Car Reg purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-car-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "weekly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "gym",
+            "merchant_name": "Gym",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 25,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-08",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Gym",
+                "name": "Gym purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-gym-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 25,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-15",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Gym",
+                "name": "Gym purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-gym-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 25,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Gym",
+                "name": "Gym purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-gym-2",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "alice-chk",
+                "account_owner": null,
+                "amount": 25,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-29",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Gym",
+                "name": "Gym purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "alice-gym-3",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 2,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "carol"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 2,
+      "request": "GET /api/recurrings",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": "<uuid>",
+              "category_id": "<uuid>"
+            },
+            "merchant_key": "revived confirmed",
+            "merchant_name": "Revived Confirmed",
+            "recurring_id": "<uuid>",
+            "splits": [
+              {
+                "amount": 5,
+                "label": {
+                  "budget_id": "<uuid>",
+                  "category_id": null
+                }
+              }
+            ],
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 20,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": "<uuid>",
+                  "category_confidence": 1,
+                  "category_id": "<uuid>",
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Revived Confirmed",
+                "name": "Revived Confirmed purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rc-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 20,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": "<uuid>",
+                  "category_confidence": 1,
+                  "category_id": "<uuid>",
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Revived Confirmed",
+                "name": "Revived Confirmed purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rc-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 20,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": "<uuid>",
+                  "category_confidence": 1,
+                  "category_id": "<uuid>",
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Revived Confirmed",
+                "name": "Revived Confirmed purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rc-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "confirmed few",
+            "merchant_name": "Confirmed Few",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 18,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-08-24",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Confirmed Few",
+                "name": "Confirmed Few purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-cf-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 18,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Confirmed Few",
+                "name": "Confirmed Few purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-cf-1",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "holder",
+            "merchant_name": "Holder",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 13,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Shared Charge",
+                "name": "Shared Charge purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sh-3",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 14,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Too Held",
+                "name": "Too Held purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-th-2",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 15,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Refresh Held",
+                "name": "Refresh Held purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rh-3",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 18,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Confirmed Few",
+                "name": "Confirmed Few purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-cf-2",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 18,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Confirmed Few",
+                "name": "Confirmed Few purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-cf-3",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 19,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Suggested Few",
+                "name": "Suggested Few purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sf-2",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 19,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Suggested Few",
+                "name": "Suggested Few purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sf-3",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "refresh held",
+            "merchant_name": "Refresh Held",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 15,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-08-24",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Refresh Held",
+                "name": "Refresh Held purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rh-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 15,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Refresh Held",
+                "name": "Refresh Held purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rh-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 15,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Refresh Held",
+                "name": "Refresh Held purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rh-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "revived suggested",
+            "merchant_name": "Old name",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 16,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Revived Suggested",
+                "name": "Revived Suggested purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rs-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 16,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Revived Suggested",
+                "name": "Revived Suggested purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rs-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 16,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Revived Suggested",
+                "name": "Revived Suggested purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-rs-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "same co",
+            "merchant_name": "Same Co",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Same Co",
+                "name": "Same Co purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-same-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Same Co",
+                "name": "Same Co purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-same-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Same Co",
+                "name": "Same Co purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-same-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "shared charge",
+            "merchant_name": "Shared Charge",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 13,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-08-24",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Shared Charge",
+                "name": "Shared Charge purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sh-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 13,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Shared Charge",
+                "name": "Shared Charge purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sh-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 13,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Shared Charge",
+                "name": "Shared Charge purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sh-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "suggested co",
+            "merchant_name": "Custom name",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 11,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-08-24",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Suggested Co",
+                "name": "Suggested Co purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sc-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 11,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Suggested Co",
+                "name": "Suggested Co purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sc-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 11,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Suggested Co",
+                "name": "Suggested Co purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sc-2",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "carol-chk",
+                "account_owner": null,
+                "amount": 11,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Suggested Co",
+                "name": "Suggested Co purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "carol-sc-3",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 3,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "dave"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 3,
+      "request": "GET /api/recurrings",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": "<uuid>",
+              "category_id": "<uuid>"
+            },
+            "merchant_key": "netflix",
+            "merchant_name": "Netflix",
+            "recurring_id": "<uuid>",
+            "splits": [
+              {
+                "amount": 3,
+                "label": {
+                  "budget_id": "<uuid>",
+                  "category_id": null
+                }
+              }
+            ],
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 15.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-04",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": "<uuid>",
+                  "category_confidence": 1,
+                  "category_id": "<uuid>",
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Netflix",
+                "name": "Netflix purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-netflix-3",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 15.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-07-25",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Netflix",
+                "name": "Netflix purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-netflix-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 15.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-08-24",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Netflix",
+                "name": "Netflix purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-netflix-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 15.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-23",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Netflix",
+                "name": "Netflix purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-netflix-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": "<uuid>",
+              "category_id": "<uuid>"
+            },
+            "merchant_key": "spotify",
+            "merchant_name": "Spotify",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 9.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-08-29",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": "<uuid>",
+                  "category_confidence": 1,
+                  "category_id": "<uuid>",
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Spotify",
+                "name": "Spotify purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-spotify-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 9.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-09-28",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": "<uuid>",
+                  "category_confidence": 1,
+                  "category_id": "<uuid>",
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Spotify",
+                "name": "Spotify purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-spotify-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 9.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-28",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": "<uuid>",
+                  "category_confidence": 1,
+                  "category_id": "<uuid>",
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Spotify",
+                "name": "Spotify purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-spotify-2",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 9.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-27",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Spotify",
+                "name": "Spotify purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-spotify-3",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "gym",
+            "merchant_name": "Gym",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 25,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-24",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Gym",
+                "name": "Gym purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-gym-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 25,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-12-01",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Gym",
+                "name": "Gym purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-gym-1",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "new owner llc",
+            "merchant_name": "New Owner LLC",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 40,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-10-13",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "New Owner LLC",
+                "name": "New Owner LLC purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-owner-0",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "monthly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "other holder",
+            "merchant_name": "Other Holder",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "suggested",
+            "transactions": [
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 15.99,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Netflix",
+                "name": "Netflix purchase",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-netflix-4",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "weekly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "corner bakery",
+            "merchant_name": "Corner Bakery",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-29",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Bakery Holdings Inc.",
+                "name": "POS CORNER BAKERY ANYTOWN 0412",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-bakery-3",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-08",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Corner Bakery",
+                "name": "POS CORNER BAKERY ANYTOWN",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-bakery-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-15",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Corner Bakery",
+                "name": "POS CORNER BAKERY ANYTOWN",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-bakery-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 12,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Corner Bakery",
+                "name": "POS CORNER BAKERY ANYTOWN",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-bakery-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          },
+          {
+            "cadence": "weekly",
+            "is_income": false,
+            "label": {
+              "budget_id": null,
+              "category_id": null
+            },
+            "merchant_key": "old bakery",
+            "merchant_name": "Old Bakery",
+            "recurring_id": "<uuid>",
+            "splits": [],
+            "status": "confirmed",
+            "transactions": [
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 7,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-08",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Old Bakery",
+                "name": "POS OLD BAKERY",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-old-0",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 7,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-15",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Old Bakery",
+                "name": "POS OLD BAKERY",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-old-1",
+                "unofficial_currency_code": null
+              },
+              {
+                "account_id": "dave-chk",
+                "account_owner": null,
+                "amount": 7,
+                "authorized_date": null,
+                "authorized_datetime": null,
+                "category": null,
+                "category_id": null,
+                "date": "2026-11-22",
+                "datetime": null,
+                "is_deleted": false,
+                "iso_currency_code": null,
+                "label": {
+                  "budget_id": null,
+                  "category_confidence": null,
+                  "category_id": null,
+                  "memo": null
+                },
+                "location": {
+                  "address": null,
+                  "city": null,
+                  "country": null,
+                  "lat": null,
+                  "lon": null,
+                  "postal_code": null,
+                  "region": null,
+                  "store_number": null
+                },
+                "merchant_name": "Old Bakery",
+                "name": "POS OLD BAKERY",
+                "payment_channel": null,
+                "payment_meta": {
+                  "by_order_of": null,
+                  "payee": null,
+                  "payer": null,
+                  "payment_method": null,
+                  "payment_processor": null,
+                  "ppd_id": null,
+                  "reason": null,
+                  "reference_number": null
+                },
+                "pending": false,
+                "pending_transaction_id": null,
+                "source": "plaid",
+                "transaction_code": null,
+                "transaction_id": "dave-old-2",
+                "unofficial_currency_code": null
+              }
+            ],
+            "updated": "<timestamp>"
+          }
+        ],
+        "status": "success"
+      }
+    }
+  ],
+  "upstream": {
+    "server 0 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 0 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 0 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 1 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 1 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 1 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 2 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 2 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 2 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 3 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 3 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 3 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 4 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 4 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 4 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ]
+  }
+}

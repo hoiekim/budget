@@ -224,6 +224,13 @@ const created = (snapshot_id: string, security_id: string, institution_price: nu
 const post = <T = { snapshot_id: string; security_id: string; institution_price?: number | null; institution_value?: number | null }>(client: ApiClient, body: unknown, options: RequestOptions = {}) =>
   client.post<T>("/snapshots/holding", body, options);
 
+/**
+ * A security the server mints from a lookup gets a random five-digit id, so
+ * an answer that carries one is kept out of the transcript; the
+ * test still asserts its shape and everything stored under it.
+ */
+const MINTS_AN_ID: RequestOptions = { noCompare: true };
+
 describe("a caller without a session", () => {
   test("is refused on every route, and nothing is changed", async () => {
     const owner = await person("anon");
@@ -540,7 +547,7 @@ describe("POST /snapshots/holding creates", () => {
         bars: months.filter((_, i) => i !== 1).map((m, i) => ({ date: m.asked, close: 100 + i })),
       });
       stack.upstream.yahoo.setTicker(symbol, { bars: [{ date: months[1].asked, close: 55.5 }] });
-      const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol.toLowerCase(), quantity: 4, institution_value: 400, snapshot_date: localDay(from) });
+      const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol.toLowerCase(), quantity: 4, institution_value: 400, snapshot_date: localDay(from) }, MINTS_AN_ID);
       expect(result.json.status).toBe("success");
       const { security_id } = result.body;
       expect(security_id).toMatch(/^[0-9a-f]{5}$/);
@@ -564,7 +571,7 @@ describe("POST /snapshots/holding creates", () => {
 
       // The next post finds the security stored: no lookup, and the backfill skips every month it has.
       // With no price given, it takes the latest close on or before its date: the first month's.
-      const again = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 5, snapshot_date: localDay(from) });
+      const again = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 5, snapshot_date: localDay(from) }, MINTS_AN_ID);
       expect(again.json).toEqual(created(result.body.snapshot_id, security_id, 100, 500));
       expect(await storedSnapshot(result.body.snapshot_id)).toMatchObject({ quantity: 5, institution_price: 100, institution_value: 500 });
       expect(stack.upstream.polygon.about(symbol, "detail")).toHaveLength(1);
@@ -582,7 +589,7 @@ describe("POST /snapshots/holding creates", () => {
         detail: { name: "Gated Fund", currency_name: "usd" },
         bars: months.map((m, i) => ({ date: m.asked, close: closes[i] })),
       });
-      const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 1, snapshot_date: localDay(from) });
+      const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 1, snapshot_date: localDay(from) }, MINTS_AN_ID);
       expect(result.json.status).toBe("success");
       const { security_id } = result.body;
 
@@ -610,7 +617,7 @@ describe("POST /snapshots/holding creates", () => {
         [shortName, "Only Short", "GBP"],
         [bare, bare, "USD"],
       ] as const) {
-        const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 1, snapshot_date: today });
+        const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 1, snapshot_date: today }, MINTS_AN_ID);
         expect([symbol, result.json.status]).toEqual([symbol, "success"]);
         const { security_id } = result.body;
         expect(withoutStamps(await storedRow(stack, "securities", security_id))).toEqual(lookedUpSecurity(security_id, symbol, name, currency));
@@ -662,7 +669,7 @@ describe("POST /snapshots/holding creates", () => {
       const symbol = ticker("WIDE");
       stack.upstream.polygon.setTicker(symbol, { detail: { name: "N".repeat(300), currency_name: "usd" } });
       const today = localDay(new Date());
-      const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 1, snapshot_date: today });
+      const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 1, snapshot_date: today }, MINTS_AN_ID);
       expect(result.json.status).toBe("success");
       const { security_id, snapshot_id } = result.body;
       // The security write failed and was logged; the snapshot and holding name it all the same.
@@ -867,7 +874,7 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
     // A ticker Polygon knows is looked up and stored.
     const symbol = ticker("NEWT");
     stack.upstream.polygon.setTicker(symbol, { detail: { name: "New Ticker Fund", currency_name: "cad" } });
-    const result = await post(owner.client, { snapshot_id, ticker_symbol: symbol, quantity: 1 });
+    const result = await post(owner.client, { snapshot_id, ticker_symbol: symbol, quantity: 1 }, MINTS_AN_ID);
     expect(result.json.status).toBe("success");
     expect(withoutStamps(await storedRow(stack, "securities", result.body.security_id))).toEqual(lookedUpSecurity(result.body.security_id, symbol, "New Ticker Fund", "CAD"));
     // An update starts no backfill.
@@ -1085,7 +1092,7 @@ describe("with Polygon's rate gate on", () => {
     // Dated next year, so neither post starts a backfill that would queue behind the gate.
     const later = `${new Date().getFullYear() + 1}-01-15`;
     // The first lookup takes the minute's one slot.
-    const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: first, quantity: 1, snapshot_date: later });
+    const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: first, quantity: 1, snapshot_date: later }, MINTS_AN_ID);
     expect(result.json.status).toBe("success");
     expect(urlsOf(gated.upstream.polygon.about(first))).toEqual([detailUrl(first)]);
     const started = Date.now();

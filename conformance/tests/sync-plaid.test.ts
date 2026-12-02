@@ -49,7 +49,7 @@ beforeAll(async () => {
   stack = await startStack();
   adminId = await stack.userId("admin");
   ({ kid } = stack.upstream.plaid.addWebhookKey("sync-plaid-key"));
-  // The cash security every inferred cash holding is of, with a fixed id.
+  // The cash security every inferred cash holding is of, with a fixed id the transcript can name.
   await seedSecurity(stack, "sync-usd-cash", { ticker_symbol: "USD", name: "US Dollar Cash", type: "cash", close_price: "1" });
 });
 afterAll(() => stack.stop());
@@ -84,6 +84,16 @@ const plaidItem = async (user_id: string, item_id: string, row: Row = {}, plaid:
 
 /** The Plaid calls made from `from` on, as `[host, path, body]`. */
 const callsSince = (from: number) => stack.upstream.plaid.seen().slice(from).map((r) => [r.host, r.path, r.json]);
+
+/**
+ * Runs `run` as an `unordered` window. The Bun server, whose answers the
+ * fixtures were first recorded from, asked for an item's accounts and holdings
+ * at once, then for its transactions and investment transactions at once, and
+ * each pair reached Plaid in either order (a new connection through the proxy
+ * can lose to one opened a moment later), so these calls are compared as a
+ * set; the tests assert the order that is fixed.
+ */
+const unordered = <T>(run: () => Promise<T>): Promise<T> => stack.upstream.hub.unordered(run);
 
 const byJson = (a: unknown, b: unknown) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
 
@@ -149,7 +159,7 @@ describe("the scheduled sync of a Plaid item", () => {
       added: [plaidTransaction({ transaction_id: "sync-full-tx-2", account_id: checking, date: localDay(-2), authorized_date: null, pending: true })],
     });
     const from = stack.upstream.plaid.seen().length;
-    await stack.restart();
+    await unordered(() => stack.restart());
 
     // The accounts and holdings, then the transactions pages and the investment transactions,
     // each transactions page after the one before has answered.
@@ -267,7 +277,7 @@ describe("the scheduled sync of a Plaid item", () => {
     await seedAccount(stack, adminId, item_id, { account_id: brokerage, type: "investment", subtype: "ira", balances_current: "800" });
     await seedSecurity(stack, "sync-again-sold", { ticker_symbol: "SOLD" });
     await seedHolding(stack, adminId, brokerage, "sync-again-sold", { holding_id: `${brokerage}_sync-again-sold` });
-    await stack.restart();
+    await unordered(() => stack.restart());
 
     expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 6, transactionsUpdated: 0 });
     // An item without an institution files its accounts under "unknown".
@@ -339,7 +349,7 @@ describe("the scheduled sync of a Plaid item", () => {
         close_price: 10,
       });
     }
-    await stack.restart();
+    await unordered(() => stack.restart());
 
     expect(logged("Synced Plaid item")).toMatchObject({ itemId: item_id });
     await stack.waitForLog(
@@ -433,7 +443,7 @@ describe("Plaid's errors during the scheduled sync", () => {
       stack.upstream.plaid.fail(endpoint, { error_code: "ITEM_LOGIN_REQUIRED" }, { accessToken: access_token });
     }
     const from = stack.upstream.plaid.seen().length;
-    await stack.restart();
+    await unordered(() => stack.restart());
     expectPhases(
       callsSince(from).map(([, path]) => [path]),
       [
@@ -470,7 +480,7 @@ describe("Plaid's errors during the scheduled sync", () => {
   test("an item without investment accounts is not an error; one whose investments Plaid doesn't support loses the product", async () => {
     // No investment account: Plaid answers NO_INVESTMENT_ACCOUNTS, which the sync ignores.
     const quiet = await plaidItem(adminId, "sync-no-investments", { available_products: ["investments"] }, { accounts: [plaidAccount()] });
-    await stack.restart();
+    await unordered(() => stack.restart());
     expect(stack.logs.some((line) => line.includes("Failed to get holdings data") && line.includes(quiet.item_id))).toBe(false);
     expect(await rowOf(stack, "items", quiet.item_id)).toMatchObject({ status: "ok", available_products: ["investments"] });
     await stack.db.query("UPDATE items SET is_deleted = TRUE");
@@ -483,7 +493,7 @@ describe("Plaid's errors during the scheduled sync", () => {
       { accounts: [plaidAccount({ account_id: "sync-unsupported-brokerage", type: "investment", subtype: "brokerage" })] },
     );
     stack.upstream.plaid.fail("/investments/transactions/get", { error_code: "PRODUCTS_NOT_SUPPORTED" }, { accessToken: access_token });
-    await stack.restart();
+    await unordered(() => stack.restart());
     await stack.waitFor(async () => !((await rowOf(stack, "items", item_id))?.available_products as string[]).includes("investments"), {
       what: "the product dropped",
     });
@@ -548,7 +558,7 @@ describe("a scheduled sync that fails", () => {
     const from = stack.upstream.plaid.seen().length;
     // Deleting the holding Plaid no longer reports fails.
     await withWritesBroken(stack, "holdings", { event: "UPDATE", when: "NEW.is_deleted = TRUE", mode: "raise" }, () =>
-      stack.restart(),
+      unordered(() => stack.restart()),
     );
     const message = "conformance: refused";
     expectPhases(
@@ -727,7 +737,7 @@ describe("a transactions sync", () => {
       stack.upstream.plaid.addSyncPage(access_token, { added: [plaidTransaction({ transaction_id: `sync-pages-tx-${page}`, account_id: brokerage })] });
     }
     const from = stack.upstream.plaid.seen().length;
-    expect(await syncViaWebhook(item_id)).toEqual({ itemId: item_id, added: 4, modified: 0, removed: 0 });
+    expect(await unordered(() => syncViaWebhook(item_id))).toEqual({ itemId: item_id, added: 4, modified: 0, removed: 0 });
     const calls = callsSince(from);
     expect(calls.filter(([, path]) => path === "/transactions/sync").map(([, , body]) => body)).toEqual([
       { access_token },

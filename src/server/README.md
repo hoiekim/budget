@@ -108,13 +108,18 @@ derived from a request, the database or an upstream answer.
 
 Pure logic gets unit tests beside it (`#[cfg(test)]`). Everything reachable
 over HTTP is covered by `conformance/` instead: see `conformance/README.md`.
+Its fixtures (`conformance/fixtures/transcripts/`) hold every answer the
+server gave the suite, so a change in what it answers shows as a fixture
+diff, which is written with `bun run test:conformance:update-fixtures` and
+reviewed as a behaviour change.
 
 ## Where it differs from the TypeScript server
 
 Everything the conformance suite exercises answered the same on both servers
-while they ran side by side. The differences below were known and left in
-place. Each is either something Rust's types or libraries cannot express, or
-a quirk of Bun's runtime rather than of the TypeScript.
+while they ran side by side, and the suite's fixtures are those answers. The
+differences below were known and left in place. Each is either something
+Rust's types or libraries cannot express, or a quirk of Bun's runtime rather
+than of the TypeScript.
 
 - **Numbers past the double range in a request body** (`1e999`). Bun's
   `JSON.parse` reads them as `Infinity`; `serde_json::Value` cannot hold a

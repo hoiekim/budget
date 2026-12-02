@@ -43,7 +43,7 @@ const closes = (
   ticker: string,
   from: string,
   to: string,
-  options: { headers?: Record<string, string> } = {},
+  options: { noCompare?: boolean; headers?: Record<string, string> } = {},
 ): Promise<ApiResult<Closes>> => client.get<Closes>("/daily-closes", { query: { ticker, from, to }, ...options });
 
 /** What the route answers when the lookup itself worked out, whatever it found. */
@@ -60,11 +60,12 @@ let users = 0;
 const newUser = async (stack: Stack): Promise<ApiClient> => (await createUserClient(stack, `closes-${++users}`)).client;
 
 /**
- * Asks again until the background fetch has landed and bars come back.
- * While it runs the answer is "still loading", which costs the user nothing.
+ * Asks again, outside the transcript, until the background fetch has landed
+ * and bars come back. While it runs the answer is "still loading", which
+ * costs the user nothing; how many times it is asked is a matter of timing.
  */
 const untilLoaded = (stack: Stack, client: ApiClient, ticker: string, from: string, to: string, timeoutMs = 15_000) =>
-  stack.waitFor(async () => "bars" in (await closes(client, ticker, from, to)).body, {
+  stack.waitFor(async () => "bars" in (await closes(client, ticker, from, to, { noCompare: true })).body, {
     timeoutMs,
     what: `the background fetch of ${ticker}`,
   });

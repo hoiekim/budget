@@ -7,9 +7,10 @@ Discord, the identity provider) replaced by a fake. The server has no
 test-only code: it is started the way production starts it.
 
 ```bash
-bun run test:conformance                 # builds the server, then runs every file
+bun run test:conformance                 # builds the server, runs every file, compares with the fixtures
+bun run test:conformance:update-fixtures # the same, writing the fixtures instead of comparing
 bun conformance/run.ts tests/login.test.ts --tz America/Los_Angeles
-cd conformance && bun test --timeout 30000 tests/login.test.ts   # one file, directly (after `cargo build`)
+cd conformance && bun test --timeout 30000 tests/login.test.ts   # one file, directly (after `cargo build`), not compared
 ```
 
 It needs a PostgreSQL the run may create databases in (default
@@ -40,9 +41,16 @@ names a server binary to test in place of `target/debug/budget-server`.
 - **`harness/postgres.ts`** — `stack.db.query/one/insert/rows` on the
   server's own database: seed what no endpoint creates, assert what a request
   stored.
+- **`harness/transcript.ts`, `harness/normalize.ts`** — every exchange, and
+  every upstream call the server made, is recorded per test file into
+  `conformance/.transcripts/<file>.json` (git-ignored), with generated values
+  masked. See [Fixtures](#fixtures).
+- **`fixtures.ts`** — compares each transcript with the file's committed
+  fixture, `fixtures/transcripts/<file>.json`, and writes the fixtures on
+  `--update-fixtures`. `run.ts` runs it after the tests.
 - **`fixtures/schema.json`** — the schema a server start creates, which
-  `tests/schema.test.ts` compares the database with. It is edited by hand,
-  in the same commit as the schema change.
+  `tests/schema.test.ts` compares the database with. `--update-fixtures`
+  writes it too.
 
 ## Writing tests
 
@@ -74,15 +82,87 @@ Rules that keep the suite the same on any machine:
 - Do not write down the test process's own address. Where the host has IPv6
   the servers see `::ffff:127.0.0.1`, where it has not `127.0.0.1`; ask
   `loopbackAddress()`.
+- Mark an exchange whose answer is inherently different per run with
+  `noCompare: true` so it is left out of the transcript; say why in a comment.
+- Wrap a request whose upstream calls the server starts at once, and which
+  reach the upstream in no fixed order, in `stack.upstream.hub.unordered(() => …)`:
+  the calls that arrived meanwhile are then compared as a set, per host. Use
+  it only where the order is racy, and say why in a comment.
 - Wait for background effects with `stack.waitFor(() => …)` or
   `stack.waitForLog(…)`, never with a fixed sleep.
+- Run a new or changed test file with `--update-fixtures`, and read its
+  fixture's diff before committing it: it is everything the server answered,
+  including what no assertion checks.
+
+## Fixtures
+
+`fixtures/transcripts/<file>.json` holds what the server answered to one test
+file: each request (`"METHOD /path"`, and which of the file's servers it went
+to), the answer's status, headers and body, and, per server and upstream
+host, every call the server made. A run compares its transcripts with them
+and fails on any difference, printed field by field with the fixture's value
+and the run's. A test file without a fixture fails, and so does a fixture
+without a test file.
+
+So a fixture is a record of behaviour, like an assertion that covers every
+field: **a change to one is a change in what the server answers, and is
+reviewed as one.** When it is meant, write the fixtures again and commit them
+with the change:
+
+```bash
+bun run test:conformance:update-fixtures                     # every file; also removes fixtures of deleted files
+bun conformance/run.ts tests/login.test.ts --update-fixtures # one file's fixture only
+bun conformance/run.ts --tz America/Los_Angeles --update-fixtures
+```
+
+Fixtures are written only from a run whose tests pass, and only where an
+answer changed: the rest of the file keeps its bytes. A run with a test name
+filter (`-t`) is neither compared nor written, since it records part of a
+file.
+
+What is normalized, so a fixture holds the same bytes on any machine:
+
+- values the run generates, as before: UUIDs, `…Z` timestamps, API keys,
+  tokens and JWTs, ports, epoch milliseconds within three days of the request
+  (`<epoch-ms>`), and epoch seconds, kept only to the day (`<epoch-s:day N>`);
+- the test process's address as the server reads it (`<loopback>`);
+- order: object keys, arrays of objects (sorted by what they hold besides
+  their dates, then by the rest), and the calls of one `unordered` window.
+
+Dates are kept, with the day the fixture was recorded (`"day"`, in the run's
+zone and in UTC; an exchange recorded after midnight carries its own). The
+tests mix dates they write literally with dates derived from the day they
+run (yesterday, the 15th of three months ago, January six years ago), in the
+same fields and even one URL, so no placeholder could tell them apart. The
+comparison reads both days instead: a date in the run matches the fixture's
+when it is equal, or the fixture's moved by exactly the days, months or years
+between the fixture's day and the run's (in the run's zone or in UTC). On the
+day a fixture was written only equality is left, and a date that is off by
+anything else still fails. A test whose answers would differ by the day in
+any other way, such as a rate computed from a series that ends last month,
+is written so they do not (see `monthsThroughLastMonth` in
+`tests/refresh-jobs.test.ts`).
+
+Some answers differ by time zone: the server names the day of an instant in
+its local time, so one given at UTC midnight (`2026-03`, `…T00:00:00Z`) falls
+on the day before in Los Angeles, and with it a snapshot's id or a day it asks
+prices for. CI runs the suite in UTC and in America/Los_Angeles, so where a file's answers in
+Los Angeles differ from its UTC fixture, that zone has its own fixture under
+`fixtures/transcripts/zones/America/Los_Angeles/`. `--update-fixtures` writes
+those for the zone it runs in, so a change that reaches them is written in
+both zones.
 
 ## Pinned behaviours
 
+The fixtures were recorded from this server, and checked to be the answers
+the Bun server (the reference this one was ported from) gave to the same
+tests. So they pin what clients have always been answered; together with
+the assertions, they are what a change to the server is measured against.
+
 Where the server does something that looks like a bug, the suite pins what
-it does, so the behaviour clients see changes only on purpose. Each test that
-pins one says so in a comment above it. Fixing one means changing the server
-and that test together.
+it does too, so the behaviour clients see changes only on purpose. Each test
+that pins one says so in a comment above it. Fixing one means changing the
+server, that test and its fixture together.
 
 | Behaviour | Pinned in |
 |---|---|

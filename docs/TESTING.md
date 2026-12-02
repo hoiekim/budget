@@ -33,11 +33,19 @@ over HTTP is covered by `conformance/`: one suite that starts a real server
 faked.
 
 ```bash
-bun run test:conformance        # builds the server, then runs the suite
+bun run test:conformance                  # builds the server, runs the suite, compares with the fixtures
+bun run test:conformance:update-fixtures  # writes the fixtures from the run instead
 ```
 
+Besides its assertions, the suite records everything the server answered and
+every call it made upstream, and compares that with the committed fixtures
+(`conformance/fixtures/transcripts/`), so a change in any field fails it,
+asserted or not. A fixture diff is a change in what the server answers: when
+it is meant, write the fixtures again and commit them with it.
+
 It needs a local PostgreSQL and is not part of `bun run test`. See
-`conformance/README.md` for how it works and how to write its tests.
+`conformance/README.md` for how it works, how the fixtures are kept the same
+on any day and in any time zone, and how to write its tests.
 
 ## Writing Tests
 

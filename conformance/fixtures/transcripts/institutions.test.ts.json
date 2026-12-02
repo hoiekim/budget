@@ -1,0 +1,5314 @@
+{
+  "day": {
+    "local": "2026-12-02",
+    "utc": "2026-12-02"
+  },
+  "requests": [
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "admin"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_anon%2Cins_missing",
+      "status": 401,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Not authenticated.",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_anon%2Cins_missing",
+      "status": 401,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Not authenticated.",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Missing required parameter: ids",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?id=ins_1",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Missing required parameter: ids",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_1&ids=ins_2",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Parameter ids must be a single value, not an array",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Parameter ids cannot be empty",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=%20%09",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Parameter ids cannot be empty",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_cap_0%2Cins_cap_1%2Cins_cap_2%2Cins_cap_3%2Cins_cap_4%2Cins_cap_5%2Cins_cap_6%2Cins_cap_7%2Cins_cap_8%2Cins_cap_9%2Cins_cap_10%2Cins_cap_11%2Cins_cap_12%2Cins_cap_13%2Cins_cap_14%2Cins_cap_15%2Cins_cap_16%2Cins_cap_17%2Cins_cap_18%2Cins_cap_19%2Cins_cap_20%2Cins_cap_21%2Cins_cap_22%2Cins_cap_23%2Cins_cap_24%2Cins_cap_25%2Cins_cap_26%2Cins_cap_27%2Cins_cap_28%2Cins_cap_29%2Cins_cap_30%2Cins_cap_31%2Cins_cap_32%2Cins_cap_33%2Cins_cap_34%2Cins_cap_35%2Cins_cap_36%2Cins_cap_37%2Cins_cap_38%2Cins_cap_39%2Cins_cap_40%2Cins_cap_41%2Cins_cap_42%2Cins_cap_43%2Cins_cap_44%2Cins_cap_45%2Cins_cap_46%2Cins_cap_47%2Cins_cap_48%2Cins_cap_49%2Cins_cap_50%2Cins_cap_51%2Cins_cap_52%2Cins_cap_53%2Cins_cap_54%2Cins_cap_55%2Cins_cap_56%2Cins_cap_57%2Cins_cap_58%2Cins_cap_59%2Cins_cap_60%2Cins_cap_61%2Cins_cap_62%2Cins_cap_63%2Cins_cap_64%2Cins_cap_65%2Cins_cap_66%2Cins_cap_67%2Cins_cap_68%2Cins_cap_69%2Cins_cap_70%2Cins_cap_71%2Cins_cap_72%2Cins_cap_73%2Cins_cap_74%2Cins_cap_75%2Cins_cap_76%2Cins_cap_77%2Cins_cap_78%2Cins_cap_79%2Cins_cap_80%2Cins_cap_81%2Cins_cap_82%2Cins_cap_83%2Cins_cap_84%2Cins_cap_85%2Cins_cap_86%2Cins_cap_87%2Cins_cap_88%2Cins_cap_89%2Cins_cap_90%2Cins_cap_91%2Cins_cap_92%2Cins_cap_93%2Cins_cap_94%2Cins_cap_95%2Cins_cap_96%2Cins_cap_97%2Cins_cap_98%2Cins_cap_99%2Cins_cap_100",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Parameter ids accepts at most 100 institution ids per request",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same%2Cins_same",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "message": "Parameter ids accepts at most 100 institution ids per request",
+        "status": "failed"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_cap_000%2Cins_cap_001%2Cins_cap_002%2Cins_cap_003%2Cins_cap_004%2Cins_cap_005%2Cins_cap_006%2Cins_cap_007%2Cins_cap_008%2Cins_cap_009%2Cins_cap_010%2Cins_cap_011%2Cins_cap_012%2Cins_cap_013%2Cins_cap_014%2Cins_cap_015%2Cins_cap_016%2Cins_cap_017%2Cins_cap_018%2Cins_cap_019%2Cins_cap_020%2Cins_cap_021%2Cins_cap_022%2Cins_cap_023%2Cins_cap_024%2Cins_cap_025%2Cins_cap_026%2Cins_cap_027%2Cins_cap_028%2Cins_cap_029%2Cins_cap_030%2Cins_cap_031%2Cins_cap_032%2Cins_cap_033%2Cins_cap_034%2Cins_cap_035%2Cins_cap_036%2Cins_cap_037%2Cins_cap_038%2Cins_cap_039%2Cins_cap_040%2Cins_cap_041%2Cins_cap_042%2Cins_cap_043%2Cins_cap_044%2Cins_cap_045%2Cins_cap_046%2Cins_cap_047%2Cins_cap_048%2Cins_cap_049%2Cins_cap_050%2Cins_cap_051%2Cins_cap_052%2Cins_cap_053%2Cins_cap_054%2Cins_cap_055%2Cins_cap_056%2Cins_cap_057%2Cins_cap_058%2Cins_cap_059%2Cins_cap_060%2Cins_cap_061%2Cins_cap_062%2Cins_cap_063%2Cins_cap_064%2Cins_cap_065%2Cins_cap_066%2Cins_cap_067%2Cins_cap_068%2Cins_cap_069%2Cins_cap_070%2Cins_cap_071%2Cins_cap_072%2Cins_cap_073%2Cins_cap_074%2Cins_cap_075%2Cins_cap_076%2Cins_cap_077%2Cins_cap_078%2Cins_cap_079%2Cins_cap_080%2Cins_cap_081%2Cins_cap_082%2Cins_cap_083%2Cins_cap_084%2Cins_cap_085%2Cins_cap_086%2Cins_cap_087%2Cins_cap_088%2Cins_cap_089%2Cins_cap_090%2Cins_cap_091%2Cins_cap_092%2Cins_cap_093%2Cins_cap_094%2Cins_cap_095%2Cins_cap_096%2Cins_cap_097%2Cins_cap_098%2Cins_cap_099%2CUnknown%2C%2C+",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_000",
+            "logo": null,
+            "name": "Cap ins_cap_000",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_001",
+            "logo": null,
+            "name": "Cap ins_cap_001",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_002",
+            "logo": null,
+            "name": "Cap ins_cap_002",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_003",
+            "logo": null,
+            "name": "Cap ins_cap_003",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_004",
+            "logo": null,
+            "name": "Cap ins_cap_004",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_005",
+            "logo": null,
+            "name": "Cap ins_cap_005",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_006",
+            "logo": null,
+            "name": "Cap ins_cap_006",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_007",
+            "logo": null,
+            "name": "Cap ins_cap_007",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_008",
+            "logo": null,
+            "name": "Cap ins_cap_008",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_009",
+            "logo": null,
+            "name": "Cap ins_cap_009",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_010",
+            "logo": null,
+            "name": "Cap ins_cap_010",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_011",
+            "logo": null,
+            "name": "Cap ins_cap_011",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_012",
+            "logo": null,
+            "name": "Cap ins_cap_012",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_013",
+            "logo": null,
+            "name": "Cap ins_cap_013",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_014",
+            "logo": null,
+            "name": "Cap ins_cap_014",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_015",
+            "logo": null,
+            "name": "Cap ins_cap_015",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_016",
+            "logo": null,
+            "name": "Cap ins_cap_016",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_017",
+            "logo": null,
+            "name": "Cap ins_cap_017",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_018",
+            "logo": null,
+            "name": "Cap ins_cap_018",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_019",
+            "logo": null,
+            "name": "Cap ins_cap_019",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_020",
+            "logo": null,
+            "name": "Cap ins_cap_020",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_021",
+            "logo": null,
+            "name": "Cap ins_cap_021",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_022",
+            "logo": null,
+            "name": "Cap ins_cap_022",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_023",
+            "logo": null,
+            "name": "Cap ins_cap_023",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_024",
+            "logo": null,
+            "name": "Cap ins_cap_024",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_025",
+            "logo": null,
+            "name": "Cap ins_cap_025",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_026",
+            "logo": null,
+            "name": "Cap ins_cap_026",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_027",
+            "logo": null,
+            "name": "Cap ins_cap_027",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_028",
+            "logo": null,
+            "name": "Cap ins_cap_028",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_029",
+            "logo": null,
+            "name": "Cap ins_cap_029",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_030",
+            "logo": null,
+            "name": "Cap ins_cap_030",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_031",
+            "logo": null,
+            "name": "Cap ins_cap_031",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_032",
+            "logo": null,
+            "name": "Cap ins_cap_032",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_033",
+            "logo": null,
+            "name": "Cap ins_cap_033",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_034",
+            "logo": null,
+            "name": "Cap ins_cap_034",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_035",
+            "logo": null,
+            "name": "Cap ins_cap_035",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_036",
+            "logo": null,
+            "name": "Cap ins_cap_036",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_037",
+            "logo": null,
+            "name": "Cap ins_cap_037",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_038",
+            "logo": null,
+            "name": "Cap ins_cap_038",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_039",
+            "logo": null,
+            "name": "Cap ins_cap_039",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_040",
+            "logo": null,
+            "name": "Cap ins_cap_040",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_041",
+            "logo": null,
+            "name": "Cap ins_cap_041",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_042",
+            "logo": null,
+            "name": "Cap ins_cap_042",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_043",
+            "logo": null,
+            "name": "Cap ins_cap_043",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_044",
+            "logo": null,
+            "name": "Cap ins_cap_044",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_045",
+            "logo": null,
+            "name": "Cap ins_cap_045",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_046",
+            "logo": null,
+            "name": "Cap ins_cap_046",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_047",
+            "logo": null,
+            "name": "Cap ins_cap_047",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_048",
+            "logo": null,
+            "name": "Cap ins_cap_048",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_049",
+            "logo": null,
+            "name": "Cap ins_cap_049",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_050",
+            "logo": null,
+            "name": "Cap ins_cap_050",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_051",
+            "logo": null,
+            "name": "Cap ins_cap_051",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_052",
+            "logo": null,
+            "name": "Cap ins_cap_052",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_053",
+            "logo": null,
+            "name": "Cap ins_cap_053",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_054",
+            "logo": null,
+            "name": "Cap ins_cap_054",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_055",
+            "logo": null,
+            "name": "Cap ins_cap_055",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_056",
+            "logo": null,
+            "name": "Cap ins_cap_056",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_057",
+            "logo": null,
+            "name": "Cap ins_cap_057",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_058",
+            "logo": null,
+            "name": "Cap ins_cap_058",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_059",
+            "logo": null,
+            "name": "Cap ins_cap_059",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_060",
+            "logo": null,
+            "name": "Cap ins_cap_060",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_061",
+            "logo": null,
+            "name": "Cap ins_cap_061",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_062",
+            "logo": null,
+            "name": "Cap ins_cap_062",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_063",
+            "logo": null,
+            "name": "Cap ins_cap_063",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_064",
+            "logo": null,
+            "name": "Cap ins_cap_064",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_065",
+            "logo": null,
+            "name": "Cap ins_cap_065",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_066",
+            "logo": null,
+            "name": "Cap ins_cap_066",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_067",
+            "logo": null,
+            "name": "Cap ins_cap_067",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_068",
+            "logo": null,
+            "name": "Cap ins_cap_068",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_069",
+            "logo": null,
+            "name": "Cap ins_cap_069",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_070",
+            "logo": null,
+            "name": "Cap ins_cap_070",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_071",
+            "logo": null,
+            "name": "Cap ins_cap_071",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_072",
+            "logo": null,
+            "name": "Cap ins_cap_072",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_073",
+            "logo": null,
+            "name": "Cap ins_cap_073",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_074",
+            "logo": null,
+            "name": "Cap ins_cap_074",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_075",
+            "logo": null,
+            "name": "Cap ins_cap_075",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_076",
+            "logo": null,
+            "name": "Cap ins_cap_076",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_077",
+            "logo": null,
+            "name": "Cap ins_cap_077",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_078",
+            "logo": null,
+            "name": "Cap ins_cap_078",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_079",
+            "logo": null,
+            "name": "Cap ins_cap_079",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_080",
+            "logo": null,
+            "name": "Cap ins_cap_080",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_081",
+            "logo": null,
+            "name": "Cap ins_cap_081",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_082",
+            "logo": null,
+            "name": "Cap ins_cap_082",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_083",
+            "logo": null,
+            "name": "Cap ins_cap_083",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_084",
+            "logo": null,
+            "name": "Cap ins_cap_084",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_085",
+            "logo": null,
+            "name": "Cap ins_cap_085",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_086",
+            "logo": null,
+            "name": "Cap ins_cap_086",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_087",
+            "logo": null,
+            "name": "Cap ins_cap_087",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_088",
+            "logo": null,
+            "name": "Cap ins_cap_088",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_089",
+            "logo": null,
+            "name": "Cap ins_cap_089",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_090",
+            "logo": null,
+            "name": "Cap ins_cap_090",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_091",
+            "logo": null,
+            "name": "Cap ins_cap_091",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_092",
+            "logo": null,
+            "name": "Cap ins_cap_092",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_093",
+            "logo": null,
+            "name": "Cap ins_cap_093",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_094",
+            "logo": null,
+            "name": "Cap ins_cap_094",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_095",
+            "logo": null,
+            "name": "Cap ins_cap_095",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_096",
+            "logo": null,
+            "name": "Cap ins_cap_096",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_097",
+            "logo": null,
+            "name": "Cap ins_cap_097",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_098",
+            "logo": null,
+            "name": "Cap ins_cap_098",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_cap_099",
+            "logo": null,
+            "name": "Cap ins_cap_099",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=Unknown",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=%2C%2C%2C",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=+%2C+Unknown+%2C",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=Unknown%2CUnknown",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=+ins_stored_a+%2C+ins_stored_b%2Cins_stored_a%2C%2CUnknown",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_stored_a",
+            "logo": null,
+            "name": "Stored A",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_stored_b",
+            "logo": null,
+            "name": null,
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_known_1%2Cins_new_1",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_new_1",
+            "logo": "iVBORw0KGgo=",
+            "name": "New One",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": {
+              "item_logins": {
+                "status": "HEALTHY"
+              }
+            },
+            "url": "https://ins_new_1.example.com"
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_known_1",
+            "logo": null,
+            "name": "Known One",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_new_1%2Cins_known_1",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_known_1",
+            "logo": null,
+            "name": "Known One",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_new_1",
+            "logo": null,
+            "name": "New One",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_sparse%2Cins_sparse%2C+ins_sparse",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "institution_id": "ins_sparse",
+            "name": "Sparse",
+            "oauth": true
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_known_2%2Cins_new_2%2Cins_unresolvable",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_new_2",
+            "logo": null,
+            "name": "Institution ins_new_2",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_new_2.example.com"
+          },
+          {
+            "country_codes": [],
+            "institution_id": "ins_known_2",
+            "logo": null,
+            "name": "Known Two",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_known_3%2Cins_fail_error",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_known_3",
+            "logo": null,
+            "name": "Known Three",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_known_3%2Cins_fail_rate",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_known_3",
+            "logo": null,
+            "name": "Known Three",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_known_3%2Cins_fail_html",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_known_3",
+            "logo": null,
+            "name": "Known Three",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_known_3%2Cins_fail_empty",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_known_3",
+            "logo": null,
+            "name": "Known Three",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_known_3%2Cins_fail_text",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_known_3",
+            "logo": null,
+            "name": "Known Three",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_known_3%2Cins_fail_null",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_known_3",
+            "logo": null,
+            "name": "Known Three",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "demo"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_demo",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_demo",
+            "logo": null,
+            "name": "Institution ins_demo",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_demo.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "institutions-budget"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_00",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_00",
+            "logo": null,
+            "name": "Institution ins_budget_00",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_00.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_01",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_02",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_02",
+            "logo": null,
+            "name": "Institution ins_budget_02",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_02.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_03",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_04",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_04",
+            "logo": null,
+            "name": "Institution ins_budget_04",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_04.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_05",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_06",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_06",
+            "logo": null,
+            "name": "Institution ins_budget_06",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_06.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_07",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_08",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_08",
+            "logo": null,
+            "name": "Institution ins_budget_08",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_08.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_09",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_10",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_10",
+            "logo": null,
+            "name": "Institution ins_budget_10",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_10.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_11",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_12",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_12",
+            "logo": null,
+            "name": "Institution ins_budget_12",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_12.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_13",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_14",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_14",
+            "logo": null,
+            "name": "Institution ins_budget_14",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_14.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_15",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_16",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_16",
+            "logo": null,
+            "name": "Institution ins_budget_16",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_16.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_17",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_18",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_18",
+            "logo": null,
+            "name": "Institution ins_budget_18",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_18.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_19",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_stored%2Cins_budget_over%2Cins_budget_over_2",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_budget_stored",
+            "logo": null,
+            "name": "Budget Stored",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_over",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_stored",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_budget_stored",
+            "logo": null,
+            "name": "Budget Stored",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "institutions-budget-other"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_budget_over",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_over",
+            "logo": null,
+            "name": "Institution ins_budget_over",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_budget_over.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "institutions-budget-partial"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_0",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_1",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_2",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_3",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_4",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_5",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_6",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_7",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_8",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_9",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_10",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_11",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_12",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_13",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_14",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_15",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_16",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_17",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_spend_18",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_partial_a%2Cins_partial_b%2Cins_partial_c",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_a",
+            "logo": null,
+            "name": "Institution ins_partial_a",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_partial_a.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "institutions-catalog-miss"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss%2Cins_catalog_sibling",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_catalog_sibling",
+            "logo": null,
+            "name": "Institution ins_catalog_sibling",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_catalog_sibling.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "institutions-catalog-miss-other"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_catalog_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "institutions-transient-miss"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_transient_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_transient_miss",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_transient_miss",
+            "logo": null,
+            "name": "Institution ins_transient_miss",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_transient_miss.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "institutions-connected-late"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_connected_late",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_connected_late",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/public-token?provider=plaid",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "item": {
+            "available_products": [],
+            "institution_id": "ins_connected_late",
+            "item_id": "item-<uuid>",
+            "provider": "plaid",
+            "status": "ok"
+          }
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/institutions?ids=ins_connected_late",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_connected_late",
+            "logo": null,
+            "name": "Institution ins_connected_late",
+            "oauth": false,
+            "primary_color": "#1f1f1f",
+            "products": [
+              "assets",
+              "auth",
+              "balance",
+              "transactions",
+              "investments"
+            ],
+            "routing_numbers": [
+              "011000138"
+            ],
+            "status": null,
+            "url": "https://ins_connected_late.example.com"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 1,
+      "request": "POST /api/login",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "user_id": "<uuid>",
+          "username": "admin"
+        },
+        "status": "success"
+      }
+    },
+    {
+      "server": 1,
+      "request": "GET /api/institutions?ids=ins_bare_stored%2Cins_bare_missing",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "country_codes": [],
+            "institution_id": "ins_bare_stored",
+            "logo": null,
+            "name": "Bare Stored",
+            "oauth": false,
+            "primary_color": null,
+            "products": [],
+            "routing_numbers": [],
+            "status": null,
+            "url": null
+          }
+        ],
+        "status": "success"
+      }
+    }
+  ],
+  "upstream": {
+    "server 0 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 0 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 0 → production.plaid.com": [
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_new_1"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_sparse"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_new_2"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_unresolvable"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_fail_error"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_fail_rate"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_fail_html"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_fail_empty"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_fail_text"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_fail_null"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_00"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_01"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_02"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_03"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_04"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_05"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_06"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_07"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_08"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_09"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_10"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_11"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_12"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_13"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_14"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_15"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_16"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_17"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_18"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_19"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_budget_over"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_0"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_1"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_2"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_3"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_4"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_5"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_6"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_7"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_8"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_9"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_10"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_11"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_12"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_13"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_14"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_15"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_16"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_17"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_spend_18"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_partial_a"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_catalog_miss"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_catalog_sibling"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_transient_miss"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_transient_miss"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_connected_late"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "public_token": "public-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/public_token/exchange",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /item/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-<uuid>"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /accounts/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_connected_late"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      }
+    ],
+    "server 0 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ],
+    "server 0 → sandbox.plaid.com": [
+      {
+        "body": {
+          "body": {
+            "country_codes": [
+              "US"
+            ],
+            "institution_id": "ins_demo"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-sandbox"
+          }
+        },
+        "call": "POST /institutions/get_by_id",
+        "search": ""
+      }
+    ],
+    "server 1 → api.bls.gov": [
+      {
+        "body": {
+          "body": {
+            "endyear": "2019",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2010"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "endyear": "2026",
+            "seriesid": [
+              "CUUR0000SA0"
+            ],
+            "startyear": "2020"
+          },
+          "headers": {
+            "content-type": "application/json"
+          }
+        },
+        "call": "POST /publicAPI/v1/timeseries/data/",
+        "search": ""
+      }
+    ],
+    "server 1 → api.polygon.io": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-10-14/2026-12-01",
+        "search": "apiKey=conformance-polygon-key"
+      },
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v2/aggs/ticker/VOO/range/1/day/2026-11-25/2026-12-02",
+        "search": "apiKey=conformance-polygon-key"
+      }
+    ],
+    "server 1 → query1.finance.yahoo.com": [
+      {
+        "body": {
+          "body": "",
+          "headers": {}
+        },
+        "call": "GET /v8/finance/chart/VOO",
+        "search": "interval=1d&range=9d"
+      }
+    ]
+  }
+}

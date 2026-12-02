@@ -42,14 +42,19 @@ const now = new Date();
 const currentYear = now.getFullYear();
 const firstYear = currentYear - 15 - 1;
 
-/** Every month of `years` up to last month (the newest BLS can have published), plus annual averages. */
+/**
+ * Every month of `years` up to last month (the newest BLS can have published),
+ * plus annual averages. Each month's index counts back from last month, so
+ * the rate `/inflation` reads off them is the same on any day the suite runs.
+ */
 const monthsThroughLastMonth = (years: number[]): BlsObservation[] => {
   const newest = currentYear * 12 + now.getMonth() - 1;
   const observations: BlsObservation[] = [];
   for (const year of years) {
     for (let month = 1; month <= 12; month++) {
-      if (year * 12 + month - 1 > newest) break;
-      observations.push({ year, month, value: 200 + (year - 2000) * 6 + month / 4 });
+      const index = year * 12 + month - 1;
+      if (index > newest) break;
+      observations.push({ year, month, value: 300 - (newest - index) / 2 });
     }
     observations.push({ year, month: 13, value: 999 });
   }
