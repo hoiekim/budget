@@ -3,7 +3,7 @@ FROM oven/bun:1.4.4 AS client-builder
 
 WORKDIR /app
 
-COPY package.json bun.lockb* ./
+COPY package.json bun.lock ./
 COPY tsconfig.json tsconfig.node.json ./
 COPY vite.config.ts eslint.config.js ./
 COPY src src
@@ -12,7 +12,7 @@ COPY scripts scripts
 COPY .env.example ./
 
 # The client is TypeScript: its checks, then its build.
-RUN bun install
+RUN bun install --frozen-lockfile
 RUN bun run lint
 RUN bun run typecheck
 RUN bun run test
