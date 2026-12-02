@@ -7,9 +7,7 @@
 
 /** Every database table. Table names are lowercase snake_case and mirror
  *  the actual CREATE TABLE identifiers. Reference at call sites via
- *  `TableName.Accounts` so a typo is a compile error. The exported
- *  UPPER_SNAKE string constants below are back-compat aliases for the
- *  callers that already import them by name. */
+ *  `TableName.Accounts` so a typo is a compile error. */
 export enum TableName {
   Users = "users",
   Sessions = "sessions",
@@ -36,29 +34,11 @@ export enum TableName {
   SharingEmailInvitations = "sharing_email_invitations",
 }
 
-export const USERS = TableName.Users;
-export const SESSIONS = TableName.Sessions;
-export const ITEMS = TableName.Items;
-export const INSTITUTIONS = TableName.Institutions;
 export const ACCOUNTS = TableName.Accounts;
 export const HOLDINGS = TableName.Holdings;
-export const SECURITIES = TableName.Securities;
 export const TRANSACTIONS = TableName.Transactions;
-export const INVESTMENT_TRANSACTIONS = TableName.InvestmentTransactions;
-export const SPLIT_TRANSACTIONS = TableName.SplitTransactions;
-export const TRANSACTION_PAIRS = TableName.TransactionPairs;
-export const RECURRINGS = TableName.Recurrings;
 export const BUDGETS = TableName.Budgets;
-export const SECTIONS = TableName.Sections;
-export const CATEGORIES = TableName.Categories;
 export const SNAPSHOTS = TableName.Snapshots;
-export const CHARTS = TableName.Charts;
-export const API_KEYS = TableName.ApiKeys;
-export const REJECTED_CATEGORIES = TableName.RejectedCategories;
-export const CPI_SNAPSHOTS = TableName.CpiSnapshots;
-export const SHARING_MEMBERS = TableName.SharingMembers;
-export const SHARING_INVITATIONS = TableName.SharingInvitations;
-export const SHARING_EMAIL_INVITATIONS = TableName.SharingEmailInvitations;
 
 /**
  * Id prefix of the holding snapshots the client derives from a holding's
@@ -69,13 +49,6 @@ export const DERIVED_HOLDING_SNAPSHOT_PREFIX = "derived-holding-";
 
 /** Id prefix of investment transactions imported from a plan statement. */
 export const PLAN_STATEMENT_ID_PREFIX = "plan-";
-
-/**
- * Key on an investment transaction's `raw` marking a row restated from a
- * collective trust into shares of the public fund it tracks. Its value keeps
- * the statement's own `{ investment, units, unit_price }`.
- */
-export const RESTATED_FROM = "restated_from";
 
 /**
  * Key on the `raw` of a reinvestment the plan-statement import inferred for a
@@ -95,9 +68,6 @@ export const CATEGORY_NAME_REQUIRED_MESSAGE = "Category name cannot be empty.";
 
 /** The index fund the Investment Performance widget compares returns against. */
 export const BENCHMARK_TICKER = "VOO";
-
-/** The last row of the benchmark's static daily history (`voo_price_history.csv`). */
-export const BENCHMARK_HISTORY_THROUGH = "2026-10-13";
 
 /** The query parameter that brings a failed single sign-on back to the sign-in page. */
 export const SSO_ERROR_PARAM = "sso_error";

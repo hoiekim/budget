@@ -75,14 +75,6 @@ export interface JSONTransaction
 
 export type TransferPairStatus = "suggested" | "confirmed" | "rejected";
 
-export interface JSONTransferPair {
-  pair_id: string;
-  transaction_id_a: string;
-  transaction_id_b: string;
-  status: TransferPairStatus;
-  updated?: string | null;
-}
-
 export type RecurringStatus = "suggested" | "confirmed" | "dismissed";
 
 export type RecurringCadence =
@@ -107,19 +99,6 @@ export interface JSONRecurringSplit {
   label: JSONRecurringLabel;
 }
 
-export interface JSONRecurring {
-  recurring_id: string;
-  merchant_key: string;
-  merchant_name: string;
-  cadence: RecurringCadence;
-  is_income: boolean;
-  status: RecurringStatus;
-  transaction_ids: string[];
-  label: JSONRecurringLabel;
-  splits: JSONRecurringSplit[];
-  updated?: string | null;
-}
-
 // `type` / `subtype` are Omit-ted from the SDK interface and redeclared
 // with the local unions (see plaid-enums.ts): a local union is not
 // assignable to the SDK enum, so inheriting them would make the
@@ -139,10 +118,6 @@ export interface JSONInvestmentTransaction
   is_deleted?: boolean;
   /** Origin marker — same semantics as `JSONTransaction.source`. */
   source?: string;
-}
-
-export interface RemovedTransaction {
-  transaction_id: string;
 }
 
 export interface RemovedInvestmentTransaction {

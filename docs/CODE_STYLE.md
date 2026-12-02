@@ -83,7 +83,7 @@ Log levels: `debug` < `info` < `warn` < `error`. Set minimum with `LOG_LEVEL` en
 Use named constants from `common/utils/date.ts`:
 
 ```typescript
-import { ONE_HOUR, TWO_WEEKS, THIRTY_DAYS } from "common";
+import { ONE_DAY, THIRTY_DAYS } from "common";
 ```
 
 ## Component className Convention
