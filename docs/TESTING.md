@@ -25,6 +25,15 @@ runs once before any test file and:
    `restoreFetch()` (`scripts/test-helpers.ts`) can put it back between
    test files.
 
+`bun run test` also checks `.env.example` against the code
+(`src/server/env-example.test.ts`, with the scanner in
+`scripts/env-scan.ts`): every variable the server reads is documented there,
+every variable documented there is read somewhere, and every environment
+read names its variable in a way the scan can follow (a literal, a string
+constant, or a helper's parameter whose callers pass literals). A new
+variable goes into `.env.example`, and into the table in
+`GETTING_STARTED.md`, in the same change.
+
 ## Conformance Suite
 
 `bun run test` and `cargo test` cover units with mocks. What the API does

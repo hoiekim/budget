@@ -11,10 +11,10 @@ cargo test                       # unit tests
 bun run test:conformance         # the HTTP suite (conformance/README.md)
 ```
 
-It reads the environment `.env.example` describes, plus `CLIENT_DIR`: the
-directory to serve the client from, by default `../client` beside the
-directory holding the executable (`build/client` for
-`build/server/budget-server`).
+It reads the environment `.env.example` describes.
+`src/server/env-example.test.ts` (run by `bun run test`) fails when a
+variable the server reads is missing from it, or when it names one nothing
+reads.
 
 ## Layout
 

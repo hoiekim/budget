@@ -8,6 +8,8 @@ COPY tsconfig.json tsconfig.node.json ./
 COPY vite.config.ts eslint.config.js ./
 COPY src src
 COPY scripts scripts
+# Read by the tests, which check it against the variables the server reads.
+COPY .env.example ./
 
 # The client and the code it shares are TypeScript: their checks, then the
 # client's build.

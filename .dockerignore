@@ -10,6 +10,10 @@ node_modules
 .env
 .env.*
 
+# Re-included: the client builder's tests read the template to check it against
+# the variables the server reads. Placeholders only; no stage copies it to runtime.
+!.env.example
+
 # Local Rust build output (the image builds its own), and the conformance
 # suite, which CI runs
 target
