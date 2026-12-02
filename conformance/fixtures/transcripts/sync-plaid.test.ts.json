@@ -977,8 +977,35 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-full",
-            "cursor": "cursor-1"
+            "access_token": "access-production-sync-full"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /accounts/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-sync-full"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /investments/holdings/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-sync-full"
           },
           "headers": {
             "content-type": "application/json",
@@ -1012,7 +1039,22 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-full"
+            "access_token": "access-production-sync-full",
+            "cursor": "cursor-1"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /transactions/sync",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-sync-again"
           },
           "headers": {
             "content-type": "application/json",
@@ -1026,7 +1068,7 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-full"
+            "access_token": "access-production-sync-again"
           },
           "headers": {
             "content-type": "application/json",
@@ -1040,7 +1082,7 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-full"
+            "access_token": "access-production-sync-again"
           },
           "headers": {
             "content-type": "application/json",
@@ -1074,7 +1116,7 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-again"
+            "access_token": "access-production-sync-gate"
           },
           "headers": {
             "content-type": "application/json",
@@ -1088,7 +1130,7 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-again"
+            "access_token": "access-production-sync-gate"
           },
           "headers": {
             "content-type": "application/json",
@@ -1102,7 +1144,7 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-again"
+            "access_token": "access-production-sync-gate"
           },
           "headers": {
             "content-type": "application/json",
@@ -1131,48 +1173,6 @@
           }
         },
         "call": "POST /investments/transactions/get",
-        "search": ""
-      },
-      {
-        "body": {
-          "body": {
-            "access_token": "access-production-sync-gate"
-          },
-          "headers": {
-            "content-type": "application/json",
-            "plaid-client-id": "conformance-plaid-client",
-            "plaid-secret": "conformance-plaid-production"
-          }
-        },
-        "call": "POST /accounts/get",
-        "search": ""
-      },
-      {
-        "body": {
-          "body": {
-            "access_token": "access-production-sync-gate"
-          },
-          "headers": {
-            "content-type": "application/json",
-            "plaid-client-id": "conformance-plaid-client",
-            "plaid-secret": "conformance-plaid-production"
-          }
-        },
-        "call": "POST /investments/holdings/get",
-        "search": ""
-      },
-      {
-        "body": {
-          "body": {
-            "access_token": "access-production-sync-gate"
-          },
-          "headers": {
-            "content-type": "application/json",
-            "plaid-client-id": "conformance-plaid-client",
-            "plaid-secret": "conformance-plaid-production"
-          }
-        },
-        "call": "POST /transactions/sync",
         "search": ""
       },
       {
@@ -1263,26 +1263,6 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-login",
-            "end_date": "2026-12-02",
-            "options": {
-              "count": 100,
-              "offset": 0
-            },
-            "start_date": "2026-11-18"
-          },
-          "headers": {
-            "content-type": "application/json",
-            "plaid-client-id": "conformance-plaid-client",
-            "plaid-secret": "conformance-plaid-production"
-          }
-        },
-        "call": "POST /investments/transactions/get",
-        "search": ""
-      },
-      {
-        "body": {
-          "body": {
             "access_token": "access-production-sync-login"
           },
           "headers": {
@@ -1325,6 +1305,26 @@
       {
         "body": {
           "body": {
+            "access_token": "access-production-sync-login",
+            "end_date": "2026-12-02",
+            "options": {
+              "count": 100,
+              "offset": 0
+            },
+            "start_date": "2026-11-18"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /investments/transactions/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
             "access_token": "access-production-sync-api-error"
           },
           "headers": {
@@ -1348,6 +1348,34 @@
           }
         },
         "call": "POST /transactions/sync",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-sync-no-investments"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /accounts/get",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-sync-no-investments"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /investments/holdings/get",
         "search": ""
       },
       {
@@ -1373,54 +1401,6 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-no-investments"
-          },
-          "headers": {
-            "content-type": "application/json",
-            "plaid-client-id": "conformance-plaid-client",
-            "plaid-secret": "conformance-plaid-production"
-          }
-        },
-        "call": "POST /accounts/get",
-        "search": ""
-      },
-      {
-        "body": {
-          "body": {
-            "access_token": "access-production-sync-no-investments"
-          },
-          "headers": {
-            "content-type": "application/json",
-            "plaid-client-id": "conformance-plaid-client",
-            "plaid-secret": "conformance-plaid-production"
-          }
-        },
-        "call": "POST /investments/holdings/get",
-        "search": ""
-      },
-      {
-        "body": {
-          "body": {
-            "access_token": "access-production-sync-unsupported",
-            "end_date": "2026-12-02",
-            "options": {
-              "count": 100,
-              "offset": 0
-            },
-            "start_date": "2026-11-18"
-          },
-          "headers": {
-            "content-type": "application/json",
-            "plaid-client-id": "conformance-plaid-client",
-            "plaid-secret": "conformance-plaid-production"
-          }
-        },
-        "call": "POST /investments/transactions/get",
-        "search": ""
-      },
-      {
-        "body": {
-          "body": {
             "access_token": "access-production-sync-unsupported"
           },
           "headers": {
@@ -1458,6 +1438,26 @@
           }
         },
         "call": "POST /transactions/sync",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-sync-unsupported",
+            "end_date": "2026-12-02",
+            "options": {
+              "count": 100,
+              "offset": 0
+            },
+            "start_date": "2026-11-18"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /investments/transactions/get",
         "search": ""
       },
       {
@@ -1603,23 +1603,7 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-pages",
-            "cursor": "cursor-1"
-          },
-          "headers": {
-            "content-type": "application/json",
-            "plaid-client-id": "conformance-plaid-client",
-            "plaid-secret": "conformance-plaid-production"
-          }
-        },
-        "call": "POST /transactions/sync",
-        "search": ""
-      },
-      {
-        "body": {
-          "body": {
-            "access_token": "access-production-sync-pages",
-            "cursor": "cursor-2"
+            "access_token": "access-production-sync-pages"
           },
           "headers": {
             "content-type": "application/json",
@@ -1653,7 +1637,23 @@
       {
         "body": {
           "body": {
-            "access_token": "access-production-sync-pages"
+            "access_token": "access-production-sync-pages",
+            "cursor": "cursor-1"
+          },
+          "headers": {
+            "content-type": "application/json",
+            "plaid-client-id": "conformance-plaid-client",
+            "plaid-secret": "conformance-plaid-production"
+          }
+        },
+        "call": "POST /transactions/sync",
+        "search": ""
+      },
+      {
+        "body": {
+          "body": {
+            "access_token": "access-production-sync-pages",
+            "cursor": "cursor-2"
           },
           "headers": {
             "content-type": "application/json",

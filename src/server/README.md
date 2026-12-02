@@ -151,9 +151,9 @@ than of the TypeScript.
 - **Concurrent upstream calls.** Where the TypeScript runs calls with
   `Promise.all`, Rust sends them one at a time in Bun's usual order: the
   detail and price lookups of `POST /validate-ticker`, and the Plaid calls
-  of an item's sync (`plaid::util::in_call_order`). Bun's own order is fixed
-  in the first case and racy in the second, where the tests compare those
-  calls as a set (`hub.unordered`). Only latency differs.
+  of an item's sync (`plaid::util::in_call_order`). Bun's own order was
+  fixed in the first case and racy in the second; this server's is fixed in
+  both, and the conformance fixtures pin it. Only latency differs.
 - **When one of two concurrent branches fails.** `Promise.all` rejects at
   the first failure and leaves the other branch running in the background;
   Rust waits for both and reports the first failure in branch order. The
