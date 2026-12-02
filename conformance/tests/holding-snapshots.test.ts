@@ -215,7 +215,13 @@ const lookedUpSecurity = (security_id: string, symbol: string, name: string | un
   };
 };
 
-const post = <T = { snapshot_id: string; security_id: string }>(client: ApiClient, body: unknown, options: RequestOptions = {}) =>
+/** A create's answer: the ids, and the price and value it stored (null when none was known). */
+const created = (snapshot_id: string, security_id: string, institution_price: number | null = null, institution_value: number | null = null) => ({
+  status: "success",
+  body: { snapshot_id, security_id, institution_price, institution_value },
+});
+
+const post = <T = { snapshot_id: string; security_id: string; institution_price?: number | null; institution_value?: number | null }>(client: ApiClient, body: unknown, options: RequestOptions = {}) =>
   client.post<T>("/snapshots/holding", body, options);
 
 /**
@@ -396,10 +402,10 @@ describe("POST /snapshots/holding creates", () => {
     const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: ` ${symbol.toLowerCase()} `, quantity: 10.5, cost_basis: 900, institution_price: 100.25 });
     const today = new Date();
     const snapshot_id = `holding-${owner.account_id}-${security_id}-${squashedDay(today)}`;
-    expect(result.json).toEqual({ status: "success", body: { snapshot_id, security_id } });
-    // The day stored is the UTC day of the moment of the post.
+    expect(result.json).toEqual(created(snapshot_id, security_id, 100.25, 1052.625));
+    // The day stored is the UTC day of the moment of the post; the value is quantity times price.
     const snapshot = await storedSnapshot(snapshot_id);
-    expect(snapshot).toEqual(holdingSnapshotRow({ snapshot_id, user_id: owner.user_id, day: today.toISOString().slice(0, 10), account_id: owner.account_id, security_id, quantity: 10.5, cost_basis: 900, institution_price: 100.25 }));
+    expect(snapshot).toEqual(holdingSnapshotRow({ snapshot_id, user_id: owner.user_id, day: today.toISOString().slice(0, 10), account_id: owner.account_id, security_id, quantity: 10.5, cost_basis: 900, institution_price: 100.25, institution_value: 1052.63 }));
     const holding = await storedHolding(`${owner.account_id}-${security_id}`);
     const as_of = (holding!.raw as { institution_price_as_of: string }).institution_price_as_of;
     expect(as_of).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
@@ -409,7 +415,7 @@ describe("POST /snapshots/holding creates", () => {
     );
     // It lists back.
     expect((await owner.client.get("/snapshots/holding")).body).toEqual({
-      snapshots: [{ snapshot_id, snapshot_date: new Date(snapshot!.snapshot_date as string).toISOString(), holding_account_id: owner.account_id, holding_security_id: security_id, institution_price: 100.25, cost_basis: 900, quantity: 10.5, ticker_symbol: symbol, security_name: `Cash ${symbol}` }],
+      snapshots: [{ snapshot_id, snapshot_date: new Date(snapshot!.snapshot_date as string).toISOString(), holding_account_id: owner.account_id, holding_security_id: security_id, institution_price: 100.25, institution_value: 1052.63, cost_basis: 900, quantity: 10.5, ticker_symbol: symbol, security_name: `Cash ${symbol}` }],
     });
     // A stored security is used as it is: no lookup, and no request.
     expect(stack.upstream.polygon.about(symbol)).toEqual([]);
@@ -426,9 +432,9 @@ describe("POST /snapshots/holding creates", () => {
     ] as const) {
       const result = await post(owner.client, { account_id: owner.account_id, security_id, quantity: 1, institution_price: 2, snapshot_date });
       const snapshot_id = `holding-${owner.account_id}-${security_id}-${squashedDay(date)}`;
-      expect([snapshot_date, result.json]).toEqual([snapshot_date, { status: "success", body: { snapshot_id, security_id } }]);
+      expect([snapshot_date, result.json]).toEqual([snapshot_date, created(snapshot_id, security_id, 2, 2)]);
       const day = date.toISOString().slice(0, 10);
-      expect(await storedSnapshot(snapshot_id)).toEqual(holdingSnapshotRow({ snapshot_id, user_id: owner.user_id, day, account_id: owner.account_id, security_id, quantity: 1, institution_price: 2 }));
+      expect(await storedSnapshot(snapshot_id)).toEqual(holdingSnapshotRow({ snapshot_id, user_id: owner.user_id, day, account_id: owner.account_id, security_id, quantity: 1, institution_price: 2, institution_value: 2 }));
       // The holding takes the latest post's date.
       expect(await storedHolding(`${owner.account_id}-${security_id}`)).toEqual(
         holdingRow({ user_id: owner.user_id, account_id: owner.account_id, security_id, quantity: 1, cost_basis: null, institution_price: 2, institution_value: 2, as_of: date.toISOString() }),
@@ -436,17 +442,17 @@ describe("POST /snapshots/holding creates", () => {
     }
   });
 
-  test("updates the same account, security and day in place, a deleted one included, and leaves out the amounts not given", async () => {
+  test("updates the same account, security and day in place, a deleted one included, and leaves out the amounts not given or known", async () => {
     const owner = await person("hsame");
     const { security_id } = await cashSecurity();
     const snapshot_id = `holding-${owner.account_id}-${security_id}-20260310`;
     const day = localMidnight("2026-03-10").toISOString().slice(0, 10);
     const write = (body: Record<string, unknown>) => post(owner.client, { account_id: owner.account_id, security_id, snapshot_date: "2026-03-10", ...body });
-    expect((await write({ quantity: 5, cost_basis: 50, institution_price: 11, institution_value: 54 })).json).toEqual({ status: "success", body: { snapshot_id, security_id } });
+    expect((await write({ quantity: 5, cost_basis: 50, institution_price: 11, institution_value: 54 })).json).toEqual(created(snapshot_id, security_id, 11, 54));
     expect(await storedSnapshot(snapshot_id)).toEqual(holdingSnapshotRow({ snapshot_id, user_id: owner.user_id, day, account_id: owner.account_id, security_id, quantity: 5, cost_basis: 50, institution_price: 11, institution_value: 54 }));
     await softDelete(stack, "snapshots", snapshot_id);
-    // Only quantity: the snapshot keeps its other amounts, the holding takes the defaults.
-    await write({ quantity: 6 });
+    // Only quantity, of a security with no known price: the snapshot keeps its other amounts, the holding takes the defaults.
+    expect((await write({ quantity: 6 })).json).toEqual(created(snapshot_id, security_id));
     expect(await storedSnapshot(snapshot_id)).toEqual(holdingSnapshotRow({ snapshot_id, user_id: owner.user_id, day, account_id: owner.account_id, security_id, quantity: 6, cost_basis: 50, institution_price: 11, institution_value: 54 }));
     expect(await storedHolding(`${owner.account_id}-${security_id}`)).toEqual(
       holdingRow({ user_id: owner.user_id, account_id: owner.account_id, security_id, quantity: 6, cost_basis: null, institution_price: 0, institution_value: 0, as_of: localMidnight("2026-03-10").toISOString() }),
@@ -457,6 +463,30 @@ describe("POST /snapshots/holding creates", () => {
     expect(await storedRows(stack, "snapshots", { holding_account_id: owner.account_id })).toHaveLength(1);
   });
 
+  test("with neither price nor value given, takes the latest close on or before the date, else the security's last known close", async () => {
+    const owner = await person("hprice");
+    const symbol = ticker("PRICED");
+    const security_id = await seedSecurity(stack, `sec-${symbol}`, { ticker_symbol: symbol, type: "cash", close_price: 40 });
+    await seedSnapshot(stack, { snapshot_id: `${security_id}-0310`, snapshot_type: "security", snapshot_date: "2026-03-10T12:00:00Z", security_id, close_price: 30 });
+    await seedSnapshot(stack, { snapshot_id: `${security_id}-0320`, snapshot_type: "security", snapshot_date: "2026-03-20T12:00:00Z", security_id, close_price: 99 });
+    for (const [snapshot_date, price] of [["2026-03-15", 30], ["2026-03-05", 40]] as const) {
+      const date = localMidnight(snapshot_date);
+      const snapshot_id = `holding-${owner.account_id}-${security_id}-${squashedDay(date)}`;
+      const result = await post(owner.client, { account_id: owner.account_id, security_id, quantity: 3, snapshot_date });
+      expect([snapshot_date, result.json]).toEqual([snapshot_date, created(snapshot_id, security_id, price, 3 * price)]);
+      expect(await storedSnapshot(snapshot_id)).toEqual(
+        holdingSnapshotRow({ snapshot_id, user_id: owner.user_id, day: date.toISOString().slice(0, 10), account_id: owner.account_id, security_id, quantity: 3, institution_price: price, institution_value: 3 * price }),
+      );
+      expect(await storedHolding(`${owner.account_id}-${security_id}`)).toEqual(
+        holdingRow({ user_id: owner.user_id, account_id: owner.account_id, security_id, quantity: 3, cost_basis: null, institution_price: price, institution_value: 3 * price, as_of: date.toISOString() }),
+      );
+    }
+    // A value given without a price is not priced.
+    const snapshot_id = `holding-${owner.account_id}-${security_id}-20260316`;
+    expect((await post(owner.client, { account_id: owner.account_id, security_id, quantity: 3, institution_value: 7, snapshot_date: "2026-03-16" })).json).toEqual(created(snapshot_id, security_id, null, 7));
+    expect(await storedSnapshot(snapshot_id)).toMatchObject({ institution_price: null, institution_value: 7 });
+  });
+
   test("answers success when the snapshot or the holding cannot be written, and writes the other", async () => {
     const owner = await person("hswallow");
     const { security_id } = await cashSecurity();
@@ -464,12 +494,12 @@ describe("POST /snapshots/holding creates", () => {
     const body = { account_id: owner.account_id, security_id, quantity: 1, snapshot_date: "2026-02-04" };
     const snapshot_id = `holding-${owner.account_id}-${security_id}-20260204`;
     await withWritesBroken(stack, "holdings", { event: "INSERT", mode: "raise" }, async () => {
-      expect((await post(owner.client, body)).json).toEqual({ status: "success", body: { snapshot_id, security_id } });
+      expect((await post(owner.client, body)).json).toEqual(created(snapshot_id, security_id));
     });
     expect(await storedHolding(holding_id)).toBeUndefined();
     expect(await storedSnapshot(snapshot_id)).toMatchObject({ quantity: 1 });
     await withWritesBroken(stack, "snapshots", { event: "INSERT", mode: "raise" }, async () => {
-      expect((await post(owner.client, { ...body, quantity: 2 })).json).toEqual({ status: "success", body: { snapshot_id, security_id } });
+      expect((await post(owner.client, { ...body, quantity: 2 })).json).toEqual(created(snapshot_id, security_id));
     });
     expect(await storedSnapshot(snapshot_id)).toMatchObject({ quantity: 1 });
     expect(await storedHolding(holding_id)).toMatchObject({ quantity: 2 });
@@ -481,7 +511,7 @@ describe("POST /snapshots/holding creates", () => {
     const first = await seedSecurity(stack, `sec-${symbol}-a`, { ticker_symbol: symbol, type: "cash" });
     await seedSecurity(stack, `sec-${symbol}-b`, { ticker_symbol: symbol, type: "cash" });
     const result = await post(owner.client, { account_id: owner.account_id, security_id: first, ticker_symbol: "IGNORED!", quantity: 3, snapshot_date: "2026-02-02" });
-    expect(result.json).toEqual({ status: "success", body: { snapshot_id: `holding-${owner.account_id}-${first}-20260202`, security_id: first } });
+    expect(result.json).toEqual(created(`holding-${owner.account_id}-${first}-20260202`, first));
     expect((await post(owner.client, { account_id: owner.account_id, security_id: "no-such-security", quantity: 3 })).json).toEqual(failed("Security not found."));
     // The account is looked up before the security.
     expect((await post(owner.client, { account_id: "no-such-account", security_id: "no-such-security", quantity: 3 })).json).toEqual(NO_ACCOUNT);
@@ -496,7 +526,7 @@ describe("POST /snapshots/holding creates", () => {
     const { security_id } = await cashSecurity();
     const result = await post(owner.client, { account_id: member.account_id, security_id, quantity: 2, institution_price: 3, snapshot_date: "2026-02-03" });
     const snapshot_id = `holding-${member.account_id}-${security_id}-20260203`;
-    expect(result.json).toEqual({ status: "success", body: { snapshot_id, security_id } });
+    expect(result.json).toEqual(created(snapshot_id, security_id, 3, 6));
     expect(await storedSnapshot(snapshot_id)).toMatchObject({ user_id: member.user_id, holding_account_id: member.account_id });
     expect(await storedHolding(`${member.account_id}-${security_id}`)).toMatchObject({ user_id: member.user_id, quantity: 2, institution_value: 6 });
     for (const account_id of [stranger.account_id, deleted, "no-such-account"]) {
@@ -540,8 +570,10 @@ describe("POST /snapshots/holding creates", () => {
       expect(priced).toMatchObject({ user_id: null, snapshot_type: "security", is_deleted: false });
 
       // The next post finds the security stored: no lookup, and the backfill skips every month it has.
+      // With no price given, it takes the latest close on or before its date: the first month's.
       const again = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 5, snapshot_date: localDay(from) }, MINTS_AN_ID);
-      expect(again.json).toEqual({ status: "success", body: { snapshot_id: result.body.snapshot_id, security_id } });
+      expect(again.json).toEqual(created(result.body.snapshot_id, security_id, 100, 500));
+      expect(await storedSnapshot(result.body.snapshot_id)).toMatchObject({ quantity: 5, institution_price: 100, institution_value: 500 });
       expect(stack.upstream.polygon.about(symbol, "detail")).toHaveLength(1);
     });
 
@@ -704,7 +736,7 @@ describe("POST /snapshots/holding creates", () => {
       stack.upstream.polygon.setTicker(symbol, { bars: [{ date: months[0].asked, close: 10 }, { date: months[3].asked, close: 13 }] });
       stack.upstream.polygon.respond({ ticker: symbol, endpoint: "aggs", times: 1 }, polygonAnswer.error("Something went wrong"));
       const result = await post(owner.client, { account_id: owner.account_id, security_id, quantity: 1, snapshot_date: localDay(from) });
-      expect(result.json).toEqual({ status: "success", body: { snapshot_id: `holding-${owner.account_id}-${security_id}-${squashedDay(from)}`, security_id } });
+      expect(result.json).toEqual(created(`holding-${owner.account_id}-${security_id}-${squashedDay(from)}`, security_id));
       const asked = [months[0], months[2], months[3], months[4]];
       // Only a miss asks Yahoo: a refusal does not.
       const missed = [months[2], months[4]];
@@ -771,12 +803,16 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
     const owner = await person("hupdate");
     const { security_id } = await cashSecurity();
     const snapshot_id = await seedHoldingSnapshot(owner, security_id);
+    // A quantity edit recomputes the stored value from the stored price, and answers both.
     const result = await post(owner.client, { snapshot_id, quantity: 11, account_id: "ignored", security_id: "ignored" });
-    expect(result.json).toEqual({ status: "success", body: { snapshot_id, security_id } });
-    expect(await storedSnapshot(snapshot_id)).toEqual(holdingSnapshotRow({ snapshot_id, user_id: owner.user_id, day: "2026-02-10", account_id: owner.account_id, security_id, quantity: 11, cost_basis: 100, institution_price: 12, institution_value: 120 }));
+    expect(result.json).toEqual({ status: "success", body: { snapshot_id, security_id, institution_price: 12, institution_value: 132 } });
+    expect(await storedSnapshot(snapshot_id)).toEqual(holdingSnapshotRow({ snapshot_id, user_id: owner.user_id, day: "2026-02-10", account_id: owner.account_id, security_id, quantity: 11, cost_basis: 100, institution_price: 12, institution_value: 132 }));
     expect(await storedHolding(`${owner.account_id}-${security_id}`)).toEqual(
-      holdingRow({ user_id: owner.user_id, account_id: owner.account_id, security_id, quantity: 11, cost_basis: 100, institution_price: 12, institution_value: 120, as_of: "2026-02-10T00:00:00.000Z" }),
+      holdingRow({ user_id: owner.user_id, account_id: owner.account_id, security_id, quantity: 11, cost_basis: 100, institution_price: 12, institution_value: 132, as_of: "2026-02-10T00:00:00.000Z" }),
     );
+    // A cost-basis edit leaves the value as stored, and answers only the ids.
+    expect((await post(owner.client, { snapshot_id, cost_basis: 90 })).json).toEqual({ status: "success", body: { snapshot_id, security_id } });
+    expect(await storedSnapshot(snapshot_id)).toMatchObject({ cost_basis: 90, institution_value: 132 });
 
     // Nulls clear; the holding then derives its value from quantity times price.
     await post(owner.client, { snapshot_id, cost_basis: null, institution_value: null, institution_price: 2.5 });
@@ -784,11 +820,25 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
     expect(await storedHolding(`${owner.account_id}-${security_id}`)).toEqual(
       holdingRow({ user_id: owner.user_id, account_id: owner.account_id, security_id, quantity: 11, cost_basis: null, institution_price: 2.5, institution_value: 27.5, as_of: "2026-02-10T00:00:00.000Z" }),
     );
-    // No quantity and no price: zeros.
-    await post(owner.client, { snapshot_id, quantity: null, institution_price: null });
+    // No quantity and no price: zeros. An explicit null price is not looked up, and the value stays.
+    expect((await post(owner.client, { snapshot_id, quantity: null, institution_price: null })).json).toEqual({ status: "success", body: { snapshot_id, security_id } });
     expect(await storedHolding(`${owner.account_id}-${security_id}`)).toEqual(
       holdingRow({ user_id: owner.user_id, account_id: owner.account_id, security_id, quantity: 0, cost_basis: null, institution_price: 0, institution_value: 0, as_of: "2026-02-10T00:00:00.000Z" }),
     );
+  });
+
+  test("prices a snapshot stored with no price when its quantity is edited, and keeps the value when no close is known", async () => {
+    const owner = await person("hupprice");
+    const symbol = ticker("UPPRICE");
+    const security_id = await seedSecurity(stack, `sec-${symbol}`, { ticker_symbol: symbol, type: "cash" });
+    const snapshot_id = await seedHoldingSnapshot(owner, security_id, { institution_price: null, institution_value: 54 });
+    expect((await post(owner.client, { snapshot_id, quantity: 20 })).json).toEqual({ status: "success", body: { snapshot_id, security_id } });
+    expect(await storedSnapshot(snapshot_id)).toMatchObject({ quantity: 20, institution_price: null, institution_value: 54 });
+
+    await seedSnapshot(stack, { snapshot_id: `${security_id}-0205`, snapshot_type: "security", snapshot_date: "2026-02-05T12:00:00Z", security_id, close_price: 7 });
+    expect((await post(owner.client, { snapshot_id, quantity: 21 })).json).toEqual({ status: "success", body: { snapshot_id, security_id, institution_price: 7, institution_value: 147 } });
+    expect(await storedSnapshot(snapshot_id)).toMatchObject({ quantity: 21, institution_price: 7, institution_value: 147 });
+    expect(await storedHolding(`${owner.account_id}-${security_id}`)).toMatchObject({ quantity: 21, institution_price: 7, institution_value: 147 });
   });
 
   test("moves the snapshot to the UTC day of the new date's local midnight", async () => {
@@ -796,7 +846,8 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
     const { security_id } = await cashSecurity();
     const snapshot_id = await seedHoldingSnapshot(owner, security_id);
     for (const snapshot_date of ["2026-03-01", "2026-03-01T23:30:00Z", "2026-03-02T00:30:00"]) {
-      expect((await post(owner.client, { snapshot_id, snapshot_date })).json).toEqual({ status: "success", body: { snapshot_id, security_id } });
+      // No close is known on the new date, so the stored price stays and the value is recomputed from it.
+      expect((await post(owner.client, { snapshot_id, snapshot_date })).json).toEqual({ status: "success", body: { snapshot_id, security_id, institution_price: 12, institution_value: 120 } });
       const date = /T/.test(snapshot_date) ? new Date(snapshot_date) : localMidnight(snapshot_date);
       const day = date.toISOString().slice(0, 10);
       // The id keeps its day; only the stored date moves.
@@ -810,8 +861,12 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
     const { security_id } = await cashSecurity();
     const { symbol: otherSymbol, security_id: other } = await cashSecurity();
     const snapshot_id = await seedHoldingSnapshot(owner, security_id);
-    expect((await post(owner.client, { snapshot_id, ticker_symbol: ` ${otherSymbol.toLowerCase()}` })).json).toEqual({ status: "success", body: { snapshot_id, security_id: other } });
-    expect(await storedSnapshot(snapshot_id)).toMatchObject({ holding_security_id: other, quantity: 10 });
+    // The new security has no known close: the old security's price and value do not carry over.
+    expect((await post(owner.client, { snapshot_id, ticker_symbol: ` ${otherSymbol.toLowerCase()}` })).json).toEqual({
+      status: "success",
+      body: { snapshot_id, security_id: other, institution_price: null, institution_value: null },
+    });
+    expect(await storedSnapshot(snapshot_id)).toMatchObject({ holding_security_id: other, quantity: 10, institution_price: null, institution_value: null });
     // The holding row of the new security is written; the old one stays.
     expect(await storedHolding(`${owner.account_id}-${other}`)).toMatchObject({ security_id: other, quantity: 10 });
     expect(await storedHolding(`${owner.account_id}-${security_id}`)).toBeUndefined();
@@ -877,9 +932,10 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
       expect(await storedSnapshot(snapshot_id)).toMatchObject(body);
     }
 
-    // The stored value spares the derivation; once it is cleared, the stored quantity counts.
+    // A price edit recomputes the value, counting the stored quantity; a value given with it spares the derivation, until it is cleared.
     const big = await seedHoldingSnapshot(owner, security_id, { quantity: 1e8, institution_price: null, institution_value: 5 });
-    expect((await post(owner.client, { snapshot_id: big, institution_price: 1e8 })).json).toEqual({ status: "success", body: { snapshot_id: big, security_id } });
+    expect((await post(owner.client, { snapshot_id: big, institution_price: 1e8 })).json).toEqual(failed("Field institution_value must be at most 9999999999999.99"));
+    expect((await post(owner.client, { snapshot_id: big, institution_price: 1e8, institution_value: 5 })).json).toEqual({ status: "success", body: { snapshot_id: big, security_id } });
     expect((await post(owner.client, { snapshot_id: big, institution_value: null })).json).toEqual(failed("Field institution_value must be at most 9999999999999.99"));
     expect(await storedSnapshot(big)).toMatchObject({ quantity: 1e8, institution_price: 1e8, institution_value: 5 });
   });
@@ -889,7 +945,7 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
     await shareData(stack, owner.user_id, member.user_id);
     const { security_id } = await cashSecurity();
     const theirs = await seedHoldingSnapshot(member, security_id);
-    expect((await post(owner.client, { snapshot_id: theirs, quantity: 3 })).json).toEqual({ status: "success", body: { snapshot_id: theirs, security_id } });
+    expect((await post(owner.client, { snapshot_id: theirs, quantity: 3 })).json).toEqual({ status: "success", body: { snapshot_id: theirs, security_id, institution_price: 12, institution_value: 36 } });
     expect(await storedSnapshot(theirs)).toMatchObject({ user_id: member.user_id, quantity: 3 });
     expect(await storedHolding(`${member.account_id}-${security_id}`)).toMatchObject({ user_id: member.user_id, quantity: 3 });
 
@@ -910,7 +966,7 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
     const { security_id } = await cashSecurity();
     const snapshot_id = await seedHoldingSnapshot(owner, security_id);
     await softDelete(stack, "accounts", owner.account_id);
-    expect((await post(owner.client, { snapshot_id, quantity: 4 })).json).toEqual({ status: "success", body: { snapshot_id, security_id } });
+    expect((await post(owner.client, { snapshot_id, quantity: 4 })).json).toEqual({ status: "success", body: { snapshot_id, security_id, institution_price: 12, institution_value: 48 } });
     expect(await storedSnapshot(snapshot_id)).toMatchObject({ quantity: 4 });
     expect(await storedHolding(`${owner.account_id}-${security_id}`)).toBeUndefined();
   });
@@ -921,7 +977,7 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
     const snapshot_id = await seedHoldingSnapshot(owner, security_id);
     const when = `NEW.snapshot_id = '${snapshot_id}'`;
     await withWritesBroken(stack, "snapshots", { event: "UPDATE", when, mode: "skip" }, async () => {
-      expect((await post(owner.client, { snapshot_id, quantity: 77 })).json).toEqual({ status: "success", body: { snapshot_id, security_id } });
+      expect((await post(owner.client, { snapshot_id, quantity: 77 })).json).toEqual({ status: "success", body: { snapshot_id, security_id, institution_price: 12, institution_value: 924 } });
     });
     expect(await storedSnapshot(snapshot_id)).toMatchObject({ quantity: 10 });
     expect(await storedHolding(`${owner.account_id}-${security_id}`)).toMatchObject({ quantity: 10, institution_value: 120 });
@@ -1062,9 +1118,8 @@ describe("without a Polygon key", () => {
     expect(keyless.upstream.polygon.about(symbol)).toEqual([]);
     expect(keyless.upstream.yahoo.about(symbol)).toEqual([]);
     const { security_id } = await cashSecurity(keyless);
-    expect((await post(owner.client, { account_id: owner.account_id, security_id, quantity: 1, snapshot_date: "2026-01-01" })).json).toEqual({
-      status: "success",
-      body: { snapshot_id: `holding-${owner.account_id}-${security_id}-20260101`, security_id },
-    });
+    expect((await post(owner.client, { account_id: owner.account_id, security_id, quantity: 1, snapshot_date: "2026-01-01" })).json).toEqual(
+      created(`holding-${owner.account_id}-${security_id}-20260101`, security_id),
+    );
   });
 });

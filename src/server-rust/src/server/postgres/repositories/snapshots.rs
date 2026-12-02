@@ -321,6 +321,23 @@ pub async fn get_security_snapshots(options: SecuritySnapshotsOptions) -> anyhow
         .collect())
 }
 
+/// The security's latest close on or before `date`, from its price snapshots.
+pub async fn get_latest_security_close_price(security_id: &str, date: &str) -> anyhow::Result<Option<f64>> {
+    let latest = snapshot::TABLE
+        .query(
+            filters! { "snapshot_type" => SnapshotType::Security.as_str(), "security_id" => security_id },
+            SearchFilters {
+                date_range: Some(DateRange { column: "snapshot_date".to_string(), start: None, end: Some(date.to_string()) }),
+                order_by: Some("snapshot_date DESC".to_string()),
+                limit: Some(1),
+                ..Default::default()
+            },
+            None,
+        )
+        .await?;
+    Ok(latest.first().and_then(|row| row.get("close_price")).and_then(Json::as_f64))
+}
+
 /// Row to `HoldingSnapshot`, the field conversions every holding-snapshot
 /// accessor applies per row. Shared so they cannot drift apart.
 fn to_holding_snapshot(s: &Row) -> HoldingSnapshot {
