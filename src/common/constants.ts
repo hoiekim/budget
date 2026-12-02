@@ -1,15 +1,15 @@
 /**
  * Cross-cutting name constants that both server and client reference. Kept
- * in `common/` (rather than `server/lib/postgres/models/common.ts` where
- * they used to live) so the client — e.g. the SSE receiver hook — can
- * import the same identifiers the server emits with.
+ * in `common/` so the client — e.g. the SSE receiver hook — names the same
+ * identifiers the server emits with; the server's copy is
+ * `server/src/common/constants.rs`.
  */
 
 /** Every database table. Table names are lowercase snake_case and mirror
  *  the actual CREATE TABLE identifiers. Reference at call sites via
  *  `TableName.Accounts` so a typo is a compile error. The exported
  *  UPPER_SNAKE string constants below are back-compat aliases for the
- *  existing server callers that already import them by name. */
+ *  callers that already import them by name. */
 export enum TableName {
   Users = "users",
   Sessions = "sessions",

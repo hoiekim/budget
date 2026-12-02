@@ -55,7 +55,7 @@ export const hasDateCollision = (
  * parse failure ("Failed to fetch", "Load failed" — the wording is the
  * browser's, not ours), so only a `status: "failed"` message is a domain
  * message worth putting in front of the user. The 401 gate
- * (`start.ts` → "Not authenticated.") is `failed`; `Route`'s catch-all
+ * (`start.rs` → "Not authenticated.") is `failed`; the route layer's catch-all
  * ("Internal server error") is `error`.
  */
 export const failureMessage = (

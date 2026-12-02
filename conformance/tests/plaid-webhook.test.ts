@@ -401,8 +401,8 @@ describe("ITEM", () => {
     await expectNothingHeard(outsider, quiet);
   });
 
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: PENDING_EXPIRATION marks an item bad whatever its provider.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: PENDING_EXPIRATION marks an item bad whatever its provider.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("PENDING_EXPIRATION marks any provider's item bad: it does not ask which provider the item is", async () => {
     await seedItem(stack, adminId, "simple_fin", { item_id: "hook-expiring-simplefin" });
     expect((await hook({ webhook_type: "ITEM", webhook_code: "PENDING_EXPIRATION", item_id: "hook-expiring-simplefin" })).json).toEqual(SUCCESS);
@@ -419,8 +419,7 @@ describe("ITEM", () => {
         const before = stack.logCount("Plaid webhook status update skipped — no user for item");
         expect((await hook(body)).json).toEqual(FAILED);
         expect(stack.logCount("Plaid webhook status update skipped — no user for item")).toBe(before + 1);
-        // Without an id the context is `{ itemId: undefined }`, which the Bun logger prints as `{}` and
-        // the Rust one, having no `undefined`, leaves out: only a named item's context is compared.
+        // Without an id the logger prints no context: only a named item's context is checked.
         if (item_id !== undefined) expect(loggedContext("Plaid webhook status update skipped — no user for item")).toEqual({ itemId: item_id });
       }
     }
@@ -454,8 +453,8 @@ describe("ITEM", () => {
     expect(stack.upstream.plaid.calls("/item/get")).toHaveLength(before);
   });
 
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: ITEM_UPDATED on a SimpleFin item asks Plaid with the SimpleFin URL as access token, and fails.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: ITEM_UPDATED on a SimpleFin item asks Plaid with the SimpleFin URL as access token, and fails.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("reading the products of an item Plaid refuses is a server error", async () => {
     await seedItem(stack, adminId, "simple_fin", { item_id: "hook-products-simplefin" });
     const result = await hook({ webhook_type: "ITEM", webhook_code: "USER_ACCOUNT_REVOKED", item_id: "hook-products-simplefin" });

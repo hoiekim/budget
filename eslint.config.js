@@ -12,7 +12,6 @@ export default [
       "scripts/**/*.tsx",
       "conformance/**/*.ts",
       "vite.config.ts",
-      "healthcheck.js",
     ],
     languageOptions: {
       parser: tsParser,

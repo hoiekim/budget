@@ -178,7 +178,8 @@ export const excludeEnumeration = (obj: object, propertyNames: string[]) => {
 /**
  * True when the path is the literal /api or a child of /api (/api/...).
  * Returns false for /api-anything (e.g. /api-key-detail SPA route).
- * Shared by server start.ts and client sw.ts so both layers agree.
+ * Used by client sw.ts; the server's `is_api_path` (src/server/src/start.rs)
+ * answers the same, so both layers agree.
  */
 export const isApiPath = (path: string): boolean =>
   path === "/api" || path.startsWith("/api/");

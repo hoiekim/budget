@@ -1,10 +1,8 @@
 /**
  * The database a server start leaves behind: every table, column, index and
- * constraint in `public`, compared with what the Bun server creates. The Bun
- * server's schema is checked in as `fixtures/schema.json`; after a deliberate
- * schema change, write it again with
- *
- *   CONFORMANCE_TARGET=bun CONFORMANCE_UPDATE_FIXTURES=1 bun test tests/schema.test.ts
+ * constraint in `public`, compared with the schema checked in as
+ * `fixtures/schema.json`. The fixture is the specification and is edited by
+ * hand: a deliberate schema change edits it in the same commit.
  *
  * The fixture holds the catalogs' own wording of types, defaults and
  * constraints, as PostgreSQL 16 (the version `docker-compose.yml` runs) gives
@@ -13,10 +11,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO_ROOT, TARGET, startStack, type Stack } from "../harness";
+import { REPO_ROOT, startStack, type Stack } from "../harness";
 
 const FIXTURE = path.join(REPO_ROOT, "conformance", "fixtures", "schema.json");
-const UPDATE = process.env.CONFORMANCE_UPDATE_FIXTURES === "1";
 
 interface Schema {
   columns: Record<string, unknown>[];
@@ -79,13 +76,6 @@ let expected: Schema;
 beforeAll(async () => {
   stack = await startStack();
   actual = await readSchema(stack);
-  if (UPDATE) {
-    // The fixture is the Bun server's schema by definition; written from the
-    // Rust server it would only ever agree with itself.
-    if (TARGET !== "bun") throw new Error("CONFORMANCE_UPDATE_FIXTURES writes the Bun server's schema: run it with CONFORMANCE_TARGET=bun");
-    fs.mkdirSync(path.dirname(FIXTURE), { recursive: true });
-    fs.writeFileSync(FIXTURE, `${JSON.stringify(actual, null, 2)}\n`);
-  }
   expected = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 });
 afterAll(() => stack?.stop());
@@ -94,7 +84,7 @@ afterAll(() => stack?.stop());
 const names = (rows: Record<string, unknown>[], key: string): unknown[] => [...new Set(rows.map((row) => row[key]))];
 
 describe("the schema a server start creates", () => {
-  test("has the tables the Bun server creates", () => {
+  test("has the tables the fixture names", () => {
     expect(names(actual.columns, "table_name")).toEqual(names(expected.columns, "table_name"));
   });
 

@@ -189,7 +189,7 @@ describe("a body that is not an import request", () => {
         { price: null },
         { price: "50" },
         // The cost basis is a number or null, never left out. A figure past the range of a
-        // double (`1e999`) is left out here: how the Rust server reads one is a known gap of
+        // double (`1e999`) is left out here: how the server reads one is a known gap of
         // its body parser, handled on its own.
         { cost_basis: undefined },
         { cost_basis: "100" },
@@ -548,8 +548,8 @@ describe("a planned row the account can take", () => {
     expect((await post(owner.client, importBody(owner.account_id, [share, cash, share]))).json).toEqual(success({ written: 0, alreadyImported: 2 }));
   });
 
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: a row whose id someone else's row holds is counted as written but not stored.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: a row whose id someone else's row holds is counted as written but not stored.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("whose id a row of someone else's holds is counted as written, and that row is left as it is", async () => {
     const [owner, stranger] = [await person("taken"), await person("taken-stranger")];
     const security_id = await cashSecurity(stack);

@@ -177,7 +177,7 @@ const plus = (id: string, n: number) => String(Number(id) + n);
 
 /**
  * `from` invites `email` before anyone's tabs are open, as `sendTo`, and answers once the invitation's
- * event has reached `from`'s group: the reference server tells the group after it answers, once it has
+ * event has reached `from`'s group: the server tells the group after it answers, once it has
  * read who is in it, so a tab opened right after the answer could still hear the invitation.
  */
 const sendBeforeTabs = async (from: Person, email: string): Promise<Invitation> => {

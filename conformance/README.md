@@ -1,44 +1,37 @@
 # Conformance suite
 
-One set of tests for the app's HTTP API, run unchanged against the Bun backend
-(`src/server`) and the Rust backend (`src/server-rust`). The tests drive a
-real server process over HTTP against a real PostgreSQL database, with every
-outside service (Plaid, SimpleFin, Polygon, Yahoo, BLS, Discord, the identity
-provider) replaced by a fake. Neither server has test-only code: each is
-started the way production starts it.
+The tests for the app's HTTP API, run against the server (`src/server`). The
+tests drive a real server process over HTTP against a real PostgreSQL
+database, with every outside service (Plaid, SimpleFin, Polygon, Yahoo, BLS,
+Discord, the identity provider) replaced by a fake. The server has no
+test-only code: it is started the way production starts it.
 
 ```bash
-bun run test:conformance                 # both servers, then compare their answers
-bun run test:conformance:bun             # the Bun server only
-bun run test:conformance:rust            # the Rust server only (builds it first)
+bun run test:conformance                 # builds the server, then runs every file
 bun conformance/run.ts tests/login.test.ts --tz America/Los_Angeles
-cd conformance && CONFORMANCE_TARGET=rust bun test --timeout 30000 tests/login.test.ts   # one file, directly
+cd conformance && bun test --timeout 30000 tests/login.test.ts   # one file, directly (after `cargo build`)
 ```
 
 It needs a PostgreSQL the run may create databases in (default
 `postgres:postgres@127.0.0.1:5432`; override with `CONFORMANCE_PG_HOST`,
 `_PORT`, `_USER`, `_PASSWORD`), with `max_connections` of a few hundred since
 each started server keeps a pool of 20, and the `openssl` command.
-`CONFORMANCE_VERBOSE=1` echoes each server's log.
-
-`compare-databases.ts` compares what two databases hold, table by table, for
-checking the servers against each other on copies of real data (see "Running
-it in production" in `src/server-rust/README.md`).
+`CONFORMANCE_VERBOSE=1` echoes each server's log. `CONFORMANCE_SERVER_BIN`
+names a server binary to test in place of `target/debug/budget-server`.
 
 ## How it works
 
 - **`harness/stack.ts`** — `startStack(options)` makes an empty database,
-  starts the fakes, and starts the server named by `CONFORMANCE_TARGET`
-  (`bun` or `rust`) on a free port. It returns a `Stack`: clients
+  starts the fakes, and starts the server on a free port. It returns a `Stack`: clients
   (`stack.anonymous()`, `stack.login()`), the database (`stack.db`), the fakes
   (`stack.upstream`), the server's log (`stack.logs`, `stack.waitForLog`), and
   `stack.restart()`. A file starts one stack in `beforeAll` and stops it in
   `afterAll`; a file that needs other settings (single sign-on on, production
   mode, no Polygon key) starts its own with `env`.
-- **`harness/upstreams/hub.ts`** — the servers call their upstreams at fixed
-  `https://` hosts. Each is started with `HTTPS_PROXY` pointing at a local
-  proxy that hands every connection to one TLS server holding a throwaway
-  certificate the servers are told to trust (`harness/certs.ts`). Fakes
+- **`harness/upstreams/hub.ts`** — the server calls its upstreams at fixed
+  `https://` hosts. Each one started is given `HTTPS_PROXY` pointing at a
+  local proxy that hands every connection to one TLS server holding a
+  throwaway certificate the server is told to trust (`harness/certs.ts`). Fakes
   register handlers per host with `hub.on(host, handler)`; the newest handler
   is asked first and may pass. Every call is logged in `hub.requests`.
 - **`harness/client.ts`** — an HTTP client that keeps cookies like a browser
@@ -47,11 +40,9 @@ it in production" in `src/server-rust/README.md`).
 - **`harness/postgres.ts`** — `stack.db.query/one/insert/rows` on the
   server's own database: seed what no endpoint creates, assert what a request
   stored.
-- **`harness/transcript.ts` and `compare.ts`** — every exchange, and every
-  upstream call, is recorded per target. After both targets ran, `compare.ts`
-  diffs the two transcripts with generated values (ids, timestamps, tokens)
-  masked. The test code being identical, any difference is a difference
-  between the servers, including in fields no assertion looked at.
+- **`fixtures/schema.json`** — the schema a server start creates, which
+  `tests/schema.test.ts` compares the database with. It is edited by hand,
+  in the same commit as the schema change.
 
 ## Writing tests
 
@@ -69,7 +60,7 @@ or answered. In particular:
 - the stored result, read back through `stack.db`, not only the response;
 - what the server asked its upstreams, through `stack.upstream.<fake>.seen()`.
 
-Rules that keep the suite the same on both servers and on any machine:
+Rules that keep the suite the same on any machine:
 
 - Assert whole response bodies with `toEqual`, building the expected value
   from what the test created. Match generated values by shape
@@ -83,25 +74,15 @@ Rules that keep the suite the same on both servers and on any machine:
 - Do not write down the test process's own address. Where the host has IPv6
   the servers see `::ffff:127.0.0.1`, where it has not `127.0.0.1`; ask
   `loopbackAddress()`.
-- Mark an exchange whose answer is inherently different per run with
-  `noCompare: true` so the transcript diff skips it; say why in a comment.
-- Wrap a request whose upstream calls the Bun server starts at once, and
-  which reach the upstream in no fixed order there, in
-  `stack.upstream.hub.unordered(() => …)`: the diff then compares the calls
-  that arrived meanwhile as a set, per host. Use it only where the Bun
-  server's own order is racy, and say why in a comment.
 - Wait for background effects with `stack.waitFor(() => …)` or
   `stack.waitForLog(…)`, never with a fixed sleep.
-- Write the test against the Bun server first: it is the reference. Then run
-  it against Rust, then run both through `conformance/run.ts` and bring the
-  transcript diff to zero.
 
-## Pinned Bun behaviours
+## Pinned behaviours
 
-The Bun server is the reference, so where it does something that looks like
-a bug, the suite pins what it does and the Rust server copies it. Each test
-that pins one says so in a comment above it. Fixing one means changing both
-servers and that test together.
+Where the server does something that looks like a bug, the suite pins what
+it does, so the behaviour clients see changes only on purpose. Each test that
+pins one says so in a comment above it. Fixing one means changing the server
+and that test together.
 
 | Behaviour | Pinned in |
 |---|---|

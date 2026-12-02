@@ -208,8 +208,7 @@ describe("the session cookie", () => {
   });
 
   test("a malformed percent-escape in any cookie fails the request", async () => {
-    // The Bun server answers with its development error page here, so only the status is compared.
-    const result = await stack.anonymous().get("/login", { headers: { Cookie: "theme=%E0%A4%A" }, noCompare: true });
+    const result = await stack.anonymous().get("/login", { headers: { Cookie: "theme=%E0%A4%A" } });
     expect(result.status).toBe(500);
   });
 
@@ -231,7 +230,6 @@ describe("request bodies", () => {
     const atLimit = await anonymous.request("POST", "/login", {
       rawBody: big(1024 * 1024),
       headers: { "Content-Type": "application/json", "X-Real-IP": "10.5.0.1" },
-      noCompare: true,
     });
     expect(atLimit.status).toBe(200);
     expect(atLimit.json).toEqual({ status: "failed", message: "Request body is required" });

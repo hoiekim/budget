@@ -185,9 +185,8 @@ describe("the entered positions", () => {
 
 describe("the change events", () => {
   /**
-   * The Bun server looks each event's sharing group up on its own, so the
-   * three events can arrive in either order: they are read as a set, and the
-   * streams are kept out of the comparison.
+   * Each event's sharing group is looked up on its own, so the three events
+   * can arrive in either order: they are read as a set.
    */
   const threeEvents = async (stream: EventStream) => {
     const events = [await stream.nextEvent(), await stream.nextEvent(), await stream.nextEvent()];
@@ -198,8 +197,8 @@ describe("the change events", () => {
     const [owner, member] = [await person("events"), await person("events-member")];
     await shareData(stack, owner.user_id, member.user_id);
     const security_id = await cashSecurity(stack);
-    const mine = await openEventStream(owner.client, { noCompare: true });
-    const theirs = await openEventStream(member.client, { noCompare: true });
+    const mine = await openEventStream(owner.client);
+    const theirs = await openEventStream(member.client);
     streams.push(mine, theirs);
     const ids = [(await mine.next((b) => b.event === "connected")).id, (await theirs.next((b) => b.event === "connected")).id].map(Number);
     const body = importBody(owner.account_id, [shareLeg(owner.account_id, security_id)]);
@@ -218,12 +217,12 @@ describe("the change events", () => {
     }
   });
 
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: an answer naming deleted rows still sends the change events, though nothing was written.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: an answer naming deleted rows still sends the change events, though nothing was written.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("follow an answer naming deleted rows too, and no refusal", async () => {
     const owner = await person("events-deleted");
     const security_id = await cashSecurity(stack);
-    const stream = await openEventStream(owner.client, { noCompare: true });
+    const stream = await openEventStream(owner.client);
     streams.push(stream);
     const id = Number((await stream.next((b) => b.event === "connected")).id);
     expect((await post(owner.client, importBody("no-such-account", []))).json).toEqual(failed("Account not found."));
@@ -379,8 +378,8 @@ describe("the monthly price backfill", () => {
     expect(urlsOf(stack.upstream.polygon.about(symbol))).toEqual(months.map((m) => aggsUrl(symbol, m.asked)));
   });
 
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: one failed backfill stops the pricing of every later security.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: one failed backfill stops the pricing of every later security.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("that fails is logged with the account, after the import has answered, and goes no further", async () => {
     const owner = await person("fillfail");
     const [broken, after] = [ticker("PBROKEN"), ticker("PAFTER")];

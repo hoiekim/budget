@@ -53,8 +53,7 @@ export const deletedFlags = async (stack: Stack, table: string, ids: string[]): 
 const counters = new Map<string, number>();
 /**
  * An id unique within the test process, for rows whose id the test does not
- * care about. It is the same on every run, so the two servers' transcripts
- * name the same rows.
+ * care about. It is the same on every run.
  */
 export const uniqueId = (prefix: string): string => {
   const next = (counters.get(prefix) ?? 0) + 1;

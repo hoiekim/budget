@@ -14,8 +14,8 @@
  */
 
 const THRESHOLDS = {
-  lines: 38,     // % — ratchet up as coverage improves (measured 40.62%)
-  functions: 62, // % — ratchet up as coverage improves (measured 64.96%)
+  lines: 63,     // % — ratchet up as coverage improves (measured 65.81%)
+  functions: 71, // % — ratchet up as coverage improves (measured 73.68%)
 };
 
 const LCOV_PATH = "coverage/lcov.info";

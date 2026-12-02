@@ -37,7 +37,7 @@ let adminId: string;
 beforeAll(async () => {
   stack = await startStack();
   adminId = await stack.userId("admin");
-  // The cash security every inferred cash holding is of, with an id the comparison can read.
+  // The cash security every inferred cash holding is of, with a fixed id.
   await seedSecurity(stack, "sf-usd-cash", { ticker_symbol: "USD", name: "US Dollar Cash", type: "cash", close_price: "1" });
 });
 afterAll(() => stack.stop());
@@ -72,8 +72,8 @@ const logged = (message: string): Record<string, unknown> => {
 const alarmsTitled = (title: string) => stack.upstream.discord.alarms().filter((alarm) => alarm.title === `🚨 Budget Server Error: ${title}`);
 
 describe("the scheduled sync of a SimpleFin item", () => {
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: a pending SimpleFin transaction is stored as posted.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: a pending SimpleFin transaction is stored as posted.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("fetches two years back the first time, and stores accounts, transactions, holdings, securities and institutions", async () => {
     const connection = stack.upstream.simplefin.addConnection({
       username: "sf-full-user",

@@ -1,5 +1,6 @@
 // Constants shared between the server-side transfer-detection engine
-// (`server/lib/compute-tools/detect-transfers.ts`) and the FE manual
+// (`server/src/server/compute_tools/detect_transfers.rs`, which reads its copy
+// from `server/src/common/constants.rs`) and the FE manual
 // "Mark as Transfer" partner-picker (`client/components/TransactionProperties`).
 //
 // Both must use the SAME window so any partner the engine would have

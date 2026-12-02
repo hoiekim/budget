@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["src/server-rust"]
+members = ["src/server"]
 
 [profile.dev]
 # Dependencies (bcrypt above all) are optimized even in debug builds, so the

@@ -635,9 +635,8 @@ describe("POST /snapshot", () => {
       const result = await owner.client.post("/snapshot", balancesOf(balances));
       expect([balances, result.json]).toEqual([balances, answer]);
     }
-    // Not covered: a body number past the float range (`1e999`). Bun parses
-    // it as Infinity and answers "must be a number"; the Rust server's JSON
-    // values cannot hold a non-finite number, so it reads no body at all.
+    // Not covered: a body number past the float range (`1e999`). The server's
+    // JSON values cannot hold a non-finite number, so it reads no body at all.
   });
 
   test("writes only the balances given, and an update keeps the ones left out", async () => {

@@ -1,6 +1,5 @@
 /**
- * A fake OpenID Connect identity provider, the black-box counterpart of
- * `scripts/test-issuer.ts`: discovery, an Ed25519 key set, and token,
+ * A fake OpenID Connect identity provider: discovery, an Ed25519 key set, and token,
  * introspection and revocation endpoints whose answers a test replaces
  * through `state`. Tokens name the `https` issuer; the servers reach this
  * fake over plain HTTP through `AUTH_BACKCHANNEL_URL`, or, when started

@@ -20,9 +20,7 @@
  * Tests may still override any path with `hub.on(PLAID_PRODUCTION_HOST, …)`:
  * the newest handler is asked first.
  *
- * An unreachable Plaid (`unreachable()`) drops every connection. The Bun
- * server's Plaid SDK (axios through the proxy) never settles such a call, so
- * a request waiting on one only ends when Bun's idle timeout closes it.
+ * An unreachable Plaid (`unreachable()`) drops every connection.
  */
 import crypto from "node:crypto";
 import { jsonResponse, type UpstreamHub, type UpstreamRequest } from "./hub";

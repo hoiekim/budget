@@ -48,8 +48,8 @@ const timeUntilClosed = (request?: string): Promise<{ silentMs: number; received
     socket.on("error", reject);
   });
 
-// The reference server checks its deadlines on a coarse timer, so the close
-// comes a few seconds after the deadline at most.
+// A server that checks its deadlines on a coarse timer closes a few seconds
+// after the deadline at most.
 const closedAfterTheIdleTimeout = (silentMs: number) => {
   expect(silentMs).toBeGreaterThanOrEqual(IDLE_TIMEOUT_MS - 1_000);
   expect(silentMs).toBeLessThanOrEqual(IDLE_TIMEOUT_MS + 6_000);
@@ -57,7 +57,7 @@ const closedAfterTheIdleTimeout = (silentMs: number) => {
 
 describe("idle connections", () => {
   test("are closed about 10 seconds after the last byte, while the event stream stays open", async () => {
-    const stream = await openEventStream(admin, { noCompare: true });
+    const stream = await openEventStream(admin);
     expect(stream.status).toBe(200);
     await stream.next((block) => block.event === "connected");
 

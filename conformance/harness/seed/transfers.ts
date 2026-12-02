@@ -35,7 +35,7 @@ export const utcDay = (days: number): string => {
 export const NO_SUCH_UUID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** An ISO timestamp as both servers write one: milliseconds and `Z`. */
+/** An ISO timestamp as the server writes one: milliseconds and `Z`. */
 export const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export const seedAccount = async (stack: Stack, user_id: string, account_id: string, row: Row = {}): Promise<string> => {
@@ -78,7 +78,7 @@ export const seedTransaction = async (stack: Stack, user_id: string, tx: SeedTra
 };
 
 /**
- * The `JSONTransaction` both servers answer with for a transaction seeded with
+ * The `JSONTransaction` the server answers with for a transaction seeded with
  * `tx`: what no column holds is `null`.
  */
 export const transactionJson = (tx: SeedTransaction): { transaction_id: string } & Record<string, unknown> => ({
