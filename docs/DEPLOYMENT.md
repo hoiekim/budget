@@ -31,8 +31,8 @@ Merges to `main` trigger:
 
 `ci.yml`'s `test` job runs ESLint (`bun run lint`), TypeScript
 (`bun run typecheck`) and the suite with coverage thresholds
-(`bun run test:coverage`). A `build` job runs `bun run build` after it
-(`needs: test`).
+(`bun run test:coverage`). A `build` job runs `bun run build-client` after
+it (`needs: test`); the `conformance` job compiles and tests the server.
 
 ### Where the checks actually gate
 
