@@ -329,8 +329,9 @@ describe("provider=plaid", () => {
     });
     const before = stack.upstream.plaid.seen().length;
     // Which of the two syncs (the accounts, the transactions) reaches Plaid first is left open: the
-    // calls are compared as a set. The Bun server ran them at once, and which reached Plaid first
-    // there depended on which of its database reads answered first.
+    // calls are compared as a set. The server runs them at once (`futures::join!` in
+    // `post_public_token.rs`), and which reaches Plaid first depends on which database read
+    // answers first.
     const result = await stack.upstream.hub.unordered(() => connect(admin, "plaid", { public_token, institution_id: "ins_both" }));
     expect(result.json).toEqual({
       status: "success",

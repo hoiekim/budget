@@ -172,9 +172,8 @@ export class UpstreamHub {
   /**
    * Runs `run`, marking the requests that arrive meanwhile as one window whose
    * order the transcript keeps sorted, so it is compared as a set, per host.
-   * For a request answered with upstream calls that may start at once and
-   * reach the upstream in no fixed order (the Bun server, whose answers the
-   * fixtures were first recorded from, made such calls at once); every call
+   * For a request answered with upstream calls the server starts at once
+   * (`futures::join!`), which reach the upstream in no fixed order; every call
    * must have arrived by the time `run` resolves.
    */
   async unordered<T>(run: () => Promise<T>): Promise<T> {

@@ -87,7 +87,12 @@ ensureCerts();
 fs.rmSync(TRANSCRIPT_DIR, { recursive: true, force: true });
 
 console.log(`Running the conformance suite (TZ=${tz})…`);
-const { code, output } = await run(["bun", "test", "--timeout", TEST_TIMEOUT_MS, ...testArgs], path.join(REPO_ROOT, "conformance"), {
+// `--isolate` gives each test file a fresh module registry. The seed helpers
+// number the rows they create (`tx-1`, `acc-2`, …) with module-level
+// counters, and the fixtures hold those ids: without it the numbers depend on
+// which files ran before, which is directory-listing order and differs
+// between machines, and on whether the whole suite ran.
+const { code, output } = await run(["bun", "test", "--isolate", "--timeout", TEST_TIMEOUT_MS, ...testArgs], path.join(REPO_ROOT, "conformance"), {
   CONFORMANCE_SERVER_BIN: serverBinary,
   CONFORMANCE_TRANSCRIPT_DIR: TRANSCRIPT_DIR,
   // Also has `schema.test.ts` write `fixtures/schema.json`.

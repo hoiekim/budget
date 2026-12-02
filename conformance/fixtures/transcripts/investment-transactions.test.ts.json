@@ -75,7 +75,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-162",
+      "request": "GET /api/new-investment-transaction?account_id=acc-2",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -109,7 +109,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-163",
+      "request": "DELETE /api/investment-transaction?id=inv-3",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -126,7 +126,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-162",
+      "request": "GET /api/new-investment-transaction?account_id=acc-2",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -160,7 +160,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-163",
+      "request": "DELETE /api/investment-transaction?id=inv-3",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -872,7 +872,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-165"
+          "investment_transaction_id": "inv-5"
         },
         "status": "success"
       }
@@ -894,7 +894,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-165"
+          "investment_transaction_id": "inv-5"
         },
         "status": "success"
       }
@@ -916,7 +916,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-165"
+          "investment_transaction_id": "inv-5"
         },
         "status": "success"
       }
@@ -938,7 +938,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-165"
+          "investment_transaction_id": "inv-5"
         },
         "status": "success"
       }
@@ -960,7 +960,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-165"
+          "investment_transaction_id": "inv-5"
         },
         "status": "success"
       }
@@ -982,7 +982,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-167"
+          "investment_transaction_id": "inv-7"
         },
         "status": "success"
       }
@@ -1004,7 +1004,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-168"
+          "investment_transaction_id": "inv-8"
         },
         "status": "success"
       }
@@ -1026,7 +1026,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-169"
+          "investment_transaction_id": "inv-9"
         },
         "status": "success"
       }
@@ -1048,7 +1048,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-170"
+          "investment_transaction_id": "inv-10"
         },
         "status": "success"
       }
@@ -1070,7 +1070,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-171"
+          "investment_transaction_id": "inv-11"
         },
         "status": "success"
       }
@@ -1092,7 +1092,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-172"
+          "investment_transaction_id": "inv-12"
         },
         "status": "success"
       }
@@ -1114,7 +1114,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-173"
+          "investment_transaction_id": "inv-13"
         },
         "status": "success"
       }
@@ -1136,7 +1136,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-174"
+          "investment_transaction_id": "inv-14"
         },
         "status": "success"
       }
@@ -1158,7 +1158,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-175"
+          "investment_transaction_id": "inv-15"
         },
         "status": "success"
       }
@@ -1180,7 +1180,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-176"
+          "investment_transaction_id": "inv-16"
         },
         "status": "success"
       }
@@ -1202,7 +1202,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-177"
+          "investment_transaction_id": "inv-17"
         },
         "status": "success"
       }
@@ -1224,7 +1224,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-177"
+          "investment_transaction_id": "inv-17"
         },
         "status": "success"
       }
@@ -1246,7 +1246,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-178"
+          "investment_transaction_id": "inv-18"
         },
         "status": "success"
       }
@@ -1268,7 +1268,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-179"
+          "investment_transaction_id": "inv-19"
         },
         "status": "success"
       }
@@ -1290,7 +1290,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-180"
+          "investment_transaction_id": "inv-20"
         },
         "status": "success"
       }
@@ -1312,7 +1312,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-181"
+          "investment_transaction_id": "inv-21"
         },
         "status": "success"
       }
@@ -1543,7 +1543,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-183",
+      "request": "DELETE /api/investment-transaction?id=inv-23",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -1563,7 +1563,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-184",
+      "request": "DELETE /api/investment-transaction?id=inv-24",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -1583,7 +1583,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-185",
+      "request": "DELETE /api/investment-transaction?id=inv-25",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -1603,7 +1603,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-186",
+      "request": "DELETE /api/investment-transaction?id=inv-26",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -1623,7 +1623,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-187",
+      "request": "DELETE /api/investment-transaction?id=inv-27",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -1638,7 +1638,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-187"
+          "investment_transaction_id": "inv-27"
         },
         "status": "success"
       }
@@ -1662,11 +1662,11 @@
         "body": {
           "investmentTransactions": [
             {
-              "account_id": "acc-162",
+              "account_id": "acc-2",
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-163",
+              "investment_transaction_id": "inv-3",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1688,95 +1688,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-164",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": "Untouched",
-              "price": null,
-              "quantity": null,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": null,
-              "type": null,
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-167",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": 0,
-              "quantity": 0,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": "buy",
-              "type": "buy",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-168",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": 0,
-              "quantity": 0,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": "contribution",
-              "type": "buy",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-169",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": 0,
-              "quantity": 0,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": "sell",
-              "type": "sell",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-170",
+              "investment_transaction_id": "inv-10",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1798,7 +1710,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-171",
+              "investment_transaction_id": "inv-11",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1820,7 +1732,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-172",
+              "investment_transaction_id": "inv-12",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1842,7 +1754,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-173",
+              "investment_transaction_id": "inv-13",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1864,7 +1776,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-174",
+              "investment_transaction_id": "inv-14",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1886,7 +1798,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-175",
+              "investment_transaction_id": "inv-15",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1908,7 +1820,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-176",
+              "investment_transaction_id": "inv-16",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1930,7 +1842,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-177",
+              "investment_transaction_id": "inv-17",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1952,7 +1864,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-179",
+              "investment_transaction_id": "inv-19",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -1974,7 +1886,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-181",
+              "investment_transaction_id": "inv-21",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -1996,7 +1908,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-182",
+              "investment_transaction_id": "inv-22",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2018,7 +1930,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-187",
+              "investment_transaction_id": "inv-27",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -2036,11 +1948,99 @@
               "unofficial_currency_code": null
             },
             {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-4",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": "Untouched",
+              "price": null,
+              "quantity": null,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": null,
+              "type": null,
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-7",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": 0,
+              "quantity": 0,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": "buy",
+              "type": "buy",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-8",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": 0,
+              "quantity": 0,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": "contribution",
+              "type": "buy",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-9",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": 0,
+              "quantity": 0,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": "sell",
+              "type": "sell",
+              "unofficial_currency_code": null
+            },
+            {
               "account_id": "acc-moved",
               "amount": -9999999999999.99,
               "date": "2026-06-01",
               "fees": null,
-              "investment_transaction_id": "inv-165",
+              "investment_transaction_id": "inv-5",
               "is_deleted": false,
               "iso_currency_code": "USD",
               "label": {
@@ -2062,7 +2062,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-178",
+              "investment_transaction_id": "inv-18",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2084,7 +2084,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-183",
+              "investment_transaction_id": "inv-23",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -2106,7 +2106,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-185",
+              "investment_transaction_id": "inv-25",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2128,7 +2128,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-186",
+              "investment_transaction_id": "inv-26",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2153,7 +2153,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-187",
+      "request": "DELETE /api/investment-transaction?id=inv-27",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -2173,7 +2173,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-188",
+      "request": "DELETE /api/investment-transaction?id=inv-28",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -2188,7 +2188,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-188"
+          "investment_transaction_id": "inv-28"
         },
         "status": "success"
       }
@@ -2212,11 +2212,11 @@
         "body": {
           "investmentTransactions": [
             {
-              "account_id": "acc-162",
+              "account_id": "acc-2",
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-163",
+              "investment_transaction_id": "inv-3",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2238,95 +2238,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-164",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": "Untouched",
-              "price": null,
-              "quantity": null,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": null,
-              "type": null,
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-167",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": 0,
-              "quantity": 0,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": "buy",
-              "type": "buy",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-168",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": 0,
-              "quantity": 0,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": "contribution",
-              "type": "buy",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-169",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": 0,
-              "quantity": 0,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": "sell",
-              "type": "sell",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-170",
+              "investment_transaction_id": "inv-10",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2348,7 +2260,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-171",
+              "investment_transaction_id": "inv-11",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2370,7 +2282,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-172",
+              "investment_transaction_id": "inv-12",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2392,7 +2304,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-173",
+              "investment_transaction_id": "inv-13",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2414,7 +2326,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-174",
+              "investment_transaction_id": "inv-14",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2436,7 +2348,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-175",
+              "investment_transaction_id": "inv-15",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2458,7 +2370,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-176",
+              "investment_transaction_id": "inv-16",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2480,7 +2392,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-177",
+              "investment_transaction_id": "inv-17",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2502,7 +2414,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-179",
+              "investment_transaction_id": "inv-19",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2524,7 +2436,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-181",
+              "investment_transaction_id": "inv-21",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -2546,7 +2458,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-182",
+              "investment_transaction_id": "inv-22",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2568,7 +2480,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-187",
+              "investment_transaction_id": "inv-27",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -2590,7 +2502,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-188",
+              "investment_transaction_id": "inv-28",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -2608,11 +2520,99 @@
               "unofficial_currency_code": null
             },
             {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-4",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": "Untouched",
+              "price": null,
+              "quantity": null,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": null,
+              "type": null,
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-7",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": 0,
+              "quantity": 0,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": "buy",
+              "type": "buy",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-8",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": 0,
+              "quantity": 0,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": "contribution",
+              "type": "buy",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-9",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": 0,
+              "quantity": 0,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": "sell",
+              "type": "sell",
+              "unofficial_currency_code": null
+            },
+            {
               "account_id": "acc-moved",
               "amount": -9999999999999.99,
               "date": "2026-06-01",
               "fees": null,
-              "investment_transaction_id": "inv-165",
+              "investment_transaction_id": "inv-5",
               "is_deleted": false,
               "iso_currency_code": "USD",
               "label": {
@@ -2634,7 +2634,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-178",
+              "investment_transaction_id": "inv-18",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2656,7 +2656,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-183",
+              "investment_transaction_id": "inv-23",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -2678,7 +2678,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-185",
+              "investment_transaction_id": "inv-25",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2700,7 +2700,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-186",
+              "investment_transaction_id": "inv-26",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2725,7 +2725,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-188",
+      "request": "DELETE /api/investment-transaction?id=inv-28",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -2745,7 +2745,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-189",
+      "request": "DELETE /api/investment-transaction?id=inv-29",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -2760,7 +2760,7 @@
       },
       "body": {
         "body": {
-          "investment_transaction_id": "inv-189"
+          "investment_transaction_id": "inv-29"
         },
         "status": "success"
       }
@@ -2784,11 +2784,11 @@
         "body": {
           "investmentTransactions": [
             {
-              "account_id": "acc-162",
+              "account_id": "acc-2",
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-163",
+              "investment_transaction_id": "inv-3",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2810,95 +2810,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-164",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": "Untouched",
-              "price": null,
-              "quantity": null,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": null,
-              "type": null,
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-167",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": 0,
-              "quantity": 0,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": "buy",
-              "type": "buy",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-168",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": 0,
-              "quantity": 0,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": "contribution",
-              "type": "buy",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-169",
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": 0,
-              "quantity": 0,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": "sell",
-              "type": "sell",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-brokerage",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "inv-170",
+              "investment_transaction_id": "inv-10",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2920,7 +2832,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-171",
+              "investment_transaction_id": "inv-11",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2942,7 +2854,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-172",
+              "investment_transaction_id": "inv-12",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2964,7 +2876,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-173",
+              "investment_transaction_id": "inv-13",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -2986,7 +2898,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-174",
+              "investment_transaction_id": "inv-14",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -3008,7 +2920,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-175",
+              "investment_transaction_id": "inv-15",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -3030,7 +2942,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-176",
+              "investment_transaction_id": "inv-16",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -3052,7 +2964,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-177",
+              "investment_transaction_id": "inv-17",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -3074,7 +2986,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-179",
+              "investment_transaction_id": "inv-19",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -3096,7 +3008,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-181",
+              "investment_transaction_id": "inv-21",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -3118,7 +3030,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-182",
+              "investment_transaction_id": "inv-22",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -3140,7 +3052,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-187",
+              "investment_transaction_id": "inv-27",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -3162,7 +3074,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-188",
+              "investment_transaction_id": "inv-28",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -3184,7 +3096,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-189",
+              "investment_transaction_id": "inv-29",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -3199,6 +3111,94 @@
               "source": "manual",
               "subtype": null,
               "type": null,
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-4",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": "Untouched",
+              "price": null,
+              "quantity": null,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": null,
+              "type": null,
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-7",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": 0,
+              "quantity": 0,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": "buy",
+              "type": "buy",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-8",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": 0,
+              "quantity": 0,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": "contribution",
+              "type": "buy",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-brokerage",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "inv-9",
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": 0,
+              "quantity": 0,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": "sell",
+              "type": "sell",
               "unofficial_currency_code": null
             },
             {
@@ -3206,7 +3206,7 @@
               "amount": -9999999999999.99,
               "date": "2026-06-01",
               "fees": null,
-              "investment_transaction_id": "inv-165",
+              "investment_transaction_id": "inv-5",
               "is_deleted": false,
               "iso_currency_code": "USD",
               "label": {
@@ -3228,7 +3228,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-178",
+              "investment_transaction_id": "inv-18",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -3250,7 +3250,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-183",
+              "investment_transaction_id": "inv-23",
               "is_deleted": true,
               "iso_currency_code": null,
               "label": {
@@ -3272,7 +3272,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-185",
+              "investment_transaction_id": "inv-25",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -3294,7 +3294,7 @@
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
-              "investment_transaction_id": "inv-186",
+              "investment_transaction_id": "inv-26",
               "is_deleted": false,
               "iso_currency_code": null,
               "label": {
@@ -3319,7 +3319,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/investment-transaction?id=inv-189",
+      "request": "DELETE /api/investment-transaction?id=inv-29",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3439,7 +3439,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&date=2026-02-30",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&date=2026-02-30",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3479,7 +3479,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&date=02%2F03%2F2026",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&date=02%2F03%2F2026",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3519,7 +3519,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&date=+",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&date=+",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3559,7 +3559,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&date=2026-01-01&date=2026-01-02",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&date=2026-01-01&date=2026-01-02",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3599,7 +3599,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&iso_currency_code=ABCDEFGHIJK",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&iso_currency_code=ABCDEFGHIJK",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3639,7 +3639,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&iso_currency_code=USD&iso_currency_code=EUR",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&iso_currency_code=USD&iso_currency_code=EUR",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3679,7 +3679,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&price=abc",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&price=abc",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3719,7 +3719,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&price=1%2C000",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&price=1%2C000",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3759,7 +3759,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&price=Infinity",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&price=Infinity",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3799,7 +3799,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&price=1e400",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&price=1e400",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3839,7 +3839,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&price=1&price=2",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&price=1&price=2",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3879,7 +3879,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&price=-1",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&price=-1",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3919,7 +3919,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&price=-0.000001",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&price=-0.000001",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3959,7 +3959,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&price=<epoch-s:day 11574>",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&price=<epoch-s:day 11574>",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3999,7 +3999,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&price=-<epoch-s:day 11574>",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&price=-<epoch-s:day 11574>",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4039,7 +4039,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&quantity=ten",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&quantity=ten",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4079,7 +4079,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&quantity=-Infinity",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&quantity=-Infinity",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4119,7 +4119,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&quantity=<epoch-s:day 11574>",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&quantity=<epoch-s:day 11574>",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4159,7 +4159,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&quantity=-<epoch-s:day 11574>",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&quantity=-<epoch-s:day 11574>",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4199,7 +4199,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&quantity=1&quantity=2",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&quantity=1&quantity=2",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4239,7 +4239,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&quantity=x&price=x&iso_currency_code=ABCDEFGHIJK&date=x",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&quantity=x&price=x&iso_currency_code=ABCDEFGHIJK&date=x",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4279,7 +4279,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&quantity=x&price=x&iso_currency_code=ABCDEFGHIJK",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&quantity=x&price=x&iso_currency_code=ABCDEFGHIJK",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4319,7 +4319,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&quantity=x&price=x",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&quantity=x&price=x",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4379,7 +4379,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-194",
+      "request": "GET /api/new-investment-transaction?account_id=acc-34",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4399,7 +4399,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-196",
+      "request": "GET /api/new-investment-transaction?account_id=acc-36",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4419,7 +4419,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-198&security_id=no-such-security",
+      "request": "GET /api/new-investment-transaction?account_id=acc-38&security_id=no-such-security",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4439,7 +4439,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-200&security_id=no-such-security",
+      "request": "GET /api/new-investment-transaction?account_id=acc-40&security_id=no-such-security",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4459,7 +4459,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-202&security_id=no-such-security",
+      "request": "GET /api/new-investment-transaction?account_id=acc-42&security_id=no-such-security",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4479,7 +4479,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-204&security_id=no-such-security",
+      "request": "GET /api/new-investment-transaction?account_id=acc-44&security_id=no-such-security",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4499,7 +4499,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-206&security_id=no-such-security",
+      "request": "GET /api/new-investment-transaction?account_id=acc-46&security_id=no-such-security",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4519,7 +4519,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-208&security_id=no-such-security",
+      "request": "GET /api/new-investment-transaction?account_id=acc-48&security_id=no-such-security",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4539,7 +4539,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-210&security_id=no-such-security",
+      "request": "GET /api/new-investment-transaction?account_id=acc-50&security_id=no-such-security",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4559,7 +4559,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&security_id=no-such-security",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&security_id=no-such-security",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4579,7 +4579,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&security_id=sec-192&security_id=sec-192",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&security_id=sec-32&security_id=sec-32",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4599,7 +4599,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-191&security_id=sec-192+",
+      "request": "GET /api/new-investment-transaction?account_id=acc-31&security_id=sec-32+",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4642,7 +4642,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-212",
+      "request": "GET /api/new-investment-transaction?account_id=acc-52",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4682,7 +4682,7 @@
         "body": {
           "investmentTransactions": [
             {
-              "account_id": "acc-212",
+              "account_id": "acc-52",
               "amount": 0,
               "date": "2026-12-02",
               "fees": null,
@@ -4711,7 +4711,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-214",
+      "request": "GET /api/new-investment-transaction?account_id=acc-54",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4751,7 +4751,7 @@
         "body": {
           "investmentTransactions": [
             {
-              "account_id": "acc-212",
+              "account_id": "acc-52",
               "amount": 0,
               "date": "2026-12-02",
               "fees": null,
@@ -4773,7 +4773,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-214",
+              "account_id": "acc-54",
               "amount": 0,
               "date": "2026-12-02",
               "fees": null,
@@ -4825,7 +4825,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&security_id=sec-192&price=10.005&quantity=3&iso_currency_code=CAD&date=2025-12-31&type=sell",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&security_id=sec-32&price=10.005&quantity=3&iso_currency_code=CAD&date=2025-12-31&type=sell",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4848,7 +4848,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&quantity=-2&price=12.5&type=sell",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&quantity=-2&price=12.5&type=sell",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4871,7 +4871,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&quantity=-2&price=12.5",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&quantity=-2&price=12.5",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4894,7 +4894,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&quantity=5",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&quantity=5",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4917,7 +4917,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&price=7",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&price=7",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4940,7 +4940,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&type=buy",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&type=buy",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4963,7 +4963,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&type=dividend",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&type=dividend",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4986,7 +4986,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&type=SELL",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&type=SELL",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5009,7 +5009,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&type=sell&type=sell",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&type=sell&type=sell",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5032,7 +5032,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&type=",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&type=",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5055,7 +5055,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&date=2026-01-05T10%3A00%3A00",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&date=2026-01-05T10%3A00%3A00",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5078,7 +5078,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&date=&iso_currency_code=&price=&quantity=&security_id=",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&date=&iso_currency_code=&price=&quantity=&security_id=",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5101,7 +5101,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&price=999999999.999999&quantity=0.000001",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&price=999999999.999999&quantity=0.000001",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5124,7 +5124,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&price=0&quantity=-999999999.999999",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&price=0&quantity=-999999999.999999",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5147,7 +5147,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&price=0x10&quantity=+2+",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&price=0x10&quantity=+2+",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5170,7 +5170,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&price=1e2&quantity=.5",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&price=1e2&quantity=.5",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5193,7 +5193,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&price=0b11&quantity=0o7",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&price=0b11&quantity=0o7",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5216,7 +5216,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&price=-0&quantity=0",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&price=-0&quantity=0",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5239,7 +5239,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&iso_currency_code=ABCDEFGHIJ",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&iso_currency_code=ABCDEFGHIJ",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5262,7 +5262,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216&price=999999999.999999&quantity=-999999999.999999",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56&price=999999999.999999&quantity=-999999999.999999",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5282,7 +5282,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-216",
+      "request": "GET /api/new-investment-transaction?account_id=acc-56",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5328,7 +5328,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-218",
+      "request": "GET /api/new-investment-transaction?account_id=acc-58",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5351,7 +5351,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-218",
+      "request": "GET /api/new-investment-transaction?account_id=acc-58",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5420,7 +5420,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-225&price=2&quantity=3",
+      "request": "GET /api/new-investment-transaction?account_id=acc-65&price=2&quantity=3",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -5466,7 +5466,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-investment-transaction?account_id=acc-227",
+      "request": "GET /api/new-investment-transaction?account_id=acc-67",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",

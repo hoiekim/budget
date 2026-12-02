@@ -92,7 +92,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-split-transaction?transaction_id=tx-150&account_id=acc",
+      "request": "GET /api/new-split-transaction?transaction_id=tx-1&account_id=acc",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -160,7 +160,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-split-transaction?transaction_id=tx-150&account_id=acc",
+      "request": "GET /api/new-split-transaction?transaction_id=tx-1&account_id=acc",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -2830,7 +2830,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-150"
+            "transaction_id": "tx-1"
           },
           {
             "account_id": "acc-unseeded",
@@ -2845,7 +2845,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -2860,332 +2860,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": true,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-unseeded"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "By owner",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-unseeded"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "By partner",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "Deleted",
-            "date": "2026-03-04",
-            "is_deleted": true,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "Kept",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "Untouched",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          }
-        ],
-        "status": "success"
-      }
-    },
-    {
-      "server": 0,
-      "request": "DELETE /api/split-transaction?id=<uuid>",
-      "status": 200,
-      "headers": {
-        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
-        "content-type": "application/json",
-        "referrer-policy": "strict-origin-when-cross-origin",
-        "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
-        ],
-        "x-content-type-options": "nosniff",
-        "x-frame-options": "DENY",
-        "x-xss-protection": "1; mode=block"
-      },
-      "body": {
-        "status": "success"
-      }
-    },
-    {
-      "server": 0,
-      "request": "GET /api/split-transactions",
-      "status": 200,
-      "headers": {
-        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
-        "content-type": "application/json",
-        "referrer-policy": "strict-origin-when-cross-origin",
-        "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
-        ],
-        "x-content-type-options": "nosniff",
-        "x-frame-options": "DENY",
-        "x-xss-protection": "1; mode=block"
-      },
-      "body": {
-        "body": [
-          {
-            "account_id": "acc-moved",
-            "amount": 9999999999999.99,
-            "custom_name": null,
-            "date": "2026-04-30",
-            "is_deleted": false,
-            "label": {
-              "budget_id": "<uuid>",
-              "category_confidence": 0.33,
-              "category_id": "<uuid>",
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "<token>"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": "<uuid>",
-              "category_confidence": 0.7,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": "<uuid>",
-              "category_confidence": 1,
-              "category_id": "<uuid>",
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": 0,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": 0.2,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": 0.6,
-              "category_id": "<uuid>",
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": 1,
-              "category_id": "<uuid>",
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": "<uuid>",
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-split-parent"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-150"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": true,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": true,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -3450,7 +3125,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-150"
+            "transaction_id": "tx-1"
           },
           {
             "account_id": "acc-unseeded",
@@ -3465,7 +3140,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -3480,22 +3155,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": false,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-153"
+            "transaction_id": "tx-3"
           },
           {
             "account_id": "acc-unseeded",
@@ -3510,7 +3170,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -3525,22 +3185,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
-          },
-          {
-            "account_id": "acc-unseeded",
-            "amount": 5,
-            "custom_name": "",
-            "date": "2026-03-04",
-            "is_deleted": true,
-            "label": {
-              "budget_id": null,
-              "category_confidence": null,
-              "category_id": null,
-              "memo": null
-            },
-            "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-153"
+            "transaction_id": "tx-3"
           },
           {
             "account_id": "acc-unseeded",
@@ -3638,7 +3283,362 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-154",
+      "request": "DELETE /api/split-transaction?id=<uuid>",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "GET /api/split-transactions",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "set-cookie": [
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+        ],
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": [
+          {
+            "account_id": "acc-moved",
+            "amount": 9999999999999.99,
+            "custom_name": null,
+            "date": "2026-04-30",
+            "is_deleted": false,
+            "label": {
+              "budget_id": "<uuid>",
+              "category_confidence": 0.33,
+              "category_id": "<uuid>",
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "<token>"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": "<uuid>",
+              "category_confidence": 0.7,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": "<uuid>",
+              "category_confidence": 1,
+              "category_id": "<uuid>",
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": 0,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": 0.2,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": 0.6,
+              "category_id": "<uuid>",
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": 1,
+              "category_id": "<uuid>",
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": "<uuid>",
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-1"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-2"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-3"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-4"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": true,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-2"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": true,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-3"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": true,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-4"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "",
+            "date": "2026-03-04",
+            "is_deleted": true,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-unseeded"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "By owner",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-unseeded"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "By partner",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "Deleted",
+            "date": "2026-03-04",
+            "is_deleted": true,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "Kept",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          },
+          {
+            "account_id": "acc-unseeded",
+            "amount": 5,
+            "custom_name": "Untouched",
+            "date": "2026-03-04",
+            "is_deleted": false,
+            "label": {
+              "budget_id": null,
+              "category_confidence": null,
+              "category_id": null,
+              "memo": null
+            },
+            "split_transaction_id": "<uuid>",
+            "transaction_id": "tx-split-parent"
+          }
+        ],
+        "status": "success"
+      }
+    },
+    {
+      "server": 0,
+      "request": "DELETE /api/transaction?id=tx-5",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3653,7 +3653,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-154"
+          "transaction_id": "tx-5"
         },
         "status": "success"
       }
@@ -3860,7 +3860,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-split-transaction?transaction_id=tx-155&account_id=acc",
+      "request": "GET /api/new-split-transaction?transaction_id=tx-6&account_id=acc",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3880,7 +3880,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-split-transaction?transaction_id=tx-156&account_id=acc",
+      "request": "GET /api/new-split-transaction?transaction_id=tx-7&account_id=acc",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3900,7 +3900,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-split-transaction?transaction_id=tx-157&account_id=acc-given",
+      "request": "GET /api/new-split-transaction?transaction_id=tx-8&account_id=acc-given",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -3950,7 +3950,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-157"
+            "transaction_id": "tx-8"
           },
           {
             "account_id": "acc-moved",
@@ -4085,7 +4085,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-150"
+            "transaction_id": "tx-1"
           },
           {
             "account_id": "acc-unseeded",
@@ -4100,7 +4100,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -4115,7 +4115,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
+            "transaction_id": "tx-3"
           },
           {
             "account_id": "acc-unseeded",
@@ -4130,7 +4130,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-153"
+            "transaction_id": "tx-4"
           },
           {
             "account_id": "acc-unseeded",
@@ -4145,7 +4145,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -4160,7 +4160,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
+            "transaction_id": "tx-3"
           },
           {
             "account_id": "acc-unseeded",
@@ -4175,7 +4175,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-153"
+            "transaction_id": "tx-4"
           },
           {
             "account_id": "acc-unseeded",
@@ -4190,7 +4190,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-154"
+            "transaction_id": "tx-5"
           },
           {
             "account_id": "acc-unseeded",
@@ -4205,7 +4205,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-154"
+            "transaction_id": "tx-5"
           },
           {
             "account_id": "acc-unseeded",
@@ -4220,7 +4220,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-154"
+            "transaction_id": "tx-5"
           },
           {
             "account_id": "acc-unseeded",
@@ -4340,7 +4340,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-split-transaction?transaction_id=tx-158&account_id=acc-given",
+      "request": "GET /api/new-split-transaction?transaction_id=tx-9&account_id=acc-given",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4390,7 +4390,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-158"
+            "transaction_id": "tx-9"
           },
           {
             "account_id": "acc-given",
@@ -4405,7 +4405,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-157"
+            "transaction_id": "tx-8"
           },
           {
             "account_id": "acc-moved",
@@ -4540,7 +4540,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-150"
+            "transaction_id": "tx-1"
           },
           {
             "account_id": "acc-unseeded",
@@ -4555,7 +4555,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -4570,7 +4570,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
+            "transaction_id": "tx-3"
           },
           {
             "account_id": "acc-unseeded",
@@ -4585,7 +4585,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-153"
+            "transaction_id": "tx-4"
           },
           {
             "account_id": "acc-unseeded",
@@ -4600,7 +4600,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -4615,7 +4615,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
+            "transaction_id": "tx-3"
           },
           {
             "account_id": "acc-unseeded",
@@ -4630,7 +4630,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-153"
+            "transaction_id": "tx-4"
           },
           {
             "account_id": "acc-unseeded",
@@ -4645,7 +4645,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-154"
+            "transaction_id": "tx-5"
           },
           {
             "account_id": "acc-unseeded",
@@ -4660,7 +4660,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-154"
+            "transaction_id": "tx-5"
           },
           {
             "account_id": "acc-unseeded",
@@ -4675,7 +4675,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-154"
+            "transaction_id": "tx-5"
           },
           {
             "account_id": "acc-unseeded",
@@ -4795,7 +4795,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-split-transaction?transaction_id=tx-159&account_id=acc-given",
+      "request": "GET /api/new-split-transaction?transaction_id=tx-10&account_id=acc-given",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -4845,7 +4845,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-159"
+            "transaction_id": "tx-10"
           },
           {
             "account_id": "acc-given",
@@ -4860,7 +4860,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-157"
+            "transaction_id": "tx-8"
           },
           {
             "account_id": "acc-given",
@@ -4875,7 +4875,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-158"
+            "transaction_id": "tx-9"
           },
           {
             "account_id": "acc-moved",
@@ -5010,7 +5010,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-150"
+            "transaction_id": "tx-1"
           },
           {
             "account_id": "acc-unseeded",
@@ -5025,7 +5025,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -5040,7 +5040,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
+            "transaction_id": "tx-3"
           },
           {
             "account_id": "acc-unseeded",
@@ -5055,7 +5055,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-153"
+            "transaction_id": "tx-4"
           },
           {
             "account_id": "acc-unseeded",
@@ -5070,7 +5070,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-151"
+            "transaction_id": "tx-2"
           },
           {
             "account_id": "acc-unseeded",
@@ -5085,7 +5085,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-152"
+            "transaction_id": "tx-3"
           },
           {
             "account_id": "acc-unseeded",
@@ -5100,7 +5100,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-153"
+            "transaction_id": "tx-4"
           },
           {
             "account_id": "acc-unseeded",
@@ -5115,7 +5115,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-154"
+            "transaction_id": "tx-5"
           },
           {
             "account_id": "acc-unseeded",
@@ -5130,7 +5130,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-154"
+            "transaction_id": "tx-5"
           },
           {
             "account_id": "acc-unseeded",
@@ -5145,7 +5145,7 @@
               "memo": null
             },
             "split_transaction_id": "<uuid>",
-            "transaction_id": "tx-154"
+            "transaction_id": "tx-5"
           },
           {
             "account_id": "acc-unseeded",
@@ -5265,7 +5265,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-split-transaction?transaction_id=tx-160&account_id=acc",
+      "request": "GET /api/new-split-transaction?transaction_id=tx-11&account_id=acc",
       "status": 500,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",

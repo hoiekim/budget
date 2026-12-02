@@ -22,7 +22,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-mappings-26"
+          "username": "plan-mappings-1"
         },
         "status": "success"
       }
@@ -69,7 +69,7 @@
         "body": {
           "accounts": [
             {
-              "account_id": "acc-38",
+              "account_id": "acc-1",
               "archived": false,
               "balances": {
                 "available": null,
@@ -86,7 +86,7 @@
               },
               "hide": false,
               "institution_id": "ins_109508",
-              "item_id": "item-manual-32",
+              "item_id": "item-manual-1",
               "label": {
                 "budget_id": null
               },
@@ -97,26 +97,26 @@
                 {
                   "investment": "401",
                   "restated": false,
-                  "security_id": "sec-cash-20"
+                  "security_id": "sec-cash-3"
                 },
                 {
                   "investment": "Bare",
-                  "security_id": "sec-cash-19"
+                  "security_id": "sec-cash-2"
                 },
                 {
                   "investment": "Kept",
                   "restated": false,
-                  "security_id": "sec-cash-20"
+                  "security_id": "sec-cash-3"
                 },
                 {
                   "investment": "New Fund",
                   "restated": false,
-                  "security_id": "sec-cash-20"
+                  "security_id": "sec-cash-3"
                 },
                 {
                   "investment": "Old Fund",
                   "restated": false,
-                  "security_id": "sec-cash-19"
+                  "security_id": "sec-cash-2"
                 }
               ],
               "subtype": "401k",
@@ -128,7 +128,7 @@
             {
               "available_products": [],
               "institution_id": null,
-              "item_id": "item-manual-32",
+              "item_id": "item-manual-1",
               "provider": "manual",
               "status": "ok",
               "updated": "<timestamp>",
@@ -180,7 +180,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-nomappings-27"
+          "username": "plan-nomappings-2"
         },
         "status": "success"
       }
@@ -227,7 +227,7 @@
         "body": {
           "accounts": [
             {
-              "account_id": "acc-39",
+              "account_id": "acc-2",
               "archived": false,
               "balances": {
                 "available": null,
@@ -244,7 +244,7 @@
               },
               "hide": false,
               "institution_id": "ins_109508",
-              "item_id": "item-manual-33",
+              "item_id": "item-manual-2",
               "label": {
                 "budget_id": null
               },
@@ -261,7 +261,7 @@
             {
               "available_products": [],
               "institution_id": null,
-              "item_id": "item-manual-33",
+              "item_id": "item-manual-2",
               "provider": "manual",
               "status": "ok",
               "updated": "<timestamp>",
@@ -290,7 +290,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-holdings-28"
+          "username": "plan-holdings-3"
         },
         "status": "success"
       }
@@ -336,7 +336,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-replace-29"
+          "username": "plan-replace-4"
         },
         "status": "success"
       }
@@ -474,7 +474,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-replace-caller-30"
+          "username": "plan-replace-caller-5"
         },
         "status": "success"
       }
@@ -497,7 +497,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-replace-owner-31"
+          "username": "plan-replace-owner-6"
         },
         "status": "success"
       }
@@ -543,7 +543,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-events-32"
+          "username": "plan-events-7"
         },
         "status": "success"
       }
@@ -566,7 +566,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-events-member-33"
+          "username": "plan-events-member-8"
         },
         "status": "success"
       }
@@ -612,7 +612,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-events-deleted-34"
+          "username": "plan-events-deleted-9"
         },
         "status": "success"
       }
@@ -676,7 +676,7 @@
         "body": {
           "alreadyImported": 0,
           "deleted": [
-            "plan-000000000000000000000000000004b4"
+            "plan-00000000000000000000000000000002"
           ],
           "written": 0
         },
@@ -701,7 +701,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-backfill-35"
+          "username": "plan-backfill-10"
         },
         "status": "success"
       }
@@ -747,7 +747,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-nofill-36"
+          "username": "plan-nofill-11"
         },
         "status": "success"
       }
@@ -771,7 +771,7 @@
         "body": {
           "alreadyImported": 0,
           "deleted": [
-            "plan-000000000000000000000000000004ba"
+            "plan-00000000000000000000000000000008"
           ],
           "written": 0
         },
@@ -794,7 +794,7 @@
         "x-xss-protection": "1; mode=block"
       },
       "body": {
-        "message": "plan-000000000000000000000000000004bb has an unreadable name",
+        "message": "plan-00000000000000000000000000000009 has an unreadable name",
         "status": "failed"
       }
     },
@@ -862,7 +862,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-fillfail-37"
+          "username": "plan-fillfail-12"
         },
         "status": "success"
       }
@@ -908,7 +908,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-fail-rows-38"
+          "username": "plan-fail-rows-13"
         },
         "status": "success"
       }
@@ -951,7 +951,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-fail-mappings-39"
+          "username": "plan-fail-mappings-14"
         },
         "status": "success"
       }
@@ -994,7 +994,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-fail-retire-40"
+          "username": "plan-fail-retire-15"
         },
         "status": "success"
       }
@@ -1037,7 +1037,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-fail-holding-41"
+          "username": "plan-fail-holding-16"
         },
         "status": "success"
       }
@@ -1080,7 +1080,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-fail-amount-42"
+          "username": "plan-fail-amount-17"
         },
         "status": "success"
       }
@@ -1123,7 +1123,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-fail-value-43"
+          "username": "plan-fail-value-18"
         },
         "status": "success"
       }
@@ -1166,7 +1166,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-fail-quantity-44"
+          "username": "plan-fail-quantity-19"
         },
         "status": "success"
       }
@@ -1209,7 +1209,7 @@
       "body": {
         "body": {
           "user_id": "<uuid>",
-          "username": "plan-skip-mappings-45"
+          "username": "plan-skip-mappings-20"
         },
         "status": "success"
       }
@@ -1295,7 +1295,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v2/aggs/ticker/PFIRST30/range/1/day/2026-10-14/2026-10-14",
+        "call": "GET /v2/aggs/ticker/PFIRST13/range/1/day/2026-10-14/2026-10-14",
         "search": "apiKey=conformance-polygon-key"
       },
       {
@@ -1303,7 +1303,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v2/aggs/ticker/PFIRST30/range/1/day/2026-11-14/2026-11-14",
+        "call": "GET /v2/aggs/ticker/PFIRST13/range/1/day/2026-11-14/2026-11-14",
         "search": "apiKey=conformance-polygon-key"
       },
       {
@@ -1311,7 +1311,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v2/aggs/ticker/PFIRST30/range/1/day/2026-11-30/2026-11-30",
+        "call": "GET /v2/aggs/ticker/PFIRST13/range/1/day/2026-11-30/2026-11-30",
         "search": "apiKey=conformance-polygon-key"
       },
       {
@@ -1319,7 +1319,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v2/aggs/ticker/PSECOND31/range/1/day/2026-11-30/2026-11-30",
+        "call": "GET /v2/aggs/ticker/PSECOND14/range/1/day/2026-11-30/2026-11-30",
         "search": "apiKey=conformance-polygon-key"
       },
       {
@@ -1327,7 +1327,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v2/aggs/ticker/PSTOP35/range/1/day/2026-11-30/2026-11-30",
+        "call": "GET /v2/aggs/ticker/PSTOP18/range/1/day/2026-11-30/2026-11-30",
         "search": "apiKey=conformance-polygon-key"
       },
       {
@@ -1335,7 +1335,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v2/aggs/ticker/PBROKEN36/range/1/day/2026-11-30/2026-11-30",
+        "call": "GET /v2/aggs/ticker/PBROKEN19/range/1/day/2026-11-30/2026-11-30",
         "search": "apiKey=conformance-polygon-key"
       }
     ],
@@ -1374,7 +1374,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v8/finance/chart/PFIRST30",
+        "call": "GET /v8/finance/chart/PFIRST13",
         "search": "interval=1d&period1=<epoch-s:day 20770>&period2=<epoch-s:day 20773>"
       },
       {
@@ -1382,7 +1382,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v8/finance/chart/PSECOND31",
+        "call": "GET /v8/finance/chart/PSECOND14",
         "search": "interval=1d&period1=<epoch-s:day 20786>&period2=<epoch-s:day 20789>"
       },
       {
@@ -1390,7 +1390,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v8/finance/chart/PSTOP35",
+        "call": "GET /v8/finance/chart/PSTOP18",
         "search": "interval=1d&period1=<epoch-s:day 20786>&period2=<epoch-s:day 20789>"
       },
       {
@@ -1398,7 +1398,7 @@
           "body": "",
           "headers": {}
         },
-        "call": "GET /v8/finance/chart/PBROKEN36",
+        "call": "GET /v8/finance/chart/PBROKEN19",
         "search": "interval=1d&period1=<epoch-s:day 20786>&period2=<epoch-s:day 20789>"
       }
     ]

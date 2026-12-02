@@ -92,7 +92,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-229",
+      "request": "GET /api/new-transaction?account_id=acc-2",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -126,7 +126,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-230",
+      "request": "DELETE /api/transaction?id=tx-3",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -160,7 +160,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-232",
+      "request": "GET /api/new-transaction?account_id=acc-5",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -194,7 +194,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-233",
+      "request": "DELETE /api/transaction?id=tx-6",
       "status": 401,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -274,29 +274,7 @@
         "body": {
           "investmentTransactions": [
             {
-              "account_id": "acc-235",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "list-inv-c-deleted",
-              "is_deleted": true,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": null,
-              "quantity": null,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": null,
-              "type": null,
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-237",
+              "account_id": "acc-10",
               "amount": -3.21,
               "date": "2026-03-04",
               "fees": null,
@@ -318,7 +296,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-237",
+              "account_id": "acc-10",
               "amount": 1000.5,
               "date": "2026-03-04",
               "fees": null,
@@ -337,6 +315,28 @@
               "source": "manual",
               "subtype": "buy",
               "type": "buy",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-8",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "list-inv-c-deleted",
+              "is_deleted": true,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": null,
+              "quantity": null,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": null,
+              "type": null,
               "unofficial_currency_code": null
             },
             {
@@ -364,7 +364,55 @@
           ],
           "transactions": [
             {
-              "account_id": "acc-235",
+              "account_id": "acc-10",
+              "account_owner": null,
+              "amount": 10,
+              "authorized_date": null,
+              "authorized_datetime": null,
+              "category": null,
+              "category_id": null,
+              "date": "2026-03-04",
+              "datetime": null,
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": "<uuid>",
+                "category_confidence": 1,
+                "category_id": "<uuid>",
+                "memo": null
+              },
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "merchant_name": null,
+              "name": "Seeded transaction",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "source": "plaid",
+              "transaction_code": null,
+              "transaction_id": "list-d-other",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": -12.34,
               "authorized_date": null,
@@ -412,7 +460,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -460,7 +508,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -508,7 +556,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": null,
               "authorized_date": null,
@@ -553,54 +601,6 @@
               "source": "plaid",
               "transaction_code": null,
               "transaction_id": "list-b-bare",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-237",
-              "account_owner": null,
-              "amount": 10,
-              "authorized_date": null,
-              "authorized_datetime": null,
-              "category": null,
-              "category_id": null,
-              "date": "2026-03-04",
-              "datetime": null,
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": "<uuid>",
-                "category_confidence": 1,
-                "category_id": "<uuid>",
-                "memo": null
-              },
-              "location": {
-                "address": null,
-                "city": null,
-                "country": null,
-                "lat": null,
-                "lon": null,
-                "postal_code": null,
-                "region": null,
-                "store_number": null
-              },
-              "merchant_name": null,
-              "name": "Seeded transaction",
-              "payment_channel": "other",
-              "payment_meta": {
-                "by_order_of": null,
-                "payee": null,
-                "payer": null,
-                "payment_method": null,
-                "payment_processor": null,
-                "ppd_id": null,
-                "reason": null,
-                "reference_number": null
-              },
-              "pending": false,
-              "pending_transaction_id": null,
-              "source": "plaid",
-              "transaction_code": null,
-              "transaction_id": "list-d-other",
               "unofficial_currency_code": null
             },
             {
@@ -704,7 +704,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/transactions?account-id=acc-235",
+      "request": "GET /api/transactions?account-id=acc-8",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -721,7 +721,7 @@
         "body": {
           "investmentTransactions": [
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "amount": null,
               "date": "2026-03-04",
               "fees": null,
@@ -745,7 +745,7 @@
           ],
           "transactions": [
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": -12.34,
               "authorized_date": null,
@@ -793,7 +793,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -841,7 +841,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -889,7 +889,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": null,
               "authorized_date": null,
@@ -943,7 +943,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/transactions?account-id=acc-237",
+      "request": "GET /api/transactions?account-id=acc-10",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -960,7 +960,7 @@
         "body": {
           "investmentTransactions": [
             {
-              "account_id": "acc-237",
+              "account_id": "acc-10",
               "amount": -3.21,
               "date": "2026-03-04",
               "fees": null,
@@ -982,7 +982,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-237",
+              "account_id": "acc-10",
               "amount": 1000.5,
               "date": "2026-03-04",
               "fees": null,
@@ -1006,7 +1006,7 @@
           ],
           "transactions": [
             {
-              "account_id": "acc-237",
+              "account_id": "acc-10",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -1195,29 +1195,7 @@
         "body": {
           "investmentTransactions": [
             {
-              "account_id": "acc-235",
-              "amount": null,
-              "date": "2026-03-04",
-              "fees": null,
-              "investment_transaction_id": "list-inv-c-deleted",
-              "is_deleted": true,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_id": null,
-                "memo": null
-              },
-              "name": null,
-              "price": null,
-              "quantity": null,
-              "security_id": null,
-              "source": "plaid",
-              "subtype": null,
-              "type": null,
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-237",
+              "account_id": "acc-10",
               "amount": -3.21,
               "date": "2026-03-04",
               "fees": null,
@@ -1239,7 +1217,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-237",
+              "account_id": "acc-10",
               "amount": 1000.5,
               "date": "2026-03-04",
               "fees": null,
@@ -1258,6 +1236,28 @@
               "source": "manual",
               "subtype": "buy",
               "type": "buy",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-8",
+              "amount": null,
+              "date": "2026-03-04",
+              "fees": null,
+              "investment_transaction_id": "list-inv-c-deleted",
+              "is_deleted": true,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_id": null,
+                "memo": null
+              },
+              "name": null,
+              "price": null,
+              "quantity": null,
+              "security_id": null,
+              "source": "plaid",
+              "subtype": null,
+              "type": null,
               "unofficial_currency_code": null
             },
             {
@@ -1285,7 +1285,55 @@
           ],
           "transactions": [
             {
-              "account_id": "acc-235",
+              "account_id": "acc-10",
+              "account_owner": null,
+              "amount": 10,
+              "authorized_date": null,
+              "authorized_datetime": null,
+              "category": null,
+              "category_id": null,
+              "date": "2026-03-04",
+              "datetime": null,
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": "<uuid>",
+                "category_confidence": 1,
+                "category_id": "<uuid>",
+                "memo": null
+              },
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "merchant_name": null,
+              "name": "Seeded transaction",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "source": "plaid",
+              "transaction_code": null,
+              "transaction_id": "list-d-other",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": -12.34,
               "authorized_date": null,
@@ -1333,7 +1381,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -1381,7 +1429,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -1429,7 +1477,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-235",
+              "account_id": "acc-8",
               "account_owner": null,
               "amount": null,
               "authorized_date": null,
@@ -1474,54 +1522,6 @@
               "source": "plaid",
               "transaction_code": null,
               "transaction_id": "list-b-bare",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-237",
-              "account_owner": null,
-              "amount": 10,
-              "authorized_date": null,
-              "authorized_datetime": null,
-              "category": null,
-              "category_id": null,
-              "date": "2026-03-04",
-              "datetime": null,
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": "<uuid>",
-                "category_confidence": 1,
-                "category_id": "<uuid>",
-                "memo": null
-              },
-              "location": {
-                "address": null,
-                "city": null,
-                "country": null,
-                "lat": null,
-                "lon": null,
-                "postal_code": null,
-                "region": null,
-                "store_number": null
-              },
-              "merchant_name": null,
-              "name": "Seeded transaction",
-              "payment_channel": "other",
-              "payment_meta": {
-                "by_order_of": null,
-                "payee": null,
-                "payer": null,
-                "payment_method": null,
-                "payment_processor": null,
-                "ppd_id": null,
-                "reason": null,
-                "reference_number": null
-              },
-              "pending": false,
-              "pending_transaction_id": null,
-              "source": "plaid",
-              "transaction_code": null,
-              "transaction_id": "list-d-other",
               "unofficial_currency_code": null
             },
             {
@@ -72757,7 +72757,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-261"
+          "transaction_id": "tx-34"
         },
         "status": "success"
       }
@@ -72779,7 +72779,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72801,7 +72801,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72823,7 +72823,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72845,7 +72845,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72867,7 +72867,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72889,7 +72889,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72911,7 +72911,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72933,7 +72933,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72955,7 +72955,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72977,7 +72977,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -72999,7 +72999,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -73021,7 +73021,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-262"
+          "transaction_id": "tx-35"
         },
         "status": "success"
       }
@@ -73043,7 +73043,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-263"
+          "transaction_id": "tx-36"
         },
         "status": "success"
       }
@@ -73065,7 +73065,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-264"
+          "transaction_id": "tx-37"
         },
         "status": "success"
       }
@@ -73087,7 +73087,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-265"
+          "transaction_id": "tx-38"
         },
         "status": "success"
       }
@@ -73109,7 +73109,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-266"
+          "transaction_id": "tx-39"
         },
         "status": "success"
       }
@@ -73131,7 +73131,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-267"
+          "transaction_id": "tx-40"
         },
         "status": "success"
       }
@@ -73153,7 +73153,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-268"
+          "transaction_id": "tx-41"
         },
         "status": "success"
       }
@@ -73175,7 +73175,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-269"
+          "transaction_id": "tx-42"
         },
         "status": "success"
       }
@@ -73197,7 +73197,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-270"
+          "transaction_id": "tx-43"
         },
         "status": "success"
       }
@@ -73219,7 +73219,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-271"
+          "transaction_id": "tx-44"
         },
         "status": "success"
       }
@@ -73241,7 +73241,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-272"
+          "transaction_id": "tx-45"
         },
         "status": "success"
       }
@@ -73263,7 +73263,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-273"
+          "transaction_id": "tx-46"
         },
         "status": "success"
       }
@@ -73285,7 +73285,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-274"
+          "transaction_id": "tx-47"
         },
         "status": "success"
       }
@@ -73427,7 +73427,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-281"
+          "transaction_id": "tx-54"
         },
         "status": "success"
       }
@@ -73449,7 +73449,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-282"
+          "transaction_id": "tx-55"
         },
         "status": "success"
       }
@@ -73471,7 +73471,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-283"
+          "transaction_id": "tx-56"
         },
         "status": "success"
       }
@@ -73493,7 +73493,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-284"
+          "transaction_id": "tx-57"
         },
         "status": "success"
       }
@@ -73559,7 +73559,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-282"
+          "transaction_id": "tx-55"
         },
         "status": "success"
       }
@@ -73581,7 +73581,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-285"
+          "transaction_id": "tx-58"
         },
         "status": "success"
       }
@@ -73603,7 +73603,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-286"
+          "transaction_id": "tx-59"
         },
         "status": "success"
       }
@@ -73625,7 +73625,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-287"
+          "transaction_id": "tx-60"
         },
         "status": "success"
       }
@@ -73647,7 +73647,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-288"
+          "transaction_id": "tx-61"
         },
         "status": "success"
       }
@@ -73669,7 +73669,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-289"
+          "transaction_id": "tx-62"
         },
         "status": "success"
       }
@@ -73691,7 +73691,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-290"
+          "transaction_id": "tx-63"
         },
         "status": "success"
       }
@@ -73713,7 +73713,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-291"
+          "transaction_id": "tx-64"
         },
         "status": "success"
       }
@@ -73735,7 +73735,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-292"
+          "transaction_id": "tx-65"
         },
         "status": "success"
       }
@@ -73757,7 +73757,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-293"
+          "transaction_id": "tx-66"
         },
         "status": "success"
       }
@@ -73779,7 +73779,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-294"
+          "transaction_id": "tx-67"
         },
         "status": "success"
       }
@@ -73801,7 +73801,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-295"
+          "transaction_id": "tx-68"
         },
         "status": "success"
       }
@@ -73823,7 +73823,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-296"
+          "transaction_id": "tx-69"
         },
         "status": "success"
       }
@@ -73845,7 +73845,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-297"
+          "transaction_id": "tx-70"
         },
         "status": "success"
       }
@@ -73867,7 +73867,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-298"
+          "transaction_id": "tx-71"
         },
         "status": "success"
       }
@@ -73889,7 +73889,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-299"
+          "transaction_id": "tx-72"
         },
         "status": "success"
       }
@@ -73911,7 +73911,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-300"
+          "transaction_id": "tx-73"
         },
         "status": "success"
       }
@@ -73933,7 +73933,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-301"
+          "transaction_id": "tx-74"
         },
         "status": "success"
       }
@@ -73955,7 +73955,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-302"
+          "transaction_id": "tx-75"
         },
         "status": "success"
       }
@@ -73977,7 +73977,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-303"
+          "transaction_id": "tx-76"
         },
         "status": "success"
       }
@@ -73999,7 +73999,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-304"
+          "transaction_id": "tx-77"
         },
         "status": "success"
       }
@@ -74021,7 +74021,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-305"
+          "transaction_id": "tx-78"
         },
         "status": "success"
       }
@@ -74043,7 +74043,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-306"
+          "transaction_id": "tx-79"
         },
         "status": "success"
       }
@@ -74065,7 +74065,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-307"
+          "transaction_id": "tx-80"
         },
         "status": "success"
       }
@@ -74087,7 +74087,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-308"
+          "transaction_id": "tx-81"
         },
         "status": "success"
       }
@@ -74109,7 +74109,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-309"
+          "transaction_id": "tx-82"
         },
         "status": "success"
       }
@@ -74131,7 +74131,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-310"
+          "transaction_id": "tx-83"
         },
         "status": "success"
       }
@@ -74153,7 +74153,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-309"
+          "transaction_id": "tx-82"
         },
         "status": "success"
       }
@@ -74175,7 +74175,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-311"
+          "transaction_id": "tx-84"
         },
         "status": "success"
       }
@@ -74197,7 +74197,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-309"
+          "transaction_id": "tx-82"
         },
         "status": "success"
       }
@@ -74219,7 +74219,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-312"
+          "transaction_id": "tx-85"
         },
         "status": "success"
       }
@@ -74241,7 +74241,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-313"
+          "transaction_id": "tx-86"
         },
         "status": "success"
       }
@@ -74263,7 +74263,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-314"
+          "transaction_id": "tx-87"
         },
         "status": "success"
       }
@@ -74285,7 +74285,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-313"
+          "transaction_id": "tx-86"
         },
         "status": "success"
       }
@@ -74307,7 +74307,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-315"
+          "transaction_id": "tx-88"
         },
         "status": "success"
       }
@@ -74329,7 +74329,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-316"
+          "transaction_id": "tx-89"
         },
         "status": "success"
       }
@@ -74351,7 +74351,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-317"
+          "transaction_id": "tx-90"
         },
         "status": "success"
       }
@@ -74393,7 +74393,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-319"
+          "transaction_id": "tx-92"
         },
         "status": "success"
       }
@@ -74415,7 +74415,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-320"
+          "transaction_id": "tx-93"
         },
         "status": "success"
       }
@@ -74602,7 +74602,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-322",
+      "request": "DELETE /api/transaction?id=tx-95",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -74622,7 +74622,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-323",
+      "request": "DELETE /api/transaction?id=tx-96",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -74642,7 +74642,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-324",
+      "request": "DELETE /api/transaction?id=tx-97",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -74662,7 +74662,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-325",
+      "request": "DELETE /api/transaction?id=tx-98",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -74682,7 +74682,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-326",
+      "request": "DELETE /api/transaction?id=tx-99",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -74702,7 +74702,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-327",
+      "request": "DELETE /api/transaction?id=tx-100",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -74717,7 +74717,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-327"
+          "transaction_id": "tx-100"
         },
         "status": "success"
       }
@@ -74742,7 +74742,7 @@
           "investmentTransactions": [],
           "transactions": [
             {
-              "account_id": "acc-229",
+              "account_id": "acc-2",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -74786,59 +74786,11 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-230",
+              "transaction_id": "tx-3",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-232",
-              "account_owner": null,
-              "amount": 10,
-              "authorized_date": null,
-              "authorized_datetime": null,
-              "category": null,
-              "category_id": null,
-              "date": "2026-03-04",
-              "datetime": null,
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_confidence": null,
-                "category_id": null,
-                "memo": null
-              },
-              "location": {
-                "address": null,
-                "city": null,
-                "country": null,
-                "lat": null,
-                "lon": null,
-                "postal_code": null,
-                "region": null,
-                "store_number": null
-              },
-              "merchant_name": null,
-              "name": "Seeded transaction",
-              "payment_channel": null,
-              "payment_meta": {
-                "by_order_of": null,
-                "payee": null,
-                "payer": null,
-                "payment_method": null,
-                "payment_processor": null,
-                "ppd_id": null,
-                "reason": null,
-                "reference_number": null
-              },
-              "pending": false,
-              "pending_transaction_id": null,
-              "source": "manual",
-              "transaction_code": null,
-              "transaction_id": "tx-233",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": -42.5,
               "authorized_date": null,
@@ -74882,11 +74834,11 @@
               "pending_transaction_id": "tx-pending-before",
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-261",
+              "transaction_id": "tx-34",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 0.01,
               "authorized_date": null,
@@ -74930,11 +74882,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-262",
+              "transaction_id": "tx-35",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -74978,11 +74930,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-309",
+              "transaction_id": "tx-82",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75026,11 +74978,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-269",
+              "transaction_id": "tx-42",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75074,11 +75026,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-271",
+              "transaction_id": "tx-44",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75122,11 +75074,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-272",
+              "transaction_id": "tx-45",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75170,11 +75122,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-273",
+              "transaction_id": "tx-46",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75218,11 +75170,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-264",
+              "transaction_id": "tx-37",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75266,11 +75218,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-274",
+              "transaction_id": "tx-47",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75314,11 +75266,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-286",
+              "transaction_id": "tx-59",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75362,11 +75314,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-287",
+              "transaction_id": "tx-60",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75410,11 +75362,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-288",
+              "transaction_id": "tx-61",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75458,11 +75410,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-290",
+              "transaction_id": "tx-63",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75506,11 +75458,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-291",
+              "transaction_id": "tx-64",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75554,11 +75506,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-292",
+              "transaction_id": "tx-65",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75602,11 +75554,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-294",
+              "transaction_id": "tx-67",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75650,11 +75602,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-295",
+              "transaction_id": "tx-68",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75698,11 +75650,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-296",
+              "transaction_id": "tx-69",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75746,11 +75698,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-298",
+              "transaction_id": "tx-71",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75794,11 +75746,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-299",
+              "transaction_id": "tx-72",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75842,11 +75794,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-300",
+              "transaction_id": "tx-73",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75890,11 +75842,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-302",
+              "transaction_id": "tx-75",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75938,11 +75890,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-303",
+              "transaction_id": "tx-76",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -75986,11 +75938,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-304",
+              "transaction_id": "tx-77",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76034,11 +75986,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-305",
+              "transaction_id": "tx-78",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76082,11 +76034,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-306",
+              "transaction_id": "tx-79",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76130,11 +76082,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-308",
+              "transaction_id": "tx-81",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76178,11 +76130,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-310",
+              "transaction_id": "tx-83",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76226,11 +76178,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-311",
+              "transaction_id": "tx-84",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76274,11 +76226,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-312",
+              "transaction_id": "tx-85",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76322,11 +76274,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-314",
+              "transaction_id": "tx-87",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76370,11 +76322,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-315",
+              "transaction_id": "tx-88",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76418,11 +76370,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-317",
+              "transaction_id": "tx-90",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76466,11 +76418,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-319",
+              "transaction_id": "tx-92",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76514,11 +76466,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-268",
+              "transaction_id": "tx-41",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76562,11 +76514,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-265",
+              "transaction_id": "tx-38",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76610,11 +76562,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-260",
+              "transaction_id": "tx-33",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76658,11 +76610,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-289",
+              "transaction_id": "tx-62",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76706,11 +76658,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-318",
+              "transaction_id": "tx-91",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76754,11 +76706,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-270",
+              "transaction_id": "tx-43",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76802,11 +76754,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-267",
+              "transaction_id": "tx-40",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76850,11 +76802,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-263",
+              "transaction_id": "tx-36",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76898,11 +76850,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-285",
+              "transaction_id": "tx-58",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76946,11 +76898,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-293",
+              "transaction_id": "tx-66",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -76994,11 +76946,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-297",
+              "transaction_id": "tx-70",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77042,11 +76994,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-301",
+              "transaction_id": "tx-74",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77090,11 +77042,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-307",
+              "transaction_id": "tx-80",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77138,11 +77090,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-320",
+              "transaction_id": "tx-93",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77186,11 +77138,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-266",
+              "transaction_id": "tx-39",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77234,11 +77186,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-275",
+              "transaction_id": "tx-48",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77282,11 +77234,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-276",
+              "transaction_id": "tx-49",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77330,11 +77282,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-277",
+              "transaction_id": "tx-50",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77378,11 +77330,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-278",
+              "transaction_id": "tx-51",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77426,11 +77378,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-279",
+              "transaction_id": "tx-52",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77474,11 +77426,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-280",
+              "transaction_id": "tx-53",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77522,11 +77474,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-321",
+              "transaction_id": "tx-94",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77570,11 +77522,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-282",
+              "transaction_id": "tx-55",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -77618,7 +77570,55 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-284",
+              "transaction_id": "tx-57",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-5",
+              "account_owner": null,
+              "amount": 10,
+              "authorized_date": null,
+              "authorized_datetime": null,
+              "category": null,
+              "category_id": null,
+              "date": "2026-03-04",
+              "datetime": null,
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_confidence": null,
+                "category_id": null,
+                "memo": null
+              },
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "merchant_name": null,
+              "name": "Seeded transaction",
+              "payment_channel": null,
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "source": "manual",
+              "transaction_code": null,
+              "transaction_id": "tx-6",
               "unofficial_currency_code": null
             },
             {
@@ -77666,7 +77666,7 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-327",
+              "transaction_id": "tx-100",
               "unofficial_currency_code": null
             },
             {
@@ -77714,7 +77714,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-328",
+              "transaction_id": "tx-101",
               "unofficial_currency_code": null
             },
             {
@@ -77762,7 +77762,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-313",
+              "transaction_id": "tx-86",
               "unofficial_currency_code": null
             },
             {
@@ -77810,7 +77810,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-281",
+              "transaction_id": "tx-54",
               "unofficial_currency_code": null
             },
             {
@@ -77858,7 +77858,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-324",
+              "transaction_id": "tx-97",
               "unofficial_currency_code": null
             },
             {
@@ -77906,7 +77906,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-325",
+              "transaction_id": "tx-98",
               "unofficial_currency_code": null
             },
             {
@@ -77954,7 +77954,7 @@
               "pending_transaction_id": null,
               "source": "simple_fin",
               "transaction_code": null,
-              "transaction_id": "tx-326",
+              "transaction_id": "tx-99",
               "unofficial_currency_code": null
             },
             {
@@ -78002,7 +78002,7 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-322",
+              "transaction_id": "tx-95",
               "unofficial_currency_code": null
             }
           ]
@@ -78012,7 +78012,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-327",
+      "request": "DELETE /api/transaction?id=tx-100",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -78032,7 +78032,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-329",
+      "request": "DELETE /api/transaction?id=tx-102",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -78047,7 +78047,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-329"
+          "transaction_id": "tx-102"
         },
         "status": "success"
       }
@@ -78072,7 +78072,7 @@
           "investmentTransactions": [],
           "transactions": [
             {
-              "account_id": "acc-229",
+              "account_id": "acc-2",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78116,59 +78116,11 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-230",
+              "transaction_id": "tx-3",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-232",
-              "account_owner": null,
-              "amount": 10,
-              "authorized_date": null,
-              "authorized_datetime": null,
-              "category": null,
-              "category_id": null,
-              "date": "2026-03-04",
-              "datetime": null,
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_confidence": null,
-                "category_id": null,
-                "memo": null
-              },
-              "location": {
-                "address": null,
-                "city": null,
-                "country": null,
-                "lat": null,
-                "lon": null,
-                "postal_code": null,
-                "region": null,
-                "store_number": null
-              },
-              "merchant_name": null,
-              "name": "Seeded transaction",
-              "payment_channel": null,
-              "payment_meta": {
-                "by_order_of": null,
-                "payee": null,
-                "payer": null,
-                "payment_method": null,
-                "payment_processor": null,
-                "ppd_id": null,
-                "reason": null,
-                "reference_number": null
-              },
-              "pending": false,
-              "pending_transaction_id": null,
-              "source": "manual",
-              "transaction_code": null,
-              "transaction_id": "tx-233",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": -42.5,
               "authorized_date": null,
@@ -78212,11 +78164,11 @@
               "pending_transaction_id": "tx-pending-before",
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-261",
+              "transaction_id": "tx-34",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 0.01,
               "authorized_date": null,
@@ -78260,11 +78212,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-262",
+              "transaction_id": "tx-35",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78308,11 +78260,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-309",
+              "transaction_id": "tx-82",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78356,11 +78308,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-269",
+              "transaction_id": "tx-42",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78404,11 +78356,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-271",
+              "transaction_id": "tx-44",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78452,11 +78404,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-272",
+              "transaction_id": "tx-45",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78500,11 +78452,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-273",
+              "transaction_id": "tx-46",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78548,11 +78500,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-264",
+              "transaction_id": "tx-37",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78596,11 +78548,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-274",
+              "transaction_id": "tx-47",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78644,11 +78596,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-286",
+              "transaction_id": "tx-59",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78692,11 +78644,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-287",
+              "transaction_id": "tx-60",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78740,11 +78692,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-288",
+              "transaction_id": "tx-61",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78788,11 +78740,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-290",
+              "transaction_id": "tx-63",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78836,11 +78788,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-291",
+              "transaction_id": "tx-64",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78884,11 +78836,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-292",
+              "transaction_id": "tx-65",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78932,11 +78884,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-294",
+              "transaction_id": "tx-67",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -78980,11 +78932,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-295",
+              "transaction_id": "tx-68",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79028,11 +78980,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-296",
+              "transaction_id": "tx-69",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79076,11 +79028,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-298",
+              "transaction_id": "tx-71",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79124,11 +79076,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-299",
+              "transaction_id": "tx-72",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79172,11 +79124,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-300",
+              "transaction_id": "tx-73",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79220,11 +79172,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-302",
+              "transaction_id": "tx-75",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79268,11 +79220,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-303",
+              "transaction_id": "tx-76",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79316,11 +79268,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-304",
+              "transaction_id": "tx-77",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79364,11 +79316,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-305",
+              "transaction_id": "tx-78",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79412,11 +79364,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-306",
+              "transaction_id": "tx-79",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79460,11 +79412,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-308",
+              "transaction_id": "tx-81",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79508,11 +79460,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-310",
+              "transaction_id": "tx-83",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79556,11 +79508,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-311",
+              "transaction_id": "tx-84",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79604,11 +79556,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-312",
+              "transaction_id": "tx-85",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79652,11 +79604,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-314",
+              "transaction_id": "tx-87",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79700,11 +79652,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-315",
+              "transaction_id": "tx-88",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79748,11 +79700,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-317",
+              "transaction_id": "tx-90",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79796,11 +79748,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-319",
+              "transaction_id": "tx-92",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79844,11 +79796,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-268",
+              "transaction_id": "tx-41",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79892,11 +79844,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-265",
+              "transaction_id": "tx-38",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79940,11 +79892,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-260",
+              "transaction_id": "tx-33",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -79988,11 +79940,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-289",
+              "transaction_id": "tx-62",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80036,11 +79988,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-318",
+              "transaction_id": "tx-91",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80084,11 +80036,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-270",
+              "transaction_id": "tx-43",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80132,11 +80084,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-267",
+              "transaction_id": "tx-40",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80180,11 +80132,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-263",
+              "transaction_id": "tx-36",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80228,11 +80180,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-285",
+              "transaction_id": "tx-58",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80276,11 +80228,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-293",
+              "transaction_id": "tx-66",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80324,11 +80276,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-297",
+              "transaction_id": "tx-70",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80372,11 +80324,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-301",
+              "transaction_id": "tx-74",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80420,11 +80372,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-307",
+              "transaction_id": "tx-80",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80468,11 +80420,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-320",
+              "transaction_id": "tx-93",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80516,11 +80468,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-266",
+              "transaction_id": "tx-39",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80564,11 +80516,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-275",
+              "transaction_id": "tx-48",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80612,11 +80564,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-276",
+              "transaction_id": "tx-49",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80660,11 +80612,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-277",
+              "transaction_id": "tx-50",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80708,11 +80660,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-278",
+              "transaction_id": "tx-51",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80756,11 +80708,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-279",
+              "transaction_id": "tx-52",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80804,11 +80756,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-280",
+              "transaction_id": "tx-53",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80852,11 +80804,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-321",
+              "transaction_id": "tx-94",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80900,11 +80852,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-282",
+              "transaction_id": "tx-55",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -80948,7 +80900,55 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-284",
+              "transaction_id": "tx-57",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-5",
+              "account_owner": null,
+              "amount": 10,
+              "authorized_date": null,
+              "authorized_datetime": null,
+              "category": null,
+              "category_id": null,
+              "date": "2026-03-04",
+              "datetime": null,
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_confidence": null,
+                "category_id": null,
+                "memo": null
+              },
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "merchant_name": null,
+              "name": "Seeded transaction",
+              "payment_channel": null,
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "source": "manual",
+              "transaction_code": null,
+              "transaction_id": "tx-6",
               "unofficial_currency_code": null
             },
             {
@@ -80996,7 +80996,7 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-327",
+              "transaction_id": "tx-100",
               "unofficial_currency_code": null
             },
             {
@@ -81044,7 +81044,7 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-329",
+              "transaction_id": "tx-102",
               "unofficial_currency_code": null
             },
             {
@@ -81092,7 +81092,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-328",
+              "transaction_id": "tx-101",
               "unofficial_currency_code": null
             },
             {
@@ -81140,7 +81140,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-330",
+              "transaction_id": "tx-103",
               "unofficial_currency_code": null
             },
             {
@@ -81188,7 +81188,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-313",
+              "transaction_id": "tx-86",
               "unofficial_currency_code": null
             },
             {
@@ -81236,7 +81236,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-281",
+              "transaction_id": "tx-54",
               "unofficial_currency_code": null
             },
             {
@@ -81284,7 +81284,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-324",
+              "transaction_id": "tx-97",
               "unofficial_currency_code": null
             },
             {
@@ -81332,7 +81332,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-325",
+              "transaction_id": "tx-98",
               "unofficial_currency_code": null
             },
             {
@@ -81380,7 +81380,7 @@
               "pending_transaction_id": null,
               "source": "simple_fin",
               "transaction_code": null,
-              "transaction_id": "tx-326",
+              "transaction_id": "tx-99",
               "unofficial_currency_code": null
             },
             {
@@ -81428,7 +81428,7 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-322",
+              "transaction_id": "tx-95",
               "unofficial_currency_code": null
             }
           ]
@@ -81438,7 +81438,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-329",
+      "request": "DELETE /api/transaction?id=tx-102",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -81458,7 +81458,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-331",
+      "request": "DELETE /api/transaction?id=tx-104",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -81473,7 +81473,7 @@
       },
       "body": {
         "body": {
-          "transaction_id": "tx-331"
+          "transaction_id": "tx-104"
         },
         "status": "success"
       }
@@ -81498,7 +81498,7 @@
           "investmentTransactions": [],
           "transactions": [
             {
-              "account_id": "acc-229",
+              "account_id": "acc-2",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -81542,59 +81542,11 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-230",
+              "transaction_id": "tx-3",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-232",
-              "account_owner": null,
-              "amount": 10,
-              "authorized_date": null,
-              "authorized_datetime": null,
-              "category": null,
-              "category_id": null,
-              "date": "2026-03-04",
-              "datetime": null,
-              "is_deleted": false,
-              "iso_currency_code": null,
-              "label": {
-                "budget_id": null,
-                "category_confidence": null,
-                "category_id": null,
-                "memo": null
-              },
-              "location": {
-                "address": null,
-                "city": null,
-                "country": null,
-                "lat": null,
-                "lon": null,
-                "postal_code": null,
-                "region": null,
-                "store_number": null
-              },
-              "merchant_name": null,
-              "name": "Seeded transaction",
-              "payment_channel": null,
-              "payment_meta": {
-                "by_order_of": null,
-                "payee": null,
-                "payer": null,
-                "payment_method": null,
-                "payment_processor": null,
-                "ppd_id": null,
-                "reason": null,
-                "reference_number": null
-              },
-              "pending": false,
-              "pending_transaction_id": null,
-              "source": "manual",
-              "transaction_code": null,
-              "transaction_id": "tx-233",
-              "unofficial_currency_code": null
-            },
-            {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": -42.5,
               "authorized_date": null,
@@ -81638,11 +81590,11 @@
               "pending_transaction_id": "tx-pending-before",
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-261",
+              "transaction_id": "tx-34",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 0.01,
               "authorized_date": null,
@@ -81686,11 +81638,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-262",
+              "transaction_id": "tx-35",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -81734,11 +81686,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-309",
+              "transaction_id": "tx-82",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -81782,11 +81734,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-269",
+              "transaction_id": "tx-42",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -81830,11 +81782,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-271",
+              "transaction_id": "tx-44",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -81878,11 +81830,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-272",
+              "transaction_id": "tx-45",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -81926,11 +81878,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-273",
+              "transaction_id": "tx-46",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -81974,11 +81926,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-264",
+              "transaction_id": "tx-37",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82022,11 +81974,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-274",
+              "transaction_id": "tx-47",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82070,11 +82022,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-286",
+              "transaction_id": "tx-59",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82118,11 +82070,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-287",
+              "transaction_id": "tx-60",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82166,11 +82118,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-288",
+              "transaction_id": "tx-61",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82214,11 +82166,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-290",
+              "transaction_id": "tx-63",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82262,11 +82214,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-291",
+              "transaction_id": "tx-64",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82310,11 +82262,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-292",
+              "transaction_id": "tx-65",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82358,11 +82310,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-294",
+              "transaction_id": "tx-67",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82406,11 +82358,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-295",
+              "transaction_id": "tx-68",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82454,11 +82406,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-296",
+              "transaction_id": "tx-69",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82502,11 +82454,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-298",
+              "transaction_id": "tx-71",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82550,11 +82502,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-299",
+              "transaction_id": "tx-72",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82598,11 +82550,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-300",
+              "transaction_id": "tx-73",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82646,11 +82598,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-302",
+              "transaction_id": "tx-75",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82694,11 +82646,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-303",
+              "transaction_id": "tx-76",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82742,11 +82694,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-304",
+              "transaction_id": "tx-77",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82790,11 +82742,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-305",
+              "transaction_id": "tx-78",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82838,11 +82790,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-306",
+              "transaction_id": "tx-79",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82886,11 +82838,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-308",
+              "transaction_id": "tx-81",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82934,11 +82886,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-310",
+              "transaction_id": "tx-83",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -82982,11 +82934,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-311",
+              "transaction_id": "tx-84",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83030,11 +82982,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-312",
+              "transaction_id": "tx-85",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83078,11 +83030,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-314",
+              "transaction_id": "tx-87",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83126,11 +83078,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-315",
+              "transaction_id": "tx-88",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83174,11 +83126,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-317",
+              "transaction_id": "tx-90",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83222,11 +83174,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-319",
+              "transaction_id": "tx-92",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83270,11 +83222,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-268",
+              "transaction_id": "tx-41",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83318,11 +83270,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-265",
+              "transaction_id": "tx-38",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83366,11 +83318,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-260",
+              "transaction_id": "tx-33",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83414,11 +83366,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-289",
+              "transaction_id": "tx-62",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83462,11 +83414,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-318",
+              "transaction_id": "tx-91",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83510,11 +83462,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-270",
+              "transaction_id": "tx-43",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83558,11 +83510,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-267",
+              "transaction_id": "tx-40",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83606,11 +83558,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-263",
+              "transaction_id": "tx-36",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83654,11 +83606,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-285",
+              "transaction_id": "tx-58",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83702,11 +83654,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-293",
+              "transaction_id": "tx-66",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83750,11 +83702,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-297",
+              "transaction_id": "tx-70",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83798,11 +83750,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-301",
+              "transaction_id": "tx-74",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83846,11 +83798,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-307",
+              "transaction_id": "tx-80",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83894,11 +83846,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-320",
+              "transaction_id": "tx-93",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83942,11 +83894,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-266",
+              "transaction_id": "tx-39",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -83990,11 +83942,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-275",
+              "transaction_id": "tx-48",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -84038,11 +83990,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-276",
+              "transaction_id": "tx-49",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -84086,11 +84038,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-277",
+              "transaction_id": "tx-50",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -84134,11 +84086,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-278",
+              "transaction_id": "tx-51",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -84182,11 +84134,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-279",
+              "transaction_id": "tx-52",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -84230,11 +84182,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-280",
+              "transaction_id": "tx-53",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -84278,11 +84230,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-321",
+              "transaction_id": "tx-94",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -84326,11 +84278,11 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-282",
+              "transaction_id": "tx-55",
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-259",
+              "account_id": "acc-32",
               "account_owner": null,
               "amount": 10,
               "authorized_date": null,
@@ -84374,7 +84326,55 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-284",
+              "transaction_id": "tx-57",
+              "unofficial_currency_code": null
+            },
+            {
+              "account_id": "acc-5",
+              "account_owner": null,
+              "amount": 10,
+              "authorized_date": null,
+              "authorized_datetime": null,
+              "category": null,
+              "category_id": null,
+              "date": "2026-03-04",
+              "datetime": null,
+              "is_deleted": false,
+              "iso_currency_code": null,
+              "label": {
+                "budget_id": null,
+                "category_confidence": null,
+                "category_id": null,
+                "memo": null
+              },
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "merchant_name": null,
+              "name": "Seeded transaction",
+              "payment_channel": null,
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "source": "manual",
+              "transaction_code": null,
+              "transaction_id": "tx-6",
               "unofficial_currency_code": null
             },
             {
@@ -84422,7 +84422,7 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-327",
+              "transaction_id": "tx-100",
               "unofficial_currency_code": null
             },
             {
@@ -84470,7 +84470,7 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-329",
+              "transaction_id": "tx-102",
               "unofficial_currency_code": null
             },
             {
@@ -84518,7 +84518,7 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-331",
+              "transaction_id": "tx-104",
               "unofficial_currency_code": null
             },
             {
@@ -84566,7 +84566,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-328",
+              "transaction_id": "tx-101",
               "unofficial_currency_code": null
             },
             {
@@ -84614,7 +84614,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-330",
+              "transaction_id": "tx-103",
               "unofficial_currency_code": null
             },
             {
@@ -84662,7 +84662,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-332",
+              "transaction_id": "tx-105",
               "unofficial_currency_code": null
             },
             {
@@ -84710,7 +84710,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-313",
+              "transaction_id": "tx-86",
               "unofficial_currency_code": null
             },
             {
@@ -84758,7 +84758,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-281",
+              "transaction_id": "tx-54",
               "unofficial_currency_code": null
             },
             {
@@ -84806,7 +84806,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-324",
+              "transaction_id": "tx-97",
               "unofficial_currency_code": null
             },
             {
@@ -84854,7 +84854,7 @@
               "pending_transaction_id": null,
               "source": "plaid",
               "transaction_code": null,
-              "transaction_id": "tx-325",
+              "transaction_id": "tx-98",
               "unofficial_currency_code": null
             },
             {
@@ -84902,7 +84902,7 @@
               "pending_transaction_id": null,
               "source": "simple_fin",
               "transaction_code": null,
-              "transaction_id": "tx-326",
+              "transaction_id": "tx-99",
               "unofficial_currency_code": null
             },
             {
@@ -84950,7 +84950,7 @@
               "pending_transaction_id": null,
               "source": "manual",
               "transaction_code": null,
-              "transaction_id": "tx-322",
+              "transaction_id": "tx-95",
               "unofficial_currency_code": null
             }
           ]
@@ -84960,7 +84960,7 @@
     },
     {
       "server": 0,
-      "request": "DELETE /api/transaction?id=tx-331",
+      "request": "DELETE /api/transaction?id=tx-104",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85100,7 +85100,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-334",
+      "request": "GET /api/new-transaction?account_id=acc-107",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85120,7 +85120,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-336",
+      "request": "GET /api/new-transaction?account_id=acc-109",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85140,7 +85140,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-338",
+      "request": "GET /api/new-transaction?account_id=acc-111",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85160,7 +85160,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-339",
+      "request": "GET /api/new-transaction?account_id=acc-112",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85180,7 +85180,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-341",
+      "request": "GET /api/new-transaction?account_id=acc-114",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85200,7 +85200,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-343",
+      "request": "GET /api/new-transaction?account_id=acc-116",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85220,7 +85220,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-345",
+      "request": "GET /api/new-transaction?account_id=acc-118",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85240,7 +85240,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-347",
+      "request": "GET /api/new-transaction?account_id=acc-120",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85260,7 +85260,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-349",
+      "request": "GET /api/new-transaction?account_id=acc-122",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85303,7 +85303,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-351",
+      "request": "GET /api/new-transaction?account_id=acc-124",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85344,7 +85344,7 @@
           "investmentTransactions": [],
           "transactions": [
             {
-              "account_id": "acc-351",
+              "account_id": "acc-124",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85398,7 +85398,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-353",
+      "request": "GET /api/new-transaction?account_id=acc-126",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85439,7 +85439,7 @@
           "investmentTransactions": [],
           "transactions": [
             {
-              "account_id": "acc-351",
+              "account_id": "acc-124",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85487,7 +85487,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-353",
+              "account_id": "acc-126",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85541,7 +85541,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-355",
+      "request": "GET /api/new-transaction?account_id=acc-128",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85582,7 +85582,7 @@
           "investmentTransactions": [],
           "transactions": [
             {
-              "account_id": "acc-351",
+              "account_id": "acc-124",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85630,7 +85630,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-353",
+              "account_id": "acc-126",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85678,7 +85678,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-355",
+              "account_id": "acc-128",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85732,7 +85732,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-357",
+      "request": "GET /api/new-transaction?account_id=acc-130",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -85773,7 +85773,7 @@
           "investmentTransactions": [],
           "transactions": [
             {
-              "account_id": "acc-351",
+              "account_id": "acc-124",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85821,7 +85821,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-353",
+              "account_id": "acc-126",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85869,7 +85869,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-355",
+              "account_id": "acc-128",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85917,7 +85917,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-357",
+              "account_id": "acc-130",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -85971,7 +85971,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-359",
+      "request": "GET /api/new-transaction?account_id=acc-132",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -86012,7 +86012,7 @@
           "investmentTransactions": [],
           "transactions": [
             {
-              "account_id": "acc-351",
+              "account_id": "acc-124",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86060,7 +86060,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-353",
+              "account_id": "acc-126",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86108,7 +86108,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-355",
+              "account_id": "acc-128",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86156,7 +86156,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-357",
+              "account_id": "acc-130",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86204,7 +86204,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-359",
+              "account_id": "acc-132",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86258,7 +86258,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-361",
+      "request": "GET /api/new-transaction?account_id=acc-134",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -86299,7 +86299,7 @@
           "investmentTransactions": [],
           "transactions": [
             {
-              "account_id": "acc-351",
+              "account_id": "acc-124",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86347,7 +86347,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-353",
+              "account_id": "acc-126",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86395,7 +86395,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-355",
+              "account_id": "acc-128",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86443,7 +86443,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-357",
+              "account_id": "acc-130",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86491,7 +86491,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-359",
+              "account_id": "acc-132",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86539,7 +86539,7 @@
               "unofficial_currency_code": null
             },
             {
-              "account_id": "acc-361",
+              "account_id": "acc-134",
               "account_owner": null,
               "amount": 0,
               "authorized_date": null,
@@ -86616,7 +86616,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-363",
+      "request": "GET /api/new-transaction?account_id=acc-136",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -86639,7 +86639,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-363",
+      "request": "GET /api/new-transaction?account_id=acc-136",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -86662,7 +86662,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-363",
+      "request": "GET /api/new-transaction?account_id=acc-136",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -86731,7 +86731,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-377",
+      "request": "GET /api/new-transaction?account_id=acc-150",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -86799,7 +86799,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-379",
+      "request": "GET /api/new-transaction?account_id=acc-152",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -86842,7 +86842,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-381",
+      "request": "GET /api/new-transaction?account_id=acc-154",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
@@ -86909,7 +86909,7 @@
     },
     {
       "server": 0,
-      "request": "GET /api/new-transaction?account_id=acc-381",
+      "request": "GET /api/new-transaction?account_id=acc-154",
       "status": 200,
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",

@@ -109,15 +109,15 @@
             {
               "reason": "Transaction not found or not owned by this user.",
               "status": "skipped",
-              "transaction_id": "tx-103"
+              "transaction_id": "tx-4"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-101"
+              "transaction_id": "tx-2"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-102"
+              "transaction_id": "tx-3"
             }
           ],
           "skipped": 1,
@@ -385,7 +385,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-105"
+              "transaction_id": "tx-6"
             }
           ],
           "skipped": 0,
@@ -3392,61 +3392,61 @@
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             }
           ],
           "skipped": 0,
@@ -3542,57 +3542,57 @@
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             },
             {
               "reason": "Invalid shape. Required: { transaction_id: string, confidence: number in (0,1) exclusive }, with optional label_category_id and label_budget_id.",
               "status": "error",
-              "transaction_id": "tx-106"
+              "transaction_id": "tx-7"
             }
           ],
           "skipped": 0,
@@ -3623,17 +3623,17 @@
             {
               "reason": "Refusing to overwrite user-confirmed label (confidence = 1.0).",
               "status": "skipped",
-              "transaction_id": "tx-109"
+              "transaction_id": "tx-10"
             },
             {
               "reason": "Refusing to overwrite user-confirmed label (confidence = 1.0).",
               "status": "skipped",
-              "transaction_id": "tx-109"
+              "transaction_id": "tx-10"
             },
             {
               "reason": "Refusing to overwrite user-confirmed label (confidence = 1.0).",
               "status": "skipped",
-              "transaction_id": "tx-109"
+              "transaction_id": "tx-10"
             },
             {
               "reason": "Transaction not found or not owned by this user.",
@@ -3643,12 +3643,12 @@
             {
               "reason": "Transaction not found or not owned by this user.",
               "status": "skipped",
-              "transaction_id": "tx-107"
+              "transaction_id": "tx-8"
             },
             {
               "reason": "Transaction not found or not owned by this user.",
               "status": "skipped",
-              "transaction_id": "tx-108"
+              "transaction_id": "tx-9"
             }
           ],
           "skipped": 6,
@@ -3679,67 +3679,67 @@
             {
               "reason": "At least one of label_category_id / label_budget_id is required.",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "At least one of label_category_id / label_budget_id is required.",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_budget_id: <uuid>",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_budget_id: <uuid>",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_budget_id: <uuid>",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_budget_id: <uuid>",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_budget_id: bad",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_category_id: 3F2504E04F8941D39A0C0305E82C3301",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_category_id: <uuid>",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_category_id: <uuid>",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_category_id: <uuid>",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_category_id: bad-category",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             },
             {
               "reason": "Unknown label_category_id: not-a-uuid",
               "status": "error",
-              "transaction_id": "tx-110"
+              "transaction_id": "tx-11"
             }
           ],
           "skipped": 0,
@@ -3769,7 +3769,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-111"
+              "transaction_id": "tx-12"
             }
           ],
           "skipped": 0,
@@ -3799,7 +3799,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-112"
+              "transaction_id": "tx-13"
             }
           ],
           "skipped": 0,
@@ -3829,7 +3829,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-113"
+              "transaction_id": "tx-14"
             }
           ],
           "skipped": 0,
@@ -3859,7 +3859,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-114"
+              "transaction_id": "tx-15"
             }
           ],
           "skipped": 0,
@@ -3889,7 +3889,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-115"
+              "transaction_id": "tx-16"
             }
           ],
           "skipped": 0,
@@ -3919,7 +3919,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-116"
+              "transaction_id": "tx-17"
             }
           ],
           "skipped": 0,
@@ -3949,7 +3949,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-117"
+              "transaction_id": "tx-18"
             }
           ],
           "skipped": 0,
@@ -3979,7 +3979,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-118"
+              "transaction_id": "tx-19"
             }
           ],
           "skipped": 0,
@@ -4009,7 +4009,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-119"
+              "transaction_id": "tx-20"
             }
           ],
           "skipped": 0,
@@ -4039,7 +4039,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-120"
+              "transaction_id": "tx-21"
             }
           ],
           "skipped": 0,
@@ -4069,7 +4069,7 @@
           "outcomes": [
             {
               "status": "updated",
-              "transaction_id": "tx-121"
+              "transaction_id": "tx-22"
             }
           ],
           "skipped": 0,
@@ -4129,103 +4129,103 @@
             },
             {
               "status": "updated",
-              "transaction_id": "tx-122"
+              "transaction_id": "tx-23"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-122"
+              "transaction_id": "tx-23"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-122"
+              "transaction_id": "tx-23"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-123"
+              "transaction_id": "tx-24"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-124"
+              "transaction_id": "tx-25"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-125"
+              "transaction_id": "tx-26"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-126"
+              "transaction_id": "tx-27"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-127"
+              "transaction_id": "tx-28"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-128"
+              "transaction_id": "tx-29"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-129"
+              "transaction_id": "tx-30"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-130"
+              "transaction_id": "tx-31"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-131"
+              "transaction_id": "tx-32"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-132"
+              "transaction_id": "tx-33"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-133"
+              "transaction_id": "tx-34"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-134"
+              "transaction_id": "tx-35"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-135"
+              "transaction_id": "tx-36"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-136"
+              "transaction_id": "tx-37"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-137"
+              "transaction_id": "tx-38"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-138"
+              "transaction_id": "tx-39"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-139"
+              "transaction_id": "tx-40"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-140"
+              "transaction_id": "tx-41"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-141"
+              "transaction_id": "tx-42"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-142"
+              "transaction_id": "tx-43"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-143"
+              "transaction_id": "tx-44"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-144"
+              "transaction_id": "tx-45"
             }
           ],
           "skipped": 6,
@@ -4256,16 +4256,16 @@
             {
               "reason": "Internal error during update.",
               "status": "error",
-              "transaction_id": "tx-146"
+              "transaction_id": "tx-47"
             },
             {
               "reason": "Internal error during update.",
               "status": "error",
-              "transaction_id": "tx-147"
+              "transaction_id": "tx-48"
             },
             {
               "status": "updated",
-              "transaction_id": "tx-145"
+              "transaction_id": "tx-46"
             }
           ],
           "skipped": 0,
@@ -4296,7 +4296,7 @@
             {
               "reason": "Update produced no row change (concurrent modification?).",
               "status": "skipped",
-              "transaction_id": "tx-148"
+              "transaction_id": "tx-49"
             }
           ],
           "skipped": 1,

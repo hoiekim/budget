@@ -208,9 +208,7 @@ describe("the session cookie", () => {
   });
 
   test("a malformed percent-escape in any cookie fails the request", async () => {
-    // The Bun server, whose answers the fixtures were first recorded from, answered with its
-    // development error page here, so only the status is checked.
-    const result = await stack.anonymous().get("/login", { headers: { Cookie: "theme=%E0%A4%A" }, noCompare: true });
+    const result = await stack.anonymous().get("/login", { headers: { Cookie: "theme=%E0%A4%A" } });
     expect(result.status).toBe(500);
   });
 

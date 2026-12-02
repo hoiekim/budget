@@ -1578,6 +1578,15 @@
     },
     {
       "server": 0,
+      "request": "GET /api/login",
+      "status": 500,
+      "headers": {
+        "content-type": "text/html;charset=utf-8"
+      },
+      "body": "Internal Server Error"
+    },
+    {
+      "server": 0,
       "request": "POST /api/login",
       "status": 200,
       "headers": {

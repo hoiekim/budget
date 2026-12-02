@@ -129,6 +129,13 @@ What is normalized, so a fixture holds the same bytes on any machine:
 - order: object keys, arrays of objects (sorted by what they hold besides
   their dates, then by the rest), and the calls of one `unordered` window.
 
+The ids the seed helpers give rows (`tx-1`, `acc-2`, `plan-anon-1`, …) are
+kept as they are: they count from 1 in each test file, because `run.ts` runs
+every file with a fresh module registry (`bun test --isolate`). So a file's
+answers do not depend on which files ran before it, or on whether the whole
+suite ran. Running a file with plain `bun test` alongside others numbers them
+differently, which is one reason such a run is not compared.
+
 Dates are kept, with the day the fixture was recorded (`"day"`, in the run's
 zone and in UTC; an exchange recorded after midnight carries its own). The
 tests mix dates they write literally with dates derived from the day they
@@ -156,8 +163,11 @@ both zones.
 
 The fixtures were recorded from this server, and checked to be the answers
 the Bun server (the reference this one was ported from) gave to the same
-tests. So they pin what clients have always been answered; together with
-the assertions, they are what a change to the server is measured against.
+tests, but for two 500 answers that Bun worded its own way (a malformed
+cookie escape in `http.test.ts`, and a refused introspection in
+`sso-api-keys.test.ts`). So they pin what clients have always been answered;
+together with the assertions, they are what a change to the server is
+measured against.
 
 Where the server does something that looks like a bug, the suite pins what
 it does too, so the behaviour clients see changes only on purpose. Each test

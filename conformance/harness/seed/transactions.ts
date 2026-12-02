@@ -9,7 +9,7 @@ import type { Stack } from "../stack";
 import { storedRow, type StoredRow } from "./budgets";
 
 let counter = 0;
-/** A short id no other seeded row has, with a readable prefix. */
+/** A short id no other seeded row of the test file has, with a readable prefix. */
 export const uniqueId = (prefix: string): string => `${prefix}-${++counter}`;
 
 /** `YYYY-MM-DD` of the local day `offset` days from today: how the servers' local-time code sees dates. */

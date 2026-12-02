@@ -86,12 +86,12 @@ const plaidItem = async (user_id: string, item_id: string, row: Row = {}, plaid:
 const callsSince = (from: number) => stack.upstream.plaid.seen().slice(from).map((r) => [r.host, r.path, r.json]);
 
 /**
- * Runs `run` as an `unordered` window. The Bun server, whose answers the
- * fixtures were first recorded from, asked for an item's accounts and holdings
- * at once, then for its transactions and investment transactions at once, and
- * each pair reached Plaid in either order (a new connection through the proxy
- * can lose to one opened a moment later), so these calls are compared as a
- * set; the tests assert the order that is fixed.
+ * Runs `run` as an `unordered` window. The server asks for an item's accounts
+ * and holdings at once, then for its transactions and investment transactions
+ * at once (`futures::join!` in `sync_plaid.rs`), and each pair reaches Plaid
+ * in either order (a new connection through the proxy can lose to one opened
+ * a moment later), so these calls are compared as a set; the tests assert the
+ * order that is fixed.
  */
 const unordered = <T>(run: () => Promise<T>): Promise<T> => stack.upstream.hub.unordered(run);
 
