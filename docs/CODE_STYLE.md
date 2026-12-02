@@ -2,13 +2,12 @@
 
 ## Module Imports
 
-**Always import from the highest module alias** (`common`, `server`, or `client`). Do not use relative import paths.
+**Always import from the highest module alias** (`common` or `client`). Do not use relative import paths.
 
 ```typescript
 // Good
 import { Account, useAppContext, GraphInput } from "client";
 import { LocalDate, ViewDate } from "common";
-import { pgGetUsers } from "server";
 
 // Bad
 import { Account } from "../../models/Account";
@@ -23,23 +22,20 @@ import { useAppContext } from "../context";
 
 ## Error Handling
 
-**Route handlers should not wrap their own logic in try/catch for the purpose of returning 500.** `Route.execute` (`src/server/lib/route.ts`) centralizes that — it logs the error, fires a Discord alarm, sets status 500, and returns `{ status: "error", message: "Internal server error" }`. Let exceptions propagate and only catch errors when you can recover or want to convert them into a `failed`/`success` response.
+**Route handlers should not catch their own errors for the purpose of returning 500.** The route layer (`Route` in `src/server/src/server/route.rs`) centralizes that — it logs the error, fires a Discord alarm, sets status 500, and returns `{ status: "error", message: "Internal server error" }`. Let errors propagate with `?` and only handle them when you can recover or want to convert them into a `failed`/`success` response.
 
-```typescript
-// Good — let Route.execute handle unexpected failures
-export const myRoute = new Route<MyResponse>("POST", "/my-path", async (req, res) => {
-  const result = await doWork(req.body);
-  return { status: "success", body: result };
-});
+```rust
+// Good — let the route layer handle unexpected failures
+async fn my_route(ctx: &mut Ctx) -> HandlerResult {
+    let result = do_work(&ctx.req).await?;
+    Ok(ApiResponse::success_with(result).into())
+}
 
-// Good — catch when you want a non-500 outcome
-try {
-  await doWork(req.body);
-} catch (error) {
-  if (error instanceof ValidationError) {
-    return { status: "failed", message: error.message };
-  }
-  throw error;
+// Good — handle the error when you want a non-500 outcome
+match do_work(&ctx.req).await {
+    Ok(result) => Ok(ApiResponse::success_with(result).into()),
+    Err(error) if error.is::<ValidationError>() => Ok(ApiResponse::failed(error.to_string()).into()),
+    Err(error) => Err(error),
 }
 ```
 
@@ -63,15 +59,15 @@ This is especially important in scheduled tasks where failures need to be tracke
 
 ## Structured Logging
 
-**Use the logger module instead of `console.*` methods.**
+**In the server, use the logger module (`src/server/src/server/logger.rs`) instead of printing directly.**
 
-```typescript
-import { logger } from "server/lib/logger";
+```rust
+use crate::server::logger;
 
-logger.info("Sync completed", { userId: user.id, itemCount: 42 });
-logger.warn("Rate limit approaching", { endpoint: "/api/sync", remaining: 5 });
-logger.error("Sync failed", { userId: user.id }, error);
-logger.debug("Processing item", { itemId, data });
+logger::info("Sync completed", Some(&crate::ctx! { "userId": user.user_id, "itemCount": 42 }));
+logger::warn("Rate limit approaching", Some(&crate::ctx! { "endpoint": "/api/sync", "remaining": 5 }), None);
+logger::error("Sync failed", Some(&crate::ctx! { "userId": user.user_id }), Some(&error));
+logger::debug("Processing item", Some(&crate::ctx! { "itemId": item_id }));
 ```
 
 | Environment | Output |

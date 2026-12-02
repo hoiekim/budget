@@ -3,6 +3,7 @@
 ## Prerequisites
 
 - [Bun](https://bun.sh) (v1.0 or higher) — JavaScript runtime and package manager
+- [Rust](https://rustup.rs) — builds the server (`rustup` installs the version `rust-toolchain.toml` names)
 - Docker and Docker Compose (optional, for containerized setup)
 - PostgreSQL instance (local or remote)
 
@@ -16,7 +17,7 @@ docker-compose up -d
 
 The app will be available at http://localhost:3005.
 
-## Option 2: Bun
+## Option 2: From source
 
 Clone the repository:
 
@@ -37,9 +38,11 @@ Install dependencies:
 bun install
 ```
 
-Start the app:
+Start the app. The server reads its settings from the environment, not from
+`.env.local` itself, so export them first:
 
 ```bash
+set -a; . ./.env.local; set +a
 bun run start
 ```
 

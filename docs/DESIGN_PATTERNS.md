@@ -42,68 +42,71 @@ See `src/client/lib/hooks/calculation/holdings.ts` for the `getPriceForHolding` 
 
 ## Scheduled Task Concurrency
 
-Long-running scheduled tasks (e.g., sync) must guard against overlapping execution. Use `setInterval + unref()` for the recurring timer:
+Long-running scheduled tasks (e.g., sync) must guard against overlapping execution. Keep the recurring timer in a task the module holds, so it can be aborted:
 
-```typescript
-let syncTimer: ReturnType<typeof setInterval> | null = null;
-let isSyncing = false;
+```rust
+static IS_SYNCING: AtomicBool = AtomicBool::new(false);
+static SYNC_TIMER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 
-const runSync = async () => {
-  if (isSyncing) {
-    logger.warn("Skipping scheduled sync — previous still running");
-    return;
-  }
-  isSyncing = true;
-  try {
-    // ... sync logic ...
-  } finally {
-    isSyncing = false;
-  }
-};
+async fn run_sync_guarded(is_syncing: &AtomicBool, jobs: impl Future<Output = anyhow::Result<()>>, alarm: impl FnOnce(String)) {
+    if is_syncing.swap(true, Ordering::SeqCst) {
+        logger::warn("Skipping scheduled sync — previous sync still running", None, None);
+        return;
+    }
+    // ... run the jobs ...
+    is_syncing.store(false, Ordering::SeqCst);
+}
 
-export const scheduledSync = () => {
-  runSync();
-  syncTimer = setInterval(runSync, ONE_HOUR);
-  syncTimer.unref(); // don't prevent clean process exit
-};
+pub fn scheduled_sync() {
+    tokio::spawn(run_sync());
+    let timer = tokio::spawn(async {
+        let mut ticker = tokio::time::interval_at(Instant::now() + SYNC_INTERVAL, SYNC_INTERVAL);
+        ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            ticker.tick().await;
+            tokio::spawn(run_sync());
+        }
+    });
+    if let Some(previous) = SYNC_TIMER.lock().unwrap().replace(timer) {
+        previous.abort();
+    }
+}
 
-export const stopScheduledSync = () => {
-  if (syncTimer !== null) {
-    clearInterval(syncTimer);
-    syncTimer = null;
-  }
-};
+pub fn stop_scheduled_sync() {
+    if let Some(timer) = SYNC_TIMER.lock().unwrap().take() {
+        timer.abort();
+    }
+}
 ```
 
-- Separate `runSync` (logic) from `scheduledSync` (timer setup) so tests can call `runSync` directly
-- Always call `.unref()` on module-level timers
-- Export a `stop*` function and call it in `start.ts` shutdown handler
+- Separate the guarded run (`run_sync_guarded`) from `scheduled_sync` (timer setup) so tests can call the run directly
+- Keep a module-level timer's handle, so it can be aborted
+- Export a `stop_*` function and call it in the shutdown sequence in `start.rs`
 
 ## Process Lifecycle Handlers
 
-Process-level handlers (`SIGINT`, `SIGTERM`, `unhandledRejection`, `uncaughtException`) belong in the application entry point (`start.ts`), not in library modules. Shutdown should drain resources in order:
+Signal handlers (`SIGINT`, `SIGTERM`) belong in the application entry point (`start.rs`), not in library modules. Shutdown should drain resources in order:
 
-1. Stop scheduled work and rate-limit cleanup
-2. Stop accepting new connections (stop HTTP server)
+1. Stop scheduled work
+2. Stop accepting new connections, and let the requests already being handled finish (up to 10 seconds)
 3. Close database pool
 4. Exit process
 
-```typescript
-const gracefulShutdown = async () => {
-  stopRateLimitCleanup();
-  stopScheduledSync();
-  server.stop(); // Bun's `Server` exposes `stop()`, not `close()`
-  await pool.end();
-  process.exit(0);
+```rust
+let signal = tokio::select! {
+    signal = shutdown_signal() => signal,
+    _ = accept => unreachable!("the accept loop never ends"),
 };
-
-process.on("SIGINT", gracefulShutdown);
-process.on("SIGTERM", gracefulShutdown);
+stop_scheduled_sync();
+if !connection::settle(SHUTDOWN_DRAIN_LIMIT).await {
+    logger::warn("Requests still running at shutdown", None, None);
+}
+pool().end();
 ```
 
-The real sequence lives in `start.ts` (`shutdown`): the two cleanup stops run first, then `server.stop()`, then `pool.end()`.
+The real sequence lives in `start.rs` (`run`).
 
-Library modules should not register global process handlers as side effects of import.
+Library modules should not install signal handlers of their own.
 
 ## Properties UI: row / keyValue / button Pattern
 
@@ -152,7 +155,7 @@ When in doubt, open `src/client/components/TransactionProperties/index.tsx` and 
 
 ## Auto-Suggest Merchant Signal Scoring
 
-Auto-categorization (`src/server/lib/compute-tools/auto-suggest.ts`) writes category suggestions onto unlabeled transactions by scoring each target against the user's already-labeled history across **seven weighted features**, not a single merchant match. For every unlabeled target the engine runs one feature-signal query, picks the winning category, and applies a suggestion only if three gates pass.
+Auto-categorization (`src/server/src/server/compute_tools/auto_suggest.rs`) writes category suggestions onto unlabeled transactions by scoring each target against the user's already-labeled history across **seven weighted features**, not a single merchant match. For every unlabeled target the engine runs one feature-signal query, picks the winning category, and applies a suggestion only if three gates pass.
 
 **Per-row feature score.** A historical confirmed row scores against the target as the weighted sum of the features it matches:
 
@@ -168,7 +171,7 @@ Auto-categorization (`src/server/lib/compute-tools/auto-suggest.ts`) writes cate
 
 The large merchant/name weights mean one identity-feature match (merchant alone = 100) outweighs the entire weak-feature trio (amount + channel + day = 7) by design, so category volume never drowns out feature quality. Only rows whose per-row score clears `ROW_SCORE_THRESHOLD` (15) contribute — that floor filters out coincidental weak-only matches. `SUM(score)` per category picks the winner.
 
-**Three gates** (all in `evaluateSignal`, applied to the winning category):
+**Three gates** (all in `evaluate_signal`, applied to the winning category):
 
 | Gate         | Threshold                                              | Reason                                                       |
 | ------------ | ------------------------------------------------------ | ------------------------------------------------------------ |
@@ -186,15 +189,15 @@ The large merchant/name weights mean one identity-feature match (merchant alone 
 | `(0, 1)` exclusive          | `/api/suggest-category` (external API)  |
 | `1.0`                       | user-confirmed label                    |
 
-Two of these three boundaries are enforced: the engine hard-clamps to `[0.5, 0.98]`, and `1.0` is rejected by the API validator (`o.confidence > 0 && o.confidence < 1`, `post-suggest-category.ts`) and reserved for the cookie-session UI write path. The `0.99` band the engine ceiling stays below (`auto-suggest.ts` `ENGINE_CONFIDENCE_CEIL`, "below the `0.99` contract band") is a *convention* the engine observes for external callers — the API route itself accepts any value in `(0, 1)`, which overlaps the engine band. So a row's provenance is recoverable from confidence alone only for the two enforced buckets; an external `(0, 1)` write is not distinguishable from an engine write by value.
+Two of these three boundaries are enforced: the engine hard-clamps to `[0.5, 0.98]`, and `1.0` is rejected by the API validator (`confidence > 0.0 && confidence < 1.0`, `post_suggest_category.rs`) and reserved for the cookie-session UI write path. The `0.99` band the engine ceiling stays below (`auto_suggest.rs` `ENGINE_CONFIDENCE_CEIL`, "below the 0.99 reserved for `/api/suggest-category` callers") is a *convention* the engine observes for external callers — the API route itself accepts any value in `(0, 1)`, which overlaps the engine band. So a row's provenance is recoverable from confidence alone only for the two enforced buckets; an external `(0, 1)` write is not distinguishable from an engine write by value.
 
-**One query per target, not per merchant.** A run iterates over top-level transactions then split transactions (splits inherit all features from their parent via JOIN — see `fetchUnlabeledSplits`, closes #334). There is **no** per-merchant signal cache: the signal depends on the target's full feature set, so two unlabeled transactions sharing a merchant but differing in amount / channel get different signals, and a per-merchant cache would produce wrong predictions. The unlabeled pool is bounded by a 7-day window in `fetchUnlabeled`.
+**One query per target, not per merchant.** A run iterates over top-level transactions then split transactions (splits inherit all features from their parent via JOIN — see `fetch_unlabeled_splits`, closes #334). There is **no** per-merchant signal cache: the signal depends on the target's full feature set, so two unlabeled transactions sharing a merchant but differing in amount / channel get different signals, and a per-merchant cache would produce wrong predictions. The unlabeled pool is bounded by a 7-day window in `fetch_unlabeled`.
 
-**Apply-with-budget.** When the engine applies a suggestion it writes both `label_category_id` and `label_budget_id`. The UI's category `<select>` filters options by the row's budget, so a category whose parent budget isn't recorded would render as a blank placeholder even though the yellow dot indicates a suggestion is present. See `applyLabel`.
+**Apply-with-budget.** When the engine applies a suggestion it writes both `label_category_id` and `label_budget_id`. The UI's category `<select>` filters options by the row's budget, so a category whose parent budget isn't recorded would render as a blank placeholder even though the yellow dot indicates a suggestion is present. See `apply_label`.
 
-**Compare-and-swap on apply.** Both apply sites thread `CAS_NULL_CONFIDENCE` (`label_category_confidence IS NULL`) into the UPDATE so the engine only overwrites a row that is *still* unlabeled. Between the unlabeled fetch and the per-row apply a user may have confirmed the row in the UI (writing `confidence = 1`); the guard prevents the engine from clobbering that confirmation.
+**Compare-and-swap on apply.** Both apply sites thread `cas_null_confidence()` (`label_category_confidence IS NULL`) into the UPDATE so the engine only overwrites a row that is *still* unlabeled. Between the unlabeled fetch and the per-row apply a user may have confirmed the row in the UI (writing `confidence = 1`); the guard prevents the engine from clobbering that confirmation.
 
-**What never receives a suggestion.** `fetchUnlabeled` filters on `label_category_confidence: null`, so any row that already carries a confidence — user-confirmed (`1.0`), an external API write (any value in `(0, 1)`), or a prior engine suggestion — is skipped regardless of the value.
+**What never receives a suggestion.** `fetch_unlabeled` filters on `label_category_confidence: null`, so any row that already carries a confidence — user-confirmed (`1.0`), an external API write (any value in `(0, 1)`), or a prior engine suggestion — is skipped regardless of the value.
 
 ## Collection Lookup Performance
 
