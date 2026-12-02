@@ -71,7 +71,7 @@ pub fn columns() -> Vec<&'static str> {
     TABLE.columns()
 }
 
-/// `toJSON()`: a `JSONRecurring`.
+/// `toJSON()`: the row as a JSON object.
 pub fn to_json(row: &Row) -> Json {
     Literal::new()
         .opt("recurring_id", row.get("recurring_id"))

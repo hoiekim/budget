@@ -55,7 +55,7 @@ struct Suggestion {
     confidence: f64,
 }
 
-/// `isNullableString`.
+/// A string or null.
 fn is_nullable_string(value: &Json) -> bool {
     value.is_null() || value.is_string()
 }

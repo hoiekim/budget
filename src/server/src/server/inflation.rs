@@ -63,7 +63,7 @@ struct Point<'a> {
 /// the full window yet shortens the span instead of failing; the exponent uses
 /// the real span either way.
 ///
-/// `snapshots` are `JSONCpiSnapshot`s as `get_cpi_snapshots` returns them; the
+/// `snapshots` are CPI months as `get_cpi_snapshots` returns them; the
 /// result is a `JSONAverageInflation`, or `None` where the TypeScript returns `null`.
 pub fn compute_average_inflation(snapshots: &[Json], years: i64) -> Option<Json> {
     let mut points: Vec<Point> = snapshots

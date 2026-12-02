@@ -44,7 +44,7 @@ pub fn get_cpi_snapshot_id(series_id: &str, date: &str) -> String {
     format!("{series_id}-{}", month_of(date))
 }
 
-/// `toJSON()`: a `JSONCpiSnapshot`.
+/// `toJSON()`: a CPI month, as `series_id`, `date`, `value` and `updated`.
 pub fn to_json(row: &Row) -> Json {
     Literal::new()
         .opt("series_id", row.get("series_id"))
@@ -54,10 +54,10 @@ pub fn to_json(row: &Row) -> Json {
         .into()
 }
 
-/// `fromJSON()`: the row of a `JSONCpiSnapshot`, its id derived from the
-/// series and the month.
+/// `fromJSON()`: the row of a CPI month in `to_json`'s shape, its id derived
+/// from the series and the month.
 ///
-/// `date` must be a string, as `JSONCpiSnapshot` declares. Anything else is
+/// `date` must be a string. Anything else is
 /// an error, where the TypeScript throws calling `date.slice`; except an
 /// array, which has a `slice` of its own.
 pub fn from_json(s: &Obj) -> anyhow::Result<QueryData> {

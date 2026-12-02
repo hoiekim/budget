@@ -22,7 +22,8 @@ fn is_calendar_date_value(value: Option<&Json>) -> bool {
     matches!(value, Some(Json::String(text)) if is_calendar_date(text))
 }
 
-/// `isObject(value) ? value : {}`, for reading the fields of an entry that may be anything.
+/// The fields of an entry that may be anything: its object, or `None` (no
+/// fields) when it is not one.
 fn fields_of(value: &Json) -> Option<&Obj> {
     value.as_object()
 }

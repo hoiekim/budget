@@ -49,7 +49,8 @@ impl Check {
             Check::NullableString => matches!(value, Some(Json::Null) | Some(Json::String(_))),
             Check::NullableNumber => matches!(value, Some(Json::Null) | Some(Json::Number(_))),
             Check::NullableBoolean => matches!(value, Some(Json::Null) | Some(Json::Bool(_))),
-            // `isObject` is `typeof value === "object" && value !== null`, which arrays pass too.
+            // Arrays pass too, as they did when this check was
+            // `typeof value === "object" && value !== null`.
             Check::NullableObject => matches!(value, Some(Json::Null) | Some(Json::Object(_)) | Some(Json::Array(_))),
             Check::NullableArray => matches!(value, Some(Json::Null) | Some(Json::Array(_))),
             Check::OptionalNullableObject => {

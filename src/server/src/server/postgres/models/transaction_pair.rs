@@ -48,7 +48,7 @@ pub fn columns() -> Vec<&'static str> {
     TABLE.columns()
 }
 
-/// `toJSON()`: a `JSONTransferPair`.
+/// `toJSON()`: the row as a JSON object.
 pub fn to_json(row: &Row) -> Json {
     Literal::new()
         .opt("pair_id", row.get("pair_id"))

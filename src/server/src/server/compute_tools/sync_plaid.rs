@@ -636,7 +636,7 @@ pub struct SyncAccountsResult {
     pub investment_accounts: Option<Vec<Obj>>,
 }
 
-/// `DEFAULT_GRAPH_OPTIONS`.
+/// The graph options of an account that has none stored.
 fn default_graph_options() -> Json {
     json!({ "useSnapshots": true, "useHoldingSnapshots": true, "useTransactions": true })
 }
