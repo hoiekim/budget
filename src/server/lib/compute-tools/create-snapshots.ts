@@ -10,12 +10,14 @@ import {
 } from "common";
 import {
   deleteHoldings,
+  logger,
   MaskedUser,
   upsertAccounts,
   upsertHoldings,
   upsertSecurities,
   upsertSnapshots,
 } from "server";
+import { getSeedCloses, isAnomalousClose } from "./refresh-security-snapshots";
 
 export const upsertAccountsWithSnapshots = async (
   user: MaskedUser,
@@ -117,6 +119,11 @@ const PRICE_DATE = /^\d{4}-\d{2}-\d{2}/;
  * by ticker on read. Returns the set of successfully-upserted
  * `security_id`s so callers can drop holdings whose security was
  * filtered out here (no ticker or no close price).
+ *
+ * A close the price refresh's sanity gate would reject (zero or less, or
+ * more than 20x from the security's stored close of the last five days) is
+ * left out of the snapshots and logged. The security row is still written,
+ * so its holdings are kept.
  */
 export const upsertSecuritiesWithSnapshots = async (
   securities: JSONSecurity[],
@@ -151,7 +158,24 @@ export const upsertSecuritiesWithSnapshots = async (
     upsertedIds.add(newSecurity.security_id);
   }
 
+  // Every seed in one query: this runs on every hourly sync, for every item.
+  const seeds = await getSeedCloses(
+    snapshots.map(({ security }) => security.security_id),
+    new Date(),
+  );
+  const kept = snapshots.filter(({ security }) => {
+    const previous = seeds.get(security.security_id) ?? null;
+    if (!isAnomalousClose(security.close_price as number, previous)) return true;
+    logger.warn("upsertSecuritiesWithSnapshots: anomalous close rejected", {
+      security_id: security.security_id,
+      ticker_symbol: security.ticker_symbol,
+      closePrice: security.close_price,
+      previousClose: previous,
+    });
+    return false;
+  });
+
   await upsertSecurities(newSecurities);
-  await upsertSnapshots(snapshots);
+  await upsertSnapshots(kept);
   return upsertedIds;
 };

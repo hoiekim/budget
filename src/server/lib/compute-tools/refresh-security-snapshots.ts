@@ -202,6 +202,36 @@ const getRecentStoredClose = async (security_id: string, since: string): Promise
 };
 
 /**
+ * The stored close the gate judges a new close for `security_id` against:
+ * the newest one dated no more than `MAX_SEED_AGE_DAYS` before `today`, or
+ * null when there is none.
+ */
+export const getSeedClose = (security_id: string, today: Date): Promise<number | null> =>
+  getRecentStoredClose(security_id, shiftDay(getDateString(today), -MAX_SEED_AGE_DAYS));
+
+/**
+ * {@link getSeedClose} for many securities in one query: each id that has a
+ * seed, mapped to it.
+ */
+export const getSeedCloses = async (security_ids: string[], today: Date): Promise<Map<string, number>> => {
+  const seeds = new Map<string, number>();
+  if (security_ids.length === 0) return seeds;
+  const latest = await pool.query<{ security_id: string; close_price: number }>(
+    `SELECT DISTINCT ON (${SECURITY_ID}) ${SECURITY_ID}, ${CLOSE_PRICE}
+     FROM ${SNAPSHOTS}
+     WHERE ${SECURITY_ID} = ANY($1::text[])
+       AND ${SNAPSHOT_TYPE} = 'security'
+       AND ${CLOSE_PRICE} IS NOT NULL
+       AND ${SNAPSHOT_DATE} >= $2::date
+       AND (is_deleted IS NULL OR is_deleted = FALSE)
+     ORDER BY ${SECURITY_ID}, ${SNAPSHOT_DATE} DESC`,
+    [security_ids, shiftDay(getDateString(today), -MAX_SEED_AGE_DAYS)],
+  );
+  for (const row of latest.rows) seeds.set(row.security_id, row.close_price);
+  return seeds;
+};
+
+/**
  * The closes to write for a security: the latest trading day's. The
  * benchmark also gets every settled trading day since its last snapshot, or
  * since the static history's last row when it has none, so a window can
@@ -337,7 +367,7 @@ export const refreshActiveSecuritySnapshots = async (now = new Date()): Promise<
 
     const firstTradingDate = closes.data[0]?.tradingDate;
     let previous = firstTradingDate
-      ? await getRecentStoredClose(security_id, shiftDay(getDateString(today), -MAX_SEED_AGE_DAYS))
+      ? await getSeedClose(security_id, today)
       : null;
     const kept: Close[] = [];
     for (const close of closes.data) {

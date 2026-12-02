@@ -11,6 +11,7 @@ import {
   marketData,
   logger,
 } from "server";
+import { isAnomalousClose } from "./refresh-security-snapshots";
 
 export interface BackfillSecurityRef {
   security_id: string;
@@ -27,9 +28,29 @@ export interface BackfillResult {
   empty: number;
   /** Number of polygon API errors encountered. */
   errors: number;
+  /** Fetched closes the sanity gate rejected. */
+  anomalous: number;
 }
 
 const MAX_MONTHS_PER_INVOCATION = 60;
+
+/**
+ * How many days before a month's date a known close may be and still judge
+ * that month's fetched close. Backfilled closes are a month apart, so this is
+ * a month and a half: each close is judged against the one before it, and a
+ * wrong one stops rejecting the months after it once this has passed.
+ */
+export const BACKFILL_SEED_AGE_DAYS = 45;
+
+/** The newest close dated before `at` and no more than `BACKFILL_SEED_AGE_DAYS` before it. */
+const seedBefore = (known: { at: number; price: number }[], at: number): number | null => {
+  const since = at - BACKFILL_SEED_AGE_DAYS * 86_400_000;
+  let seed: { at: number; price: number } | null = null;
+  for (const close of known) {
+    if (close.at < at && close.at >= since && (!seed || close.at > seed.at)) seed = close;
+  }
+  return seed ? seed.price : null;
+};
 
 /**
  * Ensure each (security, month) tuple between `fromDate` and today has a
@@ -56,7 +77,7 @@ export const backfillMonthlySecuritySnapshotsForward = async (
 ): Promise<BackfillResult> => {
   const cap = options.maxMonthsPerInvocation ?? MAX_MONTHS_PER_INVOCATION;
 
-  const result: BackfillResult = { filled: 0, skipped: 0, empty: 0, errors: 0 };
+  const result: BackfillResult = { filled: 0, skipped: 0, empty: 0, errors: 0, anomalous: 0 };
 
   if (refs.length === 0) return result;
 
@@ -112,6 +133,12 @@ export const backfillMonthlySecuritySnapshotsForward = async (
       existing.map((s) => getYearMonthString(new Date(s.snapshot_date))),
     );
 
+    // Every close known for the security: the stored ones, then each one this
+    // run keeps. A fetched close is judged against the newest before it.
+    const known = existing
+      .filter((s) => s.close_price != null)
+      .map((s) => ({ at: new Date(s.snapshot_date).getTime(), price: s.close_price as number }));
+
     const newSnapshots: JSONSecuritySnapshot[] = [];
     let monthsTouched = 0;
 
@@ -143,6 +170,21 @@ export const backfillMonthlySecuritySnapshotsForward = async (
         // (e.g. delisted period vs. active period).
         continue;
       }
+
+      const at = new Date(dayInMonth).getTime();
+      const previous = seedBefore(known, at);
+      if (isAnomalousClose(fetchResult.data, previous)) {
+        result.anomalous++;
+        logger.warn("backfill: anomalous close rejected", {
+          security_id,
+          ticker_symbol,
+          date: dayInMonth,
+          fetchedClose: fetchResult.data,
+          previousClose: previous,
+        });
+        continue;
+      }
+      known.push({ at, price: fetchResult.data });
 
       const newSnapshot: JSONSecuritySnapshot = {
         snapshot: {

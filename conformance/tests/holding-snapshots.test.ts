@@ -545,6 +545,34 @@ describe("POST /snapshots/holding creates", () => {
       expect(stack.upstream.polygon.about(symbol, "detail")).toHaveLength(1);
     });
 
+    test("leaves out a month whose close is more than 20x from the month before, and writes the rest", async () => {
+      const owner = await person("hgated");
+      const symbol = ticker("GATE");
+      const from = localMidnight(`${yearMonth(new Date(new Date().getFullYear(), new Date().getMonth() - 3, 1))}-20`);
+      const months = backfillMonths(from);
+      // The second month is 50x the first. The third has no close within 45 days before it once the
+      // second is left out, so nothing judges it; the fourth is judged against the third.
+      const closes = [100, 5000, 102, 103];
+      stack.upstream.polygon.setTicker(symbol, {
+        detail: { name: "Gated Fund", currency_name: "usd" },
+        bars: months.map((m, i) => ({ date: m.asked, close: closes[i] })),
+      });
+      const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, quantity: 1, snapshot_date: localDay(from) }, MINTS_AN_ID);
+      expect(result.json.status).toBe("success");
+      const { security_id } = result.body;
+
+      await settle(symbol, { aggs: months.length });
+      await stack.waitForLog(
+        `backfill: anomalous close rejected {"security_id":"${security_id}","ticker_symbol":"${symbol}","date":"${months[1].day}","fetchedClose":5000,"previousClose":100}`,
+      );
+      await stack.waitFor(async () => (await storedSecuritySnapshots(stack, security_id)).length === months.length - 1, { what: "the backfilled prices" });
+      expect(await storedSecuritySnapshots(stack, security_id)).toEqual(
+        months
+          .map((m, i) => ({ snapshot_id: `${security_id}-${m.squashed}`, snapshot_date: m.date.slice(0, 19), close_price: closes[i] }))
+          .filter((_, i) => i !== 1),
+      );
+    });
+
     test("falls back to Yahoo when Polygon has no such ticker, and to its short name and currency", async () => {
       const owner = await person("hyahoo");
       const [longName, shortName, bare] = [ticker("YLONG"), ticker("YSHORT"), ticker("YBARE")];

@@ -7,6 +7,7 @@ use serde_json::json;
 
 use crate::common::date::{get_date_string, get_squashed_date_string, get_year_month_string};
 use crate::js::{self, JsDate, Json, Obj};
+use crate::server::compute_tools::refresh_security_snapshots::is_anomalous_close;
 use crate::server::logger;
 use crate::server::market_data::get_close_price_with_fallback;
 use crate::server::polygon::{LookupOptions, PolygonErrorKind};
@@ -30,12 +31,45 @@ pub struct BackfillResult {
     pub empty: i64,
     /// Number of price lookup errors encountered.
     pub errors: i64,
+    /// Fetched closes the sanity gate rejected.
+    pub anomalous: i64,
 }
 
 impl BackfillResult {
     pub fn to_obj(&self) -> Obj {
-        crate::ctx! { "filled": self.filled, "skipped": self.skipped, "empty": self.empty, "errors": self.errors }
+        crate::ctx! {
+            "filled": self.filled,
+            "skipped": self.skipped,
+            "empty": self.empty,
+            "errors": self.errors,
+            "anomalous": self.anomalous,
+        }
     }
+}
+
+/// How many days before a month's date a known close may be and still judge
+/// that month's fetched close. Backfilled closes are a month apart, so this is
+/// a month and a half: each close is judged against the one before it, and a
+/// wrong one stops rejecting the months after it once this has passed.
+pub const BACKFILL_SEED_AGE_DAYS: f64 = 45.0;
+
+/// A close known for a security: its date in ms since the epoch, and its price.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct KnownClose {
+    at: f64,
+    price: f64,
+}
+
+/// The newest close dated before `at` and no more than `BACKFILL_SEED_AGE_DAYS` before it.
+fn seed_before(known: &[KnownClose], at: f64) -> Option<f64> {
+    let since = at - BACKFILL_SEED_AGE_DAYS * 86_400_000.0;
+    let mut seed: Option<KnownClose> = None;
+    for close in known {
+        if close.at < at && close.at >= since && seed.is_none_or(|seed| close.at > seed.at) {
+            seed = Some(*close);
+        }
+    }
+    seed.map(|seed| seed.price)
 }
 
 /// The options of `backfill_monthly_security_snapshots_forward`. `Default::default()` is the TypeScript's `{}`.
@@ -134,6 +168,18 @@ pub async fn backfill_monthly_security_snapshots_forward(
             .map(|s| get_year_month_string(s.get("snapshot_date").map(JsDate::from_json).unwrap_or(JsDate::INVALID)))
             .collect();
 
+        // Every close known for the security: the stored ones, then each one
+        // this run keeps. A fetched close is judged against the newest before it.
+        let mut known: Vec<KnownClose> = existing
+            .iter()
+            .filter_map(|s| {
+                // `Number(close_price)`: the column reads as a number already.
+                let price = s.get("close_price").and_then(Json::as_f64)?;
+                let at = s.get("snapshot_date").map(JsDate::from_json).unwrap_or(JsDate::INVALID).get_time();
+                Some(KnownClose { at, price })
+            })
+            .collect();
+
         let mut new_snapshots: Vec<Obj> = Vec::new();
         let options = LookupOptions { security_type: security_type.as_str().map(str::to_string), ..Default::default() };
 
@@ -170,6 +216,25 @@ pub async fn backfill_monthly_security_snapshots_forward(
                     continue;
                 }
             };
+
+            let at = day.get_time();
+            let previous = seed_before(&known, at);
+            if is_anomalous_close(close_price, previous) {
+                result.anomalous += 1;
+                logger::warn(
+                    "backfill: anomalous close rejected",
+                    Some(&crate::ctx! {
+                        "security_id": security_id,
+                        "ticker_symbol": ticker_symbol,
+                        "date": day_in_month,
+                        "fetchedClose": js::num(close_price),
+                        "previousClose": previous.map(js::num).unwrap_or(Json::Null),
+                    }),
+                    None,
+                );
+                continue;
+            }
+            known.push(KnownClose { at, price: close_price });
 
             let date = day.to_iso_string().ok_or_else(|| anyhow::anyhow!("Invalid Date"))?;
             let new_snapshot = json!({
@@ -241,6 +306,22 @@ fn next_year_month(ym: &str) -> String {
 mod tests {
     use super::*;
 
+    const DAY: f64 = 86_400_000.0;
+
+    #[test]
+    fn a_month_is_judged_against_the_newest_close_before_it_within_45_days() {
+        let known = [KnownClose { at: 0.0, price: 1.0 }, KnownClose { at: 30.0 * DAY, price: 2.0 }, KnownClose { at: 90.0 * DAY, price: 9.0 }];
+        // The newest before it wins, whatever order the closes are in.
+        assert_eq!(seed_before(&known, 60.0 * DAY), Some(2.0));
+        assert_eq!(seed_before(&[known[1], known[0]], 40.0 * DAY), Some(2.0));
+        // Exactly 45 days counts; a day more does not.
+        assert_eq!(seed_before(&known, 75.0 * DAY), Some(2.0));
+        assert_eq!(seed_before(&known, 76.0 * DAY), None);
+        // A close on the same instant, or after it, never judges it.
+        assert_eq!(seed_before(&known, 0.0), None);
+        assert_eq!(seed_before(&[], 10.0 * DAY), None);
+    }
+
     #[test]
     fn next_year_month_rolls_over_the_year() {
         assert_eq!(next_year_month("2026-01"), "2026-02");
@@ -252,7 +333,7 @@ mod tests {
     #[tokio::test]
     async fn returns_zero_counts_on_empty_refs() {
         let result = backfill_monthly_security_snapshots_forward(&[], BackfillOptions::default()).await.unwrap();
-        assert_eq!(result, BackfillResult { filled: 0, skipped: 0, empty: 0, errors: 0 });
+        assert_eq!(result, BackfillResult { filled: 0, skipped: 0, empty: 0, errors: 0, anomalous: 0 });
     }
 
     #[test]
