@@ -17,7 +17,7 @@ import {
   TransferDictionary,
 } from "client";
 import { getNextRecurringDate, LocalDate, type JSONTransaction } from "common";
-import type { Recurring, TransferPair } from "server";
+import type { Recurring, TransferPair } from "common";
 import { buildContext, buildRouter, renderWithContext, resetDom, stubFetch } from "test-render";
 import type { FetchStubRoute } from "test-render";
 import { TransactionProperties } from ".";

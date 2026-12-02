@@ -30,7 +30,7 @@ import {
   PropertyLabel,
   Row,
 } from "client/components";
-import type { ValidateTickerResponse } from "server";
+import type { ValidateTickerResponse } from "common";
 
 interface Props {
   investmentTransaction: InvestmentTransaction;

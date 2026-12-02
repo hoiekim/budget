@@ -1,5 +1,5 @@
 import { createContext, useContext, Dispatch, SetStateAction } from "react";
-import { LoginGetResponse, MaskedUser } from "server";
+import { LoginGetResponse, MaskedUser } from "common";
 import { ViewDate } from "common";
 import { ClientRouter, Status, Data, Calculations, CapacityData } from "client";
 

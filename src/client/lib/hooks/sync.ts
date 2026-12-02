@@ -15,7 +15,7 @@ import {
   InflationGetResponse,
   SharingGetResponse,
   Sharing,
-} from "server";
+} from "common";
 import {
   Account,
   InvestmentTransaction,

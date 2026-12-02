@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { LoginGetResponse } from "server";
+import { LoginGetResponse } from "common";
 import { call } from "client";
 import { App } from "client/components";
 

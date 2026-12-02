@@ -1,6 +1,6 @@
 import { useState, useMemo, ReactNode } from "react";
 import { ContextType, Context, useRouter, reduceStatuses, useViewDate } from "client";
-import { MaskedUser } from "server";
+import { MaskedUser } from "common";
 import { useData, useScreenType } from "./lib";
 
 interface Props {

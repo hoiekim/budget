@@ -1,6 +1,6 @@
 import { currencyCodeToSymbol, LocalDate, numberToCommaString } from "common";
 import type { JSONTransaction } from "common";
-import type { TransferPair } from "server";
+import type { TransferPair } from "common";
 import { useAppContext, useTransfers } from "client";
 import {
   InstitutionSpan,

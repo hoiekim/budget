@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { ItemProvider } from "common";
-import type { Sharing } from "server";
+import type { Sharing } from "common";
 import { Data, Item, ItemDictionary, PATH } from "client";
 import { PlaidLinkProvider } from "client/components";
 import {

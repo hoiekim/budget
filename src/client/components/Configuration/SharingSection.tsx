@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import { DEMO_USERNAME, getLocaleDateString } from "common";
-import type { SharingInvitation } from "server";
+import type { SharingInvitation } from "common";
 import {
   ButtonRow,
   DeleteButton,

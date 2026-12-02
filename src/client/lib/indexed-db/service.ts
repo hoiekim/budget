@@ -1,5 +1,5 @@
 import { JSONSplitTransaction } from "common";
-import type { TransferPair, Recurring } from "server";
+import type { TransferPair, Recurring } from "common";
 import {
   BalanceData,
   AmountByMonth,

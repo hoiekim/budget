@@ -7,7 +7,7 @@ import {
   numberToCommaString,
   TRANSFER_DATE_WINDOW_DAYS as PARTNER_DATE_WINDOW_DAYS,
 } from "common";
-import { NewSplitTransactionGetResponse } from "server";
+import { NewSplitTransactionGetResponse } from "common";
 import {
   Data,
   SplitTransaction,

@@ -1,6 +1,6 @@
 import { MouseEventHandler, ReactNode, useEffect, useState } from "react";
 import { ItemProvider, ItemStatus } from "common";
-import { PublicTokenPostResponse, LinkTokenGetResponse } from "server";
+import { PublicTokenPostResponse, LinkTokenGetResponse } from "common";
 import {
   Data,
   Item,

@@ -1,6 +1,6 @@
 import { MouseEventHandler } from "react";
 import { ItemProvider, formatDate, toTitleCase, toUpperCamelCase } from "common";
-import type { NewAccountGetResponse } from "server";
+import type { NewAccountGetResponse } from "common";
 import {
   Account,
   AccountDictionary,

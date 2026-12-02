@@ -14,7 +14,7 @@ import { Transaction } from "../../lib/models/Transaction";
 import { SplitTransaction } from "../../lib/models/SplitTransaction";
 import { InvestmentTransaction } from "../../lib/models/InvestmentTransaction";
 import { RecurringDictionary, TransferDictionary } from "../../lib/models/Data";
-import type { Recurring, TransferPair } from "server";
+import type { Recurring, TransferPair } from "common";
 
 // Thin per-test wrapper around the class API so the assertions stay in
 // the `predicate(row, types, ctx)` shape. Each call constructs its own

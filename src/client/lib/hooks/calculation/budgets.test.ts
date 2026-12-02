@@ -10,7 +10,7 @@ import {
   SplitTransactionDictionary,
   TransferDictionary,
 } from "../../models/Data";
-import type { TransferPair } from "server";
+import type { TransferPair } from "common";
 
 // Helper: build a TransferDictionary with the given transaction ids treated
 // as halves of a single CONFIRMED pair. Mirrors what `data.transfers`

@@ -1,5 +1,5 @@
 import { ItemProvider, ItemStatus, toUpperCamelCase } from "common";
-import { ApiResponse, LoginDeleteResponse, PublicTokenPostResponse } from "server";
+import { ApiResponse, LoginDeleteResponse, PublicTokenPostResponse } from "common";
 import {
   Data,
   Item,

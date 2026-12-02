@@ -40,7 +40,7 @@ import {
   isDerivedHoldingSnapshot,
 } from "client";
 import { CASH_TICKER } from "../HoldingsComposition";
-import { HoldingSnapshotPostResponse, ValidateTickerResponse } from "server";
+import { HoldingSnapshotPostResponse, ValidateTickerResponse } from "common";
 
 import "./index.css";
 

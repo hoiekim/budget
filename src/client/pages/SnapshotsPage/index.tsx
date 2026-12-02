@@ -19,7 +19,7 @@ import {
   ButtonRow,
   KeyValue,
 } from "client";
-import { SnapshotPostResponse } from "server";
+import { SnapshotPostResponse } from "common";
 import {
   dateInputValue,
   isDayInRange,

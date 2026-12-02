@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { InvestmentTransactionType, InvestmentTransactionSubtype } from "common/lib/plaid-enums";
-import type { NewTransactionGetResponse, NewInvestmentTransactionGetResponse } from "server";
+import type { NewTransactionGetResponse, NewInvestmentTransactionGetResponse } from "common";
 import { getDateString, normalizeShareMovement } from "common";
 import {
   Data,

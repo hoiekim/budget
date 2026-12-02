@@ -31,7 +31,7 @@ import {
   Row,
   ToggleInput,
 } from "client";
-import type { ValidateTickerResponse } from "server";
+import type { ValidateTickerResponse } from "common";
 import "./index.css";
 
 const DECISION_LABELS: Record<Decision, string> = {

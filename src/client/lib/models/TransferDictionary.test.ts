@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import type { TransferPair } from "server";
+import type { TransferPair } from "common";
 import { TransferDictionary } from "./Data";
 
 // Build a one-pair dictionary whose two halves carry the given ids and

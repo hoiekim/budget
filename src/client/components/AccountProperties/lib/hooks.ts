@@ -15,7 +15,7 @@ import {
 import { AccountGraphOptions, currencyCodeToSymbol, ItemProvider, numberToCommaString, ViewDate } from "common";
 import { AccountType } from "common/lib/plaid-enums";
 import { ChangeEventHandler, MouseEventHandler, useEffect, useState } from "react";
-import { AccountPostResponse, SnapshotPostResponse } from "server";
+import { AccountPostResponse, SnapshotPostResponse } from "common";
 
 export const useAccountEventHandlers = (account: Account, cursorAmount?: number) => {
   const { account_id, custom_name, type, label, hide, archived, graphOptions, balances } = account;

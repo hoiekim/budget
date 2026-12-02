@@ -1,5 +1,5 @@
 import { useEffect, useState, FormEvent } from "react";
-import { LoginPostResponse } from "server";
+import { LoginPostResponse } from "common";
 import { SSO_ERROR_PARAM, SsoError } from "common";
 import { useAppContext, call, PATH } from "client";
 

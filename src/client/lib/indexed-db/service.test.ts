@@ -5,7 +5,7 @@ import {
   Dictionary,
   Transaction,
 } from "client/lib/models";
-import type { TransferPair } from "server";
+import type { TransferPair } from "common";
 import { hydrateDictionary } from "./service";
 
 // The regression: loadDictionary used to `new Dictionary() as T`, so anything

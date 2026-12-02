@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { TableName } from "common";
-import type { SharingInvitationPostResponse } from "server";
+import type { SharingInvitationPostResponse } from "common";
 import { call, useSync } from "client";
 
 /**

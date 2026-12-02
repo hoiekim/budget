@@ -21,7 +21,7 @@ import { Category } from "../../lib/models/Category";
 import { Transaction } from "../../lib/models/Transaction";
 import { InvestmentTransaction } from "../../lib/models/InvestmentTransaction";
 import { SplitTransaction } from "../../lib/models/SplitTransaction";
-import type { TransferPair } from "server";
+import type { TransferPair } from "common";
 
 // Fixed month so the viewDate span covers every fixture transaction.
 const DATE = "2026-03-15";

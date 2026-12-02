@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import type { Sharing } from "server";
+import type { Sharing } from "common";
 import {
   Account,
   AccountDictionary,
