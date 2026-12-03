@@ -1,5 +1,5 @@
 import { Donut } from "client";
-import { numberToCommaString } from "common";
+import { numberToCommaString } from "client/common";
 import { DonutData } from "client/components";
 import { BalanceInfo } from "./BalanceInfo";
 import "./index.css";

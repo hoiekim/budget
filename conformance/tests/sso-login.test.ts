@@ -45,7 +45,7 @@ afterAll(() => stack.stop());
 afterEach(() => stack.upstream.issuer.reset());
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
-const SESSION_COOKIE = /^session_id=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}; Max-Age=604800; Path=\/; HttpOnly; SameSite=Strict$/;
+const SESSION_COOKIE = /^session_id=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}; Max-Age=604800; Path=\/; HttpOnly; SameSite=Strict; Secure$/;
 const SERVER_ERROR = { status: "error", message: "Internal server error" };
 const nowS = () => Math.floor(Date.now() / 1000);
 const formEncode = (text: string) => new URLSearchParams({ v: text }).toString().slice(2);
@@ -98,7 +98,7 @@ describe("GET /auth/login", () => {
     expect(result.headers.get("content-type")).toBeNull();
     expect(result.headers.get("x-content-type-options")).toBe("nosniff");
     expect(result.headers.get("x-frame-options")).toBe("DENY");
-    expect(result.headers.get("strict-transport-security")).toBeNull();
+    expect(result.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
 
     const location = new URL(result.headers.get("location") as string);
     expect(`${location.origin}${location.pathname}`).toBe(`${ISSUER}/oauth/authorize`);
@@ -290,7 +290,7 @@ describe("GET /auth/callback", () => {
       cookie_http_only: true,
       cookie_path: "/",
       cookie_domain: null,
-      cookie_secure: false,
+      cookie_secure: true,
       cookie_same_site: "strict",
     });
     expect(Number(session?.cookie_original_max_age)).toBe(604_800_000);

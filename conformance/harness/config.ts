@@ -1,30 +1,19 @@
 /**
- * Where a conformance run points: which server it starts, and the Postgres
- * instance it makes its databases in. Everything is read from the
- * environment, so the same test files run against either server.
+ * Where a conformance run points: the server binary it starts, and the
+ * Postgres instance it makes its databases in. Everything is read from the
+ * environment.
  */
 import path from "node:path";
 
-export type Target = "bun" | "rust";
-
 export const REPO_ROOT = path.resolve(import.meta.dir, "..", "..");
-
-const targetOf = (raw: string | undefined): Target => {
-  if (raw === undefined || raw === "" || raw === "bun") return "bun";
-  if (raw === "rust") return "rust";
-  throw new Error(`CONFORMANCE_TARGET must be "bun" or "rust", not "${raw}"`);
-};
-
-export const TARGET: Target = targetOf(process.env.CONFORMANCE_TARGET);
 
 /** The command that starts the server under test, run from the repository root. */
 export const serverCommand = (): string[] => {
-  if (TARGET === "bun") return ["bun", path.join(REPO_ROOT, "src", "server", "start.ts")];
-  const explicit = process.env.CONFORMANCE_RUST_BIN;
+  const explicit = process.env.CONFORMANCE_SERVER_BIN;
   return [explicit ? path.resolve(REPO_ROOT, explicit) : path.join(REPO_ROOT, "target", "debug", "budget-server")];
 };
 
-/** The directory both servers serve the client from. */
+/** The directory the server serves the client from. */
 export const CLIENT_DIR = path.join(REPO_ROOT, "src", "client");
 
 export const POSTGRES = {
@@ -37,10 +26,8 @@ export const POSTGRES = {
 /** Echo the server's output while tests run. */
 export const VERBOSE = process.env.CONFORMANCE_VERBOSE === "1";
 
-/** Where request/response transcripts are written, one file per test file and target. */
-export const TRANSCRIPT_DIR = process.env.CONFORMANCE_TRANSCRIPT_DIR
-  ? path.resolve(process.env.CONFORMANCE_TRANSCRIPT_DIR)
-  : path.join(REPO_ROOT, "conformance", ".transcripts");
+/** Set by `run.ts --update-schema`: `tests/schema.test.ts` writes `fixtures/schema.json` from this run. */
+export const UPDATE_SCHEMA = process.env.CONFORMANCE_UPDATE_SCHEMA === "1";
 
 export const ADMIN_PASSWORD = "conformance-admin-pw";
 export const DEMO_PASSWORD = "conformance-demo-pw";

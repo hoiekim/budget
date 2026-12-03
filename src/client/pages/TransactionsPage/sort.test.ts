@@ -1,6 +1,6 @@
 // Run with: bun test --preload ./scripts/test-preload.ts sort.test.ts
 import { describe, test, expect } from "bun:test";
-import { AccountType, InvestmentTransactionType, InvestmentTransactionSubtype } from "common/lib/plaid-enums";
+import { AccountType, InvestmentTransactionType, InvestmentTransactionSubtype } from "client/common/lib/plaid-enums";
 
 import {
   buildSortKey,
@@ -30,7 +30,7 @@ import {
 } from "../../lib/models/Data";
 import { TransactionFamilies } from "../../lib/models/Calculations";
 import { VALID_TYPES } from "../../components/TransactionsPageTitle";
-import { LocalDate } from "common";
+import { LocalDate } from "client/common";
 
 const ACCOUNT_ID = "acc-brokerage";
 const OTHER_ACCOUNT_ID = "acc-checking";

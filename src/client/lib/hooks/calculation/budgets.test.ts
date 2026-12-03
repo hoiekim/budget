@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { LocalDate, MAX_FLOAT } from "common";
+import { LocalDate, MAX_FLOAT } from "client/common";
 import { getBudgetData, getCapacityData } from "./budgets";
 import {
   AccountDictionary,
@@ -10,7 +10,7 @@ import {
   SplitTransactionDictionary,
   TransferDictionary,
 } from "../../models/Data";
-import type { TransferPair } from "server";
+import type { TransferPair } from "client/common";
 
 // Helper: build a TransferDictionary with the given transaction ids treated
 // as halves of a single CONFIRMED pair. Mirrors what `data.transfers`

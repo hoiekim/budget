@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import { BalanceHistory, BalanceData, BudgetHistory, BudgetData } from "./Calculations";
 import { Budget } from "./Budget";
-import { ViewDate } from "../../../common/utils";
+import { ViewDate } from "../../common/utils";
 
 // ---------------------------------------------------------------------------
 // BalanceHistory

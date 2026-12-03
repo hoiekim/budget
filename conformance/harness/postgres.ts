@@ -4,7 +4,7 @@
  * up rows no endpoint creates.
  */
 import { SQL } from "bun";
-import { POSTGRES, TARGET } from "./config";
+import { POSTGRES } from "./config";
 
 const connect = (database: string, max: number): SQL =>
   new SQL({
@@ -28,7 +28,7 @@ export class Database {
 
   static async create(label: string): Promise<Database> {
     const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;
-    const name = `conf_${TARGET}_${label.replace(/[^a-z0-9]+/gi, "_").toLowerCase().slice(0, 24)}_${suffix}`;
+    const name = `conf_${label.replace(/[^a-z0-9]+/gi, "_").toLowerCase().slice(0, 24)}_${suffix}`;
     const admin = connect("postgres", 1);
     try {
       await admin.unsafe(`CREATE DATABASE "${name}"`);

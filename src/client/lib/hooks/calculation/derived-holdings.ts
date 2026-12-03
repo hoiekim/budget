@@ -5,7 +5,7 @@ import {
   derivePositions,
   getYearMonthString,
   isDerivedPositionTransactionId,
-} from "common";
+} from "client/common";
 import { HoldingSnapshotDictionary, InvestmentTransactionDictionary } from "../../models/Data";
 import { Holding } from "../../models/miscellaneous";
 import { HoldingSnapshot, Snapshot } from "../../models/Snapshot";

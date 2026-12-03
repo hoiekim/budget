@@ -1,4 +1,4 @@
-import { AccountType } from "common/lib/plaid-enums";
+import { AccountType } from "client/common/lib/plaid-enums";
 import { useMemo } from "react";
 import {
   currencyCodeToSymbol,
@@ -6,7 +6,7 @@ import {
   numberToCommaString,
   toTitleCase,
   ViewDate,
-} from "common";
+} from "client/common";
 import {
   Account,
   PATH,

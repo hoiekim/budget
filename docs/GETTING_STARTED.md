@@ -3,6 +3,7 @@
 ## Prerequisites
 
 - [Bun](https://bun.sh) (v1.0 or higher) — JavaScript runtime and package manager
+- [Rust](https://rustup.rs) — builds the server (`rustup` installs the version `rust-toolchain.toml` names)
 - Docker and Docker Compose (optional, for containerized setup)
 - PostgreSQL instance (local or remote)
 
@@ -16,7 +17,7 @@ docker-compose up -d
 
 The app will be available at http://localhost:3005.
 
-## Option 2: Bun
+## Option 2: From source
 
 Clone the repository:
 
@@ -37,13 +38,21 @@ Install dependencies:
 bun install
 ```
 
-Start the app:
+Start the app. The server reads its settings from the environment, not from
+`.env.local` itself, so export them first:
 
 ```bash
+set -a; . ./.env.local; set +a
 bun run start
 ```
 
 The app will be available at http://localhost:3005.
+
+## HTTPS
+
+The server runs one way, wherever it runs: the session cookie carries `Secure`, responses carry `Strict-Transport-Security`, and the log is one JSON line per entry. There is no development mode to switch to.
+
+Chrome and Firefox treat `http://localhost` as a secure context, so signing in at http://localhost:3005 works over plain HTTP. On any other host, serve the app over HTTPS: over plain HTTP there, Chrome drops the `Secure` cookie, so signing in succeeds but the next request is not signed in.
 
 ## Environment Variables
 
@@ -67,8 +76,9 @@ Copy `.env.example` to `.env.local` and fill in values. `Required` means the val
 | `POLYGON_RATE_LIMIT_PER_MIN` | No | Cap on outbound Polygon requests per minute (default: 5, which matches the free tier). `0` disables the gate. |
 | `BLS_API_KEY` | No | Bureau of Labor Statistics registration key for the CPI history behind the projection chart's auto inflation rate. Without it the keyless v1 API is used (the job spends at most 10 of its 25 requests/day); with it, v2 (at most 50 of 500/day). |
 | `PORT` | No | HTTP port the server listens on (default: 3005) |
-| `NODE_ENV` | No | `production` turns on the production posture: the session cookie carries `Secure`, API route responses carry `Strict-Transport-Security`, and logs are JSON lines. Read at runtime, so a prebuilt image takes it from the deployment's environment. Set it only behind HTTPS — off localhost, browsers refuse a `Secure` cookie over plain HTTP, so login stops working. |
-| `LOG_LEVEL` | No | Log verbosity, one of `debug`, `info`, `warn` or `error` (default: `info`, or `error` when `NODE_ENV=test`) |
+| `CLIENT_DIR` | No | Directory the built client is served from (default: `../client` beside the directory holding the executable, which is `build/client` for `build/server/budget-server`) |
+| `LOG_LEVEL` | No | Log verbosity, one of `debug`, `info`, `warn` or `error` (default: `info`) |
+| `RUST_LIB_BACKTRACE`, `RUST_BACKTRACE` | No | Rust's backtrace switches. With neither set, the server sets `RUST_LIB_BACKTRACE=1`, so a logged error's `stack` lists where it was raised; `RUST_LIB_BACKTRACE=0` turns that off, and `RUST_BACKTRACE=1` adds a backtrace to panics too |
 | `DISCORD_ALARM_WEBHOOK` | No | Discord webhook URL for server error alerts |
 | `AUTH_ISSUER` | No | Issuer URL of an OpenID Connect identity provider. Set, it turns on single sign-on; unset or empty, budget signs in with its own passwords only. |
 | `AUTH_CLIENT_ID` | With `AUTH_ISSUER` | OAuth client id registered for budget |

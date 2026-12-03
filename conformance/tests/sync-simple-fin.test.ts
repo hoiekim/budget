@@ -37,7 +37,7 @@ let adminId: string;
 beforeAll(async () => {
   stack = await startStack();
   adminId = await stack.userId("admin");
-  // The cash security every inferred cash holding is of, with an id the comparison can read.
+  // The cash security every inferred cash holding is of, with a fixed id the tests can name.
   await seedSecurity(stack, "sf-usd-cash", { ticker_symbol: "USD", name: "US Dollar Cash", type: "cash", close_price: "1" });
 });
 afterAll(() => stack.stop());
@@ -63,17 +63,11 @@ const simpleFinItem = async (user_id: string, item_id: string, connection: Simpl
 
 const bridgeCalls = (from: number) => stack.upstream.simplefin.seen().slice(from);
 
-const logged = (message: string): Record<string, unknown> => {
-  const line = [...stack.logs].reverse().find((l) => l.includes(message));
-  if (!line) throw new Error(`no "${message}" line in the log`);
-  return JSON.parse(line.slice(line.indexOf("{")));
-};
-
 const alarmsTitled = (title: string) => stack.upstream.discord.alarms().filter((alarm) => alarm.title === `🚨 Budget Server Error: ${title}`);
 
 describe("the scheduled sync of a SimpleFin item", () => {
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: a pending SimpleFin transaction is stored as posted.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: a pending SimpleFin transaction is stored as posted.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("fetches two years back the first time, and stores accounts, transactions, holdings, securities and institutions", async () => {
     const connection = stack.upstream.simplefin.addConnection({
       username: "sf-full-user",
@@ -126,7 +120,7 @@ describe("the scheduled sync of a SimpleFin item", () => {
     expect(Math.abs(Number(calls[0].query["end-date"]) - now())).toBeLessThan(120);
     expect(calls[0].query.pending).toBe("1");
 
-    expect(logged("Synced SimpleFin item")).toEqual({ itemId: item_id, accountsUpdated: 2, transactionsUpdated: 3 });
+    expect(stack.loggedContext("Synced SimpleFin item")).toEqual({ itemId: item_id, accountsUpdated: 2, transactionsUpdated: 3 });
     expect(await rowOf(stack, "items", item_id)).toMatchObject({ last_sync_status: "success", last_sync_error: null, last_sync_at: expect.any(String) });
 
     const accounts = await rowsOf(stack, "accounts", { item_id });
@@ -212,7 +206,7 @@ describe("the scheduled sync of a SimpleFin item", () => {
     const start = new Date(updated);
     start.setDate(start.getDate() - 14);
     expect(Number(bridgeCalls(from)[0].query["start-date"])).toBe(Math.floor(start.getTime() / 1000));
-    expect(logged("Synced SimpleFin item")).toEqual({ itemId: item_id, accountsUpdated: 2, transactionsUpdated: 3 });
+    expect(stack.loggedContext("Synced SimpleFin item")).toEqual({ itemId: item_id, accountsUpdated: 2, transactionsUpdated: 3 });
 
     expect(await rowOf(stack, "accounts", "sf-again-checking")).toMatchObject({ custom_name: "Bills", hide: true, name: "Again Checking" });
     expect(await rowOf(stack, "transactions", "sf-again-kept")).toMatchObject({ label_memo: "my own memo", is_deleted: false });

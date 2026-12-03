@@ -24,7 +24,7 @@ import { makeRecheckDue, sessionRow, ssoSignIn } from "../harness/sso";
 setDefaultTimeout(30_000);
 
 const BASIC = `Basic ${Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64")}`;
-const SESSION_CLEARED = "session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict";
+const SESSION_CLEARED = "session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; Secure";
 const NOT_AUTHENTICATED = { status: "failed", message: "Not authenticated." };
 const nowS = () => Math.floor(Date.now() / 1000);
 
@@ -54,7 +54,7 @@ const seedPasswordSession = async (stack: Stack, username: string): Promise<ApiC
     cookie_expires: new Date(Date.now() + 604_800_000),
     cookie_http_only: true,
     cookie_path: "/",
-    cookie_secure: false,
+    cookie_secure: true,
     cookie_same_site: "strict",
   });
   const client = stack.anonymous();
@@ -151,7 +151,7 @@ describe("with single sign-on the only way in", () => {
       const result = await client.get("/login");
       expect(result.json.status).toBe("success");
       expect((result.body as { user: { username: string } }).user.username).toBe(claims.username);
-      expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict`]);
+      expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
 
       const requests = refreshRequests(stack).slice(before);
       expect(requests).toHaveLength(1);

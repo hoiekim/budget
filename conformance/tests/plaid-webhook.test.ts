@@ -83,13 +83,6 @@ const plaidItem = async (user_id: string, item_id: string, init: Parameters<Stac
   return { item_id, access_token };
 };
 
-/** The logged context of the latest line containing `message`. */
-const loggedContext = (message: string): Record<string, unknown> => {
-  const line = [...stack.logs].reverse().find((l) => l.includes(message));
-  if (!line) throw new Error(`no "${message}" line in the log`);
-  return JSON.parse(line.slice(line.indexOf("{")));
-};
-
 /** An open tab of `client`, read up to its `connected` event. */
 const tab = async (client: ApiClient): Promise<EventStream> => {
   const stream = await openEventStream(client);
@@ -118,6 +111,7 @@ describe("before anything is verified", () => {
       const result = await hook(body, { target: unconfigured });
       expect(result.status).toBe(401);
       expect(result.json).toEqual(failed("Webhook verification failed"));
+      await unconfigured.waitForLog("[Plaid Webhook] Plaid not configured — rejecting webhook", { count: 1 });
       expect(unconfigured.logCount("[Plaid Webhook] Plaid not configured — rejecting webhook")).toBe(1);
       expect(unconfigured.upstream.plaid.seen()).toEqual([]);
     } finally {
@@ -137,6 +131,7 @@ describe("before anything is verified", () => {
       const result = await hook(undefined, { rawBody, contentType });
       expect([contentType, result.status, result.json]).toEqual([contentType, 401, failed("Webhook verification failed")]);
     }
+    await stack.waitForLog("[Plaid Webhook] Raw body not available for verification", { count: logged + 3 });
     expect(stack.logCount("[Plaid Webhook] Raw body not available for verification")).toBe(logged + 3);
     expect(stack.upstream.plaid.seen()).toHaveLength(before);
   });
@@ -169,8 +164,8 @@ describe("verifying the signature", () => {
       expect([jwt, result.status, result.json]).toEqual([jwt, 401, INVALID]);
     }
     expect(keyFetches()).toHaveLength(before);
-    expect(stack.logs.some((line) => line.includes("Missing Plaid-Verification header"))).toBe(true);
-    expect(stack.logs.some((line) => line.includes("JWT missing key_id (kid)"))).toBe(true);
+    await stack.waitForLog("Missing Plaid-Verification header", { count: 1 });
+    await stack.waitForLog("JWT missing key_id (kid)", { count: 1 });
   });
 
   test("a webhook whose body changed after signing, signed by another key, stale, or without the body's hash is invalid", async () => {
@@ -222,7 +217,7 @@ describe("verifying the signature", () => {
     }
     // The item the body names does not exist, so no fetch was given priority.
     expect(keyFetches().slice(before)).toEqual([{ key_id: fresh.kid }, { key_id: fresh.kid }]);
-    expect(stack.logs.some((line) => line.includes("Failed to fetch verification key"))).toBe(true);
+    await stack.waitForLog("Failed to fetch verification key", { count: 1 });
     // Once Plaid answers, the same webhook verifies.
     expect((await hook(undefined, { rawBody: text, jwt })).json).toEqual(SUCCESS);
   });
@@ -273,8 +268,9 @@ describe("the body of a verified webhook", () => {
       const before = stack.logCount("Unhandled webhook");
       const result = await hook(body);
       expect([body, result.status, result.text]).toEqual([body, 200, ""]);
+      await stack.waitForLog("Unhandled webhook", { count: before + 1 });
       expect(stack.logCount("Unhandled webhook")).toBe(before + 1);
-      const context = loggedContext("Unhandled webhook");
+      const context = stack.loggedContext("Unhandled webhook");
       const expected: Record<string, unknown> = { body };
       if (body.item_id !== undefined) expected.itemId = body.item_id;
       if (body.webhook_type !== undefined) expected.webhookType = body.webhook_type;
@@ -301,7 +297,7 @@ describe("TRANSACTIONS, HOLDINGS and INVESTMENTS_TRANSACTIONS", () => {
     expect(stack.upstream.plaid.calls("/transactions/sync").filter((c) => c.body.access_token === access_token).map((c) => c.body)).toEqual([
       { access_token },
     ]);
-    expect(loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 1, modified: 0, removed: 0 });
+    expect(stack.loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 1, modified: 0, removed: 0 });
     expect(await rowOf(stack, "transactions", "hook-sync-tx")).toMatchObject({ account_id, user_id: adminId, is_deleted: false });
     expect(await rowOf(stack, "items", item_id)).toMatchObject({ cursor: "cursor-1" });
     await expectEvent(tabs, "transactions-updated");
@@ -309,7 +305,7 @@ describe("TRANSACTIONS, HOLDINGS and INVESTMENTS_TRANSACTIONS", () => {
 
     // Nothing new at Plaid: synced again, nobody told.
     expect((await hook({ webhook_type: "TRANSACTIONS", webhook_code: "SYNC_UPDATES_AVAILABLE", item_id })).json).toEqual(SUCCESS);
-    expect(loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 0, modified: 0, removed: 0 });
+    expect(stack.loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 0, modified: 0, removed: 0 });
     expect(stack.upstream.plaid.calls("/transactions/sync").filter((c) => c.body.access_token === access_token).map((c) => c.body)).toEqual([
       { access_token },
       { access_token, cursor: "cursor-1" },
@@ -335,7 +331,7 @@ describe("TRANSACTIONS, HOLDINGS and INVESTMENTS_TRANSACTIONS", () => {
       stack.upstream.plaid.addSyncPage(access_token, { added: [plaidTransaction({ transaction_id: `hook-holdings-tx-${n}`, account_id })] });
       const result = await hook({ webhook_type, webhook_code, item_id });
       expect([webhook_type, webhook_code, result.json]).toEqual([webhook_type, webhook_code, SUCCESS]);
-      expect(loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 1, modified: 0, removed: 0 });
+      expect(stack.loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 1, modified: 0, removed: 0 });
       await expectEvent([ownerTab], "transactions-updated");
     }
     expect(stack.upstream.plaid.calls("/transactions/sync").filter((c) => c.body.access_token === access_token)).toHaveLength(3);
@@ -401,8 +397,8 @@ describe("ITEM", () => {
     await expectNothingHeard(outsider, quiet);
   });
 
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: PENDING_EXPIRATION marks an item bad whatever its provider.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: PENDING_EXPIRATION marks an item bad whatever its provider.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("PENDING_EXPIRATION marks any provider's item bad: it does not ask which provider the item is", async () => {
     await seedItem(stack, adminId, "simple_fin", { item_id: "hook-expiring-simplefin" });
     expect((await hook({ webhook_type: "ITEM", webhook_code: "PENDING_EXPIRATION", item_id: "hook-expiring-simplefin" })).json).toEqual(SUCCESS);
@@ -418,10 +414,10 @@ describe("ITEM", () => {
       ]) {
         const before = stack.logCount("Plaid webhook status update skipped — no user for item");
         expect((await hook(body)).json).toEqual(FAILED);
+        await stack.waitForLog("Plaid webhook status update skipped — no user for item", { count: before + 1 });
         expect(stack.logCount("Plaid webhook status update skipped — no user for item")).toBe(before + 1);
-        // Without an id the context is `{ itemId: undefined }`, which the Bun logger prints as `{}` and
-        // the Rust one, having no `undefined`, leaves out: only a named item's context is compared.
-        if (item_id !== undefined) expect(loggedContext("Plaid webhook status update skipped — no user for item")).toEqual({ itemId: item_id });
+        // Without an id the logger prints no context: only a named item's context is checked.
+        if (item_id !== undefined) expect(stack.loggedContext("Plaid webhook status update skipped — no user for item")).toEqual({ itemId: item_id });
       }
     }
     expect(await rowOf(stack, "items", "hook-deleted-bad-item")).toMatchObject({ status: "ok", status_reason: null });
@@ -438,7 +434,7 @@ describe("ITEM", () => {
       expect([webhook_code, result.json]).toEqual([webhook_code, SUCCESS]);
       expect(stack.upstream.plaid.calls("/item/get").at(-1)).toMatchObject({ host: PLAID_PRODUCTION_HOST, body: { access_token } });
       expect(await rowOf(stack, "items", item_id)).toMatchObject({ available_products: ["transactions", "investments"], status: "ok" });
-      expect(loggedContext("Refreshed available_products for item")).toEqual({
+      expect(stack.loggedContext("Refreshed available_products for item")).toEqual({
         itemId: item_id,
         available_products: ["transactions", "investments"],
       });
@@ -454,8 +450,8 @@ describe("ITEM", () => {
     expect(stack.upstream.plaid.calls("/item/get")).toHaveLength(before);
   });
 
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: ITEM_UPDATED on a SimpleFin item asks Plaid with the SimpleFin URL as access token, and fails.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: ITEM_UPDATED on a SimpleFin item asks Plaid with the SimpleFin URL as access token, and fails.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("reading the products of an item Plaid refuses is a server error", async () => {
     await seedItem(stack, adminId, "simple_fin", { item_id: "hook-products-simplefin" });
     const result = await hook({ webhook_type: "ITEM", webhook_code: "USER_ACCOUNT_REVOKED", item_id: "hook-products-simplefin" });
@@ -507,6 +503,7 @@ describe("when the key fetches are over their cap", () => {
     expect(unverifiable.status).toBe(503);
     expect(unverifiable.json).toEqual(UNAVAILABLE);
     expect(keyFetches(capped)).toHaveLength(10);
+    await capped.waitForLog("Verification key fetches over the cap; answering unavailable", { count: 1 });
     expect(capped.logCount("Verification key fetches over the cap; answering unavailable")).toBe(1);
 
     // Naming a real item gets one fetch with priority; the real key verifies and the webhook is handled.

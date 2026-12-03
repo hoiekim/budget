@@ -62,13 +62,6 @@ const UNLABELED = [null, null, null];
 const similarity = async (a: string, b: string): Promise<number> =>
   Number((await stack.db.one<{ s: number }>("SELECT similarity($1::text, $2::text) AS s", [a, b]))!.s);
 
-/** The context of the last log line with `message`, parsed. */
-const lastLogged = (message: string): Record<string, unknown> => {
-  const line = [...stack.logs].reverse().find((l) => l.includes(message));
-  if (!line) throw new Error(`no "${message}" logged`);
-  return JSON.parse(line.slice(line.indexOf(message) + message.length).trim());
-};
-
 const users: Record<string, string> = {};
 const trees: Record<string, Tree> = {};
 const ids: Record<string, string> = {};
@@ -304,7 +297,7 @@ describe("the auto-suggestion job", () => {
     expect(await labelOf(ids.failing)).toEqual(UNLABELED);
     await stack.waitForLog(`Auto-suggestion failed for user {"userId":"${users.failing}"}`);
     const { n } = (await stack.db.one<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE is_deleted IS NOT TRUE"))!;
-    expect(lastLogged("Auto-suggestion job completed")).toEqual({ usersProcessed: n - 1, transactionsSuggested: 12 });
+    expect(stack.loggedContext("Auto-suggestion job completed")).toEqual({ usersProcessed: n - 1, transactionsSuggested: 12 });
     const perUser: [string, number][] = [
       ["merchant", 4],
       ["tenth", 1],
@@ -357,7 +350,7 @@ describe("the auto-suggestion job", () => {
     );
     await stack.restart();
     const { n } = (await stack.db.one<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE is_deleted IS NOT TRUE"))!;
-    expect(lastLogged("Auto-suggestion job completed")).toEqual({ usersProcessed: n - 1, transactionsSuggested: 0 });
+    expect(stack.loggedContext("Auto-suggestion job completed")).toEqual({ usersProcessed: n - 1, transactionsSuggested: 0 });
     expect(
       await stack.db.query("SELECT transaction_id, label_category_id, label_budget_id, label_category_confidence FROM transactions ORDER BY transaction_id"),
     ).toEqual(before);

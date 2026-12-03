@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { useMemo, useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MAX_FLOAT } from "common";
+import { MAX_FLOAT } from "client/common";
 import {
   Budget,
   BudgetDictionary,

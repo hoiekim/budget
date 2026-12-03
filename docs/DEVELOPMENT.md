@@ -26,31 +26,31 @@ Or separately:
 
 ```bash
 bun run dev-client     # Vite dev server on :3000 (proxies /api to :3005)
-bun run dev-server     # Bun server on :3005 with --watch
+bun run dev-server     # Server on :3005 (`cargo run`; run it again after a change)
 ```
 
-## Rust Backend
+The server reads its settings from the environment, not from `.env.local`
+itself: export them first (see [Getting Started](GETTING_STARTED.md)).
 
-`src/server-rust` serves the same API from a Rust server, side by side with
-`src/server`:
+## Server
+
+`src/server` is the server, in Rust:
 
 ```bash
 cargo build                    # debug build at target/debug/budget-server
 cargo test                     # its unit tests
-bun run build-server-rust      # release build copied to build/server-rust/
-bun run start-server-rust      # serves build/client, as the Bun bundle does
-bun run test:conformance       # the shared HTTP suite against both backends
+cargo clippy --all-targets -- -D warnings   # its lints, as CI runs them
+bun run test:conformance       # the HTTP suite against it (needs PostgreSQL)
 ```
 
-A change to one backend's behavior is a change to both: see
-`src/server-rust/README.md` for the port's conventions and
-`conformance/README.md` for the suite that holds them together.
+See `src/server/README.md` for its conventions and `conformance/README.md`
+for the suite.
 
 ## Build
 
 ```bash
 bun run build          # Build server + client
-bun run build-server   # Server only (outputs to build/server/)
+bun run build-server   # Server only (release build, copied to build/server/)
 bun run build-client   # Client only (Vite, outputs to build/client/)
 ```
 
@@ -58,13 +58,14 @@ bun run build-client   # Client only (Vite, outputs to build/client/)
 
 ### Adding a New API Route
 
-1. Create route file in `src/server/routes/<domain>/`
-2. Export route instance using the `Route` class
-3. Add to `src/server/routes/<domain>/index.ts`
-4. Define the response type with `export type`
-5. Port it to the Rust backend at `src/server-rust/src/routes/<domain>/` (see
-   `src/server-rust/README.md`) and cover every branch of it in
-   `conformance/tests/`, which runs against both backends
+1. Create route file in `src/server/src/routes/<domain>/`
+2. Export its `routes()`, built with `route!("GET", "/path", handler)`
+3. Add it to `src/server/src/routes/<domain>/mod.rs`
+4. Define the response type the client reads in `src/client/common/api.ts`
+5. Cover every branch of it in `conformance/tests/` (see
+   `src/server/README.md` and `conformance/README.md`), asserting the whole
+   body of each answer; give each upstream call it makes its service's rules
+   in that service's fake (`conformance/harness/upstreams/`)
 
 ### Adding a New Component
 
@@ -74,12 +75,13 @@ bun run build-client   # Client only (Vite, outputs to build/client/)
 
 ### Adding Database Tables/Columns
 
-Schema migrations run automatically on server startup. The migration system compares TypeScript model definitions with the actual database schema and adds missing columns.
+Schema migrations run automatically on server startup. The migration system compares the table definitions with the actual database schema and adds missing columns.
 
-1. Add model in `src/server/lib/postgres/models/`
-2. Add repository in `src/server/lib/postgres/repositories/`
-3. Define the schema in your model class
+1. Add the table in `src/server/src/server/postgres/models/`
+2. Add repository in `src/server/src/server/postgres/repositories/`
+3. Define the schema in the table's definition
 4. Server startup will automatically add any missing columns
+5. Write `conformance/fixtures/schema.json`, the schema the conformance suite expects, with `bun run test:conformance:update-schema`, and check its diff is the change you made
 
 **What's automatic:**
 - Adding new columns to existing tables
@@ -89,9 +91,9 @@ Schema migrations run automatically on server startup. The migration system comp
 - Dropping columns
 - Renaming columns
 - Changing column types
-- Creating new tables (add to `initialize.ts`)
+- Creating new tables (add to `tables()` in `models/mod.rs`)
 
-See `src/server/lib/postgres/migration.ts` for implementation details.
+See `src/server/src/server/postgres/migration.rs` for implementation details.
 
 ### Dark Mode CSS
 
@@ -120,21 +122,12 @@ Common mappings (light → dark):
 
 ## Scheduled Background Work
 
-The server's hourly background job lives in `src/server/lib/compute-tools/schedule.ts` (`scheduledSync`). It runs, in order:
+The server's hourly background job lives in `src/server/src/server/compute_tools/schedule.rs` (`scheduled_sync`). It runs, in order:
 
 1. Plaid / SimpleFin sync for every connected item
-2. `runAutoSuggestions` — applies per-merchant category suggestions (see [ARCHITECTURE.md — Transaction Categorization](ARCHITECTURE.md#transaction-categorization-auto-suggest))
-3. `runTransferDetection` — pairs cross-account transfers
-4. `runRecurringDetection` — detects recurring transactions from repeat charges
-5. `refreshActiveSecuritySnapshots` — refreshes market-data-backed snapshots for active securities
+2. `run_auto_suggestions` — applies per-merchant category suggestions (see [ARCHITECTURE.md — Transaction Categorization](ARCHITECTURE.md#transaction-categorization-auto-suggest))
+3. `run_transfer_detection` — pairs cross-account transfers
+4. `run_recurring_detection` — detects recurring transactions from repeat charges
+5. `refresh_active_security_snapshots` — refreshes market-data-backed snapshots for active securities
 
-`runAutoSuggestions` and `runTransferDetection` both accept dependency-injection parameters with sensible defaults, so you can invoke them manually from a REPL or a one-off script when debugging:
-
-```typescript
-import { runAutoSuggestions } from "server/lib/compute-tools/auto-suggest";
-
-// Runs against the real DB with default dependencies — same shape the hourly job uses.
-await runAutoSuggestions();
-```
-
-Pass mocks to exercise edge cases without touching the DB — see `auto-suggest.test.ts` for the fixture shape.
+Each lives in its own module under `compute_tools/`, with its unit tests beside it.

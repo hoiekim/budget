@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import type { TransferPair } from "server";
-import { currencyCodeToSymbol, numberToCommaString } from "common";
+import type { TransferPair } from "client/common";
+import { currencyCodeToSymbol, numberToCommaString } from "client/common";
 import {
   call,
   Data,

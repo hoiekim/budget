@@ -1,6 +1,6 @@
 import { useEffect, DetailedHTMLProps, HTMLAttributes, useRef } from "react";
 import { useAppContext, useMemoryState } from "client";
-import { Timeout, clamp } from "common";
+import { Timeout, clamp } from "client/common";
 import "./index.css";
 
 type Props = {

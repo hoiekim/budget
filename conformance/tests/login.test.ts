@@ -9,7 +9,7 @@ afterAll(() => stack.stop());
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SERVER_ERROR = { status: "error", message: "Internal server error" };
-const SESSION_CLEARED = "session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict";
+const SESSION_CLEARED = "session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; Secure";
 
 const alarmsFor = (route: string) =>
   stack.upstream.discord.alarms().filter((alarm) => alarm.title === `🚨 Budget Server Error: Route Error: ${route}`);
@@ -62,7 +62,7 @@ describe("GET /login", () => {
         sso: { enabled: false, localLogin: true },
       },
     });
-    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict`]);
+    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
   });
 });
 
@@ -126,7 +126,7 @@ describe("POST /login", () => {
       body: { user_id: await stack.userId("admin"), username: "admin" },
     });
     expect(result.setCookies).toHaveLength(1);
-    const match = /^session_id=([^;]+); Max-Age=604800; Path=\/; HttpOnly; SameSite=Strict$/.exec(result.setCookies[0]);
+    const match = /^session_id=([^;]+); Max-Age=604800; Path=\/; HttpOnly; SameSite=Strict; Secure$/.exec(result.setCookies[0]);
     expect(match).not.toBeNull();
     const sid = match![1];
     expect(sid).toMatch(UUID);
@@ -142,7 +142,7 @@ describe("POST /login", () => {
     expect(row.cookie_http_only).toBe(true);
     expect(row.cookie_path).toBe("/");
     expect(row.cookie_domain).toBeNull();
-    expect(row.cookie_secure).toBe(false);
+    expect(row.cookie_secure).toBe(true);
     expect(row.cookie_same_site).toBe("strict");
     expect(row.auth_sid).toBeNull();
     expect(row.auth_refresh_token).toBeNull();
@@ -273,7 +273,7 @@ describe("POST /login", () => {
     const sid = client.cookies.get("session_id");
     const result = await client.post("/login", { username: "admin", password: "wrong" });
     expect(result.json.status).toBe("failed");
-    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict`]);
+    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
     expect((await client.get<{ user: { username: string } }>("/login")).body.user.username).toBe("admin");
   });
 
@@ -345,7 +345,7 @@ describe("DELETE /login", () => {
     const result = await client.delete("/login");
     expect(result.status).toBe(200);
     expect(result.json).toEqual({ status: "success" });
-    expect(result.setCookies).toEqual(["session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict"]);
+    expect(result.setCookies).toEqual(["session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; Secure"]);
     await stack.waitFor(async () => (await stack.db.rows("sessions", { session_id: sid })).length === 0);
     // The old cookie no longer signs anyone in.
     const replay = await stack.anonymous().get("/login", { headers: { Cookie: `session_id=${sid}` } });
@@ -356,7 +356,7 @@ describe("DELETE /login", () => {
     const result = await stack.anonymous().delete("/login");
     expect(result.status).toBe(200);
     expect(result.json).toEqual({ status: "success" });
-    expect(result.setCookies).toEqual(["session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict"]);
+    expect(result.setCookies).toEqual(["session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; Secure"]);
   });
 
   test("answers 500 and raises an alarm when the session row cannot be deleted, clearing the cookie all the same", async () => {

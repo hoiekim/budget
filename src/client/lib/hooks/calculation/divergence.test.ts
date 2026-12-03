@@ -16,7 +16,7 @@ describe("oneYearBefore", () => {
     // UTC-parse formula yields 2025-09-29 in America/Los_Angeles.
     const script = [
       'import { oneYearBefore } from "./src/client/lib/hooks/calculation/divergence";',
-      'import { getDateString } from "./src/common/utils/date";',
+      'import { getDateString } from "./src/client/common/utils/date";',
       "const windowEnd = \"2026-09-30\";",
       "const old = new Date(windowEnd);",
       "old.setFullYear(old.getFullYear() - 1);",

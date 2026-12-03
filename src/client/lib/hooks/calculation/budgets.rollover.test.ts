@@ -4,7 +4,7 @@
 // `isColdSync` and skips the accrual loop while set.
 
 import { describe, test, expect } from "bun:test";
-import { LocalDate, ViewDate } from "common";
+import { LocalDate, ViewDate } from "client/common";
 import { getBudgetData } from "./budgets";
 import {
   TransactionDictionary,

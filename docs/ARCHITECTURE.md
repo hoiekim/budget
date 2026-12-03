@@ -3,7 +3,7 @@
 ## Tech Stack
 
 - **Frontend**: React (TypeScript), built with Vite
-- **Backend**: Bun HTTP server (TypeScript); the same API is also served by a Rust server kept side by side with it (`src/server-rust`)
+- **Backend**: HTTP server in Rust (`src/server`)
 - **Database**: PostgreSQL
 - **Containerization**: Docker
 - **External APIs**: Plaid, SimpleFin, Polygon, BLS
@@ -17,36 +17,39 @@ budget/
 │   │   ├── components/       # Reusable UI components
 │   │   ├── pages/            # Page components
 │   │   ├── lib/              # Frontend utilities, hooks, models
+│   │   ├── common/           # Data models, utilities, the API's response types
+│   │   │   ├── models/       # Data models and types
+│   │   │   ├── utils/        # Utilities
+│   │   │   └── api.ts        # The API's response types
 │   │   ├── public/           # Static assets (icons, manifest, splash screens)
 │   │   ├── index.html        # HTML entry point
 │   │   ├── start.tsx         # JS entry point
 │   │   └── sw.ts             # Service worker
-│   ├── server/               # Backend server
-│   │   ├── lib/              # Server utilities and integrations
-│   │   │   ├── postgres/     # PostgreSQL client and operations
-│   │   │   ├── plaid/        # Plaid API integration
-│   │   │   ├── simple-fin/   # SimpleFin API integration
-│   │   │   ├── sso/          # Optional single sign-on: settings, account linking, events
-│   │   │   └── compute-tools/  # Data processing utilities
-│   │   └── routes/           # API endpoints
-│   │       ├── accounts/     # Account management
-│   │       ├── api-keys/     # Scoped API key management
-│   │       ├── auth/         # Single sign-on: sign-in, callback, identity provider events
-│   │       ├── budgets/      # Budget management
-│   │       ├── charts/       # Chart data
-│   │       ├── client-error.ts  # Client-error reporting endpoint
-│   │       ├── events/       # Event feed
-│   │       ├── health.ts     # Health check endpoint
-│   │       ├── recurrings/   # Recurring transaction management
-│   │       ├── sharing/      # Invitations and membership of a data-sharing group
-│   │       ├── transfers/    # Transfer pair management
-│   │       ├── users/        # User management
-│   │       └── webhooks/     # Webhook handlers
-│   ├── server-rust/          # The backend in Rust, module for module the same as server/
-│   └── common/               # Shared code (client + server)
-│       ├── models/           # Data models and types
-│       └── utils/            # Shared utilities
-├── conformance/              # One HTTP test suite run against both backends
+│   └── server/               # Backend server (Rust crate `budget-server`)
+│       └── src/
+│           ├── start.rs      # HTTP server
+│           ├── server/       # Server utilities and integrations
+│           │   ├── postgres/     # PostgreSQL client and operations
+│           │   ├── plaid/        # Plaid API integration
+│           │   ├── simple_fin/   # SimpleFin API integration
+│           │   ├── sso/          # Optional single sign-on: settings, account linking, events
+│           │   └── compute_tools/  # Data processing utilities
+│           ├── routes/       # API endpoints
+│           │   ├── accounts/     # Account management
+│           │   ├── api_keys/     # Scoped API key management
+│           │   ├── auth/         # Single sign-on: sign-in, callback, identity provider events
+│           │   ├── budgets/      # Budget management
+│           │   ├── charts/       # Chart data
+│           │   ├── client_error.rs  # Client-error reporting endpoint
+│           │   ├── events/       # Event feed
+│           │   ├── health.rs     # Health check endpoint
+│           │   ├── recurrings/   # Recurring transaction management
+│           │   ├── sharing/      # Invitations and membership of a data-sharing group
+│           │   ├── transfers/    # Transfer pair management
+│           │   ├── users/        # User management
+│           │   └── webhooks/     # Webhook handlers
+│           └── common/       # The part of src/client/common the server uses
+├── conformance/              # HTTP test suite run against the server
 ├── docs/                     # Documentation
 ├── build/                    # Compiled output
 └── scripts/                  # Development and maintenance scripts
@@ -54,7 +57,7 @@ budget/
 
 ## Data Models
 
-Core models are defined in `src/common/models/`:
+Core models are defined in `src/client/common/models/`:
 
 - **Account** — a financial account
 - **Transaction** — a financial transaction
@@ -80,10 +83,10 @@ A projection chart's goal (living cost, its as-of date, tax rate, and yearly inf
 |---|---|---|
 | Living cost | Sum of the monthly amounts of the budgets in `configuration.budget_ids` at today; income, zero and unlimited budgets add nothing (`getLivingCostAmount`, which the projection's budget picker also filters by, keeping selected rows so they can be turned off) | Stored manual value when no selected budget contributes |
 | Living cost as of | Latest `active_from` among those budgets' active capacities ("periods"), walking into children for synced capacities | Start of the current month when no period is dated |
-| YoY inflation | `Data.inflation`, synced from `GET /api/inflation` — compound annual CPI-U growth over the last 15 years of stored history (`server/lib/inflation.ts`) | Stored manual value until the CPI backfill has a year of data, or while the fetch has not succeeded |
-| Tax rate | Effective federal + state income tax rate on the gross income that leaves 12 × living cost (carried into the tax tables' dollars, the middle of `TAX_YEAR`, so a constant real living cost keeps its rate after that year) after tax, single filer, standard deduction (`common/utils/tax.ts`). The chart grosses living cost up by `1 / (1 - rate)`, which recovers that income | Federal only when no state can be inferred |
+| YoY inflation | `Data.inflation`, synced from `GET /api/inflation` — compound annual CPI-U growth over the last 15 years of stored history (`src/server/src/server/inflation.rs`) | Stored manual value until the CPI backfill has a year of data, or while the fetch has not succeeded |
+| Tax rate | Effective federal + state income tax rate on the gross income that leaves 12 × living cost (carried into the tax tables' dollars, the middle of `TAX_YEAR`, so a constant real living cost keeps its rate after that year) after tax, single filer, standard deduction (`client/common/utils/tax.ts`). The chart grosses living cost up by `1 / (1 - rate)`, which recovers that income | Federal only when no state can be inferred |
 
-The residence state is the U.S. state that appears most often in `location.region` across the past 365 days of transactions (`inferResidenceState`). Tax tables live in `common/utils/tax-tables.ts` and are for one tax year (`TAX_YEAR`); local income taxes and payroll taxes are out of scope, and only the CT, UT and WI phase-outs are modeled. To roll forward a year, update `TAX_YEAR`, the federal table (the IRS Rev. Proc. for that year) and each state; the shape tests in `tax.test.ts` catch malformed entries. The manual values stay stored, so turning auto off restores them. In auto mode, the `?` icon beside the Goal Configuration label alerts `describeGoalInference`: how many selected budgets, which state and which CPI range each value came from, or why it fell back.
+The residence state is the U.S. state that appears most often in `location.region` across the past 365 days of transactions (`inferResidenceState`). Tax tables live in `client/common/utils/tax-tables.ts` and are for one tax year (`TAX_YEAR`); local income taxes and payroll taxes are out of scope, and only the CT, UT and WI phase-outs are modeled. To roll forward a year, update `TAX_YEAR`, the federal table (the IRS Rev. Proc. for that year) and each state; the shape tests in `tax.test.ts` catch malformed entries. The manual values stay stored, so turning auto off restores them. In auto mode, the `?` icon beside the Goal Configuration label alerts `describeGoalInference`: how many selected budgets, which state and which CPI range each value came from, or why it fell back.
 
 ### Transaction Categorization (Auto-Suggest)
 
@@ -114,15 +117,15 @@ const isConfirmed = category_confidence === 1 && !!category_id;
 
 Defined as `Transaction.isConfirmed()` in `src/client/lib/models/Transaction.ts`, called from `src/client/lib/hooks/calculation/budgets.ts` (budget-bar / unsorted-count) and `src/client/pages/TransactionsPage/filter.ts` (the `unsorted` filter). The `&& !!category_id` guard exists so a malformed `confidence=1, category_id=null` row goes to the unsorted bucket rather than into a `categories.get(null)` lookup that would silently drop it.
 
-**Split transactions and confidence.** `split_transactions` carries `label_category_confidence` alongside `label_category_id` and `label_budget_id`, mirroring `transactions`. When budget calc folds splits into the family via `SplitTransaction.toTransaction()`, the split's own label flows through the `isConfirmed` check, so a user-confirmed split (`confidence === 1`) lands in the sorted bucket and an auto-suggested split (`0 < confidence < 1`) lands in unsorted. The route layer applies `inferLabelConfidence` (see `src/server/lib/infer-label-confidence.ts`) on `POST /split-transaction` to write `1` when the user explicitly sets a category and `0` when they clear it.
+**Split transactions and confidence.** `split_transactions` carries `label_category_confidence` alongside `label_category_id` and `label_budget_id`, mirroring `transactions`. When budget calc folds splits into the family via `SplitTransaction.toTransaction()`, the split's own label flows through the `isConfirmed` check, so a user-confirmed split (`confidence === 1`) lands in the sorted bucket and an auto-suggested split (`0 < confidence < 1`) lands in unsorted. The route layer applies `infer_label_confidence` (see `src/server/src/server/infer_label_confidence.rs`) on `POST /split-transaction` to write `1` when the user explicitly sets a category and `0` when they clear it.
 
-**Auto-suggest pipeline.** Suggestions are written by the hourly background job in `src/server/lib/compute-tools/auto-suggest.ts` (`runAutoSuggestions`), scheduled from `schedule.ts`'s `scheduledSync`. Per-merchant signal scoring (`evaluateSignal`) is documented in [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md#auto-suggest-merchant-signal-scoring).
+**Auto-suggest pipeline.** Suggestions are written by the hourly background job in `src/server/src/server/compute_tools/auto_suggest.rs` (`run_auto_suggestions`), scheduled from `schedule.rs`'s `scheduled_sync`. Per-merchant signal scoring (`evaluate_signal`) is documented in [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md#auto-suggest-merchant-signal-scoring).
 
 ## External API Integrations
 
 ### Plaid
 
-Connects to financial institutions to fetch account and transaction data. Integration lives in `src/server/lib/plaid/`.
+Connects to financial institutions to fetch account and transaction data. Integration lives in `src/server/src/server/plaid/`.
 
 ### SimpleFin
 
@@ -133,18 +136,18 @@ An alternative bank connection method using the [SimpleFin Bridge Protocol](http
 3. **Data translation** → SimpleFin types mapped to internal Plaid-compatible types
 
 Key files:
-- `src/server/lib/simple-fin/tokens.ts` — token exchange and URL decoding
-- `src/server/lib/simple-fin/data.ts` — data fetching
-- `src/server/lib/simple-fin/translators.ts` — type mapping to internal models
-- `src/server/lib/compute-tools/sync-simple-fin.ts` — sync orchestration
+- `src/server/src/server/simple_fin/tokens.rs` — token exchange and URL decoding
+- `src/server/src/server/simple_fin/data.rs` — data fetching
+- `src/server/src/server/simple_fin/translators.rs` — type mapping to internal models
+- `src/server/src/server/compute_tools/sync_simple_fin.rs` — sync orchestration
 
 ### Polygon
 
-Fetches metadata for investment items when not available from Plaid or SimpleFin. Integration in `src/server/lib/polygon.ts`.
+Fetches metadata for investment items when not available from Plaid or SimpleFin. Integration in `src/server/src/server/polygon.rs`.
 
 ### BLS (Bureau of Labor Statistics)
 
-Supplies CPI-U history (series `CUUR0000SA0`, not seasonally adjusted) for the projection chart's auto inflation rate. Integration in `src/server/lib/bls.ts`; the job is `refreshCpiSnapshots` in `src/server/lib/compute-tools/refresh-cpi-snapshots.ts`, run from the hourly `scheduledSync` after the security-snapshot refresh.
+Supplies CPI-U history (series `CUUR0000SA0`, not seasonally adjusted) for the projection chart's auto inflation rate. Integration in `src/server/src/server/bls.rs`; the job is `refresh_cpi_snapshots` in `src/server/src/server/compute_tools/refresh_cpi_snapshots.rs`, run from the hourly `scheduled_sync` after the security-snapshot refresh.
 
 - **Never on the request path.** `GET /api/inflation` reads `cpi_snapshots` only. The client fetches it in Stage 1 of every `useSync` run into `Data.inflation` (in memory, not IndexedDB); a failed fetch keeps the previous value.
 - **Storage.** A table of its own rather than `snapshots`: those rows are user-scoped (or keyed to a held security) and stream through `GET /api/snapshots`, whose JSON union has no member for a price index. The key is `${series_id}-${YYYY-MM}`, so re-fetching a month upserts the same row and re-stamps `updated`.

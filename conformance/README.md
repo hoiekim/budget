@@ -1,57 +1,174 @@
 # Conformance suite
 
-One set of tests for the app's HTTP API, run unchanged against the Bun backend
-(`src/server`) and the Rust backend (`src/server-rust`). The tests drive a
-real server process over HTTP against a real PostgreSQL database, with every
-outside service (Plaid, SimpleFin, Polygon, Yahoo, BLS, Discord, the identity
-provider) replaced by a fake. Neither server has test-only code: each is
-started the way production starts it.
+The tests for the app's HTTP API, run against the server (`src/server`). The
+tests drive a real server process over HTTP against a real PostgreSQL
+database, with every outside service (Plaid, SimpleFin, Polygon, Yahoo, BLS,
+Discord, the identity provider) replaced by a fake. The server has no
+test-only code: it is started the way production starts it.
 
 ```bash
-bun run test:conformance                 # both servers, then compare their answers
-bun run test:conformance:bun             # the Bun server only
-bun run test:conformance:rust            # the Rust server only (builds it first)
+bun run test:conformance                # builds the server and runs every file
+bun run test:conformance:update-schema  # the same, writing fixtures/schema.json from the run
 bun conformance/run.ts tests/login.test.ts --tz America/Los_Angeles
-cd conformance && CONFORMANCE_TARGET=rust bun test --timeout 30000 tests/login.test.ts   # one file, directly
+cd conformance && bun test --timeout 30000 tests/login.test.ts   # one file, directly (after `cargo build`)
 ```
 
 It needs a PostgreSQL the run may create databases in (default
 `postgres:postgres@127.0.0.1:5432`; override with `CONFORMANCE_PG_HOST`,
 `_PORT`, `_USER`, `_PASSWORD`), with `max_connections` of a few hundred since
 each started server keeps a pool of 20, and the `openssl` command.
-`CONFORMANCE_VERBOSE=1` echoes each server's log.
+`CONFORMANCE_VERBOSE=1` echoes each server's log. `CONFORMANCE_SERVER_BIN`
+names a server binary to test in place of `target/debug/budget-server`.
 
-`compare-databases.ts` compares what two databases hold, table by table, for
-checking the servers against each other on copies of real data (see "Running
-it in production" in `src/server-rust/README.md`).
+## How answers are checked
+
+Three things check what the server does, and a test fails on any of them:
+
+- **The tests' assertions.** Each test asserts whole response bodies, what
+  was stored (through `stack.db`), and what the server asked its upstreams
+  (through `stack.upstream.<fake>.seen()`). A field no assertion names is a
+  field nothing checks, so assert the whole body (see
+  [Writing tests](#writing-tests)).
+- **The header guard** (`harness/headers.ts`). The test client checks every
+  answer it receives against the server's header policy: the security
+  headers, HSTS, `Content-Type` and the cookies each kind of answer carries,
+  and that it carries no other header than those and the few the HTTP stack
+  adds on its own. An answer that breaks it throws from the request, failing
+  the test that made it, whatever it asserts.
+- **Strict fakes** (`harness/upstreams/`). Each fake states the contract of
+  the service it stands for: what the real service requires of every request
+  (method, `Content-Type`, credentials, required fields). A request that
+  breaks it gets the real service's refusal and is recorded as a contract
+  violation, which fails the test even when the server copes with the
+  refusal.
+
+### The header policy
+
+`HEADER_POLICY` in `harness/headers.ts` has a row per kind of answer, each
+naming the server code that builds it:
+
+| Kind | Carries | Cookies |
+|---|---|---|
+| routed (`final_response_headers`) | `SECURITY_HEADERS`, HSTS, `Content-Type: application/json` | the session cookie: required when a route that is not public ran without an `Authorization` header, refused for an API key's caller |
+| routed, no body (`Reply::None`) | `SECURITY_HEADERS`, HSTS, no `Content-Type` | as routed |
+| before routing (`json_response`: rate limits, the API key check, the authentication gate, no route, so every HEAD under `/api`) | `SECURITY_HEADERS`, no HSTS, `Content-Type: application/json` | none |
+| event stream (`GET /events`) | `SECURITY_HEADERS`, `text/event-stream`, `Cache-Control`, `Connection: keep-alive`, `X-Accel-Buffering` | none |
+| redirect (single sign-on) | `SECURITY_HEADERS`, HSTS, `Location`, no `Content-Type` | the login cookie, the session cookie |
+| client file (`serve_static`) | `SECURITY_HEADERS`, HSTS, a `Content-Type`; `Accept-Ranges` and `Content-Range` on a range request | none |
+| body too large (`payload_too_large`) | `Connection: close`, no `Content-Type` | none |
+| internal error (`internal_error`) | `Content-Type: text/html;charset=utf-8` | none |
+
+A cookie the server sets must have the exact shape `build_session_cookie` or
+the sign-in's login cookie gives it. Every other header an answer carries
+must be one its row names, or one of the headers hyper, the server's HTTP
+stack, adds on its own (`TRANSPORT`: `Date`, `Content-Length`,
+`Transfer-Encoding`, `Connection`, each with what adds it). Any other header
+fails the test: one the server starts sending (`Access-Control-Allow-Origin`,
+`Vary`, `Server`, …) changes what clients are promised as much as one it
+stops sending. A header the row pins to a value fails too when it is sent
+twice, since its two values, read together, are not that value. Three rows record what looks like a
+gap in the server rather than hide it: the event stream has no HSTS, and a
+body too large and an internal error carry none of the security headers.
+
+Answers a test reads some other way are held to the policy as well: those
+read with `fetch` (client files compared byte for byte, a streamed body that
+is cut off, the stack's health probe while a server starts) through
+`assertFetchedHeaderPolicy`, and those read off a raw connection
+(`net.connect`, for requests `fetch` will not send) through
+`assertRawHeaderPolicy`. A test that reads an answer another way calls one of
+them. Nothing is left unchecked but what has no answer: the request
+`connections.test.ts` aborts before it is answered, and its connection that
+never sends a request.
+
+`answerKind` says which row an answer falls under, from the request and the
+answer's status and body (never from the headers being checked, but for one
+429 that is given both before and inside a route). A change to the policy is
+a change to what clients are promised: make it on purpose, with the server
+change that needs it.
+
+- **A new header on a kind of answer:** add it to that row, under `headers`
+  with its value when the answer always carries it, or under `optional` with
+  the pattern its value matches when only some do. A header hyper adds on its
+  own, whatever the answer, goes in `TRANSPORT`, with a comment saying what
+  adds it.
+- **A new kind of answer, or a change to one:** add or change its row, with
+  the server code that builds it as `source`, and teach `answerKind` to tell
+  it apart. A test of the new answer asserts its headers too.
+- **An answer the policy deliberately does not describe:** pass
+  `skipHeaderPolicy: "<why>"` with that one request. Keep these rare; no test
+  needs one today.
+
+### The fakes' contracts
+
+Each fake registers its contract with `hub.contract(host, check)`
+(`harness/upstreams/hub.ts`). The check runs before any handler, including
+those a test registers, and answers a request that breaks it with the real
+service's refusal:
+
+| Service (fake) | What every request needs |
+|---|---|
+| Plaid (`plaid.ts`), every environment | a POST of a JSON object (`Content-Type: application/json`); the client id and secret (`PLAID-CLIENT-ID` / `PLAID-SECRET`, or `client_id` / `secret` in the body); the endpoint's required fields (`access_token`, `public_token`, `institution_id` and `country_codes`, `key_id`, the dates of `/investments/transactions/get`, `/link/token/create`'s `user`, `client_name`, `language`, `country_codes`, and `products` outside update mode) |
+| SimpleFin bridge and claim (`simplefin.ts`) | a claim is a POST; `/accounts` is a GET with Basic credentials |
+| Polygon (`polygon.ts`) | a GET with the API key (`apiKey`, or `Authorization: Bearer`) |
+| Yahoo (`yahoo.ts`) | a GET with a browser `User-Agent` |
+| BLS (`bls.ts`) | a POST of JSON (`Content-Type: application/json`) naming `seriesid`, and a `registrationkey` on v2 |
+| Discord (`discord.ts`) | a POST of JSON (`Content-Type: application/json`) with `content` or `embeds`, an embed's title at most 256 characters and its description at most 4096 |
+| The identity provider (`issuer.ts`), over the back channel and at its own host | discovery and the key set are GETs; the token, introspection and revocation endpoints take a POST of a form; the token endpoint needs `grant_type` and the client's credentials, with `code`, `redirect_uri` and `code_verifier` for a code (every authorization request the server makes carries a PKCE challenge) and `refresh_token` for a refresh; introspection needs `token` and the caller's Basic credentials; revocation needs `token` and the client's credentials |
+
+A violation is recorded on the hub. The global `afterEach` in
+`harness/preload.ts` fails the test after which any is left, and
+`Stack.stop()` fails the file's `afterAll` for one that came after the last
+test. A test that means the server to send a refused request says so, with a
+comment saying why:
+
+```ts
+stack.upstream.hub.expectViolation({ host: PLAID_PRODUCTION_HOST, path: "/item/remove", rule: /access_token/ });
+```
+
+- **A new outbound call:** check what the real service requires of it (its
+  API reference, and what the server sends: `src/server/src/server/…`), add
+  the rules to that fake's contract, and answer a refused request the way
+  the service does. Do not invent rules the service does not have: a
+  parameter it treats as optional is no violation.
+- **A new outside service:** a fake of its own under `harness/upstreams/`,
+  registered with `hub.on`, with its contract registered with
+  `hub.contract`, and a row in the table above.
 
 ## How it works
 
 - **`harness/stack.ts`** — `startStack(options)` makes an empty database,
-  starts the fakes, and starts the server named by `CONFORMANCE_TARGET`
-  (`bun` or `rust`) on a free port. It returns a `Stack`: clients
+  starts the fakes, and starts the server on a free port. It returns a `Stack`: clients
   (`stack.anonymous()`, `stack.login()`), the database (`stack.db`), the fakes
-  (`stack.upstream`), the server's log (`stack.logs`, `stack.waitForLog`), and
-  `stack.restart()`. A file starts one stack in `beforeAll` and stops it in
-  `afterAll`; a file that needs other settings (single sign-on on, production
-  mode, no Polygon key) starts its own with `env`.
-- **`harness/upstreams/hub.ts`** — the servers call their upstreams at fixed
-  `https://` hosts. Each is started with `HTTPS_PROXY` pointing at a local
-  proxy that hands every connection to one TLS server holding a throwaway
-  certificate the servers are told to trust (`harness/certs.ts`). Fakes
+  (`stack.upstream`), the server's log, and `stack.restart()`. A file starts
+  one stack in `beforeAll` and stops it in `afterAll`; a file that needs other
+  settings (single sign-on on, no Polygon key) starts its own with `env`.
+- **`harness/log.ts`** — the server prints one JSON object per log entry
+  (`stack.logs`, as printed; `stack.entries`, parsed). Tests match text
+  against each entry read the way a person would write it, `message`, a
+  space and the context as JSON, then the error's message on a line of its
+  own: `stack.logCount('Sync holdings failed {"itemId":"x"}')`,
+  `stack.waitForLog("Scheduled sync completed")`, and
+  `stack.loggedContext(text)` for the context of the latest entry that
+  matches.
+- **`harness/upstreams/hub.ts`** — the server calls its upstreams at fixed
+  `https://` hosts. Each one started is given `HTTPS_PROXY` pointing at a
+  local proxy that hands every connection to one TLS server holding a
+  throwaway certificate the server is told to trust (`harness/certs.ts`). Fakes
   register handlers per host with `hub.on(host, handler)`; the newest handler
-  is asked first and may pass. Every call is logged in `hub.requests`.
+  is asked first and may pass. Every call is logged in `hub.requests`, and
+  every contract violation in `hub.violations`.
 - **`harness/client.ts`** — an HTTP client that keeps cookies like a browser
-  tab and never follows redirects. Paths are under `/api` unless written with
-  a leading `//`.
+  tab and never follows redirects, and checks each answer's headers
+  (`harness/headers.ts`). Paths are under `/api` unless written with a
+  leading `//`. `harness/sse.ts` reads `GET /events` the way a tab's
+  `EventSource` does, with the same check.
 - **`harness/postgres.ts`** — `stack.db.query/one/insert/rows` on the
   server's own database: seed what no endpoint creates, assert what a request
   stored.
-- **`harness/transcript.ts` and `compare.ts`** — every exchange, and every
-  upstream call, is recorded per target. After both targets ran, `compare.ts`
-  diffs the two transcripts with generated values (ids, timestamps, tokens)
-  masked. The test code being identical, any difference is a difference
-  between the servers, including in fields no assertion looked at.
+- **`fixtures/schema.json`** — the schema a server start creates, which
+  `tests/schema.test.ts` compares the database with. After a deliberate
+  schema change, write it again with `--update-schema` and commit it with the
+  change.
 
 ## Writing tests
 
@@ -69,39 +186,44 @@ or answered. In particular:
 - the stored result, read back through `stack.db`, not only the response;
 - what the server asked its upstreams, through `stack.upstream.<fake>.seen()`.
 
-Rules that keep the suite the same on both servers and on any machine:
+Rules that keep the suite the same on any machine:
 
 - Assert whole response bodies with `toEqual`, building the expected value
   from what the test created. Match generated values by shape
-  (`expect.stringMatching`, `expect.any(String)`).
+  (`expect.stringMatching`, `expect.any(String)`). A new route's tests assert
+  the whole body of each kind of answer it gives.
 - Do not assume a time zone or today's date. The run sets `TZ` for the
   servers and the test process alike; compute dates from `new Date()` with
-  local-time methods, as the servers do.
+  local-time methods, as the servers do. CI runs the suite in UTC and in
+  America/Los_Angeles: the server names the day of an instant in its local
+  time, so an instant at UTC midnight falls on the day before in Los
+  Angeles.
 - Give requests that touch a rate limit their own address
   (`headers: { "X-Real-IP": "10.x.y.z" }`); limits are per address and live
   for the server process.
 - Do not write down the test process's own address. Where the host has IPv6
   the servers see `::ffff:127.0.0.1`, where it has not `127.0.0.1`; ask
   `loopbackAddress()`.
-- Mark an exchange whose answer is inherently different per run with
-  `noCompare: true` so the transcript diff skips it; say why in a comment.
-- Wrap a request whose upstream calls the Bun server starts at once, and
-  which reach the upstream in no fixed order there, in
-  `stack.upstream.hub.unordered(() => …)`: the diff then compares the calls
-  that arrived meanwhile as a set, per host. Use it only where the Bun
-  server's own order is racy, and say why in a comment.
+- Where the server makes upstream calls at once and they arrive in no fixed
+  order, compare them sorted, and say why in a comment.
 - Wait for background effects with `stack.waitFor(() => …)` or
   `stack.waitForLog(…)`, never with a fixed sleep.
-- Write the test against the Bun server first: it is the reference. Then run
-  it against Rust, then run both through `conformance/run.ts` and bring the
-  transcript diff to zero.
 
-## Pinned Bun behaviours
+## Pinned behaviours
 
-The Bun server is the reference, so where it does something that looks like
-a bug, the suite pins what it does and the Rust server copies it. Each test
-that pins one says so in a comment above it. Fixing one means changing both
-servers and that test together.
+What the tests pin was checked to be what the Bun server (the reference this
+one was ported from) answered to the same tests, but for two 500 answers that
+Bun worded its own way (a malformed cookie escape in `http.test.ts`, and a
+refused introspection in `sso-api-keys.test.ts`). Since then the server
+always runs as Bun did in its production mode, so the session cookie carries
+`Secure` and route responses carry `Strict-Transport-Security`, which the Bun
+answers they were checked against, given outside that mode, did not.
+Otherwise they pin what clients have always been answered.
+
+Where the server does something that looks like a bug, a test pins what it
+does too, so the behaviour clients see changes only on purpose. Each test
+that pins one says so in a comment above it. Fixing one means changing the
+server and that test together.
 
 | Behaviour | Pinned in |
 |---|---|

@@ -13,7 +13,7 @@ import {
   TransactionLabel,
   TransferDictionary,
 } from "client";
-import type { Recurring, TransferPair } from "server";
+import type { Recurring, TransferPair } from "client/common";
 import type { FetchStubRoute } from "test-render";
 import { buildContext, buildRouter, renderWithContext, resetDom, stubFetch } from "test-render";
 import TransactionRow from "./TransactionRow";

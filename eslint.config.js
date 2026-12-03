@@ -12,7 +12,6 @@ export default [
       "scripts/**/*.tsx",
       "conformance/**/*.ts",
       "vite.config.ts",
-      "healthcheck.js",
     ],
     languageOptions: {
       parser: tsParser,
@@ -53,11 +52,11 @@ export default [
   },
   {
     // Issue 847: the Plaid Node SDK must not reach the browser bundle. The client
-    // and common layers take their Plaid enums from src/common/lib/plaid-enums
-    // (and the interfaces as types from there); only that module may import
+    // takes its Plaid enums from src/client/common/lib/plaid-enums (and the
+    // interfaces as types from there); only that module may import
     // "plaid", as a type-only re-export. A future value import fails lint
     // here instead of silently adding 400 kB to every page load.
-    files: ["src/client/**/*.ts", "src/client/**/*.tsx", "src/common/**/*.ts"],
+    files: ["src/client/**/*.ts", "src/client/**/*.tsx"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -66,7 +65,7 @@ export default [
             {
               name: "plaid",
               message:
-                'Import Plaid enums from "common/lib/plaid-enums" instead — a value import of the SDK pulls plaid + axios into the browser bundle (issue 847).',
+                'Import Plaid enums from "client/common/lib/plaid-enums" instead — a value import of the SDK pulls plaid + axios into the browser bundle (issue 847).',
             },
           ],
         },
@@ -76,7 +75,7 @@ export default [
   {
     // The single sanctioned gateway: plaid-enums.ts re-exports the SDK's
     // interfaces as types. Must come after the ban above so it wins.
-    files: ["src/common/lib/plaid-enums.ts"],
+    files: ["src/client/common/lib/plaid-enums.ts"],
     rules: { "no-restricted-imports": "off" },
   },
   {

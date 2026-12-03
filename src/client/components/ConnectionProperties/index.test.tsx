@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { cleanup, screen } from "@testing-library/react";
 import { Data, Item } from "client";
-import { ItemProvider, ItemStatus } from "common";
+import { ItemProvider, ItemStatus } from "client/common";
 import { buildContext, renderWithContext, resetDom } from "test-render";
 import { ConnectionProperties } from ".";
 

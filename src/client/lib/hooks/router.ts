@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, Dispatch, SetStateAction } from "react";
-import { Timeout } from "common";
+import { Timeout } from "client/common";
 import { ScreenType } from "./context";
 
 export type TransitionDirection = "forward" | "backward";

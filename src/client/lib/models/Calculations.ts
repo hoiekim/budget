@@ -1,4 +1,4 @@
-import { assign, getYearMonthString, isDate, isUndefined, LocalDate, ViewDate } from "common";
+import { assign, getYearMonthString, isDate, isUndefined, LocalDate, ViewDate } from "client/common";
 import { Status } from "./miscellaneous";
 import { HoldingSnapshotDictionary, SplitTransactionDictionary } from "./Data";
 import { SplitTransaction } from "./SplitTransaction";

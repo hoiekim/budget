@@ -114,13 +114,13 @@ describe("opening the stream", () => {
     const first = await connect(client);
     await connect(client);
     const subscribed = (total: number) =>
-      stack.logs.some((line) => line.includes("SSE subscribed") && line.includes(user.user_id) && line.includes(`"total":${total}`));
+      stack.entries.some(({ text }) => text.includes("SSE subscribed") && text.includes(user.user_id) && text.includes(`"total":${total}`));
     await stack.waitFor(() => subscribed(1) && subscribed(2), { what: "the subscription log lines" });
-    expect(stack.logs.find((line) => line.includes("SSE subscribed") && line.includes(user.user_id))).toContain('"replayed":0,"retryFull":false');
+    expect(stack.entries.find(({ text }) => text.includes("SSE subscribed") && text.includes(user.user_id))?.text).toContain('"replayed":0,"retryFull":false');
 
     await first.stream.close();
     const unsubscribed = (remaining: number) =>
-      stack.logs.some((line) => line.includes("SSE unsubscribed") && line.includes(user.user_id) && line.includes(`"remaining":${remaining}`));
+      stack.entries.some(({ text }) => text.includes("SSE unsubscribed") && text.includes(user.user_id) && text.includes(`"remaining":${remaining}`));
     await stack.waitFor(() => unsubscribed(1), { what: "the first tab's disconnect to be noticed" });
     for (const stream of streams.splice(0)) await stream.close();
     await stack.waitFor(() => unsubscribed(0), { what: "the second tab's disconnect to be noticed" });
@@ -417,7 +417,7 @@ describe("reconnecting with the last id seen", () => {
     expect(await reconnect(client, { headers: { "Last-Event-ID": base } })).toBe(
       `: connected\n\n${event(plus(base, 1), "w1")}${event(plus(base, 2), "w2")}${event(tip, "w3")}${opening(tip).slice(13)}`,
     );
-    await stack.waitFor(() => stack.logs.some((line) => line.includes("SSE subscribed") && line.includes('"replayed":3,"retryFull":false')), {
+    await stack.waitFor(() => stack.entries.some(({ text }) => text.includes("SSE subscribed") && text.includes('"replayed":3,"retryFull":false')), {
       what: "the replay to be logged",
     });
   });
@@ -448,7 +448,7 @@ describe("reconnecting with the last id seen", () => {
     expect(await reconnect(client, { query: { "last-event-id": "" } })).toBe(expected);
     // Given twice, the parameter is no id.
     expect(await reconnect(client, { query: { "last-event-id": [tip, tip] } })).toBe(expected);
-    await stack.waitFor(() => stack.logs.some((line) => line.includes("SSE subscribed") && line.includes('"replayed":0,"retryFull":true')), {
+    await stack.waitFor(() => stack.entries.some(({ text }) => text.includes("SSE subscribed") && text.includes('"replayed":0,"retryFull":true')), {
       what: "the resync to be logged",
     });
   });
@@ -467,9 +467,7 @@ describe("reconnecting with the last id seen", () => {
     const tip = plus(base, 3);
     const covered = `: connected\n\n${event(tip, "w3")}${opening(tip).slice(13)}`;
     for (const id of [`${plus(base, 2)}.9`, `${plus(base, 2)}abc`, `  ${plus(base, 2)}`, `+${plus(base, 2)}`]) {
-      // Not compared across servers: the id sits in the request's own URL, run together with other
-      // characters, where the comparison cannot tell it from text that should be the same.
-      expect(await reconnect(client, { query: { "last-event-id": id }, noCompare: true })).toBe(covered);
+      expect(await reconnect(client, { query: { "last-event-id": id } })).toBe(covered);
     }
   });
 });
@@ -512,7 +510,7 @@ describe("the cap on open streams", () => {
     expect(await refused.json()).toEqual({ status: "failed", message: "Too many open event streams for this user." });
     expect(refused.headers.get("content-type")).toBe("application/json");
     // An ordinary answer, unlike the stream: the session cookie is refreshed.
-    expect(refused.headers.getSetCookie()).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict`]);
+    expect(refused.headers.getSetCookie()).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
     const refusedAgain = await open(second, { query: { "last-event-id": "1" } });
     expect(refusedAgain.status).toBe(429);
     await refusedAgain.json();
@@ -525,7 +523,7 @@ describe("the cap on open streams", () => {
     await opened[0].close();
     const reopened = await stack.waitFor(
       async () => {
-        const attempt = await openEventStream(client, { noCompare: true });
+        const attempt = await openEventStream(client);
         streams.push(attempt);
         if (attempt.status === 200) return attempt;
         await attempt.json();

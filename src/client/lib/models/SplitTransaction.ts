@@ -4,7 +4,7 @@ import {
   getDateTimeString,
   JSONSplitTransaction,
   excludeEnumeration,
-} from "common";
+} from "client/common";
 import { Transaction, TransactionLabel } from "./Transaction";
 import { globalData } from "./Data";
 

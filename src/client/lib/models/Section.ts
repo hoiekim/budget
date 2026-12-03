@@ -1,4 +1,4 @@
-import { getRandomId, assign, JSONSection } from "common";
+import { getRandomId, assign, JSONSection } from "client/common";
 import { BudgetFamily } from "./BudgetFamily";
 
 export class Section extends BudgetFamily {

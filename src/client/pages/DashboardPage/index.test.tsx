@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { cleanup } from "@testing-library/react";
 import { useLayoutEffect, useRef, type ReactElement } from "react";
-import { ChartType } from "common";
+import { ChartType } from "client/common";
 import { Chart, Data, PATH } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
 import { DashboardPage } from ".";

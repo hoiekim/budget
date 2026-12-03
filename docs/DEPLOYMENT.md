@@ -5,13 +5,21 @@
 Build and start the server:
 
 ```bash
-bun run build-client
-bun run build-server-rust
-bun run start-server-rust
+bun run build
+bun run start-server
 ```
 
-The server listens on port 3005. The Bun server (`src/server`) still builds
-and starts as before: `bun run build`, then `bun run start-server`.
+The server listens on port 3005. Serve it over HTTPS: the session cookie
+always carries `Secure`, and responses carry
+`Strict-Transport-Security: max-age=31536000; includeSubDomains`, which asks
+browsers to reach the host and every subdomain of it over HTTPS only, for a
+year (see [HTTPS](GETTING_STARTED.md#https)). The log is one JSON line per
+entry. There is nothing to set for any of this.
+
+Before PR 1163 the server read `NODE_ENV`, and only `production` turned this
+posture on; a deployment that still sets it needs no change, since nothing
+reads it now. One that did not set it gets the `Secure` cookie, the header
+and JSON logs from that version on.
 
 ## Docker
 
@@ -25,21 +33,16 @@ The app will be available at http://localhost:3005.
 
 Merges to `main` trigger:
 
-1. Docker image build from `Dockerfile.rust` — its builder stages run `bun run lint`, `bun run typecheck`, `bun run test` and `bun run build-client`, then `cargo clippy`, `cargo test` and the server's release build (build fails if any of these fail)
+1. Docker image build from `Dockerfile` — its builder stages run `bun run lint`, `bun run typecheck`, `bun run test` and `bun run build-client`, then `cargo clippy`, `cargo test` and the server's release build (build fails if any of these fail)
 2. Push to Docker Hub
 3. Deployment webhook
-
-CD builds the image with the Rust server (`src/server-rust`). `Dockerfile`
-still builds the Bun server's image; going back to it is changing `file:` in
-`cd.yml` to `./Dockerfile` (see "Running it in production" in
-`src/server-rust/README.md`).
 
 ### Pull Request Checks
 
 `ci.yml`'s `test` job runs ESLint (`bun run lint`), TypeScript
 (`bun run typecheck`) and the suite with coverage thresholds
-(`bun run test:coverage`). A `build` job runs `bun run build` after it
-(`needs: test`).
+(`bun run test:coverage`). A `build` job runs `bun run build-client` after
+it (`needs: test`); the `conformance` job compiles and tests the server.
 
 ### Where the checks actually gate
 
@@ -49,7 +52,7 @@ risks:
 | Trigger | Runs | Gates |
 |---------|------|-------|
 | `ci.yml` on `pull_request: [main]` | lint, typecheck, test **with coverage thresholds**, build | Nothing mechanically — it is a visible signal on the PR. `main`'s ruleset requires a review and thread resolution, but has no required status check, so a red run does not block the merge button |
-| `Dockerfile.rust` builder stages, via `cd.yml` on `push: [main]` | lint, typecheck, test, client build; Clippy, Rust unit tests, server build | The deploy — `docker-push` fails, and `deploy` is `needs: docker-push`, so nothing ships |
+| `Dockerfile` builder stages, via `cd.yml` on `push: [main]` | lint, typecheck, test, client build; Clippy, Rust unit tests, server build | The deploy — `docker-push` fails, and `deploy` is `needs: docker-push`, so nothing ships |
 
 **The image's builder stages are the only mechanical gate.** Every commit that reaches
 `main` came from a PR that had the checks run against it — but not against
@@ -58,7 +61,7 @@ against the PR's ephemeral merge ref, a different SHA from the squash commit
 that lands, and different *content* whenever `main` advances between the last
 PR run and the merge. Nothing enforces that those runs were green either.
 What enforces correctness is the second row: the same TypeScript checks minus
-the coverage threshold, and the Rust server's Clippy and unit tests, re-run
+the coverage threshold, and the server's Clippy and unit tests, re-run
 against the merged commit inside the Docker build,
 so a squash-merge that combines two individually-green PRs into a broken
 result fails the image build and never reaches production.
@@ -66,8 +69,8 @@ result fails the image build and never reaches production.
 The two sets are not quite identical. `ci.yml` runs `test:coverage`, which
 also enforces the thresholds in `scripts/check-coverage.ts`; the builder
 stage runs plain `test`. A coverage regression is therefore caught on the PR
-only. So is a difference between the two servers' answers: the conformance
-suite needs a database, so only `ci.yml` runs it.
+only. So is a failure of the conformance suite: it needs a database, so only
+`ci.yml` runs it.
 
 ### Decision: CI does not trigger on `push: [main]`
 

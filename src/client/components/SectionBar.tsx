@@ -1,5 +1,5 @@
 import { Dispatch, KeyboardEvent, SetStateAction, useEffect, useRef } from "react";
-import { NewCategoryGetResponse } from "server";
+import { NewCategoryGetResponse } from "client/common";
 import {
   Budget,
   Section,

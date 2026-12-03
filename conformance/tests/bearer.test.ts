@@ -265,7 +265,7 @@ describe("a key next to a cookie session", () => {
     const result = await suggest(`Bearer ${key.plaintext}`, signedIn.client);
     expectReached(result);
     // The session cookie is refreshed, as on any request of a signed-in user.
-    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict`]);
+    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
     // Let a touch that should not happen have its chance to.
     expectReached(await suggest(`Bearer ${key.plaintext}`, signedIn.client));
     expect(await lastUsedAt(key.key_id)).toBeNull();
@@ -296,7 +296,7 @@ describe("a key next to a cookie session", () => {
     const oldCookie = signedOut.client.cookieHeader();
     const sid = signedOut.client.cookies.get("session_id")!;
     await signedOut.client.delete("/login");
-    // Bun answers before the session row is gone; until then the cookie still names a session.
+    // The answer can come before the session row is gone; until then the cookie still names a session.
     await stack.waitFor(async () => (await stack.db.rows("sessions", { session_id: sid })).length === 0);
     const after = await stack.anonymous().post("/suggest-category", NOTHING_TO_SUGGEST, {
       headers: { Authorization: `Bearer ${theirKey.plaintext}`, Cookie: oldCookie },

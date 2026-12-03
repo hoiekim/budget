@@ -14,14 +14,14 @@ import {
   HOST_NAME,
   POSTGRES,
   REPO_ROOT,
-  TARGET,
   VERBOSE,
   serverCommand,
 } from "./config";
 import { ApiClient } from "./client";
+import { assertFetchedHeaderPolicy } from "./headers";
 import { Database } from "./postgres";
-import { callerTestFile, flush, record } from "./transcript";
-import { UpstreamHub } from "./upstreams/hub";
+import { parseLogLine, type LogEntry } from "./log";
+import { describeViolations, UpstreamHub } from "./upstreams/hub";
 import { FakeIssuer } from "./upstreams/issuer";
 import { DISCORD_WEBHOOK_URL, FakeDiscord } from "./upstreams/discord";
 import { FakeBls } from "./upstreams/bls";
@@ -45,13 +45,18 @@ export interface StackOptions {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const fileStackCounts = new Map<string, number>();
-
-/** Request headers worth comparing between the two servers' upstream calls. */
-const UPSTREAM_HEADERS = ["authorization", "plaid-client-id", "plaid-secret", "x-real-ip", "content-type"];
+/** The test file a call came from, from the stack; a stack's database is named after it. */
+const callerTestFile = (): string => {
+  const stack = new Error().stack ?? "";
+  const match = /\/conformance\/tests\/([^\s:)]+\.test\.ts)/.exec(stack);
+  return match ? match[1] : "unknown";
+};
 
 export class Stack {
+  /** Every line the server printed, as printed: one JSON object per log entry. */
   readonly logs: string[] = [];
+  /** `logs`, parsed (`harness/log.ts`): `entries[i]` is `logs[i]`. */
+  readonly entries: LogEntry[] = [];
   readonly upstream: {
     hub: UpstreamHub;
     issuer: FakeIssuer;
@@ -66,13 +71,10 @@ export class Stack {
   private process: ReturnType<typeof Bun.spawn> | null = null;
   private env: Record<string, string> = {};
   private stopped = false;
-  private upstreamRecorded = 0;
 
   private constructor(
     readonly db: Database,
     hub: UpstreamHub,
-    private readonly file: string,
-    private readonly index: number,
   ) {
     this.upstream = {
       hub,
@@ -87,10 +89,8 @@ export class Stack {
   }
 
   static async start(options: StackOptions = {}, file = callerTestFile()): Promise<Stack> {
-    const index = fileStackCounts.get(file) ?? 0;
-    fileStackCounts.set(file, index + 1);
     const [db, hub] = await Promise.all([Database.create(file.replace(/\.test\.ts$/, "")), UpstreamHub.start()]);
-    const stack = new Stack(db, hub, file, index);
+    const stack = new Stack(db, hub);
     try {
       stack.port = await serverPort();
       stack.env = stack.buildEnv(options);
@@ -138,9 +138,7 @@ export class Stack {
       https_proxy: this.upstream.hub.proxyUrl,
       NO_PROXY: "localhost,127.0.0.1",
       no_proxy: "localhost,127.0.0.1",
-      NODE_EXTRA_CA_CERTS: this.upstream.hub.caPath,
       SSL_CERT_FILE: this.upstream.hub.caPath,
-      // Read by the Rust server only; the Bun server serves the same directory by its own layout.
       CLIENT_DIR,
     };
     if (options.sso) {
@@ -160,11 +158,16 @@ export class Stack {
       const lines = pending.split("\n");
       pending = lines.pop() ?? "";
       for (const line of lines) {
-        this.logs.push(line);
-        if (VERBOSE) console.log(`[${TARGET}:${this.port}] ${line}`);
+        this.log(line);
+        if (VERBOSE) console.log(`[${this.port}] ${line}`);
       }
     }
-    if (pending) this.logs.push(pending);
+    if (pending) this.log(pending);
+  }
+
+  private log(line: string): void {
+    this.logs.push(line);
+    this.entries.push(parseLogLine(line));
   }
 
   private async spawn(): Promise<void> {
@@ -182,26 +185,39 @@ export class Stack {
     const deadline = Date.now() + 60_000;
     while (Date.now() < deadline) {
       if (child.exitCode !== null) {
-        throw new Error(`the ${TARGET} server exited with ${child.exitCode} while starting:\n${this.logs.join("\n")}`);
+        throw new Error(`the server exited with ${child.exitCode} while starting:\n${this.logs.join("\n")}`);
       }
+      const url = `${this.origin}/api/health`;
+      let answer: { response: Response; text: string } | undefined;
       try {
-        const response = await fetch(`${this.origin}/api/health`);
-        await response.arrayBuffer();
-        if (response.status === 200) return;
+        const response = await fetch(url);
+        answer = { response, text: await response.text() };
       } catch {
         // not listening yet
       }
+      if (answer?.response.status === 200) {
+        // The probe's answer is held to the header policy like any other.
+        assertFetchedHeaderPolicy(url, {}, answer.response, answer.text);
+        return;
+      }
       await sleep(50);
     }
-    throw new Error(`the ${TARGET} server did not become healthy:\n${this.logs.join("\n")}`);
+    throw new Error(`the server did not become healthy:\n${this.logs.join("\n")}`);
   }
 
-  /** How many log lines so far contain `text`. */
+  /** How many log entries so far contain `text`, read as `message {"context":…}` and the error's message (`LogEntry.text`). */
   logCount(text: string): number {
-    return this.logs.filter((line) => line.includes(text)).length;
+    return this.entries.filter((entry) => entry.text.includes(text)).length;
   }
 
-  /** Resolves once `count` log lines contain `text` (by default, once one more than now does). */
+  /** The context of the latest log entry that contains `text` (as `logCount` reads it). Throws when there is none. */
+  loggedContext(text: string): Record<string, unknown> {
+    const entry = [...this.entries].reverse().find((entry) => entry.text.includes(text));
+    if (!entry) throw new Error(`no log entry containing "${text}"`);
+    return entry.context ?? {};
+  }
+
+  /** Resolves once `count` log entries contain `text`, as `logCount` reads it (by default, once one more than now does). */
   async waitForLog(text: string, { count, timeoutMs = 30_000 }: { count?: number; timeoutMs?: number } = {}): Promise<void> {
     const target = count ?? Math.max(1, this.logCount(text));
     const deadline = Date.now() + timeoutMs;
@@ -210,7 +226,7 @@ export class Stack {
         throw new Error(`no log line containing "${text}" (wanted ${target}) within ${timeoutMs} ms:\n${this.logs.slice(-40).join("\n")}`);
       }
       if (this.process && this.process.exitCode !== null) {
-        throw new Error(`the ${TARGET} server exited while waiting for "${text}":\n${this.logs.slice(-40).join("\n")}`);
+        throw new Error(`the server exited while waiting for "${text}":\n${this.logs.slice(-40).join("\n")}`);
       }
       await sleep(20);
     }
@@ -229,7 +245,7 @@ export class Stack {
 
   /** A client with no session. */
   anonymous(): ApiClient {
-    return new ApiClient(this.origin, this.file, this.index);
+    return new ApiClient(this.origin);
   }
 
   /** A client signed in with a password; by default as the seeded `admin`. */
@@ -272,35 +288,20 @@ export class Stack {
     }
   }
 
-  /** Copies the upstream calls made since the last call into the transcript. */
-  private recordUpstream(): void {
-    const { requests } = this.upstream.hub;
-    for (const request of requests.slice(this.upstreamRecorded)) {
-      const headers: Record<string, string> = {};
-      for (const name of UPSTREAM_HEADERS) if (request.headers[name] !== undefined) headers[name] = request.headers[name];
-      record(this.file, {
-        kind: "upstream",
-        stack: this.index,
-        host: request.host,
-        method: request.method,
-        path: request.path,
-        search: request.search,
-        body: { headers, body: request.json ?? request.body },
-        ...(request.unordered === undefined ? {} : { unordered: request.unordered }),
-      });
-    }
-    this.upstreamRecorded = requests.length;
-  }
-
+  /**
+   * Stops the server and everything around it. Throws, once all is stopped,
+   * when a fake was sent a request its service refuses after the last test's
+   * check (`preload.ts`): during the file's `afterAll`, or as the server shut down.
+   */
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
     await this.kill();
-    this.recordUpstream();
-    flush(this.file);
     this.upstream.issuer.stop();
+    const violations = this.upstream.hub.takeUnexpectedViolations();
     await this.upstream.hub.stop();
     await this.db.drop();
+    if (violations.length > 0) throw new Error(describeViolations(violations));
   }
 }
 

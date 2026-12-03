@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { CLIENT_DIR, startStack, type ApiClient, type Stack } from "../harness";
+import { ADMIN_PASSWORD, CLIENT_DIR, startStack, type ApiClient, type Stack } from "../harness";
+import { assertFetchedHeaderPolicy, assertRawHeaderPolicy } from "../harness/headers";
 
 let stack: Stack;
 let admin: ApiClient;
@@ -21,14 +22,17 @@ const SECURITY_HEADERS: Record<string, string> = {
     "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
 };
 
+const HSTS = "max-age=31536000; includeSubDomains";
+
+/** The headers of an answer the server gave before any route ran: the baseline set, without HSTS. */
 const expectSecurityHeaders = (headers: Headers) => {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) expect(headers.get(name)).toBe(value);
   expect(headers.get("strict-transport-security")).toBeNull();
 };
 
-/** One raw HTTP/1.1 exchange, for what `fetch` will not send or show. */
+/** One raw HTTP/1.1 exchange, for what `fetch` will not send or show. Its answer is held to the header policy. */
 const raw = (request: string): Promise<string> =>
-  new Promise((resolve, reject) => {
+  new Promise<string>((resolve, reject) => {
     const socket = net.connect(stack.port, "127.0.0.1");
     let response = "";
     socket.on("connect", () => socket.write(request));
@@ -42,6 +46,9 @@ const raw = (request: string): Promise<string> =>
       socket.destroy();
       resolve(response);
     }, 4000);
+  }).then((response) => {
+    assertRawHeaderPolicy(stack.origin, request, response);
+    return response;
   });
 
 describe("the authentication gate", () => {
@@ -111,7 +118,7 @@ describe("the authentication gate", () => {
       const result = await admin.request(method, path);
       expect([method, path, result.status]).toEqual([method, path, 404]);
       expect(result.json).toEqual({ status: "error", message: "Not Found" });
-      expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict`]);
+      expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
     }
   });
 
@@ -160,7 +167,7 @@ describe("the session cookie", () => {
     const sid = client.cookies.get("session_id")!;
     await stack.db.query("UPDATE sessions SET cookie_expires = now() + interval '1 hour' WHERE session_id = $1", [sid]);
     const result = await client.get("/login");
-    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict`]);
+    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
     const row = await stack.db.one<{ cookie_expires: Date }>("SELECT cookie_expires FROM sessions WHERE session_id = $1", [sid]);
     expect(Math.abs(row!.cookie_expires.getTime() - (Date.now() + 604_800_000))).toBeLessThan(60_000);
   });
@@ -208,8 +215,7 @@ describe("the session cookie", () => {
   });
 
   test("a malformed percent-escape in any cookie fails the request", async () => {
-    // The Bun server answers with its development error page here, so only the status is compared.
-    const result = await stack.anonymous().get("/login", { headers: { Cookie: "theme=%E0%A4%A" }, noCompare: true });
+    const result = await stack.anonymous().get("/login", { headers: { Cookie: "theme=%E0%A4%A" } });
     expect(result.status).toBe(500);
   });
 
@@ -231,7 +237,6 @@ describe("request bodies", () => {
     const atLimit = await anonymous.request("POST", "/login", {
       rawBody: big(1024 * 1024),
       headers: { "Content-Type": "application/json", "X-Real-IP": "10.5.0.1" },
-      noCompare: true,
     });
     expect(atLimit.status).toBe(200);
     expect(atLimit.json).toEqual({ status: "failed", message: "Request body is required" });
@@ -329,7 +334,9 @@ describe("the client files", () => {
       ["sw.ts", "text/javascript;charset=utf-8"],
     ]) {
       const expected = fs.readFileSync(path.join(CLIENT_DIR, file));
-      const response = await fetch(`${stack.origin}/${file}`);
+      const url = `${stack.origin}/${file}`;
+      const response = await fetch(url);
+      assertFetchedHeaderPolicy(url, {}, response);
       const body = Buffer.from(await response.arrayBuffer());
       expect([file, response.status]).toEqual([file, 200]);
       expect([file, response.headers.get("content-type")]).toEqual([file, type]);
@@ -417,5 +424,59 @@ describe("the client files", () => {
       expect([ignored, whole.status]).toEqual([ignored, 200]);
       expect(whole.text).toBe(robots);
     }
+  });
+});
+
+describe("transport security", () => {
+  test("marks the session cookie Secure and stores it as such", async () => {
+    const client = stack.anonymous();
+    const result = await client.post("/login", { username: "admin", password: ADMIN_PASSWORD });
+    expect(result.setCookies).toHaveLength(1);
+    expect(result.setCookies[0]).toMatch(/^session_id=[0-9a-f-]{36}; Max-Age=604800; Path=\/; HttpOnly; SameSite=Strict; Secure$/);
+    const row = await stack.db.one("SELECT cookie_secure FROM sessions WHERE session_id = $1", [client.cookies.get("session_id")]);
+    expect(row?.cookie_secure).toBe(true);
+    const out = await client.delete("/login");
+    expect(out.setCookies).toEqual(["session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; Secure"]);
+  });
+
+  test("adds HSTS to responses a route produced and to the client files, and not to API requests the server shed before routing", async () => {
+    const client = await stack.login();
+    expect((await client.get("/login")).headers.get("strict-transport-security")).toBe(HSTS);
+    expect((await stack.anonymous().get("/health")).headers.get("strict-transport-security")).toBe(HSTS);
+    expect((await stack.anonymous().get("/nope")).headers.get("strict-transport-security")).toBeNull();
+    expect((await client.get("/nope")).headers.get("strict-transport-security")).toBeNull();
+    expect((await stack.anonymous().get("//index.html")).headers.get("strict-transport-security")).toBe(HSTS);
+  });
+});
+
+describe("the access log", () => {
+  test("is one JSON line per API request, with field names but never values", async () => {
+    const client = stack.anonymous();
+    await client.post("/login", { username: "admin", password: "a-secret-value" }, { headers: { "X-Real-IP": "10.4.0.1" }, query: { probe: "1" } });
+    const line = await stack.waitFor(() => stack.logs.find((l) => l.includes('"API request"') && l.includes("10.4.0.1")), {
+      what: "the access log line",
+    });
+    const entry = JSON.parse(line ?? "") as { level: string; message: string; timestamp: string; context: Record<string, unknown> };
+    expect(entry.level).toBe("info");
+    expect(entry.message).toBe("API request");
+    expect(Number.isNaN(Date.parse(entry.timestamp))).toBe(false);
+    expect(entry.context).toMatchObject({
+      method: "POST",
+      path: "/api/login",
+      ip: "10.4.0.1",
+      bodyFields: ["username", "password"],
+      query: { probe: "1" },
+      user: "anonymous",
+      status: 200,
+    });
+    expect(typeof entry.context.durationMs).toBe("number");
+    expect(line).not.toContain("a-secret-value");
+  });
+
+  test("leaves /health out", async () => {
+    await stack.anonymous().get("/health", { headers: { "X-Real-IP": "10.4.0.2" } });
+    await stack.anonymous().get("/login", { headers: { "X-Real-IP": "10.4.0.3" } });
+    await stack.waitFor(() => stack.logs.some((l) => l.includes("10.4.0.3")), { what: "the later access log line" });
+    expect(stack.logs.some((l) => l.includes("10.4.0.2"))).toBe(false);
   });
 });

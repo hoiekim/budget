@@ -1,5 +1,5 @@
 import { ChangeEventHandler, useEffect, useRef, useState } from "react";
-import { InvestmentTransactionType, InvestmentTransactionSubtype } from "common/lib/plaid-enums";
+import { InvestmentTransactionType, InvestmentTransactionSubtype } from "client/common/lib/plaid-enums";
 import {
   currencyCodeToSymbol,
   LocalDate,
@@ -9,7 +9,7 @@ import {
   toTitleCase,
   type IntentField,
   type ShareMovement,
-} from "common";
+} from "client/common";
 import {
   Data,
   InvestmentTransaction,
@@ -30,7 +30,7 @@ import {
   PropertyLabel,
   Row,
 } from "client/components";
-import type { ValidateTickerResponse } from "server";
+import type { ValidateTickerResponse } from "client/common";
 
 interface Props {
   investmentTransaction: InvestmentTransaction;

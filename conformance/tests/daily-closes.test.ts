@@ -43,7 +43,7 @@ const closes = (
   ticker: string,
   from: string,
   to: string,
-  options: { noCompare?: boolean; headers?: Record<string, string> } = {},
+  options: { headers?: Record<string, string> } = {},
 ): Promise<ApiResult<Closes>> => client.get<Closes>("/daily-closes", { query: { ticker, from, to }, ...options });
 
 /** What the route answers when the lookup itself worked out, whatever it found. */
@@ -60,12 +60,12 @@ let users = 0;
 const newUser = async (stack: Stack): Promise<ApiClient> => (await createUserClient(stack, `closes-${++users}`)).client;
 
 /**
- * Asks again, outside the comparison, until the background fetch has landed
+ * Asks again until the background fetch has landed
  * and bars come back. While it runs the answer is "still loading", which
- * costs the user nothing.
+ * costs the user nothing; how many times it is asked is a matter of timing.
  */
 const untilLoaded = (stack: Stack, client: ApiClient, ticker: string, from: string, to: string, timeoutMs = 15_000) =>
-  stack.waitFor(async () => "bars" in (await closes(client, ticker, from, to, { noCompare: true })).body, {
+  stack.waitFor(async () => "bars" in (await closes(client, ticker, from, to)).body, {
     timeoutMs,
     what: `the background fetch of ${ticker}`,
   });
@@ -861,7 +861,7 @@ describe("GET /daily-closes", () => {
     test("reports an answer that cannot be read", async () => {
       const { polygon, yahoo } = stack.upstream;
       const t = polygonBarTimestamp;
-      // What the reference's JavaScript engine says when `results` is there but is not a list.
+      // What JavaScriptCore says when `results` is there but is not a list; the server answers with its wording.
       const notAList = {
         aggs: "(aggs.json.results ?? []).filter is not a function. (In '(aggs.json.results ?? []).filter((r) => Number.isFinite(r.c) && r.c > 0)', '(aggs.json.results ?? []).filter' is undefined)",
         dividends:

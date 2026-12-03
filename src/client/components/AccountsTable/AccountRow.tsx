@@ -1,6 +1,6 @@
-import { AccountType } from "common/lib/plaid-enums";
+import { AccountType } from "client/common/lib/plaid-enums";
 import { KeyboardEvent } from "react";
-import { ItemProvider } from "common";
+import { ItemProvider } from "client/common";
 import { Account, useAppContext, useAccountGraph, PATH, NoLabel } from "client";
 import { InstitutionSpan, Graph } from "client/components";
 import { Balance } from "./Balance";

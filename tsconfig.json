@@ -22,13 +22,8 @@
     "paths": {
       "client": ["./client"],
       "client/*": ["./client/*"],
-      "server": ["./server"],
-      "server/*": ["./server/*"],
-      "common": ["./common"],
-      "common/*": ["./common/*"],
       "test-helpers": ["../scripts/test-helpers.ts"],
-      "test-render": ["../scripts/test-render.tsx"],
-      "test-issuer": ["../scripts/test-issuer.ts"]
+      "test-render": ["../scripts/test-render.tsx"]
     },
     "types": ["bun-types"]
   },

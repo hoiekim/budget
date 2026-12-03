@@ -1,4 +1,4 @@
-import { MAX_FLOAT, numberToCommaString, ViewDate } from "common";
+import { MAX_FLOAT, numberToCommaString, ViewDate } from "client/common";
 import type { BudgetFamily } from "client/lib/models/BudgetFamily";
 import { StackData } from "./Stacks";
 

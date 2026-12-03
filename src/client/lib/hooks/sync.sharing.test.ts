@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { TableName } from "common";
-import type { Sharing } from "server";
+import { TableName } from "client/common";
+import type { Sharing } from "client/common";
 import { Context, Data, globalData } from "client";
 import { buildContext, resetDom, stubFetch } from "test-render";
 import { useSync } from "./sync";

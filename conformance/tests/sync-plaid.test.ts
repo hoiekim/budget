@@ -49,7 +49,7 @@ beforeAll(async () => {
   stack = await startStack();
   adminId = await stack.userId("admin");
   ({ kid } = stack.upstream.plaid.addWebhookKey("sync-plaid-key"));
-  // The cash security every inferred cash holding is of, with an id the comparison can read.
+  // The cash security every inferred cash holding is of, with a fixed id the tests can name.
   await seedSecurity(stack, "sync-usd-cash", { ticker_symbol: "USD", name: "US Dollar Cash", type: "cash", close_price: "1" });
 });
 afterAll(() => stack.stop());
@@ -86,31 +86,14 @@ const plaidItem = async (user_id: string, item_id: string, row: Row = {}, plaid:
 const callsSince = (from: number) => stack.upstream.plaid.seen().slice(from).map((r) => [r.host, r.path, r.json]);
 
 /**
- * Runs `run` as an `unordered` window. The Bun server asks for an item's
- * accounts and holdings at once, then for its transactions and investment
- * transactions at once, and each pair reaches Plaid in either order (a new
- * connection through the proxy can lose to one opened a moment later), so
- * these calls are compared as a set; the tests assert the order that is fixed.
+ * Expects `calls` to be the `phases` one after another, each phase's calls in
+ * the order given. The server makes an item's Plaid calls one at a time in a
+ * fixed order (`in_call_order`, src/server/src/server/plaid/util.rs): within a
+ * phase, the first call of each branch in the order `futures::join!` lists the
+ * branches, then each further page after its own answer.
  */
-const unordered = <T>(run: () => Promise<T>): Promise<T> => stack.upstream.hub.unordered(run);
-
-const byJson = (a: unknown, b: unknown) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
-
-/** Expects `calls` to be the `phases` one after another, the calls of each phase in any order. */
 const expectPhases = (calls: unknown[][], phases: unknown[][][]) => {
-  let at = 0;
-  for (const phase of phases) {
-    expect([...calls.slice(at, at + phase.length)].sort(byJson)).toEqual([...phase].sort(byJson));
-    at += phase.length;
-  }
-  expect(calls).toHaveLength(at);
-};
-
-/** The logged context of the latest line containing `message`. */
-const logged = (message: string): Record<string, unknown> => {
-  const line = [...stack.logs].reverse().find((l) => l.includes(message));
-  if (!line) throw new Error(`no "${message}" line in the log`);
-  return JSON.parse(line.slice(line.indexOf("{")));
+  expect(calls).toEqual(phases.flat());
 };
 
 const alarmsTitled = (title: string) => stack.upstream.discord.alarms().filter((alarm) => alarm.title === `🚨 Budget Server Error: ${title}`);
@@ -123,7 +106,7 @@ const syncViaWebhook = async (item_id: string) => {
     headers: { "Content-Type": "application/json", "Plaid-Verification": stack.upstream.plaid.signWebhook(text, { kid }) },
   });
   expect(result.json).toEqual({ status: "success" });
-  return logged("Synced transactions via webhook");
+  return stack.loggedContext("Synced transactions via webhook");
 };
 
 describe("the scheduled sync of a Plaid item", () => {
@@ -158,7 +141,7 @@ describe("the scheduled sync of a Plaid item", () => {
       added: [plaidTransaction({ transaction_id: "sync-full-tx-2", account_id: checking, date: localDay(-2), authorized_date: null, pending: true })],
     });
     const from = stack.upstream.plaid.seen().length;
-    await unordered(() => stack.restart());
+    await stack.restart();
 
     // The accounts and holdings, then the transactions pages and the investment transactions,
     // each transactions page after the one before has answered.
@@ -182,7 +165,7 @@ describe("the scheduled sync of a Plaid item", () => {
       { access_token },
       { access_token, cursor: "cursor-1" },
     ]);
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 4, transactionsUpdated: 3 });
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 4, transactionsUpdated: 3 });
 
     const accounts = await rowsOf(stack, "accounts", { item_id });
     expect(accounts.map((a) => [a.account_id, a.name, a.type, a.subtype, a.institution_id, a.hide, a.custom_name, a.balances_current])).toEqual([
@@ -276,9 +259,9 @@ describe("the scheduled sync of a Plaid item", () => {
     await seedAccount(stack, adminId, item_id, { account_id: brokerage, type: "investment", subtype: "ira", balances_current: "800" });
     await seedSecurity(stack, "sync-again-sold", { ticker_symbol: "SOLD" });
     await seedHolding(stack, adminId, brokerage, "sync-again-sold", { holding_id: `${brokerage}_sync-again-sold` });
-    await unordered(() => stack.restart());
+    await stack.restart();
 
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 6, transactionsUpdated: 0 });
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 6, transactionsUpdated: 0 });
     // An item without an institution files its accounts under "unknown".
     expect(await rowOf(stack, "accounts", checking)).toMatchObject({
       institution_id: "unknown",
@@ -348,9 +331,9 @@ describe("the scheduled sync of a Plaid item", () => {
         close_price: 10,
       });
     }
-    await unordered(() => stack.restart());
+    await stack.restart();
 
-    expect(logged("Synced Plaid item")).toMatchObject({ itemId: item_id });
+    expect(stack.loggedContext("Synced Plaid item")).toMatchObject({ itemId: item_id });
     await stack.waitForLog(
       'upsertSecuritiesWithSnapshots: anomalous close rejected {"security_id":"sync-gate-jump","ticker_symbol":"GJMP","closePrice":500,"previousClose":10}',
     );
@@ -383,7 +366,7 @@ describe("the scheduled sync of a Plaid item", () => {
     await stack.restart();
 
     expect(stack.logCount("Provider re-issued account_id for an existing account")).toBe(1);
-    expect(logged("Provider re-issued account_id for an existing account")).toEqual({
+    expect(stack.loggedContext("Provider re-issued account_id for an existing account")).toEqual({
       itemId: item_id,
       oldAccountId: "sync-churn-old",
       newAccountId: "sync-churn-new",
@@ -429,8 +412,8 @@ describe("the scheduled sync of a Plaid item", () => {
 });
 
 describe("Plaid's errors during the scheduled sync", () => {
-  // Pins a Bun behaviour that looks like a bug, kept because Bun is the reference: an item that needs its user to log in again is marked bad, yet the sync is recorded as a success.
-  // See "Pinned Bun behaviours" in conformance/README.md before changing it.
+  // Pins a behaviour that looks like a bug: an item that needs its user to log in again is marked bad, yet the sync is recorded as a success.
+  // See "Pinned behaviours" in conformance/README.md before changing it.
   test("an item that needs its user to log in again is marked bad, and the sync still counts as done", async () => {
     const { item_id, access_token } = await plaidItem(
       adminId,
@@ -442,7 +425,7 @@ describe("Plaid's errors during the scheduled sync", () => {
       stack.upstream.plaid.fail(endpoint, { error_code: "ITEM_LOGIN_REQUIRED" }, { accessToken: access_token });
     }
     const from = stack.upstream.plaid.seen().length;
-    await unordered(() => stack.restart());
+    await stack.restart();
     expectPhases(
       callsSince(from).map(([, path]) => [path]),
       [
@@ -452,9 +435,9 @@ describe("Plaid's errors during the scheduled sync", () => {
     );
     expect(stack.logCount(`Failed to get accounts data: ITEM_LOGIN_REQUIRED {"itemId":"${item_id}"}`)).toBe(1);
     expect(stack.logCount(`Failed to get transactions data: ITEM_LOGIN_REQUIRED {"itemId":"${item_id}"}`)).toBe(1);
-    expect(stack.logs.some((line) => line.includes(`Failed to get holdings data {"itemId":"${item_id}"}`))).toBe(true);
-    expect(stack.logs.some((line) => line.includes(`Failed to get investment transaction data {"itemId":"${item_id}"}`))).toBe(true);
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0 });
+    expect(stack.logCount(`Failed to get holdings data {"itemId":"${item_id}"}`)).toBeGreaterThan(0);
+    expect(stack.logCount(`Failed to get investment transaction data {"itemId":"${item_id}"}`)).toBeGreaterThan(0);
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0 });
     await stack.waitFor(async () => (await rowOf(stack, "items", item_id))?.status === "bad", { what: "the item marked bad" });
     expect(await rowOf(stack, "items", item_id)).toMatchObject({
       status: "bad",
@@ -471,16 +454,16 @@ describe("Plaid's errors during the scheduled sync", () => {
     stack.upstream.plaid.fail("/accounts/get", { error_code: "INTERNAL_SERVER_ERROR" }, { accessToken: access_token });
     stack.upstream.plaid.fail("/transactions/sync", { error_code: "RATE_LIMIT_EXCEEDED" }, { accessToken: access_token });
     await stack.restart();
-    expect(stack.logs.some((line) => line.includes(`Failed to get accounts data {"itemId":"${item_id}"}`))).toBe(true);
-    expect(stack.logs.some((line) => line.includes(`Failed to get transactions data {"itemId":"${item_id}"}`))).toBe(true);
+    expect(stack.logCount(`Failed to get accounts data {"itemId":"${item_id}"}`)).toBeGreaterThan(0);
+    expect(stack.logCount(`Failed to get transactions data {"itemId":"${item_id}"}`)).toBeGreaterThan(0);
     expect(await rowOf(stack, "items", item_id)).toMatchObject({ status: "ok", status_reason: null, last_sync_status: "success" });
   });
 
   test("an item without investment accounts is not an error; one whose investments Plaid doesn't support loses the product", async () => {
     // No investment account: Plaid answers NO_INVESTMENT_ACCOUNTS, which the sync ignores.
     const quiet = await plaidItem(adminId, "sync-no-investments", { available_products: ["investments"] }, { accounts: [plaidAccount()] });
-    await unordered(() => stack.restart());
-    expect(stack.logs.some((line) => line.includes("Failed to get holdings data") && line.includes(quiet.item_id))).toBe(false);
+    await stack.restart();
+    expect(stack.entries.some(({ text }) => text.includes("Failed to get holdings data") && text.includes(quiet.item_id))).toBe(false);
     expect(await rowOf(stack, "items", quiet.item_id)).toMatchObject({ status: "ok", available_products: ["investments"] });
     await stack.db.query("UPDATE items SET is_deleted = TRUE");
 
@@ -492,7 +475,7 @@ describe("Plaid's errors during the scheduled sync", () => {
       { accounts: [plaidAccount({ account_id: "sync-unsupported-brokerage", type: "investment", subtype: "brokerage" })] },
     );
     stack.upstream.plaid.fail("/investments/transactions/get", { error_code: "PRODUCTS_NOT_SUPPORTED" }, { accessToken: access_token });
-    await unordered(() => stack.restart());
+    await stack.restart();
     await stack.waitFor(async () => !((await rowOf(stack, "items", item_id))?.available_products as string[]).includes("investments"), {
       what: "the product dropped",
     });
@@ -510,7 +493,7 @@ describe("a scheduled sync that fails", () => {
     const message = "null is not an object (evaluating 'item.available_products.includes')";
     expect(callsSince(from)).toEqual([[PLAID_PRODUCTION_HOST, "/accounts/get", { access_token }]]);
     expect(stack.logCount(`Sync Plaid accounts failed {"itemId":"${item_id}"}`)).toBe(1);
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0, syncError: message });
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0, syncError: message });
     await stack.waitFor(() => alarmsTitled("Scheduled Sync Error: Plaid accounts failed").length === 1, { what: "the alarm" });
     expect(alarmsTitled("Scheduled Sync Error: Plaid accounts failed")[0].description).toBe(`**Item:** ${item_id}\n**Error:** ${message}`);
     expect(await rowOf(stack, "items", item_id)).toMatchObject({ last_sync_status: "failed", last_sync_error: message });
@@ -556,9 +539,7 @@ describe("a scheduled sync that fails", () => {
     const alarms = alarmsTitled("Scheduled Sync Error: Plaid accounts failed").length;
     const from = stack.upstream.plaid.seen().length;
     // Deleting the holding Plaid no longer reports fails.
-    await withWritesBroken(stack, "holdings", { event: "UPDATE", when: "NEW.is_deleted = TRUE", mode: "raise" }, () =>
-      unordered(() => stack.restart()),
-    );
+    await withWritesBroken(stack, "holdings", { event: "UPDATE", when: "NEW.is_deleted = TRUE", mode: "raise" }, () => stack.restart());
     const message = "conformance: refused";
     expectPhases(
       callsSince(from).map(([, path]) => [path]),
@@ -581,7 +562,7 @@ describe("a scheduled sync that fails", () => {
     await stack.restart();
     const message = `dateString.includes is not a function. (In 'dateString.includes("T")', 'dateString.includes' is undefined)`;
     expect(stack.logCount(`Sync Plaid transactions failed {"itemId":"${item_id}"}`)).toBe(1);
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0, syncError: message });
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0, syncError: message });
     await stack.waitFor(() => alarmsTitled("Scheduled Sync Error: Plaid transactions failed").length === 1, { what: "the alarm" });
     expect(alarmsTitled("Scheduled Sync Error: Plaid transactions failed")[0].description).toBe(`**Item:** ${item_id}\n**Error:** ${message}`);
     expect(await rowOf(stack, "items", item_id)).toMatchObject({ last_sync_status: "failed", last_sync_error: message, cursor: null });
@@ -736,7 +717,7 @@ describe("a transactions sync", () => {
       stack.upstream.plaid.addSyncPage(access_token, { added: [plaidTransaction({ transaction_id: `sync-pages-tx-${page}`, account_id: brokerage })] });
     }
     const from = stack.upstream.plaid.seen().length;
-    expect(await unordered(() => syncViaWebhook(item_id))).toEqual({ itemId: item_id, added: 4, modified: 0, removed: 0 });
+    expect(await syncViaWebhook(item_id)).toEqual({ itemId: item_id, added: 4, modified: 0, removed: 0 });
     const calls = callsSince(from);
     expect(calls.filter(([, path]) => path === "/transactions/sync").map(([, , body]) => body)).toEqual([
       { access_token },

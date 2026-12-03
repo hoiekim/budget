@@ -1,5 +1,5 @@
 import { describe, it, expect, jest, beforeEach, afterEach, spyOn } from "bun:test";
-import { TableName } from "common/constants";
+import { TableName } from "client/common/constants";
 import {
   reconnectDelayMs,
   createServerEventsConnection,

@@ -13,7 +13,7 @@ import {
   ProjectionChartConfiguration,
   ScreenType,
 } from "client";
-import { ChartType } from "common";
+import { ChartType } from "client/common";
 import { buildContext, renderWithContext, resetDom } from "test-render";
 import { ProjectionChartRow } from ".";
 

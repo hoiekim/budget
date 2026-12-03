@@ -5,7 +5,7 @@ import {
   SECTION_NAME_REQUIRED_MESSAGE,
   getDateTimeString,
   LocalDate,
-} from "common";
+} from "client/common";
 import { Capacity, useAppContext, PATH } from "client";
 import { NameInput, Bar, ActionButtons, BudgetProperties } from "client/components";
 import { BudgetFamily } from "client/lib/models/BudgetFamily";

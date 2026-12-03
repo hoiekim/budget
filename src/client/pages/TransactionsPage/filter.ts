@@ -6,7 +6,7 @@ import {
   RecurringDictionary,
 } from "client";
 import type { TransactionsPageType } from "client/components";
-import { movesShares } from "common";
+import { movesShares } from "client/common";
 
 /**
  * Per-row predicate context. Holds the cross-row state every predicate

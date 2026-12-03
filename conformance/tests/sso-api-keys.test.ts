@@ -266,8 +266,7 @@ describe("when the provider cannot say", () => {
     const before = stack.upstream.discord.alarms().length;
     for (const answer of [() => jsonResponse(400, { error: "invalid_request" }), () => jsonResponse(401, { error: "invalid_client" }), () => jsonResponse(403, {})]) {
       issuer().state.introspect = answer;
-      // The request fails outside any route, and each server words that failure its own way.
-      const result = await suggest(providerKey(), { noCompare: true });
+      const result = await suggest(providerKey());
       expect(result.status).toBe(500);
     }
     await stack.waitForLog("introspection refused the request (invalid_request)");

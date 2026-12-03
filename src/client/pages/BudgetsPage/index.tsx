@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { NewBudgetGetResponse } from "server";
+import { NewBudgetGetResponse } from "client/common";
 import {
   PATH,
   call,

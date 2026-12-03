@@ -59,7 +59,7 @@ export const fundSecurity = async (stack: Stack, symbol: string): Promise<string
 };
 
 let rowIds = 0;
-/** A plan statement row id, unique in the run and the same on every run; `plan-dividend-` for an inferred dividend. */
+/** A plan statement row id, unique in the test file and the same on every run; `plan-dividend-` for an inferred dividend. */
 export const planId = (prefix = "plan-"): string => `${prefix}${(++rowIds).toString(16).padStart(32, "0")}`;
 
 export interface PlannedRow {

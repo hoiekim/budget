@@ -1,9 +1,9 @@
 /**
  * The servers' view of the internet during a conformance run.
  *
- * Both servers reach their upstreams (Plaid, Polygon, Yahoo, BLS, Discord, a
- * SimpleFin bridge) over HTTPS at fixed host names. Rather than teach either
- * server a test-only base URL, each is started with `HTTPS_PROXY` pointing at
+ * The server reaches its upstreams (Plaid, Polygon, Yahoo, BLS, Discord, a
+ * SimpleFin bridge) over HTTPS at fixed host names. Rather than teach it a
+ * test-only base URL, each server is started with `HTTPS_PROXY` pointing at
  * the proxy below and with the test certificate authority trusted. The proxy
  * accepts `CONNECT host:443` for any host and hands the connection to one
  * local TLS server, which answers from the handlers registered per host.
@@ -11,6 +11,16 @@
  * A host nobody registered answers 502 and is listed in `unhandled`, so a
  * server that calls something unexpected fails loudly instead of reaching the
  * real service.
+ *
+ * Each fake also states the contract of the service it stands for
+ * (`hub.contract(host, check)`): what the real service requires of every
+ * request (method, `Content-Type`, credentials, required fields). The check
+ * runs before any handler, test overrides included. A request that breaks it
+ * gets the real service's refusal, and is recorded as a contract violation,
+ * which fails the test (the global `afterEach` in `preload.ts`, and
+ * `Stack.stop` for what arrives after the last test) even when the server
+ * copes with the refusal. A test that means a violation to happen says so
+ * with `hub.expectViolation(…)`.
  */
 import net from "node:net";
 import { ensureCerts } from "../certs";
@@ -29,13 +39,59 @@ export interface UpstreamRequest {
   form: URLSearchParams;
   /** Milliseconds since the epoch when it arrived. */
   at: number;
-  /** The `unordered` window it arrived in, if any. */
-  unordered?: number;
 }
 
 export type UpstreamHandler = (
   request: UpstreamRequest,
 ) => Response | undefined | void | Promise<Response | undefined | void>;
+
+/** A request the real service refuses: the rule it breaks, and the service's answer to it. */
+export interface Refusal {
+  rule: string;
+  answer: Response;
+}
+
+/** What a service requires of every request: the refusal of one that breaks it, or `undefined`. */
+export type ContractCheck = (request: UpstreamRequest) => Refusal | undefined;
+
+/** A request a contract refused. */
+export interface ContractViolation {
+  host: string;
+  method: string;
+  path: string;
+  rule: string;
+}
+
+/** Which violations a test means to happen: every field given must match; `times` defaults to one. */
+export interface ViolationMatch {
+  host?: string;
+  path?: string;
+  rule?: string | RegExp;
+  times?: number;
+}
+
+/** The media type of a `Content-Type` header, without its parameters, in lower case. */
+export const mediaType = (request: UpstreamRequest): string =>
+  (request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+
+/** The hubs of the stacks running now, wherever this module was loaded from (see `preload.ts`). */
+const LIVE_HUBS: Set<UpstreamHub> = ((globalThis as { __conformanceLiveHubs?: Set<UpstreamHub> }).__conformanceLiveHubs ??= new Set());
+
+/**
+ * Ends a test for every running hub: the violations no test expected, taken
+ * (each is reported once), and the test's expectations dropped.
+ */
+export const takeContractViolations = (): ContractViolation[] =>
+  [...LIVE_HUBS].flatMap((hub) => {
+    hub.dropExpectations();
+    return hub.takeUnexpectedViolations();
+  });
+
+/** The message a test fails with for `violations`. */
+export const describeViolations = (violations: ContractViolation[]): string =>
+  "The server sent upstream requests the real services refuse (harness/upstreams/*: each fake's contract):\n" +
+  violations.map((v) => `  - ${v.method} ${v.host}${v.path}: ${v.rule}`).join("\n") +
+  "\nIf a test means this to happen, say so with stack.upstream.hub.expectViolation(…).";
 
 export const jsonResponse = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), {
@@ -56,10 +112,13 @@ export class UpstreamHub {
   readonly requests: UpstreamRequest[] = [];
   /** Requests to hosts or paths no handler answered. */
   readonly unhandled: UpstreamRequest[] = [];
+  /** Every request a contract refused, oldest first, expected or not. */
+  readonly violations: ContractViolation[] = [];
+  private unexpected: ContractViolation[] = [];
+  private expected: { match: ViolationMatch; remaining: number }[] = [];
+  private readonly contracts = new Map<string, ContractCheck[]>();
   private readonly handlers = new Map<string, UpstreamHandler[]>();
   private readonly down = new Set<string>();
-  private windows = 0;
-  private openWindow: number | undefined;
   private readonly sockets = new Set<net.Socket>();
   private readonly tls: ReturnType<typeof Bun.serve>;
   private readonly proxy: net.Server;
@@ -82,6 +141,7 @@ export class UpstreamHub {
     const hub = new UpstreamHub();
     await new Promise<void>((resolve) => hub.proxy.listen(0, "127.0.0.1", resolve));
     hub.proxyPort = (hub.proxy.address() as net.AddressInfo).port;
+    LIVE_HUBS.add(hub);
     return hub;
   }
 
@@ -141,16 +201,65 @@ export class UpstreamHub {
       json: parseJson(body),
       form: new URLSearchParams(body),
       at: Date.now(),
-      unordered: this.openWindow,
     };
     this.requests.push(seen);
     if (this.down.has(host)) return new Response(null, { status: 503 });
+    for (const check of this.contracts.get(host) ?? []) {
+      const refusal = check(seen);
+      if (refusal) {
+        this.violated({ host, method: seen.method, path: seen.path, rule: refusal.rule });
+        return refusal.answer;
+      }
+    }
     for (const handler of this.handlers.get(host) ?? []) {
       const response = await handler(seen);
       if (response) return response;
     }
     this.unhandled.push(seen);
     return jsonResponse(502, { error: `conformance harness: nothing answers ${seen.method} ${host}${seen.path}` });
+  }
+
+  /**
+   * States what the service at `hosts` requires of every request: `check`
+   * runs before any handler, and a request it refuses is answered with its
+   * refusal and recorded as a violation.
+   */
+  contract(hosts: string | readonly string[], check: ContractCheck): void {
+    for (const host of typeof hosts === "string" ? [hosts] : hosts) {
+      this.contracts.set(host, [...(this.contracts.get(host) ?? []), check]);
+    }
+  }
+
+  private violated(violation: ContractViolation): void {
+    this.violations.push(violation);
+    const expected = this.expected.find(
+      ({ match, remaining }) =>
+        remaining > 0 &&
+        (match.host === undefined || match.host === violation.host) &&
+        (match.path === undefined || match.path === violation.path) &&
+        (match.rule === undefined || (typeof match.rule === "string" ? match.rule === violation.rule : match.rule.test(violation.rule))),
+    );
+    if (expected) expected.remaining -= 1;
+    else this.unexpected.push(violation);
+  }
+
+  /**
+   * Says that the server is meant to send requests the service refuses:
+   * the next `times` (one by default) violations that match, until the end
+   * of the test, are not reported. Say why in a comment.
+   */
+  expectViolation(match: ViolationMatch): void {
+    this.expected.push({ match, remaining: match.times ?? 1 });
+  }
+
+  /** Drops every expectation (the end of a test). */
+  dropExpectations(): void {
+    this.expected = [];
+  }
+
+  /** The violations not expected and not yet reported, taken. */
+  takeUnexpectedViolations(): ContractViolation[] {
+    return this.unexpected.splice(0);
   }
 
   /**
@@ -167,23 +276,6 @@ export class UpstreamHub {
       const at = list.indexOf(handler);
       if (at !== -1) list.splice(at, 1);
     };
-  }
-
-  /**
-   * Runs `run`, marking the requests that arrive meanwhile as one window whose
-   * order the transcript comparison ignores (it compares them as a set, per
-   * host). For a request the reference server answers with upstream calls it
-   * starts at once and that reach the upstream in no fixed order; every call
-   * must have arrived by the time `run` resolves.
-   */
-  async unordered<T>(run: () => Promise<T>): Promise<T> {
-    this.windows += 1;
-    this.openWindow = this.windows;
-    try {
-      return await run();
-    } finally {
-      this.openWindow = undefined;
-    }
   }
 
   /** Makes `host` unreachable (connections are dropped) until set back. */
@@ -204,6 +296,7 @@ export class UpstreamHub {
   }
 
   async stop(): Promise<void> {
+    LIVE_HUBS.delete(this);
     for (const socket of this.sockets) socket.destroy();
     await new Promise<void>((resolve) => this.proxy.close(() => resolve()));
     await this.tls.stop(true);

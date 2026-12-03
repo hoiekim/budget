@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { MAX_FLOAT } from "common";
+import { MAX_FLOAT } from "client/common";
 // Prime the model graph before importing the concrete subclasses. Data.ts
 // fully evaluates BudgetFamily before reaching Budget/Section/Category (which
 // `extends BudgetFamily`); importing Budget first instead hits a circular-

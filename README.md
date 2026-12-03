@@ -16,8 +16,8 @@ See the [live demo](https://budget.hoie.kim) (username: `demo`, password: `budge
 - [Security](docs/SECURITY.md) — auth middleware, data sharing, session fixation, anti-enumeration, ownership verification
 - [Design Patterns](docs/DESIGN_PATTERNS.md) — sync patterns, concurrency, performance
 - [Deployment](docs/DEPLOYMENT.md) — production, Docker, CI/CD
-- [Rust backend](src/server-rust/README.md) — the same API served by a Rust server, kept side by side with the Bun one
-- [Conformance suite](conformance/README.md) — one HTTP test suite run against both backends
+- [Server](src/server/README.md) — the Rust server: layout, conventions, running it
+- [Conformance suite](conformance/README.md) — the HTTP test suite run against the server
 
 ## Sharing data with another user
 
@@ -49,7 +49,7 @@ Budget can let people sign in through an OpenID Connect identity provider, such 
 | `AUTH_LOCAL_LOGIN` | no (`false`) | `true` keeps budget's own password sign-in next to single sign-on, e.g. during a migration. |
 | `AUTH_LINK_USERS` | no | Comma-separated `<local username>=<SSO username>` pairs, e.g. `admin=alice,bob=bob`: existing accounts to link on their first SSO sign-in. |
 
-Budget checks these at start and refuses to start, listing every problem, when one is wrong. It never contacts the identity provider at start, so it starts whether or not the provider is up. The sign-in cookie is `Secure`, so serve budget over HTTPS (browsers make an exception for `localhost`).
+Budget checks these at start and refuses to start, listing every problem, when one is wrong. It never contacts the identity provider at start, so it starts whether or not the provider is up. The sign-in cookie is `Secure`, like the session cookie, so serve budget over HTTPS (see [HTTPS](docs/GETTING_STARTED.md#https) for `localhost`).
 
 ### Registering budget with the identity provider
 

@@ -4,17 +4,17 @@
  * same command with the given environment, waits for the process to exit,
  * and hands back its exit code and everything it printed.
  */
-import { POSTGRES, REPO_ROOT, TARGET, VERBOSE, serverCommand } from "./config";
+import { POSTGRES, REPO_ROOT, VERBOSE, serverCommand } from "./config";
+import { parseLogLine } from "./log";
 import { serverPort } from "./ports";
 
 export interface FailedStart {
   exitCode: number;
-  /** Standard output and standard error together, colors removed. */
+  /** Standard output and standard error together, as printed. */
   output: string;
+  /** `output` with each line read as a log entry (`LogEntry.text`): the message, its context and its error's message. */
+  text: string;
 }
-
-
-const stripColors = (text: string): string => text.replace(/\u001b\[[0-9;]*m/g, "");
 
 /**
  * Runs the server under test with `env` over a minimal environment and
@@ -50,10 +50,14 @@ export const startExpectingFailure = async (
   const exitCode = await child.exited;
   clearTimeout(timer);
   const [out, err] = await output;
-  const text = stripColors(out + err);
-  if (VERBOSE) console.log(`[${TARGET}: expected not to start]\n${text}`);
+  const printed = out + err;
+  if (VERBOSE) console.log(`[expected not to start]\n${printed}`);
   if (child.signalCode !== null) {
-    throw new Error(`the ${TARGET} server did not exit within ${timeoutMs} ms; it printed:\n${text}`);
+    throw new Error(`the server did not exit within ${timeoutMs} ms; it printed:\n${printed}`);
   }
-  return { exitCode, output: text };
+  const text = printed
+    .split("\n")
+    .map((line) => parseLogLine(line).text)
+    .join("\n");
+  return { exitCode, output: printed, text };
 };

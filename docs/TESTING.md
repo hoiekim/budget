@@ -3,9 +3,10 @@
 ## Running Tests
 
 ```bash
-bun run test           # All tests
+bun run test           # All TypeScript tests
 bun run test:coverage  # Same, with lcov coverage + check-coverage gate
 bun test src/path/to/file.test.ts   # Single file (preload is wired via bunfig.toml)
+cargo test             # The server's unit tests
 ```
 
 Native `bun:test`. `bunfig.toml` registers `scripts/test-preload.ts`, which
@@ -20,26 +21,43 @@ runs once before any test file and:
    happy-dom's network stack does not carry the runtime's semantics, so a
    test covering a static-asset route would assert against happy-dom's
    `[object Blob]` instead of the real file.
-2. Captures the REAL exports of the SQL driver, the password wrapper,
-   `fetch`, and the market-data env on `globalThis.__REAL_*` so
-   `restoreLeaves()` can re-mock leaf deps back to a known baseline
-   between test files.
+2. Captures the real `fetch` on `globalThis.__REAL_FETCH` so
+   `restoreFetch()` (`scripts/test-helpers.ts`) can put it back between
+   test files.
+
+`bun run test` also checks `.env.example` against the code
+(`src/server/env-example.test.ts`, with the scanner in
+`scripts/env-scan.ts`): every variable the server reads is documented there,
+every variable documented there is read somewhere, and every environment
+read names its variable in a way the scan can follow (a literal, a string
+constant, or a helper's parameter whose callers pass literals). A new
+variable goes into `.env.example`, and into the table in
+`GETTING_STARTED.md`, in the same change.
 
 ## Conformance Suite
 
-`bun run test` covers units with mocks. What the API does over HTTP is covered
-by `conformance/`: one suite that starts a real server against a real
-PostgreSQL database, with every outside service faked, and runs unchanged
-against the Bun backend and the Rust backend (`src/server-rust`).
+`bun run test` and `cargo test` cover units with mocks. What the API does
+over HTTP is covered by `conformance/`: one suite that starts a real server
+(`src/server`) against a real PostgreSQL database, with every outside service
+faked.
 
 ```bash
-bun run test:conformance        # both backends, then a diff of their answers
-bun run test:conformance:bun    # one backend
-bun run test:conformance:rust
+bun run test:conformance                # builds the server and runs the suite
+bun run test:conformance:update-schema  # the same, writing the schema snapshot (conformance/fixtures/schema.json)
 ```
 
+Its tests assert whole response bodies, what was stored and what the server
+asked its upstreams. Besides those assertions, the harness checks every
+answer's headers against the server's header policy
+(`conformance/harness/headers.ts`), which names every header each kind of
+answer may carry, so one the server stops or starts sending fails, and each fake of an outside service
+refuses, and fails the test for, a request the real service would refuse
+(`conformance/harness/upstreams/`). A field no assertion names is a field
+nothing checks: assert whole bodies.
+
 It needs a local PostgreSQL and is not part of `bun run test`. See
-`conformance/README.md` for how it works and how to write its tests.
+`conformance/README.md` for how it works, how answers are checked, how to add
+a header rule or a fake's rule, and how to write its tests.
 
 ## Writing Tests
 
@@ -52,58 +70,6 @@ describe("featureName", () => {
   });
 });
 ```
-
-### Mocking the SQL driver / password wrapper (the per-file isolation pattern)
-
-`bun:test`'s `mock.module(...)` is **process-global** — once any test file
-mocks the SQL driver with a FakeSQL, every subsequent file in the run sees
-that mock. To keep the pool per-file, two things conspire:
-
-1. `src/server/lib/postgres/client.ts` constructs its `SQL` client lazily,
-   on first use, and the `SQL` reference is a live ESM binding to
-   `./sql-driver`'s export — so when a test mocks the driver, the first
-   pool use instantiates the test's FakeSQL. Production code imports `SQL`
-   only through `./sql-driver` because `mock.module(...)` cannot override
-   the `"bun"` builtin itself.
-2. `scripts/test-helpers.ts#restoreLeaves` re-mocks the driver and the password wrapper
-   back to the preload snapshots and calls `resetPool()` to drop the cached
-   instance, so the NEXT file's first pool use rebuilds against its own
-   mock.
-
-```typescript
-import { describe, test, expect, beforeEach, afterAll } from "bun:test";
-import { createFakeSql, restoreLeaves } from "test-helpers";
-
-const { driver, mockUnsafe, mockReservedUnsafe } = createFakeSql();
-mock.module("./sql-driver", () => driver);
-
-// Dynamic-import AFTER the mock so the source resolves the driver → FakeSQL.
-const { writeUser } = await import("./users");
-
-afterAll(restoreLeaves);
-```
-
-`createFakeSql` scripts executor-level `{ rows, rowCount }` results; its
-`unsafe` translates those to the Bun-shaped arrays the production adapter
-converts, so the adapter's row mapping runs for real. Pool-level statements
-are asserted against `mockUnsafe`, reserved-connection statements against
-`mockReservedUnsafe`.
-
-The pool and the reserved connection are *separate* mocks on purpose:
-`withTransaction` reaches the database through `reserve()`, so if the
-reserved client handed back the pool's `unsafe`, both would share one call
-log and no assertion could tell where a statement ran. Dropping the `client`
-argument from a cascade would then leave the suite green while, in
-production, that cascade commits on its own and survives the caller's
-rollback. Assert an in-transaction statement against `mockReservedUnsafe`
-— and its absence from `mockUnsafe`.
-
-`resetSqlMocks` (not a bare `mockReset`) is the way to clear those mocks
-between tests: bun's `mockReset` drops the implementation, so an `unsafe()`
-that resolves to `undefined` blows up inside `withTransaction` long before
-the assertion it was meant to reach. `resetSqlMocks` re-installs the
-implementation after resetting; `clearSqlMocks` only clears the call logs
-and keeps it.
 
 ### Mocking sibling source modules (the snapshot-and-restore pattern)
 
@@ -121,19 +87,18 @@ Fix both by snapshotting the real namespace first, spreading it into the
 mock factory, and re-mocking back to the snapshot in `afterAll`:
 
 ```typescript
-import * as realApiKeys from "./postgres/repositories/api_keys";
-const realApiKeysSnap = { ...realApiKeys };
+import * as realCache from "../indexed-db/service";
+const realCacheSnap = { ...realCache };
 
-mock.module("./postgres/repositories/api_keys", () => ({
-  ...realApiKeysSnap,
-  verifyApiKey: mockVerifyApiKey,
+mock.module("../indexed-db/service", () => ({
+  ...realCacheSnap,
+  loadAllData: async () => cached,
 }));
 
-const { resolveBearerAuth } = await import("./bearer-auth");
+const { useSync } = await import("./sync");
 
 afterAll(() => {
-  mock.module("./postgres/repositories/api_keys", () => realApiKeysSnap);
-  restoreLeaves();
+  mock.module("../indexed-db/service", () => realCacheSnap);
 });
 ```
 
@@ -179,18 +144,6 @@ and one `sessionStorage` for the whole process, and `cleanup()` leaves
 both standing — a key a page's mount effect writes (the router's `"path"`,
 a cached order) is still there for whichever file bun runs next.
 
-### Testing single sign-on
-
-`scripts/test-issuer.ts` (imported as `test-issuer`) starts a fake OpenID Connect
-identity provider on a local port: discovery, an Ed25519 key set, and token,
-introspection and revocation endpoints whose answers a test replaces through
-`state`. Point the app at it with
-`configureSso(issuer.config(), { fetch: issuer.fetch })`, put it back with
-`configureSso(null)` in `afterAll`, and stop the server there too. Setting
-`state.down` makes the provider unreachable. `accessToken`, `idToken` and
-`eventToken` sign tokens the vendored client accepts. Tests pass settings to
-`parseSsoConfig` as an object rather than writing `process.env`.
-
 ## Test Requirements
 
 **Always write unit tests for new code files and lines.** This is a
@@ -207,8 +160,10 @@ Write additional tests for existing uncovered lines when feasible.
 Tests are co-located with source files:
 
 ```
-src/server/lib/validation.ts
-src/server/lib/validation.test.ts
-src/server/lib/postgres/repositories/users.ts
-src/server/lib/postgres/repositories/users.test.ts
+src/client/common/utils/date.ts
+src/client/common/utils/date.test.ts
+src/client/lib/models/Data.ts
+src/client/lib/models/Data.test.ts
 ```
+
+The server's unit tests sit in the module they test, under `#[cfg(test)]`.

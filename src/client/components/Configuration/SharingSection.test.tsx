@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
-import type { Sharing } from "server";
+import type { Sharing } from "client/common";
 import { Data, Properties, globalData } from "client";
 import { buildContext, renderWithContext, resetDom, stubFetch, type FetchStubRoute } from "test-render";
 import { SharingSection } from "./SharingSection";

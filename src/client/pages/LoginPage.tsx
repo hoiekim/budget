@@ -1,6 +1,6 @@
 import { useEffect, useState, FormEvent } from "react";
-import { LoginPostResponse } from "server";
-import { SSO_ERROR_PARAM, SsoError } from "common";
+import { LoginPostResponse } from "client/common";
+import { SSO_ERROR_PARAM, SsoError } from "client/common";
 import { useAppContext, call, PATH } from "client";
 
 const SSO_ERROR_MESSAGES: Record<SsoError, string> = {

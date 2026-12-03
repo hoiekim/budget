@@ -57,7 +57,7 @@ describe("with single sign-on off", () => {
 
   test("password sign-in is the way in", async () => {
     expect(await ssoMode(stack)).toEqual({ enabled: false, localLogin: true });
-    expect(stack.logs.some((line) => line.includes("Single sign-on is on"))).toBe(false);
+    expect(stack.logCount("Single sign-on is on")).toBe(0);
   });
 
   test("its routes are not public: an anonymous caller is told to sign in, as on any unknown path", async () => {
@@ -80,7 +80,7 @@ describe("with single sign-on off", () => {
       expect(result.headers.get("content-type")).toBe("application/json");
       expect(result.headers.get("location")).toBeNull();
       // They are routes all the same, so the answer refreshes the session like any route's.
-      expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict`]);
+      expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
     }
     // A path with no route at all is answered before the session is saved.
     const unknown = await client.get("/auth/nothing-here");
@@ -112,7 +112,7 @@ describe("turning single sign-on on and off again", () => {
     // On, with single sign-on the only way in: the password session ends.
     await stack.restart(stack.upstream.issuer.env());
     await stack.waitForLog("Single sign-on is on");
-    expect(stack.logs.find((line) => line.includes("Single sign-on is on"))).toContain(`{"issuer":"${ISSUER}","localLogin":false}`);
+    expect(stack.entries.find(({ text }) => text.includes("Single sign-on is on"))?.text).toContain(`{"issuer":"${ISSUER}","localLogin":false}`);
     expect(await ssoMode(stack)).toEqual({ enabled: true, localLogin: false });
     const passwordSid = passwordSession.cookies.get("session_id");
     expect(await whoAmI(passwordSession)).toBeUndefined();
@@ -332,7 +332,7 @@ describe("a configuration that is wrong", () => {
   const expectRefusal = async (env: Record<string, string | undefined>, problems: string[]) => {
     const failed = await startExpectingFailure(env);
     expect(failed.exitCode).toBe(1);
-    expect(problemsOf(failed.output)).toEqual(problems);
+    expect(problemsOf(failed.text)).toEqual(problems);
     // It stopped at its settings: nothing listened and the database was never tried.
     expect(failed.output).not.toContain("Budget app server is up");
     expect(failed.output).not.toContain("conformance_never_created");

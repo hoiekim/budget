@@ -1,4 +1,4 @@
-import { clamp } from "common";
+import { clamp } from "client/common";
 
 /**
  * Adjusts the brightness of a given hex color string.

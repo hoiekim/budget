@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { ChartType } from "common";
-import { NewChartGetResponse } from "server";
+import { ChartType } from "client/common";
+import { NewChartGetResponse } from "client/common";
 import {
   BalanceChart,
   Chart,

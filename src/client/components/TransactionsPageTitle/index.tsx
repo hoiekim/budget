@@ -1,6 +1,6 @@
-import { AccountType } from "common/lib/plaid-enums";
+import { AccountType } from "client/common/lib/plaid-enums";
 import { useCallback } from "react";
-import { JSONInvestmentTransaction, JSONTransaction, toTitleCase } from "common";
+import { JSONInvestmentTransaction, JSONTransaction, toTitleCase } from "client/common";
 import {
   Account,
   Budget,

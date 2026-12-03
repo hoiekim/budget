@@ -4,7 +4,7 @@ import {
   MAX_FLOAT,
   excludeEnumeration,
   getDateTimeString,
-} from "common";
+} from "client/common";
 
 export type Interval = "year" | "month";
 

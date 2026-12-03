@@ -23,13 +23,6 @@ const start = async (options: Parameters<typeof startStack>[0] = {}): Promise<St
   return stack;
 };
 
-/** The counts a job logged with `message`, from its latest log line. */
-const loggedCounts = (stack: Stack, message: string): Record<string, unknown> => {
-  const line = [...stack.logs].reverse().find((l) => l.includes(message));
-  if (!line) throw new Error(`no "${message}" line in the log`);
-  return JSON.parse(line.slice(line.indexOf("{")));
-};
-
 const pad = (n: number) => String(n).padStart(2, "0");
 /** `YYYY-MM-DD` of the local day `days` from today, as the servers compute it. */
 const localDay = (days: number): string => {
@@ -42,14 +35,19 @@ const now = new Date();
 const currentYear = now.getFullYear();
 const firstYear = currentYear - 15 - 1;
 
-/** Every month of `years` up to last month (the newest BLS can have published), plus annual averages. */
+/**
+ * Every month of `years` up to last month (the newest BLS can have published),
+ * plus annual averages. Each month's index counts back from last month, so
+ * the rate `/inflation` reads off them is the same on any day the suite runs.
+ */
 const monthsThroughLastMonth = (years: number[]): BlsObservation[] => {
   const newest = currentYear * 12 + now.getMonth() - 1;
   const observations: BlsObservation[] = [];
   for (const year of years) {
     for (let month = 1; month <= 12; month++) {
-      if (year * 12 + month - 1 > newest) break;
-      observations.push({ year, month, value: 200 + (year - 2000) * 6 + month / 4 });
+      const index = year * 12 + month - 1;
+      if (index > newest) break;
+      observations.push({ year, month, value: 300 - (newest - index) / 2 });
     }
     observations.push({ year, month: 13, value: 999 });
   }
@@ -83,7 +81,7 @@ describe("the CPI refresh", () => {
     const expectedMonths = monthsThroughLastMonth(range(firstYear, currentYear)).filter((o) => o.month <= 12);
     expect(rows.map((r) => r.snapshot_date)).toEqual(expectedMonths.map((o) => `${o.year}-${pad(o.month)}-01`));
     expect(rows[0].cpi_snapshot_id).toBe(`${SERIES}-${firstYear}-01`);
-    expect(loggedCounts(stack, "Refreshed CPI snapshots")).toEqual({
+    expect(stack.loggedContext("Refreshed CPI snapshots")).toEqual({
       requests: 2,
       upserted: expectedMonths.length,
       fresh: false,
@@ -96,7 +94,7 @@ describe("the CPI refresh", () => {
     stack.upstream.hub.clearSeen();
     await stack.restart();
     expect(stack.upstream.bls.seen()).toEqual([]);
-    expect(loggedCounts(stack, "Refreshed CPI snapshots")).toEqual({
+    expect(stack.loggedContext("Refreshed CPI snapshots")).toEqual({
       requests: 0,
       upserted: 0,
       fresh: true,
@@ -127,7 +125,7 @@ describe("the CPI refresh", () => {
       endyear: String(currentYear),
       registrationkey: "conformance-bls-key",
     });
-    expect(loggedCounts(stack, "Refreshed CPI snapshots")).toMatchObject({ requests: 1, errors: 0, deferred: 0 });
+    expect(stack.loggedContext("Refreshed CPI snapshots")).toMatchObject({ requests: 1, errors: 0, deferred: 0 });
   });
 
   test("refreshes a series that is behind only once the skip window has passed", async () => {
@@ -140,7 +138,7 @@ describe("the CPI refresh", () => {
     stack.upstream.hub.clearSeen();
     await stack.restart();
     expect(stack.upstream.bls.seen()).toEqual([]);
-    expect(loggedCounts(stack, "Refreshed CPI snapshots")).toMatchObject({ requests: 0, fresh: false, gated: true });
+    expect(stack.loggedContext("Refreshed CPI snapshots")).toMatchObject({ requests: 0, fresh: false, gated: true });
 
     await stack.db.query("UPDATE cpi_snapshots SET updated = now() - interval '23 hours'");
     const latestYear = Number(
@@ -151,7 +149,7 @@ describe("the CPI refresh", () => {
     expect(stack.upstream.bls.seen().map((r) => r.json)).toEqual([
       { seriesid: [SERIES], startyear: String(latestYear), endyear: String(currentYear) },
     ]);
-    expect(loggedCounts(stack, "Refreshed CPI snapshots")).toMatchObject({ requests: 1, fresh: false, gated: false, errors: 0 });
+    expect(stack.loggedContext("Refreshed CPI snapshots")).toMatchObject({ requests: 1, fresh: false, gated: false, errors: 0 });
   });
 
   test("skips past a span with no data, stops at an API error, and defers what is left", async () => {
@@ -162,7 +160,7 @@ describe("the CPI refresh", () => {
     });
     // The first span failed with a server error: the run stopped and deferred the second.
     expect(stack.upstream.bls.seen()).toHaveLength(1);
-    expect(loggedCounts(stack, "Refreshed CPI snapshots")).toEqual({
+    expect(stack.loggedContext("Refreshed CPI snapshots")).toEqual({
       requests: 1,
       upserted: 0,
       fresh: false,
@@ -174,7 +172,7 @@ describe("the CPI refresh", () => {
     stack.upstream.hub.clearSeen();
     await stack.restart();
     expect(stack.upstream.bls.seen()).toHaveLength(2);
-    expect(loggedCounts(stack, "Refreshed CPI snapshots")).toEqual({
+    expect(stack.loggedContext("Refreshed CPI snapshots")).toEqual({
       requests: 2,
       upserted: 0,
       fresh: false,
@@ -192,7 +190,7 @@ describe("the CPI refresh", () => {
       },
     });
     expect(stack.upstream.bls.seen()).toHaveLength(2);
-    expect(loggedCounts(stack, "Refreshed CPI snapshots")).toMatchObject({ requests: 2, deferred: 1, errors: 0 });
+    expect(stack.loggedContext("Refreshed CPI snapshots")).toMatchObject({ requests: 2, deferred: 1, errors: 0 });
     expect(stack.logCount("refreshCpiSnapshots: daily BLS budget reached, deferring")).toBe(1);
   });
 });
@@ -217,13 +215,13 @@ describe("the security price refresh", () => {
     );
     expect(snapshots.length).toBeGreaterThan(0);
     for (const { snapshot_id } of snapshots) expect(snapshot_id).toMatch(/^benchmark-VOO-\d{8}$/);
-    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
 
     // The next start is inside the skip window and asks nothing.
     stack.upstream.hub.clearSeen();
     await stack.restart();
     expect(stack.upstream.polygon.seen()).toEqual([]);
-    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 0, fresh: 1, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 0, fresh: 1, cash: 0, empty: 0, errors: 0, anomalous: 0 });
   });
 
   test("prices every held security, skips cash and tickerless ones, falls back to Yahoo, and counts what failed", async () => {
@@ -261,7 +259,7 @@ describe("the security price refresh", () => {
     s.upstream.hub.clearSeen();
     await s.restart();
 
-    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 2, empty: 1, errors: 1, anomalous: 0 });
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 2, empty: 1, errors: 1, anomalous: 0 });
     const priced = await stack.db.query<{ security_id: string; close_price: string }>(
       `SELECT DISTINCT ON (security_id) security_id, close_price::text FROM snapshots
        WHERE snapshot_type = 'security' AND security_id IN ('sec-aapl', 'sec-fund', 'sec-gone', 'sec-down', 'sec-sold')
@@ -310,7 +308,7 @@ describe("the security price refresh", () => {
     s.upstream.polygon.setTicker("VOO", { bars: recentBars(60, 500) });
     await s.restart();
 
-    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 2 });
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 2 });
     const snapshotsOf = (security_id: string) =>
       stack.db.query<{ snapshot_id: string; close_price: string }>(
         "SELECT snapshot_id, close_price::text FROM snapshots WHERE security_id = $1 AND snapshot_type = 'security' ORDER BY snapshot_date",
@@ -349,7 +347,7 @@ describe("the security price refresh", () => {
     });
     await stack.restart();
 
-    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
     const closes = await stack.db.query<{ close_price: string }>(
       "SELECT close_price::text FROM snapshots WHERE security_id = 'benchmark-VOO' AND snapshot_type = 'security' ORDER BY snapshot_date",
     );
@@ -371,7 +369,7 @@ describe("the security price refresh", () => {
     stack.upstream.polygon.setTicker("VOO", { bars: range(1, 7).reverse().map((ago, i) => ({ date: localDay(-ago), close: 400 + i })) });
     await stack.restart();
 
-    expect(loggedCounts(stack, "Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
     const closes = await stack.db.query<{ close_price: string }>(
       "SELECT close_price::text FROM snapshots WHERE security_id = 'benchmark-VOO' AND snapshot_type = 'security' ORDER BY snapshot_date",
     );

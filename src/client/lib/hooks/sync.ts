@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { JSONAverageInflation, JSONSnapshotData, TableName } from "common";
+import { JSONAverageInflation, JSONSnapshotData, TableName } from "client/common";
 import {
   ApiResponse,
   BudgetsGetResponse,
@@ -15,7 +15,7 @@ import {
   InflationGetResponse,
   SharingGetResponse,
   Sharing,
-} from "server";
+} from "client/common";
 import {
   Account,
   InvestmentTransaction,
@@ -168,7 +168,7 @@ export const cursorUpdateAfterSync = (outcome: {
 
 // FE wall-clock minus a safety margin is the next-sync cursor. Sub-row
 // `updated` timestamps aren't on every JSON wire type today, so per-row
-// max(updated) can't drive the cursor without widening common/models.
+// max(updated) can't drive the cursor without widening client/common/models.
 // Margin trades a small per-sync re-fetch of the last minute's changes
 // for robustness against client/server clock skew — a sync that picks
 // `Date.now()` as the cursor would silently miss any row whose

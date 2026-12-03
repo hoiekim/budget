@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { getHitScore } from "common";
+import { getHitScore } from "client/common";
 import { useAppContext } from "client";
 import { getSearchPool, OrderingContext, TransactionRow } from "./sort";
 

@@ -11,7 +11,7 @@ export interface SeededUser {
 /**
  * Creates a user who can sign in with a password, the way the server stores
  * one: a bcrypt hash. The cost is the lowest bcrypt allows, to keep tests
- * fast; both servers verify any cost.
+ * fast; the server verifies any cost.
  */
 export const createUser = async (
   stack: Stack,

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createUserClient, startStack, type ApiClient, type Stack } from "../harness";
+import { assertFetchedHeaderPolicy } from "../harness/headers";
 import { seedApiKey, softDelete, storedRows, updatedLater, withInsertsDropped, type StoredRow } from "../harness/seed/budgets";
 import {
   localDay,
@@ -385,8 +386,10 @@ describe("GET /transactions", () => {
     await seedTransaction(stack, user_id, { transaction_id: "broken-2-raw" });
     await stack.db.query(`UPDATE transactions SET raw = '"text"'::jsonb WHERE transaction_id = 'broken-2-raw'`);
     expect(alarmsFor(route)).toHaveLength(0);
-    // Read outside the recording client: the body is cut off.
-    const response = await fetch(client.url("/transactions"), { headers: { Cookie: client.cookieHeader() } });
+    // Read with `fetch`, as the client reads every body whole: this one is cut off.
+    const [url, headers] = [client.url("/transactions"), { Cookie: client.cookieHeader() }];
+    const response = await fetch(url, { headers });
+    assertFetchedHeaderPolicy(url, { headers }, response);
     expect(response.status).toBe(200);
     // The connection ends without completing the body: reading it fails.
     expect(await response.text().then(() => "read", () => "cut")).toBe("cut");

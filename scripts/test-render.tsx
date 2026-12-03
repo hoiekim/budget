@@ -41,7 +41,7 @@ import {
   ScreenType,
   Status,
 } from "client";
-import { ViewDate } from "common";
+import { ViewDate } from "client/common";
 import { restoreFetch } from "test-helpers";
 
 /**

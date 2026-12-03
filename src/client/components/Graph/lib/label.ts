@@ -1,4 +1,4 @@
-import { ViewDate, currencyCodeToSymbol, numberToCommaString } from "common";
+import { ViewDate, currencyCodeToSymbol, numberToCommaString } from "client/common";
 import { Point } from "client";
 
 export type LabelDirection = "left" | "right" | "top" | "bottom";

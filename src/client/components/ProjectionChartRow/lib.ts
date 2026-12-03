@@ -1,4 +1,4 @@
-import { ViewDate } from "common";
+import { ViewDate } from "client/common";
 import { AmountInTime, LineInput, PointInput } from "client";
 
 export interface ProjectionCalculationResult {

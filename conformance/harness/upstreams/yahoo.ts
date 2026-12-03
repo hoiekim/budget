@@ -20,10 +20,12 @@
  *   …
  *   expect(urlsOf(yahoo.about("VFIAX"))).toEqual([…]);
  *
- * Like the real endpoint, it turns away a caller without a browser
- * `User-Agent`.
+ * Yahoo's contract (`yahooContract`, checked before anything else answers):
+ * the chart API is a GET, and, like the real endpoint, it turns away a caller
+ * without a browser `User-Agent` (429). A request that breaks it fails the
+ * test as a contract violation (`hub.ts`).
  */
-import { jsonResponse, type UpstreamHub, type UpstreamRequest } from "./hub";
+import { jsonResponse, type Refusal, type UpstreamHub, type UpstreamRequest } from "./hub";
 
 export const YAHOO_HOST = "query1.finance.yahoo.com";
 
@@ -83,6 +85,16 @@ export const yahooAnswer = {
       new Response(body, { status: httpStatus, headers: { "Content-Type": contentType } }),
 };
 
+/** What Yahoo refuses before it reads a request (see the note above). */
+export const yahooContract = (request: UpstreamRequest): Refusal | undefined => {
+  if (request.method !== "GET") return { rule: "the chart API is a GET", answer: new Response("Method Not Allowed", { status: 405 }) };
+  // Yahoo throttles anything that does not look like a browser.
+  if (!/^Mozilla\//.test(request.headers["user-agent"] ?? "")) {
+    return { rule: "a browser User-Agent", answer: new Response("Too Many Requests\r\n", { status: 429, headers: { "Content-Type": "text/html" } }) };
+  }
+  return undefined;
+};
+
 /** When Yahoo stamps the daily bar of `date`: the New York open, in seconds. */
 export const yahooBarTimestamp = (date: string): number => Date.parse(`${date}T14:30:00Z`) / 1000;
 
@@ -111,6 +123,7 @@ export class FakeYahoo {
 
   constructor(private readonly hub: UpstreamHub) {
     // By default Yahoo knows no symbol either.
+    hub.contract(YAHOO_HOST, yahooContract);
     hub.on(YAHOO_HOST, () => jsonResponse(404, NOT_FOUND));
     hub.on(YAHOO_HOST, (request) => this.answer(request));
   }
@@ -164,8 +177,6 @@ export class FakeYahoo {
   private answer(request: UpstreamRequest): Response | undefined {
     const symbol = symbolOf(request);
     if (symbol === undefined) return undefined;
-    // Yahoo throttles anything that does not look like a browser.
-    if (!/^Mozilla\//.test(request.headers["user-agent"] ?? "")) return yahooAnswer.rateLimited()(request);
     const scripted = this.scripted.find((s) => s.remaining > 0 && (s.ticker === undefined || s.ticker === symbol));
     if (scripted) {
       scripted.remaining--;

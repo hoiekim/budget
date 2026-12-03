@@ -123,7 +123,7 @@ describe("with every slot taken", () => {
       await stack.waitForLog(`Plaid public token exchange shed by the shared gate {"userId":"${ownerId}"}`);
       await stack.waitForLog(`Plaid item removal shed by the shared gate {"userId":"${ownerId}","itemId":"${item_id}"}`);
       await stack.waitForLog(`Institution lookup shed by the Plaid concurrency gate {"institutionId":"ins_gate_shed"}`);
-      expect(stack.logs.filter((line) => line.includes("Failed to get institution data") || line.includes("Route Error"))).toEqual([]);
+      expect(stack.entries.filter(({ text }) => text.includes("Failed to get institution data") || text.includes("Route Error"))).toEqual([]);
     } finally {
       // The held calls finish once Plaid answers.
       for (const result of await hold.release(holders)) expect([result.status, result.json.status]).toEqual([200, "success"]);

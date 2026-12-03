@@ -1,9 +1,8 @@
 /**
  * A reader for the server-sent event stream, `GET /events`. It holds the
  * response open the way a browser tab's `EventSource` does, hands the test
- * each block as it arrives, and records the whole exchange in the transcript
- * once the stream is closed, so the two servers' streams are compared like
- * any other answer.
+ * each block as it arrives. Its headers are checked against the header
+ * policy (`headers.ts`) as soon as it opens.
  *
  *   const stream = await openEventStream(client);
  *   const connected = await stream.next((block) => block.event === "connected");
@@ -11,7 +10,7 @@
  *   await stream.close();
  */
 import type { ApiClient } from "./client";
-import { nextSeq, record, type HttpRecord } from "./transcript";
+import { assertHeaderPolicy, type Exchange } from "./headers";
 
 /** One block of the stream: a comment, or an event with its fields. */
 export interface SseBlock {
@@ -28,12 +27,8 @@ export interface SseBlock {
 export interface EventStreamOptions {
   headers?: Record<string, string>;
   query?: Record<string, string | number | boolean | Array<string | number>>;
-  /** Keep this stream out of the cross-server comparison (what it carries is not deterministic). */
-  noCompare?: boolean;
   path?: string;
 }
-
-const HEADERS_NOT_COMPARED = new Set(["date", "content-length", "transfer-encoding", "connection", "keep-alive", "server"]);
 
 const parseBlock = (raw: string): SseBlock => {
   const block: SseBlock = { raw };
@@ -65,7 +60,6 @@ export class EventStream {
   private cursor = 0;
   private pending = "";
   private closing = false;
-  private recorded = false;
   private readonly waiters = new Set<() => void>();
   private reading: Promise<void> = Promise.resolve();
 
@@ -73,41 +67,32 @@ export class EventStream {
     readonly status: number,
     readonly headers: Headers,
     private readonly controller: AbortController,
-    private readonly entry: Omit<HttpRecord, "body"> | null,
-    private readonly file: string,
   ) {}
 
   /** Opens the stream as `client` and returns once the response headers are in. */
   static async open(client: ApiClient, options: EventStreamOptions = {}): Promise<EventStream> {
-    // The client keeps which test file and which server it belongs to to itself.
-    const { file, stackIndex } = client as unknown as { file: string; stackIndex: number };
-    const seq = nextSeq(file);
     const url = client.url(options.path ?? "/events", options.query);
     const headers: Record<string, string> = { ...options.headers };
     const hasCookieHeader = Object.keys(headers).some((name) => name.toLowerCase() === "cookie");
     if (!hasCookieHeader && client.cookies.size > 0) headers.Cookie = client.cookieHeader();
     const controller = new AbortController();
     const response = await fetch(url, { headers, redirect: "manual", signal: controller.signal });
-
-    const recordedHeaders: HttpRecord["headers"] = {};
-    response.headers.forEach((value, key) => {
-      if (!HEADERS_NOT_COMPARED.has(key) && key !== "set-cookie") recordedHeaders[key] = value;
-    });
-    const setCookies = response.headers.getSetCookie();
-    if (setCookies.length > 0) recordedHeaders["set-cookie"] = setCookies;
-    const entry: Omit<HttpRecord, "body"> | null = options.noCompare
-      ? null
-      : {
-          kind: "http",
-          seq,
-          stack: stackIndex,
-          method: "GET",
-          path: url.slice(client.origin.length),
-          status: response.status,
-          headers: recordedHeaders,
-        };
-    const stream = new EventStream(response.status, response.headers, controller, entry, file);
+    const stream = new EventStream(response.status, response.headers, controller);
     stream.reading = stream.read(response);
+    // The header policy (`headers.ts`): a stream is checked as soon as it
+    // opens; any other answer is JSON that ends at once, and is checked whole.
+    const requestHeaders = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+    const exchange: Exchange = { method: "GET", url, requestHeaders, status: response.status, headers: response.headers, eventStream: true };
+    try {
+      if (response.status !== 200) {
+        await stream.reading;
+        exchange.text = stream.text;
+      }
+      assertHeaderPolicy(exchange);
+    } catch (error) {
+      controller.abort();
+      throw error;
+    }
     return stream;
   }
 
@@ -191,37 +176,20 @@ export class EventStream {
   /** Resolves once the server has ended the response; throws if it stays open. */
   async waitForEnd({ timeoutMs = 10_000 } = {}): Promise<void> {
     await this.until(() => this.ended, "the stream to end", timeoutMs);
-    this.finish();
   }
 
-  /** Disconnects, the way closing the tab does, and files the exchange in the transcript. */
+  /** Disconnects, the way closing the tab does. */
   async close(): Promise<void> {
     if (!this.ended) {
       this.closing = true;
       this.controller.abort();
     }
     await this.reading;
-    this.finish();
-  }
-
-  private finish(): void {
-    if (this.recorded || !this.entry) return;
-    this.recorded = true;
-    let body: unknown = this.text.slice(0, 20000);
-    if (this.status !== 200) {
-      try {
-        body = JSON.parse(this.text);
-      } catch {
-        // not JSON: keep the text
-      }
-    }
-    record(this.file, { ...this.entry, body });
   }
 
   /** The response body as JSON, for an answer that is not a stream (401, 429). Ends the exchange. */
   async json(): Promise<Record<string, unknown>> {
     await this.until(() => this.ended, "the response body", 10_000);
-    this.finish();
     return JSON.parse(this.text);
   }
 }

@@ -18,10 +18,16 @@
  *   stack.upstream.simplefin.fail("/simplefin/accounts", { status: 500 }, { times: 1 });
  *   stack.upstream.simplefin.fail("/claim", { redirect: "https://169.254.169.254/latest" });
  *
+ * The protocol's contract (`simpleFinContract`, checked before anything else
+ * answers): a claim is a POST; `/accounts` is a GET with Basic credentials.
+ * A request that breaks it gets the bridge's refusal (405, or 403 without
+ * credentials) and fails the test as a contract violation (`hub.ts`). Wrong
+ * credentials are no violation: the bridge answers 403 to those as well.
+ *
  * Tests may still override any path with `hub.on(SIMPLEFIN_HOST, …)`.
  */
 import crypto from "node:crypto";
-import { jsonResponse, type UpstreamHub, type UpstreamRequest } from "./hub";
+import { jsonResponse, type Refusal, type UpstreamHub, type UpstreamRequest } from "./hub";
 
 export const SIMPLEFIN_HOST = "bridge.simplefin.test";
 export const SIMPLEFIN_CLAIM_HOST = "claim.simplefin.test";
@@ -94,6 +100,21 @@ export interface SimpleFinConnection {
  */
 export type SimpleFinFailure = { status: number; body?: string; contentType?: string } | { redirect: string; status?: number };
 
+/** What the bridge and the claim host refuse before anything else (see the note above). */
+export const simpleFinContract = (request: UpstreamRequest): Refusal | undefined => {
+  const claim = request.host === SIMPLEFIN_CLAIM_HOST;
+  if (claim && request.method !== "POST") {
+    return { rule: "a setup token is claimed with a POST", answer: new Response("Method Not Allowed", { status: 405 }) };
+  }
+  if (!claim && request.path.endsWith("/accounts")) {
+    if (request.method !== "GET") return { rule: "/accounts is a GET", answer: new Response("Method Not Allowed", { status: 405 }) };
+    if (!/^Basic \S+$/.test(request.headers.authorization ?? "")) {
+      return { rule: "/accounts needs the access URL's Basic credentials", answer: new Response("Forbidden", { status: 403 }) };
+    }
+  }
+  return undefined;
+};
+
 interface ScriptedFailure {
   path: string;
   failure: SimpleFinFailure;
@@ -112,6 +133,7 @@ export class FakeSimpleFin {
   private readonly failures: ScriptedFailure[] = [];
 
   constructor(private readonly hub: UpstreamHub) {
+    hub.contract([SIMPLEFIN_HOST, SIMPLEFIN_CLAIM_HOST], simpleFinContract);
     hub.on(SIMPLEFIN_CLAIM_HOST, (request) => this.answerClaim(request));
     hub.on(SIMPLEFIN_HOST, (request) => this.answerBridge(request));
   }

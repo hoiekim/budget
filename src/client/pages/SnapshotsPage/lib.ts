@@ -1,9 +1,9 @@
-import { getDateString } from "common";
+import { getDateString } from "client/common";
 
 // Shared with HoldingProperties: renders a stored ISO date as a local
-// `YYYY-MM-DD` for a date input (`common/utils/date.ts`), and reads the
+// `YYYY-MM-DD` for a date input (`client/common/utils/date.ts`), and reads the
 // day a snapshot id encodes.
-export { dateInputValue, dateFromSnapshotId } from "common";
+export { dateInputValue, dateFromSnapshotId } from "client/common";
 
 /**
  * A snapshot belongs on the page when the day it occupies falls inside the
@@ -55,7 +55,7 @@ export const hasDateCollision = (
  * parse failure ("Failed to fetch", "Load failed" — the wording is the
  * browser's, not ours), so only a `status: "failed"` message is a domain
  * message worth putting in front of the user. The 401 gate
- * (`start.ts` → "Not authenticated.") is `failed`; `Route`'s catch-all
+ * (`start.rs` → "Not authenticated.") is `failed`; the route layer's catch-all
  * ("Internal server error") is `error`.
  */
 export const failureMessage = (

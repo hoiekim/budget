@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { MAX_FLOAT } from "common";
-import { NewSectionGetResponse } from "server";
+import { MAX_FLOAT } from "client/common";
+import { NewSectionGetResponse } from "client/common";
 import {
   useAppContext,
   call,

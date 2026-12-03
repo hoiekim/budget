@@ -1,4 +1,4 @@
-import { getYearMonthString, Interval, parseYearMonthString, ViewDate } from "common";
+import { getYearMonthString, Interval, parseYearMonthString, ViewDate } from "client/common";
 import { useAppContext } from "client";
 import { ChevronLeftIcon, ChevronRightIcon, Modal } from "client/components";
 import "./index.css";

@@ -1,6 +1,6 @@
-import { InvestmentTransactionSubtype, InvestmentTransactionType } from "common/lib/plaid-enums";
+import { InvestmentTransactionSubtype, InvestmentTransactionType } from "client/common/lib/plaid-enums";
 
-import { getRandomId, getDateTimeString, assign, JSONInvestmentTransaction } from "common";
+import { getRandomId, getDateTimeString, assign, JSONInvestmentTransaction } from "client/common";
 import { TransactionLabel } from "./Transaction";
 
 export class InvestmentTransaction implements JSONInvestmentTransaction {
