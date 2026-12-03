@@ -195,17 +195,18 @@ const holdingRow = (fields: {
 };
 
 /** The security row a lookup stores: what the detail gave, nothing else. */
-const lookedUpSecurity = (security_id: string, symbol: string, name: string | undefined, currency: string) => {
+const lookedUpSecurity = (security_id: string, symbol: string, name: string | undefined, currency: string, type: string | null = null) => {
   const raw: Record<string, unknown> = { security_id, ticker_symbol: symbol, name, iso_currency_code: currency };
   if (name === undefined) delete raw.name;
   for (const key of ["close_price", "close_price_as_of", "isin", "cusip", "sedol", "institution_security_id", "institution_id", "proxy_security_id", "is_cash_equivalent", "type", "update_datetime", "unofficial_currency_code", "market_identifier_code", "sector", "industry", "option_contract", "fixed_income"]) {
     raw[key] = null;
   }
+  raw.type = type;
   return {
     security_id,
     name: name ?? null,
     ticker_symbol: symbol,
-    type: null,
+    type,
     close_price: null,
     close_price_as_of: null,
     iso_currency_code: currency,
@@ -596,6 +597,39 @@ describe("POST /snapshots/holding creates", () => {
           .map((m, i) => ({ snapshot_id: `${security_id}-${m.squashed}`, snapshot_date: m.date.slice(0, 19), close_price: closes[i] }))
           .filter((_, i) => i !== 1),
       );
+    });
+
+    test("a cryptocurrency is looked up and backfilled as Polygon's crypto pair, and stored with its type", async () => {
+      const owner = await person("hcrypto");
+      const symbol = ticker("COIN");
+      const pair = `X:${symbol}USD`;
+      const today = localDay(new Date());
+      const [month] = backfillMonths(localMidnight(today));
+      stack.upstream.polygon.setTicker(symbol, { detail: { name: "Same Ticker Trust" }, bars: [{ date: month.asked, close: 41 }] });
+      stack.upstream.polygon.setTicker(pair, {
+        detail: { name: "Coin - United States dollar", market: "crypto", currency_name: "United States dollar", currency_symbol: "USD" },
+        bars: [{ date: month.asked, close: 90123.5 }],
+      });
+      const result = await post(owner.client, { account_id: owner.account_id, ticker_symbol: symbol, security_type: "cryptocurrency", quantity: 0.5, snapshot_date: today });
+      expect(result.json.status).toBe("success");
+      const { security_id } = result.body;
+      expect(withoutStamps(await storedRow(stack, "securities", security_id))).toEqual(lookedUpSecurity(security_id, symbol, "Coin - United States dollar", "USD", "cryptocurrency"));
+      await settle(pair, { aggs: 1 });
+      expect(urlsOf(stack.upstream.polygon.about(pair))).toEqual([detailUrl(pair), aggsUrl(pair, month.asked)]);
+      expect(stack.upstream.polygon.about(symbol)).toEqual([]);
+    });
+
+    test("refuses a security_type other than cryptocurrency, in create and in edit", async () => {
+      const owner = await person("htype");
+      const message = failed("Field security_type must be one of: cryptocurrency");
+      for (const security_type of ["equity", "crypto", 1]) {
+        const body = { account_id: owner.account_id, ticker_symbol: "VALID", security_type, quantity: 1 };
+        expect([security_type, (await post(owner.client, body)).json]).toEqual([security_type, message]);
+      }
+      const { security_id } = await cashSecurity();
+      const made = await post(owner.client, { account_id: owner.account_id, security_id, quantity: 1, snapshot_date: "2026-02-02" });
+      const edit = await post(owner.client, { snapshot_id: made.body.snapshot_id, ticker_symbol: "VALID", security_type: "equity" });
+      expect(edit.json).toEqual(message);
     });
 
     test("falls back to Yahoo when Polygon has no such ticker, and to its short name and currency", async () => {
