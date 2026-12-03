@@ -4,6 +4,7 @@ import {
   AccountBaseVerificationStatusEnum,
   AccountBalance,
 } from "../lib/plaid-enums";
+import type { BenchmarkTicker } from "../constants";
 
 export interface AccountLabel {
   budget_id?: string | null;
@@ -58,6 +59,11 @@ export interface JSONAccount extends PlaidAccount {
    * Graph display preferences for the account.
    */
   graphOptions: AccountGraphOptions;
+  /**
+   * The index fund the account's investment performance is compared against.
+   * Absent until the user picks one, which means `BENCHMARK_TICKER`.
+   */
+  benchmark?: BenchmarkTicker | null;
   /** How each fund in this account's plan statements maps to a security. */
   plan_fund_mappings?: PlanFundMapping[];
 }

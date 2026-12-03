@@ -200,6 +200,17 @@
     },
     {
       "table_name": "accounts",
+      "column_name": "benchmark",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 10,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "accounts",
       "column_name": "plan_fund_mappings",
       "data_type": "jsonb",
       "udt_name": "jsonb",

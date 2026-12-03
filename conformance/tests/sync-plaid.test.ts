@@ -256,7 +256,7 @@ describe("the scheduled sync of a Plaid item", () => {
       balances_current: "110.25",
       balances_limit: null,
     });
-    await seedAccount(stack, adminId, item_id, { account_id: brokerage, type: "investment", subtype: "ira", balances_current: "800" });
+    await seedAccount(stack, adminId, item_id, { account_id: brokerage, type: "investment", subtype: "ira", balances_current: "800", benchmark: "AGG" });
     await seedSecurity(stack, "sync-again-sold", { ticker_symbol: "SOLD" });
     await seedHolding(stack, adminId, brokerage, "sync-again-sold", { holding_id: `${brokerage}_sync-again-sold` });
     await stack.restart();
@@ -273,6 +273,8 @@ describe("the scheduled sync of a Plaid item", () => {
       graph_options_use_transactions: false,
       name: "Again Checking",
     });
+    // The benchmark the user picked survives the sync, though Plaid knows nothing of it.
+    expect(await rowOf(stack, "accounts", brokerage)).toMatchObject({ benchmark: "AGG", name: "Again Brokerage" });
     expect(await rowOf(stack, "accounts", "sync-again-new")).toMatchObject({ institution_id: "unknown", custom_name: "", hide: false });
     // The checking balances didn't change: no snapshot. The brokerage's did, and the new account is new.
     const snapshotIds = (await rowsOf(stack, "snapshots", { snapshot_type: "account_balance" }))
