@@ -146,10 +146,11 @@ describe("the scheduled sync of a SimpleFin item", () => {
     expect(await rowOf(stack, "transactions", "sf-full-tx-2")).toMatchObject({ amount: 25, pending: false, date: localDay(-1) });
     expect(await rowOf(stack, "investment_transactions", "sf-full-inv")).toMatchObject({
       account_id: "sf-full-brokerage",
-      amount: -3000,
-      price: -3000,
-      quantity: 1,
-      type: "buy",
+      amount: 3000,
+      price: 0,
+      quantity: 0,
+      type: "cash",
+      subtype: "withdrawal",
       date: localDay(-2),
     });
 
@@ -161,6 +162,47 @@ describe("the scheduled sync of a SimpleFin item", () => {
     const security = await rowOf(stack, "securities", holdings.find((h) => h.holding_id === "sf-full-holding")!.security_id as string);
     expect(security).toMatchObject({ ticker_symbol: "SFH", close_price: 100, close_price_as_of: localDay(-2), iso_currency_code: "USD" });
     expect(await rowOf(stack, "institutions", "org-fake-bank")).toMatchObject({ name: "Fake Bank" });
+  });
+
+  test("stores an investment account's rows as cash: a deposit, a withdrawal, a dividend or interest, by sign and description", async () => {
+    const rows: [string, string, string][] = [
+      ["sf-cash-in", "500.00", "Transfer in"],
+      ["sf-cash-out", "-250.00", "Wire transfer out"],
+      ["sf-cash-dividend", "12.34", "Quarterly DIVIDENDS"],
+      ["sf-cash-interest", "3.21", "Interest paid"],
+      // A keyword inside another word doesn't count.
+      ["sf-cash-word", "7.00", "Dividendco payout"],
+      // Money leaving is a withdrawal whatever its description says.
+      ["sf-cash-reinvest", "-40.00", "Dividend reinvestment"],
+      ["sf-cash-zero", "0.00", "Adjustment"],
+    ];
+    const connection = stack.upstream.simplefin.addConnection({
+      accounts: [
+        simpleFinAccount({
+          id: "sf-cash-brokerage",
+          name: "SF Cash Brokerage",
+          balance: "1000.00",
+          "available-balance": "0",
+          // A holding is what makes it an investment account.
+          holdings: [simpleFinHolding({ id: "sf-cash-holding", symbol: "SFC", market_value: "1000.00", shares: "10", created: now() - 2 * DAY })],
+          transactions: rows.map(([id, amount, description]) => simpleFinTransaction({ id, amount, description, posted: now() - 2 * DAY })),
+        }),
+      ],
+    });
+    await simpleFinItem(adminId, "sf-cash", connection, { updated: null });
+    await stack.restart();
+
+    const stored = await rowsOf(stack, "investment_transactions", { account_id: "sf-cash-brokerage" });
+    const byId = new Map(stored.map((row) => [row.investment_transaction_id, row]));
+    expect(rows.map(([id]) => [id, byId.get(id)?.amount, byId.get(id)?.type, byId.get(id)?.subtype, byId.get(id)?.quantity, byId.get(id)?.price])).toEqual([
+      ["sf-cash-in", -500, "cash", "deposit", 0, 0],
+      ["sf-cash-out", 250, "cash", "withdrawal", 0, 0],
+      ["sf-cash-dividend", -12.34, "cash", "dividend", 0, 0],
+      ["sf-cash-interest", -3.21, "cash", "interest", 0, 0],
+      ["sf-cash-word", -7, "cash", "deposit", 0, 0],
+      ["sf-cash-reinvest", 40, "cash", "withdrawal", 0, 0],
+      ["sf-cash-zero", 0, "cash", "deposit", 0, 0],
+    ]);
   });
 
   test("fetches from two weeks before the last sync, keeps stored labels and settings, and removes what the bridge no longer lists", async () => {
