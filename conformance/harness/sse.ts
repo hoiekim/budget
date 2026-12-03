@@ -11,6 +11,7 @@
  *   await stream.close();
  */
 import type { ApiClient } from "./client";
+import { assertHeaderPolicy, type Exchange } from "./headers";
 import { nextSeq, record, type HttpRecord } from "./transcript";
 
 /** One block of the stream: a comment, or an event with its fields. */
@@ -110,6 +111,20 @@ export class EventStream {
         };
     const stream = new EventStream(response.status, response.headers, controller, entry, file);
     stream.reading = stream.read(response);
+    // The header policy (`headers.ts`): a stream is checked as soon as it
+    // opens; any other answer is JSON that ends at once, and is checked whole.
+    const requestHeaders = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+    const exchange: Exchange = { method: "GET", url, requestHeaders, status: response.status, headers: response.headers, eventStream: true };
+    try {
+      if (response.status !== 200) {
+        await stream.reading;
+        exchange.text = stream.text;
+      }
+      assertHeaderPolicy(exchange);
+    } catch (error) {
+      controller.abort();
+      throw error;
+    }
     return stream;
   }
 

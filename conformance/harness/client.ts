@@ -2,7 +2,12 @@
  * The HTTP client tests drive a server with. It keeps cookies the way a
  * browser tab would, so a `login()` carries over to the requests after it,
  * and it never follows redirects, so a test sees the redirect itself.
+ *
+ * Every answer is checked against the server's header policy
+ * (`headers.ts`): one that breaks it throws, failing the test that made
+ * the request.
  */
+import { assertHeaderPolicy } from "./headers";
 import { nextSeq, record, type HttpRecord } from "./transcript";
 
 export interface RequestOptions {
@@ -16,6 +21,12 @@ export interface RequestOptions {
   noCookies?: boolean;
   /** Keep this exchange out of the transcript, so out of the comparison with the fixtures (its answer is not deterministic). */
   noCompare?: boolean;
+  /**
+   * Leave this answer's headers unchecked by the header policy (`headers.ts`),
+   * saying why. Only for a test of an answer the policy deliberately does not
+   * describe; keep it rare.
+   */
+  skipHeaderPolicy?: string;
   signal?: AbortSignal;
 }
 
@@ -126,6 +137,11 @@ export class ApiClient {
         body: json === undefined ? text.slice(0, 20000) : json,
         at: sentAt,
       });
+    }
+
+    if (options.skipHeaderPolicy === undefined) {
+      const requestHeaders = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+      assertHeaderPolicy({ method, url: response.url || this.url(path, options.query), requestHeaders, status: response.status, headers: response.headers, text });
     }
 
     return {

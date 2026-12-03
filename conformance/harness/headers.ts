@@ -1,0 +1,292 @@
+/**
+ * The server's header policy, and the check the harness's HTTP clients
+ * (`client.ts`, `sse.ts`) run on every answer they receive. An answer that
+ * breaks it fails the request that got it, so the test that made it fails
+ * whatever it asserts.
+ *
+ * The policy is read from where the server sets headers, not from what it
+ * answers today. `HEADER_POLICY` has a row per kind of answer: the headers it
+ * carries and their values, the headers it must not carry, and the cookies it
+ * may set. `answerKind` says which row an answer falls under. An answer a
+ * route produced is the rule; every other kind is an exception, named with the
+ * server code that makes it so. Where the server's own choice looks like a
+ * gap (no security headers, no HSTS), the row says so: the policy records it
+ * rather than hiding it.
+ *
+ * A change to this file is a change to what clients are promised: make it on
+ * purpose, with the server change that needs it.
+ */
+
+/** `SECURITY_HEADERS`, src/server/src/server/security_headers.rs. */
+const SECURITY: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "x-xss-protection": "1; mode=block",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "content-security-policy":
+    "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+};
+
+/** What `response_security_headers` (security_headers.rs) adds to `SECURITY_HEADERS`. */
+const HSTS: Record<string, string> = { "strict-transport-security": "max-age=31536000; includeSubDomains" };
+
+/** Any value, as long as the header is there. */
+const PRESENT = /^.+$/;
+/** The header must not be there. */
+const ABSENT = null;
+
+type Expected = string | RegExp | typeof ABSENT;
+
+/**
+ * The cookies the server sets, by name, and the only shapes each may take.
+ *
+ * `session_id`: `build_session_cookie` (src/server/src/server/session.rs),
+ * a session's UUID for seven days, or empty with `Max-Age=0` when it ends.
+ * `__Host-login`: the single sign-on login cookie (`start_login` and
+ * `finish_login` in src/server/src/server/auth_client_impl.rs), carried for
+ * five minutes, or cleared.
+ */
+const COOKIES: Record<string, RegExp> = {
+  session_id:
+    /^session_id=(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}; Max-Age=604800|; Max-Age=0); Path=\/; HttpOnly; SameSite=Strict; Secure$/,
+  "__Host-login": /^__Host-login=(?:[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=300|; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=0)$/,
+};
+
+export type AnswerKind =
+  | "routed"
+  | "routed, no body"
+  | "before routing"
+  | "event stream"
+  | "redirect"
+  | "client file"
+  | "body too large"
+  | "internal error";
+
+export interface KindPolicy {
+  /** Where the server builds this kind of answer. */
+  source: string;
+  /** Each header's value (or a pattern it matches), or `ABSENT`. Names are lower case. */
+  headers: Record<string, Expected>;
+  /** The cookies it may set (`COOKIES`). */
+  cookies: string[];
+}
+
+export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
+  // The rule: what a route's answer is sent with. The session cookie goes
+  // with it as `sessionCookieRule` says.
+  routed: {
+    source: "start.rs handle_api_request, final_response_headers (Reply::Api, Reply::Stream)",
+    headers: { ...SECURITY, ...HSTS, "content-type": "application/json" },
+    cookies: ["session_id"],
+  },
+  // A route that answered nothing (an unhandled Plaid webhook): no body, so no type.
+  "routed, no body": {
+    source: "start.rs final_response_headers (Reply::None, e.g. routes/webhooks/post_plaid_hook.rs)",
+    headers: { ...SECURITY, ...HSTS, "content-type": ABSENT },
+    cookies: ["session_id"],
+  },
+  // Shed before any route ran: the pre-session rate limits, an API key that
+  // cannot be checked, the authentication gate, no route for the method and
+  // path. Deliberately without HSTS, and the session is not touched.
+  "before routing": {
+    source: "start.rs json_response",
+    headers: { ...SECURITY, "strict-transport-security": ABSENT, "content-type": "application/json" },
+    cookies: [],
+  },
+  // `GET /events` builds its own headers: `SECURITY_HEADERS` and the
+  // stream's. A route produced it, yet it has no HSTS, unlike every other
+  // routed answer: recorded here, not required. Passed through as is, so no
+  // session cookie.
+  "event stream": {
+    source: "routes/events/get_events.rs sse_headers; start.rs (Reply::Raw)",
+    headers: { ...SECURITY, "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" },
+    cookies: [],
+  },
+  // The single sign-on redirects: no body, no type, the cookies they are given.
+  redirect: {
+    source: "server/sso/http.rs redirect; start.rs (Reply::Raw)",
+    headers: { ...SECURITY, ...HSTS, location: PRESENT, "content-type": ABSENT },
+    cookies: ["__Host-login", "session_id"],
+  },
+  // Every client file, the app shell included; `content_type_of` labels it by its extension.
+  "client file": {
+    source: "start.rs serve_static, read_static",
+    headers: { ...SECURITY, ...HSTS, "content-type": PRESENT },
+    cookies: [],
+  },
+  // Refused by its size before anything reads it. It carries none of the
+  // security headers: recorded here as the server answers it.
+  "body too large": {
+    source: "start.rs payload_too_large",
+    headers: { "content-type": ABSENT },
+    cookies: [],
+  },
+  // A request the server could not take apart (a cookie with a malformed
+  // percent-escape fails `load_session`). A plain error page with none of the
+  // security headers: recorded here as the server answers it.
+  "internal error": {
+    source: "start.rs internal_error",
+    headers: { "content-type": "text/html;charset=utf-8" },
+    cookies: [],
+  },
+};
+
+/**
+ * Paths a route runs on without a user, by method (`undefined`: any):
+ * `PUBLIC_PATH_METHODS` in start.rs, and the single sign-on routes of
+ * `sso_public_path_methods` (server/sso/state.rs), public while it is on.
+ */
+const PUBLIC_ROUTES: Record<string, string | undefined> = {
+  "/login": undefined,
+  "/plaid-hook": "POST",
+  "/health": "GET",
+  "/auth/login": "GET",
+  "/auth/callback": "GET",
+  "/auth/events": "POST",
+};
+
+/**
+ * The single sign-on routes, which exist whether or not it is on: while it is
+ * off they answer the 404 an unknown route gets, from inside the route
+ * (`unknown_route`, server/sso/http.rs).
+ */
+const SSO_ROUTES = new Set(["GET /auth/login", "GET /auth/callback", "POST /auth/events"]);
+
+/** `PRE_SESSION_RATE_LIMITS` (server/rate_limit.rs): what `pre_session_shed_message` sheds, with its message. */
+const SHED_BEFORE_ROUTING = new Set([
+  "POST /login Too many login attempts, try again later",
+  "POST /client-error Too many client error reports, try again later",
+]);
+
+/** One answer, as the client saw it. */
+export interface Exchange {
+  method: string;
+  url: string;
+  /** The headers the request was sent with. */
+  requestHeaders: Record<string, string>;
+  status: number;
+  headers: Headers;
+  /** The body as text; `undefined` for an event stream, which stays open. */
+  text?: string;
+  /** Opened as an event stream (`sse.ts`). */
+  eventStream?: boolean;
+}
+
+/** `is_api_path` in start.rs. */
+const isApiPath = (path: string): boolean => path === "/api" || path.startsWith("/api/");
+
+const parseJson = (text: string | undefined): { status?: unknown; message?: unknown } | undefined => {
+  try {
+    return text === undefined ? undefined : JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+/** Whether a JSON answer is one `json_response` gave before any route ran (start.rs `handle_api_request`). */
+const shedBeforeRouting = (method: string, route: string, exchange: Exchange): boolean => {
+  const json = parseJson(exchange.text);
+  if (!json) return false;
+  const { status } = exchange;
+  // The authentication gate.
+  if (status === 401 && json.status === "failed" && json.message === "Not authenticated.") return true;
+  // An API key that cannot be checked just now.
+  if (status === 503 && json.status === "failed" && json.message === "Cannot check the API key right now. Try again later.") return true;
+  // No route for the method and path; the single sign-on routes give the same answer themselves.
+  if (status === 404 && json.status === "error" && json.message === "Not Found") return !SSO_ROUTES.has(`${method} ${route}`);
+  // A pre-session rate limit. `POST /login` asks it again inside its route
+  // (routes/users/login.rs) and gives the same 429 from there when a
+  // concurrent attempt took the last slot; that one is routed, with HSTS.
+  if (status === 429 && json.status === "failed" && SHED_BEFORE_ROUTING.has(`${method} ${route} ${String(json.message)}`)) {
+    return !(route === "/login" && exchange.headers.has("strict-transport-security"));
+  }
+  return false;
+};
+
+/** Which row of `HEADER_POLICY` an answer falls under. */
+export const answerKind = (exchange: Exchange): AnswerKind => {
+  const path = new URL(exchange.url).pathname;
+  const { method, status, text } = exchange;
+  // start.rs `handle`: a body over the limit is refused before anything else looks at the request.
+  if (status === 413) return "body too large";
+  if (!isApiPath(path)) return "client file";
+  if (status === 500 && text === "Internal Server Error") return "internal error";
+  // No route declares HEAD (src/server/src/routes/), so a HEAD under /api is
+  // always answered before routing, without its body (start.rs `handle`).
+  if (method === "HEAD") return "before routing";
+  if (status >= 300 && status < 400) return "redirect";
+  if (exchange.eventStream && status === 200) return "event stream";
+  const route = path.slice(4) || "/";
+  if (shedBeforeRouting(method, route, exchange)) return "before routing";
+  return text === "" ? "routed, no body" : "routed";
+};
+
+/**
+ * Whether a routed answer must carry the session cookie. `persist_session`
+ * (start.rs) writes it back whenever the session has a user once the route
+ * has run, and never for a caller an API key signed in. A route that is not
+ * public runs only with a user: without an `Authorization` header that user
+ * came from the session, so the cookie must come back; with one and no
+ * session cookie it came from the key, so it must not. A public route runs
+ * with or without a user, so either is right there.
+ */
+const sessionCookieRule = (exchange: Exchange): "required" | "forbidden" | "either" => {
+  const route = new URL(exchange.url).pathname.slice(4) || "/";
+  const methods = Object.hasOwn(PUBLIC_ROUTES, route) ? [PUBLIC_ROUTES[route]] : [];
+  if (methods.some((method) => method === undefined || method === exchange.method)) return "either";
+  const authorization = exchange.requestHeaders.authorization !== undefined;
+  if (!authorization) return "required";
+  return /(?:^|;)\s*session_id\s*=/.test(exchange.requestHeaders.cookie ?? "") ? "either" : "forbidden";
+};
+
+const describe = (value: string | null): string => (value === null ? "missing" : JSON.stringify(value));
+
+/** Every way `exchange` breaks the policy for its kind; empty when it keeps it. */
+export const headerViolations = (exchange: Exchange): string[] => {
+  const kind = answerKind(exchange);
+  const policy = HEADER_POLICY[kind];
+  const problems: string[] = [];
+  for (const [name, expected] of Object.entries(policy.headers)) {
+    const actual = exchange.headers.get(name);
+    if (expected === ABSENT) {
+      if (actual !== null) problems.push(`${name}: must not be sent, got ${describe(actual)}`);
+    } else if (typeof expected === "string" ? actual !== expected : actual === null || !expected.test(actual)) {
+      problems.push(`${name}: expected ${typeof expected === "string" ? JSON.stringify(expected) : expected}, got ${describe(actual)}`);
+    }
+  }
+
+  const cookies = exchange.headers.getSetCookie();
+  const named = new Map<string, number>();
+  for (const cookie of cookies) {
+    const name = cookie.slice(0, Math.max(0, cookie.indexOf("=")));
+    named.set(name, (named.get(name) ?? 0) + 1);
+    if (!policy.cookies.includes(name)) problems.push(`set-cookie: this kind of answer sets no ${JSON.stringify(name)} cookie, got ${JSON.stringify(cookie)}`);
+    else if (!COOKIES[name].test(cookie)) problems.push(`set-cookie: expected ${COOKIES[name]}, got ${JSON.stringify(cookie)}`);
+  }
+  for (const [name, count] of named) if (count > 1) problems.push(`set-cookie: ${JSON.stringify(name)} is set ${count} times`);
+
+  if (kind === "routed" || kind === "routed, no body") {
+    const rule = sessionCookieRule(exchange);
+    const sent = named.has("session_id");
+    if (rule === "required" && !sent) problems.push("set-cookie: a route that is not public ran with the session's user, so the session cookie must come back");
+    if (rule === "forbidden" && sent) problems.push("set-cookie: an API key signed this request in, so no session cookie may come back");
+  }
+  return problems.map((problem) => `${kind} answer (${policy.source}): ${problem}`);
+};
+
+export class HeaderPolicyError extends Error {
+  constructor(exchange: Exchange, problems: string[]) {
+    const { pathname, search } = new URL(exchange.url);
+    super(
+      `${exchange.method} ${pathname}${search} was answered ${exchange.status} against the header policy (conformance/harness/headers.ts):\n` +
+        problems.map((problem) => `  - ${problem}`).join("\n"),
+    );
+    this.name = "HeaderPolicyError";
+  }
+}
+
+/** Throws a `HeaderPolicyError` naming every way `exchange` breaks the policy. */
+export const assertHeaderPolicy = (exchange: Exchange): void => {
+  const problems = headerViolations(exchange);
+  if (problems.length > 0) throw new HeaderPolicyError(exchange, problems);
+};
