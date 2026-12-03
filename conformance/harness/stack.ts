@@ -21,7 +21,7 @@ import { ApiClient } from "./client";
 import { Database } from "./postgres";
 import { parseLogLine, type LogEntry } from "./log";
 import { callerTestFile, flush, record } from "./transcript";
-import { UpstreamHub } from "./upstreams/hub";
+import { describeViolations, UpstreamHub } from "./upstreams/hub";
 import { FakeIssuer } from "./upstreams/issuer";
 import { DISCORD_WEBHOOK_URL, FakeDiscord } from "./upstreams/discord";
 import { FakeBls } from "./upstreams/bls";
@@ -306,6 +306,11 @@ export class Stack {
     this.upstreamRecorded = requests.length;
   }
 
+  /**
+   * Stops the server and everything around it. Throws, once all is stopped,
+   * when a fake was sent a request its service refuses after the last test's
+   * check (`preload.ts`): during the file's `afterAll`, or as the server shut down.
+   */
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
@@ -313,8 +318,10 @@ export class Stack {
     this.recordUpstream();
     flush(this.file);
     this.upstream.issuer.stop();
+    const violations = this.upstream.hub.takeUnexpectedViolations();
     await this.upstream.hub.stop();
     await this.db.drop();
+    if (violations.length > 0) throw new Error(describeViolations(violations));
   }
 }
 

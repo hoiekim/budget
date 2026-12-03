@@ -17,8 +17,14 @@
  *   polygon.respond({ ticker: "XPUB", endpoint: "aggs", times: 2 }, polygonAnswer.status(503));
  *   …
  *   expect(urlsOf(polygon.about("XPUB"))).toEqual([…]);
+ *
+ * Polygon's contract (`polygonContract`, checked before anything else
+ * answers): its REST API takes GET only, and every request carries the API
+ * key (an `apiKey` query parameter, or `Authorization: Bearer`). A request
+ * that breaks it gets Polygon's refusal and fails the test as a contract
+ * violation (`hub.ts`).
  */
-import { jsonResponse, type UpstreamHub, type UpstreamRequest } from "./hub";
+import { jsonResponse, type Refusal, type UpstreamHub, type UpstreamRequest } from "./hub";
 
 export const POLYGON_HOST = "api.polygon.io";
 
@@ -105,6 +111,20 @@ export const polygonAnswer = {
       new Response(body, { status: httpStatus, headers: { "Content-Type": contentType } }),
 };
 
+/** What Polygon refuses before it reads a request (see the note above). */
+export const polygonContract = (request: UpstreamRequest): Refusal | undefined => {
+  if (request.method !== "GET") {
+    return { rule: "Polygon's REST API takes GET only", answer: jsonResponse(405, { status: "ERROR", request_id: REQUEST_ID, error: "Method Not Allowed" }) };
+  }
+  if (!request.query.apiKey && !/^Bearer \S+$/.test(request.headers.authorization ?? "")) {
+    return {
+      rule: "the API key (apiKey query parameter or Authorization: Bearer)",
+      answer: jsonResponse(401, { status: "ERROR", request_id: REQUEST_ID, error: "API Key was not provided" }),
+    };
+  }
+  return undefined;
+};
+
 /** When Polygon stamps the daily bar of `date`: the start of the session's day in New York, in milliseconds. */
 export const polygonBarTimestamp = (date: string): number => Date.parse(`${date}T05:00:00Z`);
 
@@ -171,6 +191,7 @@ export class FakePolygon {
   constructor(private readonly hub: UpstreamHub) {
     // By default Polygon carries nothing: a 404 is how it says so, and the
     // servers neither retry nor alarm on one.
+    hub.contract(POLYGON_HOST, polygonContract);
     hub.on(POLYGON_HOST, () => jsonResponse(404, { status: "NOT_FOUND", message: "Ticker not found." }));
     hub.on(POLYGON_HOST, (request) => this.answer(request));
   }
@@ -230,9 +251,6 @@ export class FakePolygon {
   private answer(request: UpstreamRequest): Response | undefined {
     const what = asked(request);
     if (!what) return undefined;
-    if (!request.query.apiKey) {
-      return jsonResponse(401, { status: "ERROR", request_id: REQUEST_ID, error: "API Key was not provided" });
-    }
     const scripted = this.scripted.find(
       (s) => s.remaining > 0 && (s.ticker === undefined || s.ticker === what.ticker) && (s.endpoint === undefined || s.endpoint === what.endpoint),
     );

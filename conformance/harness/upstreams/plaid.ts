@@ -7,10 +7,17 @@
  * Plaid answers them: a JSON body, or on failure HTTP 400 (500 for an API
  * error, 429 for a rate limit) with Plaid's error body.
  *
- * Defaults: every call needs a `PLAID-CLIENT-ID` and a `PLAID-SECRET` header
- * (`INVALID_API_KEYS` otherwise); an access token no item has answers
- * `INVALID_ACCESS_TOKEN`; an unknown institution `INVALID_INSTITUTION`; an
- * unknown public token `INVALID_PUBLIC_TOKEN`; an unknown webhook key id
+ * Plaid's contract (`plaidContract`, checked before anything else answers):
+ * every call is a POST with a JSON body (`Content-Type: application/json`),
+ * carries the client id and secret (the `PLAID-CLIENT-ID` / `PLAID-SECRET`
+ * headers, or `client_id` / `secret` in the body), and has the fields its
+ * endpoint requires (`REQUIRED_FIELDS`). A call that breaks it gets Plaid's
+ * error (`INVALID_BODY`, `INVALID_API_KEYS`, `MISSING_FIELDS`) and fails the
+ * test as a contract violation (`hub.ts`).
+ *
+ * Defaults: an access token no item has answers `INVALID_ACCESS_TOKEN`; an
+ * unknown institution `INVALID_INSTITUTION`; an unknown public token
+ * `INVALID_PUBLIC_TOKEN`; an unknown webhook key id
  * `INVALID_WEBHOOK_VERIFICATION_KEY_ID`. Link tokens are always issued.
  *
  *   const item = stack.upstream.plaid.addItem({ accounts: [plaidAccount({ account_id: "a-1" })] });
@@ -23,7 +30,7 @@
  * An unreachable Plaid (`unreachable()`) drops every connection.
  */
 import crypto from "node:crypto";
-import { jsonResponse, type UpstreamHub, type UpstreamRequest } from "./hub";
+import { jsonResponse, mediaType, type Refusal, type UpstreamHub, type UpstreamRequest } from "./hub";
 
 export const PLAID_PRODUCTION_HOST = "production.plaid.com";
 export const PLAID_DEVELOPMENT_HOST = "development.plaid.com";
@@ -51,6 +58,8 @@ const ERROR_TYPES: Record<string, string> = {
   INVALID_WEBHOOK_VERIFICATION_KEY_ID: "INVALID_INPUT",
   INVALID_FIELD: "INVALID_REQUEST",
   MISSING_FIELDS: "INVALID_REQUEST",
+  INVALID_BODY: "INVALID_REQUEST",
+  NOT_FOUND: "INVALID_REQUEST",
   INSTITUTION_NOT_FOUND: "INVALID_INPUT",
   INSTITUTION_DOWN: "INSTITUTION_ERROR",
   RATE_LIMIT_EXCEEDED: "RATE_LIMIT_EXCEEDED",
@@ -73,6 +82,62 @@ export const plaidErrorBody = (
   request_id: PLAID_REQUEST_ID,
   suggested_action: null,
 });
+
+/**
+ * The fields each endpoint the server calls requires, as Plaid's API
+ * reference lists them (a dotted name is a field of an object). Plaid answers
+ * a call without one `MISSING_FIELDS`. `/link/token/create` also needs
+ * `products`, except in update mode (with an `access_token`).
+ */
+const REQUIRED_FIELDS: Record<string, string[]> = {
+  "/link/token/create": ["client_name", "language", "country_codes", "user", "user.client_user_id"],
+  "/item/public_token/exchange": ["public_token"],
+  "/item/get": ["access_token"],
+  "/item/remove": ["access_token"],
+  "/accounts/get": ["access_token"],
+  "/accounts/balance/get": ["access_token"],
+  "/institutions/get_by_id": ["institution_id", "country_codes"],
+  "/transactions/sync": ["access_token"],
+  "/investments/holdings/get": ["access_token"],
+  "/investments/transactions/get": ["access_token", "start_date", "end_date"],
+  "/webhook_verification_key/get": ["key_id"],
+};
+
+const field = (body: Json, name: string): unknown =>
+  name.split(".").reduce<unknown>((value, key) => (value !== null && typeof value === "object" ? (value as Json)[key] : undefined), body);
+
+const given = (value: unknown): boolean => value !== undefined && value !== null && value !== "";
+
+const plaidRefusal = (rule: string, error_code: string, error_message: string, status = 400): Refusal => ({
+  rule,
+  answer: jsonResponse(status, plaidErrorBody(error_code, { error_message })),
+});
+
+/** What Plaid refuses before it reads a call's meaning (see the note above). */
+export const plaidContract = (request: UpstreamRequest): Refusal | undefined => {
+  // Plaid's API has POST endpoints only.
+  if (request.method !== "POST") return plaidRefusal("Plaid takes POST only", "NOT_FOUND", `${request.method} is not supported`, 404);
+  if (mediaType(request) !== "application/json") {
+    return plaidRefusal("Content-Type: application/json", "INVALID_BODY", "Content-Type header must be application/json");
+  }
+  if (request.json === null || typeof request.json !== "object" || Array.isArray(request.json)) {
+    return plaidRefusal("a JSON object body", "INVALID_BODY", "body could not be parsed as a JSON object");
+  }
+  const body = request.json as Json;
+  if (!given(request.headers["plaid-client-id"]) && !given(body.client_id)) {
+    return plaidRefusal("the client id (PLAID-CLIENT-ID header or client_id)", "INVALID_API_KEYS", "invalid client_id or secret provided");
+  }
+  if (!given(request.headers["plaid-secret"]) && !given(body.secret)) {
+    return plaidRefusal("the secret (PLAID-SECRET header or secret)", "INVALID_API_KEYS", "invalid client_id or secret provided");
+  }
+  const required = [...(REQUIRED_FIELDS[request.path] ?? [])];
+  if (request.path === "/link/token/create" && !given(body.access_token)) required.push("products");
+  const missing = required.filter((name) => !given(field(body, name)));
+  if (missing.length > 0) {
+    return plaidRefusal(`${request.path} requires ${missing.join(", ")}`, "MISSING_FIELDS", `the following required fields are missing: ${missing.join(", ")}`);
+  }
+  return undefined;
+};
 
 /**
  * How a scripted call fails: Plaid's error answer for `error_code` (HTTP 400,
@@ -266,6 +331,7 @@ export class FakePlaid {
   private readonly keys = new Map<string, { jwk: Json; privateKey: crypto.KeyObject }>();
 
   constructor(private readonly hub: UpstreamHub) {
+    hub.contract(PLAID_HOSTS, plaidContract);
     for (const host of PLAID_HOSTS) hub.on(host, (request) => this.answer(request));
   }
 
@@ -451,8 +517,6 @@ export class FakePlaid {
   }
 
   private answer(request: UpstreamRequest): Response | undefined {
-    if (request.method !== "POST") return undefined;
-    if (!request.headers["plaid-client-id"] || !request.headers["plaid-secret"]) return this.error("INVALID_API_KEYS");
     const failed = this.failure(request);
     if (failed) return failed;
 
@@ -527,8 +591,7 @@ export class FakePlaid {
         if (!item) return this.error("INVALID_ACCESS_TOKEN");
         if (![...item.products, ...item.available_products].includes("investments")) return this.error("PRODUCTS_NOT_SUPPORTED");
         if (!item.accounts.some((account) => account.type === "investment")) return this.error("NO_INVESTMENT_ACCOUNTS");
-        const { start_date, end_date } = body as { start_date?: string; end_date?: string };
-        if (typeof start_date !== "string" || typeof end_date !== "string") return this.error("MISSING_FIELDS");
+        const { start_date, end_date } = body as { start_date: string; end_date: string };
         const options = (body.options ?? {}) as { count?: number; offset?: number };
         const count = options.count ?? 100;
         const offset = options.offset ?? 0;

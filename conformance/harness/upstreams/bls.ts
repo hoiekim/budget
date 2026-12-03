@@ -21,9 +21,17 @@
  *   expect(bls.seen().map((r) => r.json)).toEqual([{ seriesid: ["CUUR0000SA0"], startyear: "2025", endyear: "2026" }]);
  *
  * The two versions differ as the real ones do: v1 ignores a registration key
- * and serves at most 10 years a request, v2 serves 20.
+ * and serves at most 10 years a request, v2 serves 20 and needs one.
+ *
+ * The API's contract (`blsContract`, checked before anything else answers):
+ * a request for several series is a POST of a JSON body
+ * (`Content-Type: application/json`) naming them in `seriesid`, with a
+ * `registrationkey` on v2. A request that breaks it gets BLS's refusal, an
+ * HTTP 200 `REQUEST_NOT_PROCESSED`, and fails the test as a contract
+ * violation (`hub.ts`). The years are optional: BLS answers recent ones
+ * without them.
  */
-import { jsonResponse, type UpstreamHub, type UpstreamRequest } from "./hub";
+import { jsonResponse, mediaType, type Refusal, type UpstreamHub, type UpstreamRequest } from "./hub";
 
 export const BLS_HOST = "api.bls.gov";
 
@@ -85,6 +93,23 @@ interface Scripted {
 
 const PATH = /^\/publicAPI\/(v1|v2)\/timeseries\/data\/?$/;
 
+/** What BLS refuses before it reads a request for several series (see the note above). */
+export const blsContract = (request: UpstreamRequest): Refusal | undefined => {
+  const version = PATH.exec(request.path)?.[1];
+  if (!version) return undefined;
+  const refuse = (rule: string, message: string): Refusal => ({ rule, answer: refused("REQUEST_NOT_PROCESSED", [message]) });
+  if (request.method !== "POST") return refuse("several series are asked for with a POST", "No series were requested.");
+  if (mediaType(request) !== "application/json") return refuse("Content-Type: application/json", "The request is not in JSON format.");
+  const body = request.json as { seriesid?: unknown; registrationkey?: unknown } | undefined;
+  if (!body || typeof body !== "object" || !Array.isArray(body.seriesid) || body.seriesid.length === 0) {
+    return refuse("seriesid, a list of series", "No series were requested.");
+  }
+  if (version === "v2" && (typeof body.registrationkey !== "string" || body.registrationkey === "")) {
+    return refuse("v2 needs a registrationkey", "The key:  provided by the User is invalid.");
+  }
+  return undefined;
+};
+
 /** The widest span of years one request is served, per API version. */
 const MAX_YEARS = { v1: 10, v2: 20 } as const;
 
@@ -95,6 +120,7 @@ export class FakeBls {
   private allowance: number | null = null;
 
   constructor(private readonly hub: UpstreamHub) {
+    hub.contract(BLS_HOST, blsContract);
     hub.on(BLS_HOST, (request) => {
       if (request.path.startsWith("/publicAPI/")) return this.answer(request);
       return undefined;
@@ -162,9 +188,7 @@ export class FakeBls {
       return scripted.answer(request);
     }
     const version = PATH.exec(request.path)?.[1] as "v1" | "v2" | undefined;
-    if (!version || request.method !== "POST") {
-      return jsonResponse(200, { status: "REQUEST_SUCCEEDED", message: [], Results: { series: [] } });
-    }
+    if (!version) return jsonResponse(200, { status: "REQUEST_SUCCEEDED", message: [], Results: { series: [] } });
 
     const body = (request.json ?? {}) as { seriesid?: unknown; startyear?: unknown; endyear?: unknown; registrationkey?: unknown };
     if (version === "v2" && this.keys !== null && !(typeof body.registrationkey === "string" && this.keys.has(body.registrationkey))) {
