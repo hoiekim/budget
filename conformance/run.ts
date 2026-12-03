@@ -11,7 +11,8 @@
  *
  * Fixtures are per time zone where the answers differ by zone (`fixtures.ts`):
  * `--update-fixtures` writes the ones for the zone it runs in, so a change
- * that reaches them is written in each zone CI runs:
+ * that reaches them is written in each zone CI runs (another zone's only while
+ * its date is UTC's):
  *
  *   bun conformance/run.ts --update-fixtures && bun conformance/run.ts --tz America/Los_Angeles --update-fixtures
  *
@@ -21,7 +22,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { compareWithFixtures, transcriptsOfRun, updateFixtures } from "./fixtures";
+import { compareWithFixtures, DEFAULT_ZONE, transcriptsOfRun, updateFixtures, zoneDayRefusal } from "./fixtures";
 import { ensureCerts } from "./harness/certs";
 import { REPO_ROOT, TRANSCRIPT_DIR } from "./harness/config";
 
@@ -49,6 +50,15 @@ const filtersTests = args.some((arg) => arg === "-t" || arg.startsWith("--test-n
 if (update && filtersTests) {
   console.error("--update-fixtures writes whole files' fixtures: run it without a test name filter");
   process.exit(2);
+}
+// Another zone's fixtures are written only while its date is UTC's (`fixtures.ts`): say so now, not after the run.
+if (update && tz !== DEFAULT_ZONE) {
+  const now = new Date();
+  const day = { local: now.toLocaleDateString("en-CA", { timeZone: tz }), utc: now.toISOString().slice(0, 10) };
+  if (day.local !== day.utc) {
+    console.error(`--update-fixtures in ${tz} would write nothing: ${zoneDayRefusal(tz, day, "is")}`);
+    process.exit(2);
+  }
 }
 // Without a path or name filter, every test file runs.
 const everyFile = !args.some((arg) => !arg.startsWith("-"));
@@ -111,11 +121,14 @@ if (update) {
   if (failed) {
     console.log("Not written: the tests failed, so this run's answers are not ones to keep.");
   } else {
-    const { written, removed, notes } = updateFixtures(files, { everyFile, zone: tz });
+    const { written, removed, notes, refused } = updateFixtures(files, { everyFile, zone: tz });
     for (const file of written) console.log(`  wrote   ${file}`);
     for (const file of removed) console.log(`  removed ${file}`);
     for (const note of notes) console.log(`  note:   ${note}`);
-    if (written.length + removed.length === 0) console.log("The fixtures already hold this run's answers.");
+    if (refused) {
+      failed = true;
+      console.log(refused);
+    } else if (written.length + removed.length === 0) console.log("The fixtures already hold this run's answers.");
     else console.log(`${written.length} written, ${removed.length} removed. Review the diff: it is a change in what the server answers.`);
   }
 } else if (filtersTests) {

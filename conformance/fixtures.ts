@@ -386,16 +386,40 @@ export const compareWithFixtures = (
 };
 
 /**
+ * A zone's answers are told from UTC's by comparing them with the UTC fixture,
+ * allowing for the days between the two recordings, counted in each one's own
+ * zone. While the zone's date is not UTC's (in Los Angeles, from 4 or 5 pm
+ * until midnight), that allowance includes the zone's own day of difference:
+ * a date the zone names a day apart from UTC, such as the day of an instant
+ * given at UTC midnight, passes for the UTC answer moved with the day. The
+ * zone's fixture would then be removed, or not written, though its answers
+ * differ. So a zone's fixtures are written only from records made while its
+ * date was UTC's.
+ */
+const splitDay = (day: Day) => day.local !== day.utc;
+
+const daysIn = (transcript: Transcript): Day[] =>
+  [transcript.day, ...transcript.requests.map((r) => r.day), ...Object.values(transcript.upstream).flat().map((c) => c.day)].filter(
+    (day): day is Day => day !== undefined,
+  );
+
+/** Why a zone's fixtures are not written while its date is not UTC's, on `day` (`is` now, or `was` then). */
+export const zoneDayRefusal = (zone: string, day: Day, tense: "is" | "was") =>
+  `the date ${tense} ${day.local} in ${zone} and ${day.utc} in UTC. While the two differ, a date ${zone} answers ` +
+  `a day apart from UTC cannot be told from one that moved with the day. Run it again while they are the same.`;
+
+/**
  * Writes the fixtures of `files` from this run's transcripts, for the zone it
  * ran in: in UTC the fixtures under `fixtures/transcripts/`, in another zone
  * its own fixture for each file whose answers there differ from the UTC one
  * (and none for the rest). With `everyFile`, a fixture whose test file is
- * gone is removed too.
+ * gone is removed too. In another zone it writes nothing, and says why in
+ * `refused`, when a record was made while that zone's date was not UTC's.
  */
 export const updateFixtures = (
   files: string[],
   { everyFile, zone }: { everyFile: boolean; zone: string },
-): { written: string[]; removed: string[]; notes: string[] } => {
+): { written: string[]; removed: string[]; notes: string[]; refused?: string } => {
   const written: string[] = [];
   const removed: string[] = [];
   const notes: string[] = [];
@@ -404,6 +428,10 @@ export const updateFixtures = (
     fs.writeFileSync(file, serialize(transcript));
     written.push(shown(file));
   };
+  if (zone !== DEFAULT_ZONE) {
+    const split = files.flatMap((file) => daysIn(read(path.join(TRANSCRIPT_DIR, file)))).find(splitDay);
+    if (split) return { written, removed, notes, refused: `Not written: when this run recorded answers, ${zoneDayRefusal(zone, split, "was")}` };
+  }
   const zoned = new Map(fixtureZones().map((z) => [z, new Set(jsonFiles(fixtureDir(z)))]));
   for (const file of files) {
     const run = read(path.join(TRANSCRIPT_DIR, file));

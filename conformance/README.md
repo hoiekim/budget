@@ -164,7 +164,12 @@ prices for. CI runs the suite in UTC and in America/Los_Angeles, so where a file
 Los Angeles differ from its UTC fixture, that zone has its own fixture under
 `fixtures/transcripts/zones/America/Los_Angeles/`. `--update-fixtures` writes
 those for the zone it runs in, so a change that reaches them is written in
-both zones.
+both zones. It writes a zone's fixtures only while the zone's date is UTC's
+(in Los Angeles, before 4 pm in winter and 5 pm in summer), and refuses
+otherwise: the zone's answers are told from UTC's allowing for the days
+between the two recordings, and while the dates differ those days include
+the zone's own, so a date the zone answers a day apart from UTC would pass
+for one that moved with the day.
 
 ## Pinned behaviours
 
