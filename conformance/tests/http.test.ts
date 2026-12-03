@@ -237,7 +237,6 @@ describe("request bodies", () => {
     const atLimit = await anonymous.request("POST", "/login", {
       rawBody: big(1024 * 1024),
       headers: { "Content-Type": "application/json", "X-Real-IP": "10.5.0.1" },
-      noCompare: true,
     });
     expect(atLimit.status).toBe(200);
     expect(atLimit.json).toEqual({ status: "failed", message: "Request body is required" });

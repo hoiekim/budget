@@ -386,7 +386,7 @@ describe("GET /transactions", () => {
     await seedTransaction(stack, user_id, { transaction_id: "broken-2-raw" });
     await stack.db.query(`UPDATE transactions SET raw = '"text"'::jsonb WHERE transaction_id = 'broken-2-raw'`);
     expect(alarmsFor(route)).toHaveLength(0);
-    // Read outside the recording client: the body is cut off.
+    // Read with `fetch`, as the client reads every body whole: this one is cut off.
     const [url, headers] = [client.url("/transactions"), { Cookie: client.cookieHeader() }];
     const response = await fetch(url, { headers });
     assertFetchedHeaderPolicy(url, { headers }, response);

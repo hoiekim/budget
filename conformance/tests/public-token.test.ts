@@ -329,10 +329,10 @@ describe("provider=plaid", () => {
     });
     const before = stack.upstream.plaid.seen().length;
     // Which of the two syncs (the accounts, the transactions) reaches Plaid first is left open: the
-    // calls are compared as a set. The server runs them at once (`futures::join!` in
+    // calls are compared sorted. The server runs them at once (`futures::join!` in
     // `post_public_token.rs`), and which reaches Plaid first depends on which database read
     // answers first.
-    const result = await stack.upstream.hub.unordered(() => connect(admin, "plaid", { public_token, institution_id: "ins_both" }));
+    const result = await connect(admin, "plaid", { public_token, institution_id: "ins_both" });
     expect(result.json).toEqual({
       status: "success",
       body: {
@@ -366,7 +366,7 @@ describe("provider=plaid", () => {
     const before = stack.upstream.plaid.seen().length;
     // The two syncs reach Plaid in no fixed order (see above). Both read the item before either
     // drops the product, so both ask for investments.
-    const result = await stack.upstream.hub.unordered(() => connect(admin, "plaid", { public_token, institution_id: "ins_unsupported" }));
+    const result = await connect(admin, "plaid", { public_token, institution_id: "ins_unsupported" });
     expect(result.json).toMatchObject({ status: "success", body: { item: { available_products: ["transactions", "investments"] } } });
     expect(stack.upstream.plaid.seen().slice(before).map((call) => call.path).sort()).toEqual([
       "/accounts/get",
@@ -418,8 +418,7 @@ describe("provider=manual", () => {
   test("creates the caller's manual item once, which the sharing group hears", async () => {
     const { client, user } = await createUserClient(stack, "token-manual-solo");
     const [ownTab] = [await tabOf(client)];
-    // The item id is a random one of five hex digits, which the normalization can't mask.
-    const result = await connect(client, "manual", {}, { headers: { "X-Tab-Id": "manual-tab" }, noCompare: true });
+    const result = await connect(client, "manual", {}, { headers: { "X-Tab-Id": "manual-tab" } });
     expect(result.json).toEqual({
       status: "success",
       body: {
@@ -455,7 +454,7 @@ describe("provider=manual", () => {
   test("another member's manual item doesn't stand in for the caller's, nor does the caller's deleted one", async () => {
     await seedItem(stack, partnerId, "manual", { item_id: "token-partner-manual" });
     await seedItem(stack, adminId, "manual", { item_id: "token-admin-deleted-manual", is_deleted: true });
-    const result = await connect(admin, "manual", {}, { noCompare: true });
+    const result = await connect(admin, "manual", {});
     expect(result.json).toMatchObject({ status: "success", body: { item: { user_id: adminId, provider: "manual" } } });
     const own = (await itemsOf(adminId, "manual")).filter((item) => !item.is_deleted);
     expect(own).toHaveLength(1);

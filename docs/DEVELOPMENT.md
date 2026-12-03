@@ -63,8 +63,9 @@ bun run build-client   # Client only (Vite, outputs to build/client/)
 3. Add it to `src/server/src/routes/<domain>/mod.rs`
 4. Define the response type the client reads in `src/client/common/api.ts`
 5. Cover every branch of it in `conformance/tests/` (see
-   `src/server/README.md` and `conformance/README.md`), and write the
-   test file's fixture with `bun conformance/run.ts tests/<file> --update-fixtures`
+   `src/server/README.md` and `conformance/README.md`), asserting the whole
+   body of each answer; give each upstream call it makes its service's rules
+   in that service's fake (`conformance/harness/upstreams/`)
 
 ### Adding a New Component
 
@@ -80,7 +81,7 @@ Schema migrations run automatically on server startup. The migration system comp
 2. Add repository in `src/server/src/server/postgres/repositories/`
 3. Define the schema in the table's definition
 4. Server startup will automatically add any missing columns
-5. Write `conformance/fixtures/schema.json`, the schema the conformance suite expects, with `bun run test:conformance:update-fixtures`, and check its diff is the change you made
+5. Write `conformance/fixtures/schema.json`, the schema the conformance suite expects, with `bun run test:conformance:update-schema`, and check its diff is the change you made
 
 **What's automatic:**
 - Adding new columns to existing tables

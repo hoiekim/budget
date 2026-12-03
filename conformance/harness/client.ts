@@ -8,7 +8,6 @@
  * the request.
  */
 import { assertHeaderPolicy } from "./headers";
-import { nextSeq, record, type HttpRecord } from "./transcript";
 
 export interface RequestOptions {
   headers?: Record<string, string>;
@@ -19,8 +18,6 @@ export interface RequestOptions {
   rawBody?: string | Uint8Array;
   /** Leave the stored cookies out of this request. */
   noCookies?: boolean;
-  /** Keep this exchange out of the transcript, so out of the comparison with the fixtures (its answer is not deterministic). */
-  noCompare?: boolean;
   /**
    * Leave this answer's headers unchecked by the header policy (`headers.ts`),
    * saying why. Only for a test of an answer the policy deliberately does not
@@ -42,20 +39,14 @@ export interface ApiResult<T = unknown> {
   setCookies: string[];
 }
 
-const HEADERS_NOT_COMPARED = new Set(["date", "content-length", "transfer-encoding", "connection", "keep-alive", "server"]);
-
 export class ApiClient {
   readonly cookies = new Map<string, string>();
 
-  constructor(
-    readonly origin: string,
-    private readonly file: string,
-    private readonly stackIndex: number,
-  ) {}
+  constructor(readonly origin: string) {}
 
   /** A client on the same server with no cookies: another browser. */
   fresh(): ApiClient {
-    return new ApiClient(this.origin, this.file, this.stackIndex);
+    return new ApiClient(this.origin);
   }
 
   cookieHeader(): string {
@@ -89,8 +80,6 @@ export class ApiClient {
   }
 
   async request<T = unknown>(method: string, path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
-    const seq = nextSeq(this.file);
-    const sentAt = Date.now();
     const headers: Record<string, string> = { ...options.headers };
     let body: string | Uint8Array | undefined;
     if (options.rawBody !== undefined) body = options.rawBody;
@@ -119,25 +108,6 @@ export class ApiClient {
     }
     const setCookies = response.headers.getSetCookie();
     if (!options.noCookies) this.storeCookies(setCookies);
-
-    if (!options.noCompare) {
-      const recorded: HttpRecord["headers"] = {};
-      response.headers.forEach((value, key) => {
-        if (!HEADERS_NOT_COMPARED.has(key) && key !== "set-cookie") recorded[key] = value;
-      });
-      if (setCookies.length > 0) recorded["set-cookie"] = setCookies;
-      record(this.file, {
-        kind: "http",
-        seq,
-        stack: this.stackIndex,
-        method,
-        path: this.url(path, options.query).slice(this.origin.length),
-        status: response.status,
-        headers: recorded,
-        body: json === undefined ? text.slice(0, 20000) : json,
-        at: sentAt,
-      });
-    }
 
     if (options.skipHeaderPolicy === undefined) {
       const requestHeaders = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));

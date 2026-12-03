@@ -67,7 +67,7 @@ const closedAfterTheIdleTimeout = (silentMs: number) => {
 
 describe("idle connections", () => {
   test("are closed about 10 seconds after the last byte, while the event stream stays open", async () => {
-    const stream = await openEventStream(admin, { noCompare: true });
+    const stream = await openEventStream(admin);
     expect(stream.status).toBe(200);
     await stream.next((block) => block.event === "connected");
 

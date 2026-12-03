@@ -186,8 +186,8 @@ describe("the Plaid fallback", () => {
     const plaid = stack.upstream.plaid.addInstitution("ins_new_2");
     const before = lookups().length;
     // The two lookups start at once (the queue lets four run together), and either can reach Plaid
-    // first: their order is compared as a set.
-    const body = await stack.upstream.hub.unordered(() => resolved("ins_known_2,ins_new_2,ins_unresolvable"));
+    // first: they are compared sorted.
+    const body = await resolved("ins_known_2,ins_new_2,ins_unresolvable");
     expect(body).toEqual([storedJson("ins_known_2", "Known Two"), fetchedJson(plaid)]);
     expect([...lookedUp(before)].sort()).toEqual(["ins_new_2", "ins_unresolvable"]);
     await stack.waitForLog('Failed to get institution data {"institutionId":"ins_unresolvable"}');

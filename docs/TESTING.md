@@ -42,19 +42,22 @@ over HTTP is covered by `conformance/`: one suite that starts a real server
 faked.
 
 ```bash
-bun run test:conformance                  # builds the server, runs the suite, compares with the fixtures
-bun run test:conformance:update-fixtures  # writes the fixtures from the run instead
+bun run test:conformance                # builds the server and runs the suite
+bun run test:conformance:update-schema  # the same, writing the schema snapshot (conformance/fixtures/schema.json)
 ```
 
-Besides its assertions, the suite records everything the server answered and
-every call it made upstream, and compares that with the committed fixtures
-(`conformance/fixtures/transcripts/`), so a change in any field fails it,
-asserted or not. A fixture diff is a change in what the server answers: when
-it is meant, write the fixtures again and commit them with it.
+Its tests assert whole response bodies, what was stored and what the server
+asked its upstreams. Besides those assertions, the harness checks every
+answer's headers against the server's header policy
+(`conformance/harness/headers.ts`), which names every header each kind of
+answer may carry, so one the server stops or starts sending fails, and each fake of an outside service
+refuses, and fails the test for, a request the real service would refuse
+(`conformance/harness/upstreams/`). A field no assertion names is a field
+nothing checks: assert whole bodies.
 
 It needs a local PostgreSQL and is not part of `bun run test`. See
-`conformance/README.md` for how it works, how the fixtures are kept the same
-on any day and in any time zone, and how to write its tests.
+`conformance/README.md` for how it works, how answers are checked, how to add
+a header rule or a fake's rule, and how to write its tests.
 
 ## Writing Tests
 

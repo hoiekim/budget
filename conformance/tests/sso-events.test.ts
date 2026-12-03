@@ -63,8 +63,8 @@ const isSignedIn = async (client: ApiClient): Promise<boolean> =>
 const sessionsOf = (user_id: string) => stack.db.rows("sessions", { user_user_id: user_id });
 
 /** An open event stream of `client`, past its opening blocks. */
-const tab = async (client: ApiClient, options: { noCompare?: boolean } = {}): Promise<EventStream> => {
-  const stream = await openEventStream(client, options);
+const tab = async (client: ApiClient): Promise<EventStream> => {
+  const stream = await openEventStream(client);
   streams.push(stream);
   expect(stream.status).toBe(200);
   await stream.next((block) => block.event === "connected");
@@ -410,8 +410,7 @@ describe("a session that ends with no event delivered here to say so", () => {
     const who = { sub: "usr_watched", username: "watched" };
     const ended = await signedIn(who, "ses_watched_ended");
     const kept = await signedIn(who, "ses_watched_kept");
-    // Kept out of the transcript: how many keepalive comments fit in before the close is a matter of milliseconds.
-    const [endedTab, keptTab] = [await tab(ended.client, { noCompare: true }), await tab(kept.client, { noCompare: true })];
+    const [endedTab, keptTab] = [await tab(ended.client), await tab(kept.client)];
     const opened = Date.now();
     // Deleted behind the server's back, as another copy of the app would on an event delivered to it.
     await stack.db.query("DELETE FROM sessions WHERE session_id = $1", [ended.client.cookies.get("session_id")]);

@@ -27,13 +27,6 @@ const SHED = failed("Too many ticker lookups, try again in a minute.");
 const TICKER_MESSAGE = "Ticker symbol must be 1-16 characters of A-Z, 0-9, '.', '-' or ':'";
 const MINTED_ID = /^[0-9a-f]{5}$/;
 
-/**
- * A security the server mints from a lookup gets a random five-digit id, so
- * an answer that carries one is kept out of the transcript; the
- * test still asserts its shape and what was stored.
- */
-const MINTS_AN_ID: RequestOptions = { noCompare: true };
-
 const detailUrl = (ticker: string) => `GET /v3/reference/tickers/${ticker}?apiKey=${POLYGON_KEY}`;
 const aggsUrl = (ticker: string, day: string) => `GET /v2/aggs/ticker/${ticker}/range/1/day/${day}/${day}?apiKey=${POLYGON_KEY}`;
 const yahooDetailUrl = (ticker: string) => `GET /v8/finance/chart/${ticker}?interval=1d&range=5d`;
@@ -223,13 +216,13 @@ describe("POST /validate-ticker", () => {
     stack.upstream.polygon.setTicker(symbol, { detail: { name: "Polygon Fund", currency_name: "usd" }, bars: [{ date: today, close: 123.45 }] });
 
     // Not saved: answered, nothing stored.
-    const unsaved = await validate(owner.client, { ticker_symbol: symbol.toLowerCase(), save: false }, MINTS_AN_ID);
+    const unsaved = await validate(owner.client, { ticker_symbol: symbol.toLowerCase(), save: false });
     expect(unsaved.json).toEqual({ status: "success", body: { valid: true, security: lookedUp(symbol, "Polygon Fund", "USD", 123.45) } });
     expect(await storedRows(stack, "securities", { ticker_symbol: symbol })).toEqual([]);
     expect(urlsOf(stack.upstream.polygon.about(symbol))).toEqual([detailUrl(symbol), aggsUrl(symbol, today)]);
 
     // Saved by default: the lookup is answered from what Polygon told the first one.
-    const saved = await validate(owner.client, { ticker_symbol: symbol }, MINTS_AN_ID);
+    const saved = await validate(owner.client, { ticker_symbol: symbol });
     expect(saved.json).toEqual({ status: "success", body: { valid: true, security: lookedUp(symbol, "Polygon Fund", "USD", 123.45) } });
     expect(saved.body.security!.security_id).not.toBe(unsaved.body.security!.security_id);
     expect(urlsOf(stack.upstream.polygon.about(symbol))).toEqual([detailUrl(symbol), aggsUrl(symbol, today)]);
@@ -237,7 +230,7 @@ describe("POST /validate-ticker", () => {
     expect(withoutStamps(await storedRow(stack, "securities", security.security_id as string))).toEqual(storedLookup(security));
 
     // From now on the stored row answers, as the API lists securities.
-    const again = await validate(owner.client, { ticker_symbol: symbol }, MINTS_AN_ID);
+    const again = await validate(owner.client, { ticker_symbol: symbol });
     expect(again.json).toEqual({
       status: "success",
       body: { valid: true, security: securityJson({ ...security, close_price_as_of: today }, security as Record<string, unknown>) },
@@ -249,7 +242,7 @@ describe("POST /validate-ticker", () => {
     for (const save of ["false", 0, null, "no", true]) {
       const symbol = ticker("SAVE");
       stack.upstream.polygon.setTicker(symbol, { detail: { name: "Saved", currency_name: "eur" } });
-      const result = await validate(owner.client, { ticker_symbol: symbol, save }, MINTS_AN_ID);
+      const result = await validate(owner.client, { ticker_symbol: symbol, save });
       expect([save, result.json]).toEqual([save, { status: "success", body: { valid: true, security: lookedUp(symbol, "Saved", "EUR", null) } }]);
       expect([save, (await storedRows(stack, "securities", { ticker_symbol: symbol })).length]).toEqual([save, 1]);
     }
@@ -259,7 +252,7 @@ describe("POST /validate-ticker", () => {
     const owner = await person("vt-noprice");
     const symbol = ticker("NOBAR");
     stack.upstream.polygon.setTicker(symbol, { detail: { name: "No Bar Today" }, bars: [{ date: "2020-01-02", close: 1 }] });
-    const result = await validate(owner.client, { ticker_symbol: symbol }, MINTS_AN_ID);
+    const result = await validate(owner.client, { ticker_symbol: symbol });
     expect(result.json).toEqual({ status: "success", body: { valid: true, security: lookedUp(symbol, "No Bar Today", "USD", null) } });
     const today = localDay(new Date());
     expect(urlsOf(stack.upstream.polygon.about(symbol))).toEqual([detailUrl(symbol), aggsUrl(symbol, today)]);
@@ -278,7 +271,7 @@ describe("POST /validate-ticker", () => {
     ];
     for (const [symbol, data, name, currency, close] of cases) {
       stack.upstream.yahoo.setTicker(symbol, data);
-      const result = await validate(owner.client, { ticker_symbol: symbol }, MINTS_AN_ID);
+      const result = await validate(owner.client, { ticker_symbol: symbol });
       expect([symbol, result.json]).toEqual([symbol, { status: "success", body: { valid: true, security: lookedUp(symbol, name || symbol, currency, close) } }]);
       expect(urlsOf(stack.upstream.polygon.about(symbol))).toEqual([detailUrl(symbol), aggsUrl(symbol, today)]);
       expect(urlsOf(stack.upstream.yahoo.about(symbol))).toEqual([yahooDetailUrl(symbol), yahooPriceUrl(symbol, today)]);
@@ -327,8 +320,8 @@ describe("POST /validate-ticker", () => {
     const [wide, coded] = [ticker("WIDE"), ticker("CODED")];
     stack.upstream.polygon.setTicker(wide, { detail: { name: "W".repeat(256), currency_name: "usd" } });
     stack.upstream.polygon.setTicker(coded, { detail: { name: "Coded", currency_name: "dollarsdollars" } });
-    expect((await validate(owner.client, { ticker_symbol: wide }, MINTS_AN_ID)).json).toEqual({ status: "success", body: { valid: true, security: lookedUp(wide, "W".repeat(256), "USD", null) } });
-    expect((await validate(owner.client, { ticker_symbol: coded }, MINTS_AN_ID)).json).toEqual({ status: "success", body: { valid: true, security: lookedUp(coded, "Coded", "DOLLARSDOLLARS", null) } });
+    expect((await validate(owner.client, { ticker_symbol: wide })).json).toEqual({ status: "success", body: { valid: true, security: lookedUp(wide, "W".repeat(256), "USD", null) } });
+    expect((await validate(owner.client, { ticker_symbol: coded })).json).toEqual({ status: "success", body: { valid: true, security: lookedUp(coded, "Coded", "DOLLARSDOLLARS", null) } });
     expect(await storedRows(stack, "securities", { ticker_symbol: wide })).toEqual([]);
     expect(await storedRows(stack, "securities", { ticker_symbol: coded })).toEqual([]);
   });
@@ -365,7 +358,7 @@ describe("POST /validate-ticker", () => {
     stack.upstream.polygon.setTicker(known, { detail: { name: "Known" } });
     // Asking again for a ticker that was not saved spends again, though the answer is remembered.
     for (let i = 0; i < 10; i++) {
-      expect((await validate(owner.client, { ticker_symbol: known, save: false }, MINTS_AN_ID)).json.status).toBe("success");
+      expect((await validate(owner.client, { ticker_symbol: known, save: false })).json.status).toBe("success");
     }
     expect(stack.upstream.polygon.about(known, "detail")).toHaveLength(1);
     expect((await validate(owner.client, { ticker_symbol: known, save: false })).json).toEqual(SHED);
@@ -381,7 +374,7 @@ describe("POST /validate-ticker", () => {
     expect((await owner.client.post("/snapshots/holding", { account_id, ticker_symbol: ticker("HOLD"), quantity: 1 })).json).toEqual(SHED);
     // Someone else has their own.
     const other = await person("vt-budget-other");
-    expect((await validate(other.client, { ticker_symbol: known, save: false }, MINTS_AN_ID)).json.status).toBe("success");
+    expect((await validate(other.client, { ticker_symbol: known, save: false })).json.status).toBe("success");
   });
 });
 
@@ -397,7 +390,7 @@ describe("POST /validate-ticker with Polygon's rate gate on", () => {
     const today = localDay(new Date());
     for (const symbol of [first, second]) gated.upstream.polygon.setTicker(symbol, { detail: { name: symbol }, bars: [{ date: today, close: 9 }] });
     // The detail takes the minute's one slot; the price, which would wait a minute for the next, is skipped.
-    expect((await validate(owner.client, { ticker_symbol: first }, MINTS_AN_ID)).json).toEqual({ status: "success", body: { valid: true, security: lookedUp(first, first, "USD", null) } });
+    expect((await validate(owner.client, { ticker_symbol: first })).json).toEqual({ status: "success", body: { valid: true, security: lookedUp(first, first, "USD", null) } });
     expect(urlsOf(gated.upstream.polygon.about(first))).toEqual([detailUrl(first)]);
     expect(gated.upstream.yahoo.about(first)).toEqual([]);
     const started = Date.now();

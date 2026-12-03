@@ -21,7 +21,7 @@
     "test": "bun test --preload ./scripts/test-preload.ts src",
     "test:coverage": "bun test --preload ./scripts/test-preload.ts --coverage --coverage-reporter=lcov src && bun scripts/check-coverage.ts",
     "test:conformance": "bun conformance/run.ts",
-    "test:conformance:update-fixtures": "bun conformance/run.ts --update-fixtures",
+    "test:conformance:update-schema": "bun conformance/run.ts --update-schema",
     "lint": "bun --bun eslint src scripts vite.config.ts",
     "lint:fix": "bun --bun eslint src scripts vite.config.ts --fix",
     "lint:conformance": "bun --bun eslint conformance",

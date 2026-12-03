@@ -39,8 +39,6 @@ export interface UpstreamRequest {
   form: URLSearchParams;
   /** Milliseconds since the epoch when it arrived. */
   at: number;
-  /** The `unordered` window it arrived in, if any. */
-  unordered?: number;
 }
 
 export type UpstreamHandler = (
@@ -121,8 +119,6 @@ export class UpstreamHub {
   private readonly contracts = new Map<string, ContractCheck[]>();
   private readonly handlers = new Map<string, UpstreamHandler[]>();
   private readonly down = new Set<string>();
-  private windows = 0;
-  private openWindow: number | undefined;
   private readonly sockets = new Set<net.Socket>();
   private readonly tls: ReturnType<typeof Bun.serve>;
   private readonly proxy: net.Server;
@@ -205,7 +201,6 @@ export class UpstreamHub {
       json: parseJson(body),
       form: new URLSearchParams(body),
       at: Date.now(),
-      unordered: this.openWindow,
     };
     this.requests.push(seen);
     if (this.down.has(host)) return new Response(null, { status: 503 });
@@ -281,23 +276,6 @@ export class UpstreamHub {
       const at = list.indexOf(handler);
       if (at !== -1) list.splice(at, 1);
     };
-  }
-
-  /**
-   * Runs `run`, marking the requests that arrive meanwhile as one window whose
-   * order the transcript keeps sorted, so it is compared as a set, per host.
-   * For a request answered with upstream calls the server starts at once
-   * (`futures::join!`), which reach the upstream in no fixed order; every call
-   * must have arrived by the time `run` resolves.
-   */
-  async unordered<T>(run: () => Promise<T>): Promise<T> {
-    this.windows += 1;
-    this.openWindow = this.windows;
-    try {
-      return await run();
-    } finally {
-      this.openWindow = undefined;
-    }
   }
 
   /** Makes `host` unreachable (connections are dropped) until set back. */

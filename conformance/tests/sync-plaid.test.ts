@@ -49,7 +49,7 @@ beforeAll(async () => {
   stack = await startStack();
   adminId = await stack.userId("admin");
   ({ kid } = stack.upstream.plaid.addWebhookKey("sync-plaid-key"));
-  // The cash security every inferred cash holding is of, with a fixed id the transcript can name.
+  // The cash security every inferred cash holding is of, with a fixed id the tests can name.
   await seedSecurity(stack, "sync-usd-cash", { ticker_symbol: "USD", name: "US Dollar Cash", type: "cash", close_price: "1" });
 });
 afterAll(() => stack.stop());

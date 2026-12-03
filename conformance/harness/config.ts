@@ -26,16 +26,8 @@ export const POSTGRES = {
 /** Echo the server's output while tests run. */
 export const VERBOSE = process.env.CONFORMANCE_VERBOSE === "1";
 
-/** Where a run writes its transcripts, one file per test file. */
-export const TRANSCRIPT_DIR = process.env.CONFORMANCE_TRANSCRIPT_DIR
-  ? path.resolve(process.env.CONFORMANCE_TRANSCRIPT_DIR)
-  : path.join(REPO_ROOT, "conformance", ".transcripts");
-
-/** The committed answers runs are compared with (`fixtures/transcripts/`) and the schema (`fixtures/schema.json`). */
-export const FIXTURE_DIR = path.join(REPO_ROOT, "conformance", "fixtures");
-
-/** Set by `run.ts --update-fixtures`: the fixtures are written from this run instead of compared with it. */
-export const UPDATE_FIXTURES = process.env.CONFORMANCE_UPDATE_FIXTURES === "1";
+/** Set by `run.ts --update-schema`: `tests/schema.test.ts` writes `fixtures/schema.json` from this run. */
+export const UPDATE_SCHEMA = process.env.CONFORMANCE_UPDATE_SCHEMA === "1";
 
 export const ADMIN_PASSWORD = "conformance-admin-pw";
 export const DEMO_PASSWORD = "conformance-demo-pw";

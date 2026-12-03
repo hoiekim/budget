@@ -4,7 +4,7 @@
  * `fixtures/schema.json`. After a deliberate schema change, write it again,
  * in the same commit, with
  *
- *   bun conformance/run.ts tests/schema.test.ts --update-fixtures
+ *   bun conformance/run.ts tests/schema.test.ts --update-schema
  *
  * The fixture holds the catalogs' own wording of types, defaults and
  * constraints, as PostgreSQL 16 (the version `docker-compose.yml` runs) gives
@@ -13,7 +13,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { REPO_ROOT, UPDATE_FIXTURES, startStack, type Stack } from "../harness";
+import { REPO_ROOT, UPDATE_SCHEMA, startStack, type Stack } from "../harness";
 
 const FIXTURE = path.join(REPO_ROOT, "conformance", "fixtures", "schema.json");
 
@@ -78,7 +78,7 @@ let expected: Schema;
 beforeAll(async () => {
   stack = await startStack();
   actual = await readSchema(stack);
-  if (UPDATE_FIXTURES) fs.writeFileSync(FIXTURE, `${JSON.stringify(actual, null, 2)}\n`);
+  if (UPDATE_SCHEMA) fs.writeFileSync(FIXTURE, `${JSON.stringify(actual, null, 2)}\n`);
   expected = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 });
 afterAll(() => stack?.stop());

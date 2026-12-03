@@ -108,15 +108,17 @@ derived from a request, the database or an upstream answer.
 
 Pure logic gets unit tests beside it (`#[cfg(test)]`). Everything reachable
 over HTTP is covered by `conformance/` instead: see `conformance/README.md`.
-Its fixtures (`conformance/fixtures/transcripts/`) hold every answer the
-server gave the suite, so a change in what it answers shows as a fixture
-diff, which is written with `bun run test:conformance:update-fixtures` and
-reviewed as a behaviour change.
+Its tests assert whole answers; the harness also checks every answer's
+headers against the server's header policy (`conformance/harness/headers.ts`),
+which names every header each kind of answer may carry, and its fakes of the outside services refuse, and fail the test for, any
+request the real service would refuse. So a change in what the server answers
+or sends fails a test, and a change to the header policy is made in that file,
+on purpose, with the server change that needs it.
 
 ## Where it differs from the TypeScript server
 
 Everything the conformance suite exercises answered the same on both servers
-while they ran side by side, and the suite's fixtures are those answers. The
+while they ran side by side, and the suite's tests pin those answers. The
 differences below were known and left in place. Each is either something
 Rust's types or libraries cannot express, or a quirk of Bun's runtime rather
 than of the TypeScript.
@@ -153,7 +155,7 @@ than of the TypeScript.
   detail and price lookups of `POST /validate-ticker`, and the Plaid calls
   of an item's sync (`plaid::util::in_call_order`). Bun's own order was
   fixed in the first case and racy in the second; this server's is fixed in
-  both, and the conformance fixtures pin it. Only latency differs.
+  both, and the conformance tests pin it. Only latency differs.
 - **When one of two concurrent branches fails.** `Promise.all` rejects at
   the first failure and leaves the other branch running in the background;
   Rust waits for both and reports the first failure in branch order. The
