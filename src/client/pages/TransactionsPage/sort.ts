@@ -18,7 +18,7 @@ import type {
   TransactionHeaders,
   TransactionsPageType,
 } from "client/components";
-import { LocalDate, movesShares } from "client/common";
+import { LocalDate, matchesSearch, movesShares } from "client/common";
 
 export type TransactionRow = Transaction | SplitTransaction | InvestmentTransaction;
 export type TransactionHeaderSet = TransactionHeaders & InvestmentTransactionHeaders;
@@ -26,9 +26,9 @@ export type TransactionSortKey = keyof TransactionHeaderSet;
 
 /**
  * Lookup tables the ordering pipeline resolves a row's display values
- * against. Column sorting and search scoring both rank rows by what the
+ * against. Column sorting and search matching both read what the
  * row *renders* (the account's custom name, the budget's name) rather
- * than by the foreign key it stores, so both read from the same set.
+ * than the foreign key it stores, so both read from the same set.
  */
 export interface OrderingContext {
   accounts: AccountDictionary;
@@ -152,7 +152,7 @@ export const formatSortValue = (
  * `SplitTransaction` through its parent's name / merchant name, plus —
  * for all three — the account, institution and label names the row's
  * account context resolves to. Some of those (budget, section,
- * category) are not rendered on every row type, so a query can re-rank
+ * category) are not rendered on every row type, so a query can match
  * a row through text the user cannot see on it; that is pre-existing
  * for whole transactions and is kept uniform here rather than made
  * type-specific.
@@ -206,18 +206,22 @@ const baseOrderKey = (e: TransactionRow): string =>
   e instanceof InvestmentTransaction ? e.id : e.transaction_id;
 
 /**
+ * Whether a search query matches the row, against the text its search
+ * pool resolves to.
+ */
+export const matchesRowSearch = (searchValue: string, row: TransactionRow, ctx: OrderingContext) =>
+  matchesSearch(searchValue, getSearchPool(row, ctx).join(" "));
+
+/**
  * The whole ordering tail of the transactions list: base order, then
- * the user's column sort, then the search re-rank. Shared by the
- * investment and cash branches of `filteredAndSorted`, so the header's
- * sort buttons and its `date descending` default order rows the same
- * way in both.
+ * the user's column sort. Shared by the investment and cash branches of
+ * `filteredAndSorted`, so the header's sort buttons and its
+ * `date descending` default order rows the same way in both.
  */
 export const orderRows = (
   rows: TransactionRow[],
   sortings: Sorter<TransactionHeaderSet>["sortings"],
   ctx: OrderingContext,
-  hit: (searchValue: string, row: TransactionRow) => number,
-  searchValue: string,
 ): TransactionRow[] => {
   const based = [...rows].sort((a, b) => {
     const keyA = baseOrderKey(a);
@@ -225,18 +229,5 @@ export const orderRows = (
     return keyA > keyB ? 1 : keyA === keyB ? 0 : -1;
   });
 
-  const sorted = applySortings(based, sortings, (e, key) => formatSortValue(e, key, ctx));
-
-  if (!searchValue) return sorted;
-
-  const scores = new Map<TransactionRow, number>();
-  for (const row of sorted) scores.set(row, hit(searchValue, row));
-
-  return sorted.sort((a, b) => {
-    const hitA = scores.get(a)!;
-    const hitB = scores.get(b)!;
-    if (hitA < hitB) return 1;
-    if (hitA > hitB) return -1;
-    return 0;
-  });
+  return applySortings(based, sortings, (e, key) => formatSortValue(e, key, ctx));
 };
