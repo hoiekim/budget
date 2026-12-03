@@ -1072,14 +1072,16 @@ describe("GET /daily-closes without a Polygon API key", () => {
 describe("GET /daily-closes with the rate gates on", () => {
   let stack: Stack;
   beforeAll(async () => {
-    // A server start refreshes the benchmark's price, which would spend slots
-    // of the gates under test. So the first start, gates off, finds the
-    // benchmark on Polygon and stores its closes; the restart that turns the
-    // gates on then has nothing to refresh, and every slot is the tests'.
+    // A server start refreshes the benchmarks' prices, which would spend
+    // slots of the gates under test. So the first start, gates off, finds the
+    // benchmarks on Polygon and stores their closes; the restart that turns
+    // the gates on then has nothing to refresh, and every slot is the tests'.
     stack = await startStack({
       beforeStart: ({ upstream }) => {
         const recent = Array.from({ length: 10 }, (_, i) => new Date(Date.now() - (i + 1) * DAY_MS).toISOString().slice(0, 10));
-        upstream.polygon.setTicker("VOO", { bars: recent.map((date) => ({ date, close: 600 })) });
+        for (const ticker of ["VOO", "SPY", "QQQ", "VTI", "AGG"]) {
+          upstream.polygon.setTicker(ticker, { bars: recent.map((date) => ({ date, close: 600 })) });
+        }
       },
     });
     const { polygon, yahoo } = stack.upstream;
