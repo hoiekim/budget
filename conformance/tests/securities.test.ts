@@ -382,8 +382,16 @@ describe("POST /validate-ticker with Polygon's rate gate on", () => {
   test("answers without a price when the price would wait, and refuses when the detail would", async () => {
     const gated = await startStack();
     stacks.push(gated);
-    // A fresh benchmark price, so the refresh at the next start spends no slot of the gate.
-    await seedSnapshot(gated, { snapshot_id: "benchmark-VOO-fresh", snapshot_type: "security", snapshot_date: new Date().toISOString(), security_id: "benchmark-VOO", close_price: 1 });
+    // A fresh price for every benchmark, so the refresh at the next start spends no slot of the gate.
+    for (const ticker of ["VOO", "SPY", "QQQ", "VTI", "AGG"]) {
+      await seedSnapshot(gated, {
+        snapshot_id: `benchmark-${ticker}-fresh`,
+        snapshot_type: "security",
+        snapshot_date: new Date().toISOString(),
+        security_id: `benchmark-${ticker}`,
+        close_price: 1,
+      });
+    }
     await gated.restart({ POLYGON_RATE_LIMIT_PER_MIN: "1" });
     const owner = await person("vt-gated", gated);
     const [first, second] = [ticker("GATEA"), ticker("GATEB")];
