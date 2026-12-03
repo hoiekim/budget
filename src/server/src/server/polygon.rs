@@ -1647,7 +1647,8 @@ pub(crate) mod tests {
 
     #[test]
     fn json_errors_read_like_javascriptcore() {
-        // Each message as JavaScriptCore's `JSON.parse(text)` words it.
+        // Each message as JavaScriptCore's `JSON.parse(text)` words it,
+        // recorded from Bun 1.4.4's build (oven-sh/WebKit).
         let cases: &[(&str, &str)] = &[
             (" ", "Unexpected EOF"),
             ("<html><body>502</body></html>", "Unrecognized token '<'"),

@@ -363,8 +363,6 @@ fn deadpool() -> &'static DeadPool {
             config.password(password);
         }
         let manager = Manager::from_config(config, NoTls, ManagerConfig { recycling_method: RecyclingMethod::Fast });
-        // The conformance suite sizes Postgres's `max_connections` for 20 per
-        // server (conformance/README.md).
         DeadPool::builder(manager).max_size(20).build().expect("the connection pool has valid settings")
     })
 }

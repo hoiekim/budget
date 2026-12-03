@@ -885,11 +885,12 @@ impl JsDate {
 // Date.parse
 // ---------------------------------------------------------------------------
 //
-// JavaScriptCore here does not parse dates with WTF's `parseES5Date` and
-// `parseDate`: `Options::useV8DateParser` is on, so `DateCache::parseDate`
-// (`Source/JavaScriptCore/runtime/JSDateMath.cpp` in oven-sh/WebKit) hands the
-// text to a port of V8's date parser (`JSDateMath-v8.cpp`, from V8's
-// `src/date/dateparser*`). What follows ports both, step for step, so the
+// The expected values below were recorded from `Date.parse` in Bun 1.4.4's
+// JavaScriptCore (oven-sh/WebKit), which does not parse dates with WTF's
+// `parseES5Date` and `parseDate`: `Options::useV8DateParser` is on, so
+// `DateCache::parseDate` (`Source/JavaScriptCore/runtime/JSDateMath.cpp`)
+// hands the text to a port of V8's date parser (`JSDateMath-v8.cpp`, from
+// V8's `src/date/dateparser*`). What follows ports both, step for step, so the
 // quirks come along: a lone number is a month (`"12"` is 2001-12-01), the
 // default year is 2001 (`"Dec 25"`), any word before the first number is
 // skipped, digits past the ninth are dropped, NUL ends the text.
@@ -1794,9 +1795,11 @@ mod tests {
         a == b || (a.is_nan() && b.is_nan())
     }
 
-    // Expected values from JavaScriptCore's `Date.parse`, as described above.
+    // Expected values from `Date.parse` in Bun 1.4.4's JavaScriptCore
+    // (oven-sh/WebKit, with V8's date parser), as described above. Stock
+    // JavaScriptCore reads the legacy forms differently.
     #[test]
-    fn parses_the_ecmascript_format_like_javascriptcore() {
+    fn parses_the_ecmascript_format_as_recorded() {
         assert_eq!(date_parse("2024-01-05T10:11:12.5Z"), 1_704_449_472_500.0);
         assert_eq!(date_parse("2024-01-05t10:11:12z"), 1_704_449_472_000.0);
         assert_eq!(date_parse("2024-01-05T10:11Z"), 1_704_449_460_000.0);
@@ -1821,7 +1824,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_the_legacy_forms_like_javascriptcore() {
+    fn parses_the_legacy_forms_as_recorded() {
         assert_eq!(date_parse("Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)"), 0.0);
         assert_eq!(date_parse("Fri, 05 Jan 2024 10:11:12 GMT+0530"), 1_704_429_672_000.0);
         assert_eq!(date_parse("Fri, 05 Jan 2024 10:11:12 UTC+05:30"), 1_704_429_672_000.0);
@@ -1862,7 +1865,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_white_space_and_nul_like_javascriptcore() {
+    fn reads_white_space_and_nul_as_recorded() {
         // A no-break space is a space; a vertical tab only in a string with a character past Latin-1.
         assert_eq!(date_parse("Jan\u{a0}5\u{a0}2024 GMT"), 1_704_412_800_000.0);
         assert!(date_parse("Jan 5 2024 10:20:30\u{b}GMT").is_nan());
@@ -1872,7 +1875,7 @@ mod tests {
     }
 
     #[test]
-    fn fills_in_missing_fields_like_javascriptcore() {
+    fn fills_in_missing_fields_as_recorded() {
         // Each pair is read in the same (local) time zone, so they agree in any zone.
         let pairs = [
             ("0", "2000-01-01T00:00:00"),
