@@ -27,16 +27,14 @@ reads.
 | The part of `src/client/common/…` the server uses | `src/common/…` |
 | JavaScript value semantics | `src/js.rs` |
 
-The crate is a port of the TypeScript (Bun) server the app ran before, made
-module for module: file and function names are the snake_case of the
-TypeScript ones. That server is in the repository's history; comments that
-compare with "the TypeScript" name what it did.
+`src/common/…` mirrors `src/client/common/…`: where its comments say "the
+TypeScript", they mean the client's copy.
 
 ## Conventions
 
-These keep the API's answers the TypeScript server's on edge cases, not only
-on the happy path: the client and the stored data depend on them. A change
-that reads more idiomatic but answers differently is a bug.
+These keep the API's answers as they are on edge cases, not only on the
+happy path: the client and the stored data depend on them. A change that
+reads more idiomatic but answers differently is a bug.
 
 **JSON stays dynamic.** Request bodies, database rows and responses are
 `serde_json::Value` (`js::Json`, objects as `js::Obj` in insertion order). A
@@ -57,12 +55,11 @@ the text is stored, hashed or compared. `js::to_fixed`, `js::math_round`,
 (`TZ`), `get_utc_*` are UTC; `JsDate::from_local(y, m, d, …)` is
 `new Date(y, m, d, …)`. `common::date` has `local_date` (`new LocalDate`),
 `get_date_string`, `get_squashed_date_string`, `get_date_time_string`. Never
-reach for `chrono` directly in ported logic.
+reach for `chrono` directly where JavaScript's date semantics show.
 
 **Database values are JSON values.** `pool().query(sql, &[json!(…)])` binds
-JSON values the way the TypeScript server's Bun driver did (see the header of
-`server/postgres/client.rs`): numbers and booleans go typed, everything else
-untyped. Pass a `Date` as its ISO string (`date.to_json()`), an array as
+JSON values as the header of `server/postgres/client.rs` describes: numbers
+and booleans go typed, everything else untyped. Pass a `Date` as its ISO string (`date.to_json()`), an array as
 a JSON array, an object as a JSON object. Rows come back as `Obj`:
 `NUMERIC`/`BIGINT` as numbers, `DATE` as `YYYY-MM-DD`, `TIMESTAMPTZ` as an ISO
 string, json parsed.
@@ -115,33 +112,29 @@ request the real service would refuse. So a change in what the server answers
 or sends fails a test, and a change to the header policy is made in that file,
 on purpose, with the server change that needs it.
 
-## Where it differs from the TypeScript server
+## Edges left as they are
 
-Everything the conformance suite exercises answered the same on both servers
-while they ran side by side, and the suite's tests pin those answers. The
-differences below were known and left in place. Each is either something
-Rust's types or libraries cannot express, or a quirk of Bun's runtime rather
-than of the TypeScript.
+The conformance suite's tests pin what the server answers. These edges of
+its behaviour are known and left in place.
 
-- **Numbers past the double range in a request body** (`1e999`). Bun's
-  `JSON.parse` reads them as `Infinity`; `serde_json::Value` cannot hold a
-  non-finite number, so Rust treats the whole body as unreadable, as if none
-  was sent. Matching it would need a JavaScript value type in place of
-  `serde_json::Value`.
-- **An unreachable Plaid host.** Bun's axios, sent through an HTTPS proxy,
-  never settles, and the request hangs until Bun's idle timeout resets the
-  connection. Rust answers 500 and alarms at once.
-- **Wording of transport and parse errors** from upstream calls (reqwest
-  against axios or `fetch`, JSON parse errors, `TypeError`s for malformed
-  answers) is close to Bun's, not identical. It shows in logs and alarm text,
-  and in an item's `last_sync_error` after a failed sync, which is stored and
-  answered with the item by `GET /accounts` (the client does not show it).
+- **Numbers past the double range in a request body** (`1e999`).
+  `serde_json::Value` cannot hold a non-finite number, so the server treats
+  the whole body as unreadable, as if none was sent. Reading them as
+  `Infinity`, as JavaScript's `JSON.parse` does, would need a JavaScript
+  value type in place of `serde_json::Value`.
+- **An unreachable Plaid host** is answered with a 500 and an alarm at once.
+- **Wording of transport and parse errors** from upstream calls (reqwest's
+  transport errors, JSON parse errors, `TypeError`s for malformed answers)
+  is close to what axios and `fetch` say in JavaScript, not identical. It
+  shows in logs and alarm text, and in an item's `last_sync_error` after a
+  failed sync, which is stored and answered with the item by
+  `GET /accounts` (the client does not show it).
 - **Plaid webhook signatures** are verified for ES256 (P-256) only, the one
-  algorithm Plaid signs with; `jose` would also accept others.
-- **Time-zone data.** Rust reads the system tz database, Bun the copy inside
-  its ICU. Where the two versions disagree, local times differ too: for
-  example Europe/Dublin in 1925, Asia/Tehran in 1979, and Africa/Casablanca's
-  predicted changes from 2027.
+  algorithm Plaid signs with.
+- **Time-zone data.** Local times follow the system tz database, which can
+  disagree with a JavaScript engine's own copy: for example Europe/Dublin in
+  1925, Asia/Tehran in 1979, and Africa/Casablanca's predicted changes from
+  2027.
 - **Date text with a vertical tab and non-ASCII Latin-1 characters.**
   JavaScriptCore turns the vertical tab into a space only in strings it keeps
   as 16-bit, which depends on where the string came from; Rust treats such
@@ -150,38 +143,24 @@ than of the TypeScript.
   the address of an invitation to share data is lower-cased and checked for
   white space, with Rust's Unicode tables, which can disagree with
   JavaScriptCore's for characters added in recent Unicode versions.
-- **Concurrent upstream calls.** Where the TypeScript runs calls with
-  `Promise.all`, Rust sends them one at a time in Bun's usual order: the
+- **Concurrent upstream calls** go out one at a time, in a fixed order: the
   detail and price lookups of `POST /validate-ticker`, and the Plaid calls
-  of an item's sync (`plaid::util::in_call_order`). Bun's own order was
-  fixed in the first case and racy in the second; this server's is fixed in
-  both, and the conformance tests pin it (`expectPhases` in
-  `sync-plaid.test.ts`). Only latency differs.
-- **When one of two concurrent branches fails.** `Promise.all` rejects at
-  the first failure and leaves the other branch running in the background;
-  Rust waits for both and reports the first failure in branch order. The
-  upstream calls and database writes come out the same; the timing of the
-  answer and of log lines does not.
-- **`undefined` in log context.** Bun's logger prints a context of only
-  undefined values as `{}`; Rust has no `undefined` and prints nothing. It
+  of an item's sync (`plaid::util::in_call_order`). The conformance tests
+  pin the order (`expectPhases` in `sync-plaid.test.ts`).
+- **When one of two concurrent branches fails**, the server waits for both
+  and reports the first failure in branch order.
+- **A log context of only `undefined` values** is left out of the line. It
   shows on one webhook log line, for a body without an `item_id`.
-- **One posture.** The TypeScript server took a production mode from the
-  environment, and outside it sent the session cookie without `Secure`, sent
-  no `Strict-Transport-Security`, and logged coloured text. This one always
-  runs as that server did in production.
-- **Error stacks in logs.** A logged error's `stack` lists the Rust functions
-  it passed through, not TypeScript files, and its `message` includes the
-  context Rust adds on the way up (`outer: inner`). Its `name` is the
-  TypeScript error class where Rust has a matching error type (`AxiosError`
+- **Errors in logs.** A logged error's `stack` lists the Rust functions it
+  passed through, and its `message` includes the context added on the way
+  up (`outer: inner`). Its `name` is fixed by the kind of error (`AxiosError`
   for Plaid, `error` for one Postgres reported, `ModelValidationError`, the
   identity provider's errors), and `Error` otherwise.
-- **When an idle connection closes.** Both close a connection 10 seconds after
-  its last byte (90 for an event stream). Bun checks its deadlines on a coarse
-  timer and closes up to about 4 seconds later.
-- **Shutdown.** On `SIGTERM` both stop taking connections. Rust then waits up
-  to 10 seconds for the requests it is still handling before closing the
-  database pool. Bun closes the pool once no query is running and exits, so a
-  request waiting on an upstream between two writes stops there.
+- **Idle connections** close 10 seconds after their last byte (90 for an
+  event stream).
+- **Shutdown.** On `SIGTERM` the server stops taking connections, then waits
+  up to 10 seconds for the requests it is still handling before closing the
+  database pool.
 
 ## Running it in production
 
