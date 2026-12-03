@@ -94,6 +94,8 @@ const accountJson = (row: StoredRow): Record<string, unknown> => {
       useTransactions: row.graph_options_use_transactions,
     },
   };
+  // Absent until the account picks a benchmark.
+  if (row.benchmark) json.benchmark = row.benchmark;
   const mappings = row.plan_fund_mappings as Record<string, { security_id: unknown; restated: unknown }> | null;
   if (mappings) {
     json.plan_fund_mappings = Object.entries(mappings).map(([investment, m]) => ({ investment, security_id: m.security_id, restated: m.restated }));
@@ -402,6 +404,7 @@ describe("GET /new-account", () => {
       graph_options_use_snapshots: true,
       graph_options_use_holding_snapshots: true,
       graph_options_use_transactions: true,
+      benchmark: null,
       plan_fund_mappings: null,
       raw: null,
       updated: expect.any(String),
@@ -508,6 +511,7 @@ describe("POST /account", () => {
       { path: "graphOptions.useSnapshots", kind: "boolean" },
       { path: "graphOptions.useHoldingSnapshots", kind: "boolean" },
       { path: "graphOptions.useTransactions", kind: "boolean" },
+      { path: "benchmark", kind: "string", maxLength: 10 },
     ];
     const WRONG: Record<Kind, unknown[]> = {
       string: [5, 0, true, {}, [], ["text"]],
@@ -599,6 +603,7 @@ describe("POST /account", () => {
       label: { budget_id: null },
       balances: { available: null, current: null, limit: null, iso_currency_code: null },
       graphOptions: { useSnapshots: null, useHoldingSnapshots: null, useTransactions: null },
+      benchmark: null,
     };
     expect((await post(nulls)).json).toEqual({ status: "success", body: { account_id } });
     const row = await stored(account_id);
@@ -617,6 +622,7 @@ describe("POST /account", () => {
       graph_options_use_snapshots: null,
       graph_options_use_holding_snapshots: null,
       graph_options_use_transactions: null,
+      benchmark: null,
     });
     // Archived and holding snapshots read as their defaults when null.
     expect((await listed(admin)).accounts.find((account) => account.account_id === account_id)).toEqual(accountJson(row));
@@ -687,6 +693,26 @@ describe("POST /account", () => {
       hide: false,
       archived: true,
     });
+  });
+
+  test("stores a benchmark from the list, lists it back, and refuses any other", async () => {
+    const account_id = await freshAccount({ account_id: "post-benchmark" });
+    const listedAccount = async () => (await listed(admin)).accounts.find((account) => account.account_id === account_id);
+    // Unset until picked, and then absent from the account's JSON.
+    expect((await stored(account_id)).benchmark).toBeNull();
+    expect(await listedAccount()).not.toHaveProperty("benchmark");
+
+    for (const benchmark of ["VOO", "SPY", "QQQ", "VTI", "AGG"]) {
+      expect((await post({ account_id, benchmark })).json).toEqual({ status: "success", body: { account_id } });
+      expect((await stored(account_id)).benchmark).toBe(benchmark);
+      expect(await listedAccount()).toEqual(accountJson(await stored(account_id)));
+    }
+
+    for (const benchmark of ["XYZ", "voo", "", "SPY "]) {
+      const result = await post({ account_id, benchmark });
+      expect([benchmark, result.json]).toEqual([benchmark, failed("benchmark must be one of VOO, SPY, QQQ, VTI, AGG.")]);
+    }
+    expect((await stored(account_id)).benchmark).toBe("AGG");
   });
 
   test("stores a custom name of any length or script, and an empty one", async () => {

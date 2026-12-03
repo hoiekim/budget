@@ -46,10 +46,13 @@ pub const BUDGET_NAME_REQUIRED_MESSAGE: &str = "Budget name cannot be empty.";
 pub const SECTION_NAME_REQUIRED_MESSAGE: &str = "Section name cannot be empty.";
 pub const CATEGORY_NAME_REQUIRED_MESSAGE: &str = "Category name cannot be empty.";
 
-/// The index fund the Investment Performance widget compares returns against.
+/// The index fund the Investment Performance widget compares an account against until it picks one.
 pub const BENCHMARK_TICKER: &str = "VOO";
 
-/// The last row of the benchmark's static daily history (`voo_price_history.csv`).
+/// The index funds an account can compare its returns against.
+pub const BENCHMARK_TICKERS: [&str; 5] = ["VOO", "SPY", "QQQ", "VTI", "AGG"];
+
+/// The last row of every benchmark's static daily history (`<ticker>_price_history.csv`).
 pub const BENCHMARK_HISTORY_THROUGH: &str = "2026-10-13";
 
 /// The query parameter that brings a failed single sign-on back to the sign-in page.

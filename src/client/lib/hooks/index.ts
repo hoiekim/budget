@@ -8,7 +8,7 @@ export * from "./recurrings";
 export * from "./sharing";
 export * from "./sorter";
 export * from "./reorder";
-export * from "./useVooHistory";
+export * from "./useBenchmarkHistory";
 export * from "./useBudgetCategorySelect";
 export * from "./useTransactionEntry";
 export * from "./useMultiSelectQueryFilter";

@@ -29,6 +29,7 @@ pub static TABLE: Table = Table {
         Column::boolean("graph_options_use_snapshots").default_bool(true),
         Column::boolean("graph_options_use_holding_snapshots").default_bool(true),
         Column::boolean("graph_options_use_transactions").default_bool(true),
+        Column::varchar("benchmark", 10),
         Column::json("plan_fund_mappings"),
         Column::json("raw"),
         Column::timestamp("updated").default_now(),
@@ -56,6 +57,8 @@ pub static TABLE: Table = Table {
         ("graph_options_use_snapshots", Check::NullableBoolean),
         ("graph_options_use_holding_snapshots", Check::NullableBoolean),
         ("graph_options_use_transactions", Check::NullableBoolean),
+        // Added after the table had rows; a row read before the migration has no such key.
+        ("benchmark", Check::OptionalNullableString),
         // Keyed by the statement's fund name; an object rather than an array so the driver writes it as JSON.
         ("plan_fund_mappings", Check::OptionalNullableObject),
         ("raw", Check::NullableObject),
@@ -105,7 +108,8 @@ pub fn to_json(row: &Row) -> Json {
                 .opt("useSnapshots", row.get("graph_options_use_snapshots"))
                 .set("useHoldingSnapshots", nullish_or(row.get("graph_options_use_holding_snapshots"), true))
                 .opt("useTransactions", row.get("graph_options_use_transactions")),
-        );
+        )
+        .opt("benchmark", truthy_only(row.get("benchmark")));
     if let Some(mappings) = truthy_only(row.get("plan_fund_mappings")) {
         let list: Vec<Json> = entries(mappings)
             .into_iter()
@@ -147,6 +151,7 @@ pub fn from_json(a: &Obj, user_id: &str) -> QueryData {
         .opt("graph_options_use_snapshots", prop(graph_options, "useSnapshots"))
         .opt("graph_options_use_holding_snapshots", prop(graph_options, "useHoldingSnapshots"))
         .opt("graph_options_use_transactions", prop(graph_options, "useTransactions"))
+        .opt("benchmark", a.get("benchmark"))
         .set(
             "raw",
             rest(
@@ -157,6 +162,7 @@ pub fn from_json(a: &Obj, user_id: &str) -> QueryData {
                     "archived",
                     "label",
                     "graphOptions",
+                    "benchmark",
                     // Written only by the plan-statement import, straight to the column.
                     "plan_fund_mappings",
                 ],
@@ -192,6 +198,7 @@ mod tests {
             "graph_options_use_snapshots": true,
             "graph_options_use_holding_snapshots": true,
             "graph_options_use_transactions": false,
+            "benchmark": null,
             "plan_fund_mappings": null,
             "raw": { "account_id": "acc-checking", "mask": "0000" },
             "updated": "2026-06-01T00:00:00.000Z",
@@ -204,15 +211,27 @@ mod tests {
         let validated = TABLE.validate(obj(row())).unwrap();
         assert_eq!(validated.len(), TABLE.checks.len());
 
-        // `plan_fund_mappings` alone may be missing: rows read before the column existed.
-        let mut without_mappings = obj(row());
-        without_mappings.shift_remove("plan_fund_mappings");
-        assert!(TABLE.validate(without_mappings).is_ok());
+        // `plan_fund_mappings` and `benchmark` alone may be missing: rows read before the columns existed.
+        let mut without_late_columns = obj(row());
+        without_late_columns.shift_remove("plan_fund_mappings");
+        without_late_columns.shift_remove("benchmark");
+        assert!(TABLE.validate(without_late_columns).is_ok());
+        let mut wrong_benchmark = obj(row());
+        wrong_benchmark.insert("benchmark".into(), json!(5));
+        assert!(TABLE.validate(wrong_benchmark).is_err());
 
         let mut without_raw = obj(row());
         without_raw.shift_remove("raw");
         let error = TABLE.validate(without_raw).unwrap_err().to_string();
         assert_eq!(error, "AccountModel validation failed:\nraw: undefined (undefined)");
+    }
+
+    #[test]
+    fn to_json_names_a_benchmark_only_once_one_is_picked() {
+        assert!(to_json(&obj(row())).get("benchmark").is_none());
+        let mut picked = obj(row());
+        picked.insert("benchmark".into(), json!("SPY"));
+        assert_eq!(to_json(&picked).get("benchmark"), Some(&json!("SPY")));
     }
 
     #[test]

@@ -3,7 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   Account,
   useAppContext,
-  useVooHistory,
+  useBenchmarkHistory,
   PropertyLabel,
   Property,
 } from "client";
@@ -13,11 +13,15 @@ import {
   describeLastSync,
   IMPLAUSIBLE_ANNUALIZED_RETURN,
 } from "client/lib/hooks/calculation/benchmark";
-import { BENCHMARK_TICKER } from "client/common/constants";
+import { BENCHMARK_TICKER, BENCHMARK_TICKERS, BenchmarkTicker } from "client/common/constants";
 import "./index.css";
 
 interface Props {
   accounts: Account[];
+  /** The index fund to compare against; `BENCHMARK_TICKER` when not given. */
+  benchmark?: BenchmarkTicker;
+  /** Saves a newly picked benchmark. The picker is shown only when this is given. */
+  onChangeBenchmark?: (benchmark: BenchmarkTicker) => void;
 }
 
 type WindowKey = PerformanceWindow;
@@ -35,7 +39,11 @@ const formatSignedDollars = (n: number | null): string => {
   return `${sign}$${abs.toLocaleString("en-US")}`;
 };
 
-export const PerformanceBenchmark = ({ accounts }: Props) => {
+export const PerformanceBenchmark = ({
+  accounts,
+  benchmark: benchmarkTicker = BENCHMARK_TICKER,
+  onChangeBenchmark,
+}: Props) => {
   const accountIds = accounts.map((a) => a.account_id);
   // Stable string key for memo deps so array identity doesn't matter.
   const accountIdsKey = accountIds.slice().sort().join(",");
@@ -54,7 +62,7 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
       toggleDisplayMode();
     }
   };
-  const vooHistory = useVooHistory();
+  const benchmarkHistory = useBenchmarkHistory(benchmarkTicker);
 
   const computed = useMemo(
     () =>
@@ -63,12 +71,22 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
         holdingSnapshots,
         investmentTransactions,
         securitySnapshots,
-        vooHistory,
+        vooHistory: benchmarkHistory,
+        benchmarkTicker,
         windowKey,
         viewEnd: viewDate.getEndDate(),
         today: new Date(),
       }),
-    [accountIdsKey, investmentTransactions, holdingSnapshots, securitySnapshots, windowKey, viewDate, vooHistory],
+    [
+      accountIdsKey,
+      investmentTransactions,
+      holdingSnapshots,
+      securitySnapshots,
+      windowKey,
+      viewDate,
+      benchmarkHistory,
+      benchmarkTicker,
+    ],
   );
 
   if (!computed) return null;
@@ -161,6 +179,22 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
           ))}
         </div>
 
+        {onChangeBenchmark && (
+          <div className="performanceWindowPicker" role="group" aria-label="Benchmark">
+            {BENCHMARK_TICKERS.map((ticker) => (
+              <button
+                key={ticker}
+                type="button"
+                className={ticker === benchmarkTicker ? "active" : ""}
+                aria-pressed={ticker === benchmarkTicker}
+                onClick={() => onChangeBenchmark(ticker)}
+              >
+                {ticker}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="performanceRow">
           <span className="performanceLabel">Your asset return (MWR)</span>
           <span
@@ -189,7 +223,7 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
         </div>
 
         <div className="performanceRow">
-          <span className="performanceLabel">{BENCHMARK_TICKER} benchmark</span>
+          <span className="performanceLabel">{benchmarkTicker} benchmark</span>
           <span
             className="performanceValues clickable"
             onClick={toggleDisplayMode}
@@ -200,11 +234,11 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
             {displayMode === "pct"
               ? benchmark
                 ? renderValues(benchmark.cumulative, benchmark.annualized, "—", formatPct)
-                : <span className="no-data">{vooHistory ? "no price data" : "loading…"}</span>
+                : <span className="no-data">{benchmarkHistory ? "no price data" : "loading…"}</span>
               : renderValues(
                   benchmarkGain,
                   perYear(benchmarkGain),
-                  vooHistory ? "no price data" : "loading…",
+                  benchmarkHistory ? "no price data" : "loading…",
                   formatSignedDollars,
                 )}
           </span>

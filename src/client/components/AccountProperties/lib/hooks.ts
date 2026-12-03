@@ -13,6 +13,7 @@ import {
   StoreName,
 } from "client";
 import { AccountGraphOptions, currencyCodeToSymbol, ItemProvider, numberToCommaString, ViewDate } from "client/common";
+import { BENCHMARK_TICKER, BenchmarkTicker } from "client/common/constants";
 import { AccountType } from "client/common/lib/plaid-enums";
 import { ChangeEventHandler, MouseEventHandler, useEffect, useState } from "react";
 import { AccountPostResponse, SnapshotPostResponse } from "client/common";
@@ -56,6 +57,7 @@ export const useAccountEventHandlers = (account: Account, cursorAmount?: number)
     graphOptions?.useTransactions,
   );
   const [useSnapshotsForGraph, setUseSnapshotsForGraph] = useState(graphOptions?.useSnapshots);
+  const [benchmark, setBenchmark] = useState<BenchmarkTicker>(account.benchmark ?? BENCHMARK_TICKER);
 
   const debouncer = useDebounce();
 
@@ -144,6 +146,35 @@ export const useAccountEventHandlers = (account: Account, cursorAmount?: number)
       .catch((error) => {
         console.error("Failed to update account visibility:", error);
         setIsHidden(previousValue);
+      });
+  };
+
+  const onChangeBenchmark = (value: BenchmarkTicker) => {
+    if (value === benchmark || !account_id) return;
+    const previousValue = benchmark;
+    setBenchmark(value);
+    call
+      .post("/api/account", { account_id, benchmark: value })
+      .then((r) => {
+        if (r.status === "success") {
+          setData((oldData) => {
+            const newData = new Data(oldData);
+            const existingAccount = newData.accounts.get(account_id);
+            if (!existingAccount) return oldData;
+            const newAccount = new Account({ ...existingAccount, benchmark: value });
+            indexedDb.save(newAccount).catch(console.error);
+            const newAccounts = new AccountDictionary(newData.accounts);
+            newAccounts.set(account_id, newAccount);
+            newData.accounts = newAccounts;
+            return newData;
+          });
+        } else {
+          setBenchmark(previousValue);
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to update account benchmark:", error);
+        setBenchmark(previousValue);
       });
   };
 
@@ -391,6 +422,8 @@ export const useAccountEventHandlers = (account: Account, cursorAmount?: number)
     onClickHide,
     isArchived,
     onClickArchive,
+    benchmark,
+    onChangeBenchmark,
     useTransactionsForGraph,
     onClickUseTransactionsForGraph,
     useSnapshotsForGraph,

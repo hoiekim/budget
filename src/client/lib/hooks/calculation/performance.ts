@@ -35,12 +35,22 @@ export const computePerformance = (params: {
   investmentTransactions: InvestmentTransactionDictionary;
   securitySnapshots: SecuritySnapshotDictionary;
   vooHistory: PriceRow[] | null;
+  benchmarkTicker?: string;
   windowKey: PerformanceWindow;
   viewEnd: Date;
   today: Date;
 }) => {
-  const { accountIds, holdingSnapshots, investmentTransactions, securitySnapshots, vooHistory, windowKey, viewEnd, today } =
-    params;
+  const {
+    accountIds,
+    holdingSnapshots,
+    investmentTransactions,
+    securitySnapshots,
+    vooHistory,
+    benchmarkTicker = BENCHMARK_TICKER,
+    windowKey,
+    viewEnd,
+    today,
+  } = params;
   const ids = accountIds.filter(Boolean).sort();
   // "Earliest available data" is min across all accounts.
   let earliest: string | null = null;
@@ -146,7 +156,7 @@ export const computePerformance = (params: {
   // Benchmark TWR from security_snapshots and the static CSV, whichever close is dated nearer.
   // Until the CSV loads it shows as loading, not as a snapshot-only figure that changes on arrival.
   const benchmarkPriceAt = vooHistory
-    ? buildBenchmarkPriceAt(securitySnapshots, vooHistory, BENCHMARK_TICKER)
+    ? buildBenchmarkPriceAt(securitySnapshots, vooHistory, benchmarkTicker)
     : () => null;
   let benchmark: ReturnType<typeof computeBenchmarkTWR> | null = null;
   const benchPriceStart = benchmarkPriceAt(windowStart);

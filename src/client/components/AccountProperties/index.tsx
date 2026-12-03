@@ -58,6 +58,8 @@ export const AccountProperties = ({ account }: Props) => {
     onClickHide,
     isArchived,
     onClickArchive,
+    benchmark,
+    onChangeBenchmark,
     useTransactionsForGraph,
     onClickUseTransactionsForGraph,
     useSnapshotsForGraph,
@@ -237,7 +239,13 @@ export const AccountProperties = ({ account }: Props) => {
         </>
       )}
       {type === AccountType.Investment && <HoldingsComposition accounts={[account]} />}
-      {type === AccountType.Investment && <PerformanceBenchmark accounts={[account]} />}
+      {type === AccountType.Investment && (
+        <PerformanceBenchmark
+          accounts={[account]}
+          benchmark={benchmark}
+          onChangeBenchmark={onChangeBenchmark}
+        />
+      )}
       {!isManualAccount && (
         <>
           <PropertyLabel>Balance&nbsp;Graph&nbsp;Options</PropertyLabel>

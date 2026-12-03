@@ -66,8 +66,16 @@ export const BUDGET_NAME_REQUIRED_MESSAGE = "Budget name cannot be empty.";
 export const SECTION_NAME_REQUIRED_MESSAGE = "Section name cannot be empty.";
 export const CATEGORY_NAME_REQUIRED_MESSAGE = "Category name cannot be empty.";
 
-/** The index fund the Investment Performance widget compares returns against. */
+/** The index fund the Investment Performance widget compares an account against until it picks one. */
 export const BENCHMARK_TICKER = "VOO";
+
+/** The index funds an account can compare its returns against. */
+export const BENCHMARK_TICKERS = ["VOO", "SPY", "QQQ", "VTI", "AGG"] as const;
+
+export type BenchmarkTicker = (typeof BENCHMARK_TICKERS)[number];
+
+/** The last row of every benchmark's static daily history (`<ticker>_price_history.csv`). */
+export const BENCHMARK_HISTORY_THROUGH = "2026-10-13";
 
 /** The query parameter that brings a failed single sign-on back to the sign-in page. */
 export const SSO_ERROR_PARAM = "sso_error";

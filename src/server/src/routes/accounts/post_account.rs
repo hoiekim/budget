@@ -2,6 +2,7 @@
 
 use serde_json::json;
 
+use crate::common::constants::BENCHMARK_TICKERS;
 use crate::server::logger;
 use crate::server::postgres::repositories::accounts::update_accounts;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
@@ -30,6 +31,7 @@ const ACCOUNT_BODY_SPEC: &[FieldSpec] = &[
     FieldSpec::new("graphOptions.useSnapshots", FieldType::Boolean).nullable(),
     FieldSpec::new("graphOptions.useHoldingSnapshots", FieldType::Boolean).nullable(),
     FieldSpec::new("graphOptions.useTransactions", FieldType::Boolean).nullable(),
+    FieldSpec::new("benchmark", FieldType::String).nullable().max_length(10),
 ];
 
 /// Edits an existing account. Purely an update: create lives on the sibling
@@ -52,6 +54,11 @@ async fn post_account(ctx: &mut Ctx) -> HandlerResult {
     };
     if let Err(message) = validate_fields(&body, ACCOUNT_BODY_SPEC) {
         return Ok(validation_error(message).into());
+    }
+    if let Some(benchmark) = body.get("benchmark").and_then(|benchmark| benchmark.as_str()) {
+        if !BENCHMARK_TICKERS.contains(&benchmark) {
+            return Ok(validation_error(format!("benchmark must be one of {}.", BENCHMARK_TICKERS.join(", "))).into());
+        }
     }
 
     let error = match update_accounts(&user, &[body]).await.into_iter().next() {
