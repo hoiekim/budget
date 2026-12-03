@@ -1,5 +1,5 @@
-//! Request parameter validation, message for message the TypeScript
-//! server's.
+//! Request parameter validation. The messages are kept word for word:
+//! clients may depend on them.
 
 use std::sync::LazyLock;
 
@@ -371,8 +371,6 @@ mod tests {
             Err("Field amount must be at most 9999999999999.99".into())
         );
     }
-
-    // The TypeScript server's `validation.test.ts`, "isEmailAddress".
 
     #[test]
     fn an_email_address_is_one_at_sign_with_something_on_each_side() {

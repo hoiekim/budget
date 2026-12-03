@@ -175,8 +175,6 @@ pub fn decode_access_url(access_url: &str) -> anyhow::Result<SimpleFinCredential
 mod tests {
     use super::*;
 
-    // The TypeScript server's `tokens.test.ts`.
-
     const ACCESS_URL: &str = "https://user:secret@bridge.example.com/simplefin";
 
     fn verdict(url: &str) -> &'static str {

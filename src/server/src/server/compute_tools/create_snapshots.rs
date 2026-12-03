@@ -260,8 +260,6 @@ mod tests {
         get_squashed_date_string(JsDate::now())
     }
 
-    // The TypeScript server's `create-snapshots.test.ts`, "upsertSecuritiesWithSnapshots — identity-not-ticker semantics".
-
     fn security(overrides: Json) -> Obj {
         let mut security = obj(json!({
             "security_id": "sec-a",

@@ -96,8 +96,6 @@ mod tests {
         assert_eq!(error, "RejectedCategoryModel validation failed:\nrejected_at: undefined (undefined)");
     }
 
-    // The TypeScript server's `rejected-category.test.ts`, "rejectedCategoriesTable — composite-PK Table guards".
-    //
     // The built-in single-PK helpers must fail for this table: composite
     // PRIMARY KEY (transaction_id, category_id) means `primary_key`
     // (= "transaction_id" alone) is not the row key. The guard catches misuse

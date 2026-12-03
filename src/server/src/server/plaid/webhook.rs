@@ -474,8 +474,6 @@ mod tests {
         panic!("no lookup expected")
     }
 
-    // The TypeScript server's `webhook.test.ts`, "Plaid Webhook Verification".
-
     #[tokio::test]
     async fn rejects_a_missing_or_empty_header() {
         assert_eq!(verify_webhook_with(BODY, None, false, never_called).await, WebhookVerification::Invalid);
@@ -630,9 +628,9 @@ mod tests {
         assert!(import_jwk(&no_alg, None).is_err());
     }
 
-    // The TypeScript server's `webhook.test.ts`, "createVerificationKeyLookup". Each test caps its
-    // fetches with a limiter of its own, so tests running at once never share
-    // a counter, and reads the time from a clock it moves by hand.
+    // The verification key lookup. Each test caps its fetches with a limiter
+    // of its own, so tests running at once never share a counter, and reads
+    // the time from a clock it moves by hand.
 
     fn key() -> Json {
         json!({ "kty": "EC", "crv": "P-256", "x": "x", "y": "y" })

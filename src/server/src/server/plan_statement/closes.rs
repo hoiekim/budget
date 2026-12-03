@@ -1,6 +1,6 @@
 //! The closes a restated fund is priced against.
 //!
-//! The answer is the TypeScript's `RestatementCloses`, as JSON:
+//! The answer is the client's `RestatementCloses`, as JSON:
 //! `{ bars: [{ date, close, adjustedClose }] }`, or `{ message }` with
 //! `retryable: true` when asking again later can succeed.
 
@@ -22,7 +22,7 @@ fn bars_of(bars: &[DailyClose]) -> Json {
 /// request a person is watching; past that the fetch carries on in the
 /// background and the answer is "still loading", for the page to retry.
 ///
-/// `Err` is where the TypeScript throws (see `daily_closes::get_daily_closes`).
+/// `Err` is a failure of `daily_closes::get_daily_closes`.
 pub async fn get_restatement_closes(user: &MaskedUser, ticker: &str, from: &str, to: &str) -> anyhow::Result<Json> {
     let still_loading =
         || json!({ "message": format!("Prices for {ticker} are still loading. Retry in a minute."), "retryable": true });

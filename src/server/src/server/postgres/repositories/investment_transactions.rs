@@ -163,8 +163,8 @@ pub struct CreateManualInvestmentTransactionInput {
 }
 
 /// `Math.round(value * 100) / 100`. A value that rounds to zero from below
-/// stays the negative zero it is in JS, so the database is sent the number
-/// the TypeScript sends it.
+/// stays the negative zero it is in JavaScript, and goes to the database as
+/// such.
 fn round_to_cents(value: f64) -> f64 {
     let cents = value * 100.0;
     let rounded = math_round(cents);

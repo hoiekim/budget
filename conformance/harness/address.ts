@@ -1,10 +1,9 @@
 /**
  * The address a server under test reports for a connection from this
- * process. The server listens the way `Bun.serve` does when given no
- * hostname: on `::` with IPv6-only off where the host can open an IPv6
- * socket, so an IPv4 client reads `::ffff:127.0.0.1` there, and on `0.0.0.0`
- * where it cannot, so it reads `127.0.0.1`. Which one depends on the machine,
- * not on the server, so a test that names the address asks here.
+ * process. The server listens on `::` with IPv6-only off where the host can
+ * open an IPv6 socket, so an IPv4 client reads `::ffff:127.0.0.1` there, and
+ * on `0.0.0.0` where it cannot, so it reads `127.0.0.1`. Which one depends on
+ * the machine, not on the server, so a test that names the address asks here.
  */
 import net from "node:net";
 

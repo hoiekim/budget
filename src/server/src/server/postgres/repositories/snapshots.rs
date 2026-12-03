@@ -45,7 +45,7 @@ type RowBatches = BoxStream<'static, anyhow::Result<Vec<Row>>>;
 /// Batches of `JSONSnapshotData`, as `search_snapshots` yields them.
 pub type SnapshotBatches = BoxStream<'static, anyhow::Result<Vec<Json>>>;
 
-/// A string option that is given and not empty, which is what the TypeScript's truthiness checks ask.
+/// A string option that is given and not empty: a truthy one.
 fn given(value: &Option<String>) -> bool {
     value.as_deref().is_some_and(|value| !value.is_empty())
 }
@@ -165,7 +165,7 @@ fn read_in_batches((filters, options): Read) -> RowBatches {
     snapshot::TABLE.query_in_batches(filters, options, STREAM_BATCH_SIZE)
 }
 
-/// `toJSONBatches` of the TypeScript server's `models/base.ts`, for snapshot rows.
+/// Every batch of snapshot rows as their JSON.
 fn to_json_batches(batches: RowBatches) -> SnapshotBatches {
     Box::pin(batches.map(|batch| batch.map(|models| models.iter().map(snapshot::to_json).collect())))
 }
@@ -390,7 +390,7 @@ pub async fn get_holding_snapshots(user: &MaskedUser, options: HoldingSnapshotsO
 /// by the database (which, as for `query`, leaves out soft-deleted rows), so
 /// a lookup that finds nothing answers `None`: the caller's "not found or
 /// access denied". The id is bound as the value it is: a route passes on
-/// whatever its body named, as the TypeScript does.
+/// whatever its body named.
 pub async fn get_holding_snapshot_by_id(user: &MaskedUser, snapshot_id: impl Into<Json>) -> anyhow::Result<Option<HoldingSnapshot>> {
     let row = snapshot::TABLE
         .query_one(filters! {
@@ -538,7 +538,7 @@ fn prop<'a>(object: Option<&'a Json>, key: &str) -> Option<&'a Json> {
 
 /// The `account`, `security` or `holding` of a snapshot, for the property
 /// reads that follow on it: an error where it is `null`, as reading a
-/// property of `null` is in the TypeScript.
+/// property of `null` is in JavaScript.
 fn part<'a>(d: &'a Obj, key: &str, first_read: &str) -> anyhow::Result<Option<&'a Json>> {
     match d.get(key) {
         Some(Json::Null) => anyhow::bail!("null is not an object (evaluating '{key}.{first_read}')"),
@@ -662,8 +662,6 @@ mod tests {
         Some(value.to_string())
     }
 
-    // The TypeScript server's `snapshots.test.ts`, "searchSnapshots".
-
     #[test]
     fn the_unfiltered_fetch_reads_the_users_rows_and_then_the_shared_security_rows() {
         let reads = reads(SearchSnapshotsOptions { start_date: text("2026-01-01"), ..Default::default() });
@@ -768,7 +766,7 @@ mod tests {
         assert!(!batch_sql(reads.owned).0.contains("user_id"));
     }
 
-    // The TypeScript server's `snapshots.test.ts`, "searchSnapshots — holding_account_id fallback".
+    // The `holding_account_id` fallback.
 
     #[test]
     fn with_an_account_the_holding_read_is_keyed_on_holding_account_id_and_scoped_to_the_user() {
@@ -814,7 +812,7 @@ mod tests {
         assert!(values.contains(&json!("sec-voo")));
     }
 
-    // The TypeScript server's `snapshots.test.ts`, the enrichment cases of "searchSnapshots".
+    // The enrichment cases of `search_snapshots`.
 
     fn security_row(snapshot_id: &str, security_id: Json) -> Row {
         let row = obj(json!({
@@ -902,9 +900,8 @@ mod tests {
         assert_eq!(yielded[1].as_ref().unwrap_err().to_string(), "read failed");
     }
 
-    // The TypeScript server's `snapshots.test.ts`, "upsertHoldingSnapshots conflict" and the two
-    // "upsertSnapshots … conflict" groups: the statement `Table::upsert`
-    // builds from the row and the allowlist each function hands it.
+    // The upserts' conflicts: the statement `Table::upsert` builds from the
+    // row and the allowlist each function hands it.
 
     async fn upsert_sql(row: &QueryData, update_columns: Option<&[&str]>) -> String {
         let client = FakeExecutor::default();

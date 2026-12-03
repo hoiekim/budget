@@ -39,7 +39,7 @@ pub fn http_client() -> anyhow::Result<&'static reqwest::Client> {
 /// That fails when no CA certificate can be read: `SSL_CERT_FILE` names a file
 /// the process cannot read, or the image has no `ca-certificates`. The client
 /// then trusts no certificate, so every https call fails with a certificate
-/// error, as the TypeScript server's calls did there, and plain http calls still work.
+/// error, and plain http calls still work.
 /// A client that cannot be built even so is the error every call answers with.
 /// Either is logged here, once per client.
 pub fn build_client(name: &str, configure: fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder) -> Result<reqwest::Client, String> {

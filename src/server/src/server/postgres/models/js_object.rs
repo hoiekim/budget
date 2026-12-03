@@ -1,8 +1,7 @@
-//! Object literals and property reads the way the models' TypeScript writes
-//! them. `None` is `undefined` throughout: reading a key an object lacks
-//! gives it, and a property written with it is left out, which is what
-//! `JSON.stringify` and the query builders both make of an `undefined`
-//! property.
+//! Object literals and property reads, as JavaScript writes them. `None` is
+//! `undefined` throughout: reading a key an object lacks gives it, and a
+//! property written with it is left out, which is what `JSON.stringify` and
+//! the query builders both make of an `undefined` property.
 
 use crate::js::{to_js_string, truthy, Json, Obj};
 

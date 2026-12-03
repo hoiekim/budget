@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn text_becomes_a_number_the_way_number_reads_it() {
-        // Values printed by `String(Number(text))` under Bun.
+        // Values printed by `String(Number(text))` in JavaScript.
         let cases = [
             ("\u{85}5", "NaN"),
             ("\u{feff}5", "5"),
@@ -835,7 +835,7 @@ mod tests {
 
     #[test]
     fn text_orders_by_utf16_code_unit() {
-        // `["\u{1f600}", "\u{ff5e}", "\u{e000}", "a", "Z", ""].sort()` under Bun.
+        // `["\u{1f600}", "\u{ff5e}", "\u{e000}", "a", "Z", ""].sort()` in JavaScript.
         let mut items: Vec<Option<Json>> =
             ["\u{1f600}", "\u{ff5e}", "\u{e000}", "a", "Z", ""].into_iter().map(|text| Some(json!(text))).collect();
         sort_default(&mut items);
@@ -883,8 +883,8 @@ mod tests {
         assert_eq!(same, vec![3, 1, 2]);
     }
 
-    /// Indices in the order Bun's `sort` leaves rows keyed by `keys`, a
-    /// `null` key comparing equal to everything.
+    /// Indices in the order JavaScriptCore's `sort` leaves rows keyed by
+    /// `keys`, a `null` key comparing equal to everything.
     fn sort_with_null_keys(keys: &[Option<i32>]) -> Vec<usize> {
         let mut rows: Vec<(usize, Option<i32>)> = keys.iter().copied().enumerate().collect();
         sort_by(&mut rows, |a, b| match (a.1, b.1) {
@@ -896,7 +896,7 @@ mod tests {
 
     #[test]
     fn an_inconsistent_comparator_leaves_the_order_javascriptcore_does() {
-        // Printed by Bun for the same rows.
+        // Printed by JavaScriptCore for the same rows.
         let keys = [5, 3, -1, 1, 9, -1, 2, 8, 7, -1, 4, 6, 0, -1, 3, 3, 1, -1, 9, 2].map(|k| (k >= 0).then_some(k));
         assert_eq!(sort_with_null_keys(&keys), [12, 3, 16, 19, 1, 14, 15, 10, 0, 2, 11, 8, 4, 5, 6, 7, 9, 13, 17, 18]);
 

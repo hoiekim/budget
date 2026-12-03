@@ -222,7 +222,6 @@ mod tests {
         assert_eq!(json_stringify(&result), r#"{"transaction_id":"tx-1","category_id":"cat-A","rejected_at":"now"}"#);
     }
 
-    // The TypeScript server's `repository-pins.test.ts`, "rejected-categories edge semantics".
     #[tokio::test]
     async fn add_maps_an_empty_result_to_none() {
         let executor = FakeExecutor::new();
@@ -326,7 +325,6 @@ mod tests {
         assert_eq!(sqls[4], "ROLLBACK");
     }
 
-    // The TypeScript server's `repository-pins.test.ts`, "rejected-categories edge semantics".
     #[tokio::test]
     async fn migrate_swallows_a_rollback_failure_and_the_original_error_wins() {
         let executor = FakeExecutor::new().count(0).failure("insert failed").failure("rollback failed");
@@ -373,9 +371,9 @@ mod tests {
         );
     }
 
-    // The statements' text is the TypeScript's, whitespace included.
+    // The statements' text is pinned, whitespace included.
     #[tokio::test]
-    async fn the_statements_are_sent_as_the_typescript_writes_them() {
+    async fn the_statements_are_sent_word_for_word() {
         let executor = FakeExecutor::new();
         add_rejected_category_on(&executor, &fake_user(), "tx-1", "cat-A").await.unwrap();
         remove_rejected_category_on(&executor, &fake_user(), "tx-1", "cat-A").await.unwrap();

@@ -58,7 +58,7 @@ fn empty() -> Body {
 
 fn set_header(response: &mut HttpResponse, name: &str, value: &str) {
     // A header value is a byte string: each character up to U+00FF is sent as
-    // its one byte, as Bun sends it.
+    // its one byte.
     let Some(bytes) = value.chars().map(|c| u8::try_from(u32::from(c)).ok()).collect::<Option<Vec<u8>>>() else { return };
     if let (Ok(name), Ok(value)) = (HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_bytes(&bytes)) {
         response.headers_mut().append(name, value);
@@ -88,7 +88,7 @@ pub fn is_api_path(path: &str) -> bool {
 async fn load_session(headers: &HashMap<String, String>) -> anyhow::Result<Session> {
     let cookie_header = headers.get("cookie").map(String::as_str).unwrap_or("");
     let cookies = parse_cookies(cookie_header).ok_or_else(|| anyhow::anyhow!("URI error"))?;
-    // An empty session id is falsy in the TypeScript: it is never looked up.
+    // An empty session id is never looked up.
     if let Some(sid) = cookies.get(SESSION_COOKIE_NAME).filter(|sid| !sid.is_empty()) {
         if let Ok(Some(data)) = load_session_data(sid).await {
             return Ok(Session {
@@ -383,7 +383,8 @@ fn client_dir() -> &'static Path {
     })
 }
 
-/// The content type for a file name, as Bun's static responses label them.
+/// The content type a client file is served with, by its extension.
+/// `conformance/tests/http.test.ts` pins the labels.
 fn content_type_of(path: &Path) -> &'static str {
     let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match extension.as_str() {
@@ -512,8 +513,8 @@ async fn read_static(method: &str, full_path: &str, headers: &HashMap<String, St
             response
         }
     };
-    // Bun labels a file response given headers of its own whatever its
-    // method or status, so a HEAD and a 416 carry the type too.
+    // A file response is labelled whatever its method or status, so a HEAD
+    // and a 416 carry the type too.
     set_header(&mut response, "content-type", content_type_of(&file));
     response
 }
@@ -536,11 +537,10 @@ fn internal_error() -> HttpResponse {
     response
 }
 
-/// Listens the way `Bun.serve` does when given no hostname: on `::` with
-/// IPv6-only off where the host can open an IPv6 socket, so an IPv4 client's
-/// address reads `::ffff:a.b.c.d` there, as it does in Bun; on `0.0.0.0`
-/// where it cannot. The address is what rate limits key on and what reaches
-/// the identity provider as `X-Real-IP`.
+/// Listens on `::` with IPv6-only off where the host can open an IPv6
+/// socket, so an IPv4 client's address reads `::ffff:a.b.c.d` there; on
+/// `0.0.0.0` where it cannot. The address is what rate limits key on and
+/// what reaches the identity provider as `X-Real-IP`.
 fn listen(port: u16) -> std::io::Result<TcpListener> {
     use socket2::{Domain, Protocol, Socket, Type};
     use std::net::{Ipv4Addr, Ipv6Addr};
@@ -554,7 +554,6 @@ fn listen(port: u16) -> std::io::Result<TcpListener> {
     };
     socket.set_reuse_address(true)?;
     socket.bind(&address.into())?;
-    // The backlog Bun's socket layer listens with.
     socket.listen(512)?;
     socket.set_nonblocking(true)?;
     TcpListener::from_std(socket.into())
@@ -573,7 +572,7 @@ async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeou
     // Header values by lower-case name; a repeated header joins with ", ".
     let mut headers: HashMap<String, String> = HashMap::new();
     for (name, value) in &head.headers {
-        // A header value is a byte string: each byte is one character, as Bun reads it.
+        // A header value is a byte string: each byte is one character.
         let value: String = value.as_bytes().iter().map(|&byte| char::from(byte)).collect();
         headers
             .entry(name.as_str().to_string())

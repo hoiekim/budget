@@ -1,6 +1,6 @@
 //! Stores the rows the plan-statement import page planned.
 //!
-//! The request is the TypeScript's `PlanStatementImportRequest` as JSON, in
+//! The request is the client's `PlanStatementImportRequest` as JSON, in
 //! the shape the route has checked it to have:
 //!
 //! ```text
@@ -246,8 +246,8 @@ fn planned_id(planned: &Json) -> &str {
 }
 
 /// Stores what the import page planned from a plan statement, as the
-/// account's owner. `Ok(Err(message))` is a refusal, the TypeScript's
-/// `{ ok: false, message }`; `Err` is where it throws.
+/// account's owner. `Ok(Err(message))` is a refusal, with its message for
+/// the user; `Err` is any other failure.
 pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> anyhow::Result<Result<Json, String>> {
     let not_found = || Ok(Err("Account not found.".to_string()));
     let request_account_id = request.get("account_id").and_then(Json::as_str).unwrap_or_default();
@@ -387,9 +387,9 @@ pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> any
 mod tests {
     use super::*;
 
-    // The TypeScript server's `post-plan-statement.test.ts`: the cases that check a planned row
-    // without a database. What the import stores, and in which statements,
-    // is covered by `conformance/tests/plan-statement.test.ts`.
+    // The cases that check a planned row without a database. What the
+    // import stores, and in which statements, is covered by
+    // `conformance/tests/plan-statement.test.ts`.
 
     const ROW_ID: &str = "plan-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 

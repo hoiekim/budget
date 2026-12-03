@@ -351,7 +351,6 @@ mod tests {
         parse_splits(Some(&value))
     }
 
-    // The TypeScript server's `post-recurring.test.ts`, "default splits", and the checks in front of the database.
     #[test]
     fn splits_must_be_an_array_of_at_most_twenty() {
         assert_eq!(parse_splits(None), Err("splits must be an array".into()));

@@ -109,7 +109,7 @@ pub async fn get_transactions(user: &MaskedUser, items: &[Json]) -> anyhow::Resu
     let client = get_client(Some(user))?;
     let writes: Arc<dyn ItemWrites> = Arc::new(RepositoryItemWrites);
 
-    // Pushed as each item's sync settles, as the TypeScript's jobs push.
+    // Pushed as each item's sync settles.
     let data = Mutex::new(PlaidTransactionsResponse::default());
 
     let fetch_jobs = items.iter().map(|original| {
@@ -187,8 +187,8 @@ pub async fn get_transactions(user: &MaskedUser, items: &[Json]) -> anyhow::Resu
     Ok(data.into_inner().unwrap())
 }
 
-/// The client and the item writes `get_investment_transactions_with` uses:
-/// the TypeScript's `deps` seam.
+/// The client and the item writes `get_investment_transactions_with` uses,
+/// which tests replace.
 pub struct InvestmentTransactionDeps {
     pub client: PlaidClient,
     pub item_writes: Arc<dyn ItemWrites>,
@@ -370,8 +370,6 @@ mod tests {
 
     use super::*;
     use crate::server::plaid::util::PlaidError;
-
-    // The TypeScript server's `transactions.test.ts`, "getInvestmentTransactions".
 
     #[derive(Default)]
     struct FakeWrites {

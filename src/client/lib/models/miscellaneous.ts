@@ -33,7 +33,7 @@ export class Security implements JSONSecurity {
 
   /**
    * True when the security self-identifies as cash. Mirrors the BE detector
-   * `is_cash_like_security` (`server/src/server/compute_tools/cash_holding.rs`).
+   * `is_cash_like_security` (`src/server/src/server/compute_tools/cash_holding.rs`).
    * Consumed by the FE cash branch in `getHoldingsValueData` so callers can
    * do `securities.get(id)?.isCash` instead of a precomputed O(N) Set.
    */

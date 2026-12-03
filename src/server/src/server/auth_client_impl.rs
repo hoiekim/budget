@@ -1,5 +1,4 @@
-//! The client behind `auth_client.rs`: the port of `createAuthClient` in the
-//! TypeScript server's vendored auth client. It speaks the standard parts
+//! The client behind `auth_client.rs`. It speaks the standard parts
 //! (discovery, the code flow with PKCE, JWKS) to any OpenID Connect provider,
 //! plus introspection of API keys with its cache, and security events.
 
@@ -37,9 +36,9 @@ const LOOPBACK: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 const COOKIE_ATTRIBUTES: &str = "Path=/; Secure; HttpOnly; SameSite=Lax";
 
 /// Own properties aside, what a JavaScript object literal answers a lookup
-/// with: the members of `Object.prototype`. The TypeScript finds an event
-/// type's required fields in such an object, so a type with one of these
-/// names is not "unknown" there: reading its fields fails.
+/// with: the members of `Object.prototype`. An event type's required fields
+/// are looked up in such an object, so a type with one of these names is not
+/// "unknown": reading its fields fails.
 const OBJECT_PROTOTYPE_MEMBERS: [&str; 12] = [
     "constructor",
     "hasOwnProperty",
@@ -305,12 +304,13 @@ fn endpoint_url(text: &str) -> Result<Url, AuthError> {
     Url::parse(text).map_err(|_| other("Invalid URL"))
 }
 
-/// An optional endpoint of the discovery document; `None` where the TypeScript finds it falsy.
+/// An optional endpoint of the discovery document; `None` where it is falsy.
 fn optional_endpoint<'a>(discovery: &'a Obj, field: &str) -> Option<&'a Json> {
     discovery.get(field).filter(|value| truthy(value))
 }
 
-/// An endpoint a request is posted to. The TypeScript fails on one that is not text.
+/// An endpoint a request is posted to; `Err`, with JavaScript's `TypeError`
+/// message, on one that is not text.
 fn posted_endpoint(endpoint: &Json) -> Result<&str, AuthError> {
     endpoint.as_str().ok_or_else(|| {
         other("endpoint.startsWith is not a function. (In 'endpoint.startsWith(`${issuerBase}/`)', 'endpoint.startsWith' is undefined)")

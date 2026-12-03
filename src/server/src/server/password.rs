@@ -1,8 +1,7 @@
-//! Password hashing, compatible with what the TypeScript server stored and
-//! accepted (with `Bun.password`):
-//! new hashes are bcrypt at cost 10 in the `$2b$` format; verification also
-//! reads argon2 hashes. As in Bun, a password longer than bcrypt's 72 bytes
-//! is first reduced with SHA-512, so its tail still counts.
+//! Password hashing, compatible with the hashes already stored: new hashes
+//! are bcrypt at cost 10 in the `$2b$` format; verification also reads
+//! argon2 hashes. A password longer than bcrypt's 72 bytes is first reduced
+//! with SHA-512, so its tail still counts.
 
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use sha2::{Digest, Sha512};
@@ -56,16 +55,17 @@ pub async fn verify_password(password: &str, hash: &str) -> anyhow::Result<bool>
 mod tests {
     use super::*;
 
-    // Hashes of "pw" made by `Bun.password.hash`.
-    const BUN_BCRYPT: &str = "$2b$04$kCCa.zhJpzNrI4zzy4i7BOwpE2K5m/Kxj0pvqFPa5MiYZ8K1pTzYu";
+    // A bcrypt hash of "pw" made by another implementation, like the hashes
+    // already stored.
+    const STORED_BCRYPT: &str = "$2b$04$kCCa.zhJpzNrI4zzy4i7BOwpE2K5m/Kxj0pvqFPa5MiYZ8K1pTzYu";
 
     #[test]
-    fn refuses_what_bun_refuses() {
+    fn refuses_empty_and_malformed_hashes() {
         assert!(!verify_blocking("pw", "").unwrap());
         assert!(verify_blocking("pw", "plaintext").is_err());
         assert!(verify_blocking("pw", "$2b$10$short").is_err());
-        assert!(verify_blocking("pw", &format!("{BUN_BCRYPT}x")).is_err());
-        assert!(verify_blocking("pw", &BUN_BCRYPT.replace("$04$", "$03$")).is_err());
+        assert!(verify_blocking("pw", &format!("{STORED_BCRYPT}x")).is_err());
+        assert!(verify_blocking("pw", &STORED_BCRYPT.replace("$04$", "$03$")).is_err());
     }
 
     #[test]

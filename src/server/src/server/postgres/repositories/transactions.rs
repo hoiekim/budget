@@ -20,7 +20,7 @@ use crate::server::postgres::models::{
 #[derive(Clone, Debug, Default)]
 pub struct SearchTransactionsOptions {
     pub account_id: Option<String>,
-    /// Declared by the TypeScript options too, and read by no query there either.
+    /// Read by no query.
     pub account_ids: Option<Vec<String>>,
     /// Bounds `updated`, not `date`: a search by dates is a delta read.
     pub start_date: Option<String>,
@@ -110,7 +110,7 @@ pub struct TransactionBatches {
     pub investment_transactions: BoxStream<'static, anyhow::Result<Vec<Json>>>,
 }
 
-/// `toJSONBatches` of the TypeScript server's `models/base.ts`: every batch of rows as its models' JSON.
+/// Every batch of rows as its models' JSON.
 fn to_json_batches(
     batches: BoxStream<'static, anyhow::Result<Vec<Row>>>,
     to_json: fn(&Row) -> Json,
@@ -402,7 +402,7 @@ impl AccountTransactions {
 
 /// A `Date` bound as the query takes it: its UTC day,
 /// `toISOString().split("T")[0]`. An invalid date goes to the database as
-/// the text the Bun driver writes for one, and the database refuses it.
+/// `Invalid Date`, and the database refuses it.
 fn date_bound(date: JsDate) -> String {
     match date.to_iso_string() {
         Some(iso) => iso.split('T').next().unwrap_or_default().to_string(),

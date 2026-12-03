@@ -7,9 +7,9 @@ import ts from "typescript";
  * (`src/server/env-example.test.ts`).
  *
  * The server is Rust (`src/server`), so most reads are `std::env::var`
- * calls; the TypeScript left (the client, the scripts and the build config)
- * is scanned too, so a read added there is not missed. Each
- * language has one extractor, and both work from the code's tokens or syntax
+ * calls; the TypeScript (the client, the scripts and the build config) is
+ * scanned too, so a read added there is not missed. Each language has one
+ * extractor, and both work from the code's tokens or syntax
  * tree rather than its text, so a name in a comment, a log string or a test is
  * never mistaken for a read. An access the extractor cannot name — a computed
  * key, an alias, a reader of every variable — is reported as opaque rather

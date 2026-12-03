@@ -110,7 +110,7 @@ fn item_id_of(item: &Json) -> Json {
 pub async fn get_accounts(user: &MaskedUser, items: &[Json]) -> anyhow::Result<PlaidAccountsResponse> {
     let client = get_client(Some(user))?;
 
-    // Pushed as each fetch settles, as the TypeScript's jobs push.
+    // Pushed as each fetch settles.
     let data = Mutex::new(PlaidAccountsResponse::default());
     let all_accounts: Mutex<Vec<Json>> = Mutex::new(Vec::new());
 

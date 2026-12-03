@@ -6,10 +6,9 @@
 //! - `start.rs` is the HTTP server
 //! - `js.rs` holds the JavaScript value semantics the API keeps
 //!
-//! The crate is a port of the app's former TypeScript server (Bun), which
-//! the repository's history holds. Comments that compare with "the
-//! TypeScript" or with Bun name what that server did, which this one keeps
-//! doing so that clients and stored data see no difference.
+//! Where the code keeps JavaScript's semantics, or a wording or an order
+//! that looks arbitrary, it does so on purpose: clients and stored data
+//! depend on it.
 
 pub mod common;
 pub mod js;

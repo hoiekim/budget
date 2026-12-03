@@ -159,8 +159,7 @@ mod tests {
 
     use super::*;
 
-    // The TypeScript server's `post-plan-statement.test.ts`: the malformed bodies, which are refused
-    // before anything is looked up.
+    // The malformed bodies, which are refused before anything is looked up.
 
     fn parse(body: Json) -> Result<Obj, String> {
         parse_body(body.as_object().expect("a test body is an object"))

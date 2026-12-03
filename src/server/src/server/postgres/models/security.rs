@@ -104,7 +104,7 @@ mod tests {
     use super::super::js_object::testing::{assert_json, assert_row, obj};
     use super::*;
 
-    // The row of the TypeScript server's `security.test.ts`, with the `raw` each case gives it.
+    // A security row, with the `raw` each case gives it.
     fn row_with(raw: Json) -> Row {
         let row = obj(json!({
             "security_id": "sec-1",
@@ -121,8 +121,6 @@ mod tests {
         }));
         TABLE.validate(row).unwrap()
     }
-
-    // The TypeScript server's `security.test.ts`, "SecurityModel.toJSON — round-trips raw Plaid fields".
 
     #[test]
     fn is_cash_equivalent_true_surfaces_from_raw_instead_of_hardcoded_null() {

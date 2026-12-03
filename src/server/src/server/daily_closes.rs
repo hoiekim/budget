@@ -5,17 +5,16 @@
 //! returns both series itself, is the fallback for symbols Polygon has no bars
 //! for, chiefly mutual funds.
 //!
-//! How the TypeScript's shapes map here:
+//! The shapes:
 //!
-//! - `PolygonResult<DailyClose[]>` is `PolygonResult<Vec<DailyClose>>`, that
-//!   is `Result<Vec<DailyClose>, PolygonFailure>` (see the top of
+//! - A lookup answers a `PolygonResult<Vec<DailyClose>>`, that is
+//!   `Result<Vec<DailyClose>, PolygonFailure>` (see the top of
 //!   `polygon.rs`); the options are a `LookupOptions`.
-//! - `DailyClosesPeek` (`PolygonResult | "loading" | undefined`) is
-//!   `Option<DailyClosesPeek>`: `Answer(result)`, `Loading`, or `None`.
-//! - The `loading` map of promises holds shared futures, each driven by its
-//!   own task.
-//! - [`get_daily_closes`] returns `anyhow::Result<…>`: the `Err` is where the
-//!   TypeScript throws, which only the Yahoo fallback can (see `yahoo.rs`).
+//! - A peek is an `Option<DailyClosesPeek>`: `Answer(result)`, `Loading`, or
+//!   `None`.
+//! - The `loading` map holds shared futures, each driven by its own task.
+//! - [`get_daily_closes`] returns `anyhow::Result<…>`: the `Err` is a failure
+//!   only the Yahoo fallback can raise (see `yahoo.rs`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, Once};
@@ -119,8 +118,8 @@ pub fn clear_daily_closes_cache() {
     LOADING.lock().unwrap().clear();
 }
 
-/// The UTC day of a bar's timestamp. One that is not a time is the
-/// TypeScript's `RangeError`.
+/// The UTC day of a bar's timestamp. One that is not a time is an `Err`
+/// with JavaScript's `RangeError` message.
 fn to_date_string(timestamp: Option<&Json>) -> Result<String, Thrown> {
     let date = timestamp.map(JsDate::from_json).unwrap_or(JsDate::INVALID);
     match date.to_iso_string() {
@@ -196,12 +195,12 @@ async fn get_polygon_json(
 
 // What the JavaScript engine says when an answer's `results` is there but is
 // not a list. These end up in the failure message the caller is shown, so
-// they are the engine's wording for the TypeScript's own expressions.
+// their wording, which quotes JavaScript expressions, is kept as it is.
 const BARS_NOT_A_LIST: &str = "(aggs.json.results ?? []).filter is not a function. (In '(aggs.json.results ?? []).filter((r) => Number.isFinite(r.c) && r.c > 0)', '(aggs.json.results ?? []).filter' is undefined)";
 const DIVIDENDS_NOT_A_LIST: &str = "(divs.json.results ?? []).filter is not a function. (In '(divs.json.results ?? []).filter((d) => typeof d.ex_dividend_date === \"string\" && typeof d.cash_amount === \"number\")', '(divs.json.results ?? []).filter' is undefined)";
 const SPLITS_NOT_A_LIST: &str = "(splitsResponse.json.results ?? []).filter is not a function. (In '(splitsResponse.json.results ?? []).filter((s) => typeof s.execution_date === \"string\" && (s.split_from ?? 0) > 0 && (s.split_to ?? 0) > 0)', '(splitsResponse.json.results ?? []).filter' is undefined)";
 
-/// `json.results ?? []`, which the TypeScript then filters as a list.
+/// `json.results ?? []`, which must be a list.
 fn results_of<'a>(json: &'a Json, not_a_list: &str) -> Result<&'a [Json], Thrown> {
     match non_nullish(member(json, "results")) {
         None => Ok(&[]),
@@ -211,7 +210,7 @@ fn results_of<'a>(json: &'a Json, not_a_list: &str) -> Result<&'a [Json], Thrown
 }
 
 /// A member of `results`, which must be an object to be read; `field` is the
-/// first thing the TypeScript reads from it.
+/// first thing read from it, which the failure message names.
 fn readable<'a>(item: &'a Json, field: &str) -> Result<&'a Json, Thrown> {
     match item {
         Json::Null => Err(Thrown::new(format!("null is not an object (evaluating '{field}')"))),

@@ -1,9 +1,8 @@
-//! The result unions become enums carrying the same information:
-//! `RecurringResult` `{ ok: true, recurring_id }` is [`RecurringResult::Ok`]
-//! and `{ ok: false, error }` is [`RecurringResult::Failed`];
-//! `RecurringConfirmResult` `{ ok: true }` is [`RecurringConfirmResult::Ok`]
-//! and `{ ok: false, error }` is [`RecurringConfirmResult::Failed`].
-//! `to_json` gives the object the TypeScript returns.
+//! The results are enums, each `to_json` giving the object it stands for:
+//! [`RecurringResult::Ok`] is `{ ok: true, recurring_id }` and
+//! [`RecurringResult::Failed`] is `{ ok: false, error }`;
+//! [`RecurringConfirmResult::Ok`] is `{ ok: true }` and
+//! [`RecurringConfirmResult::Failed`] is `{ ok: false, error }`.
 //!
 //! A `JSONRecurringLabel` (`{ budget_id, category_id }`) and a
 //! `JSONRecurringSplit` (`{ amount, label }`) stay JSON, as request bodies
@@ -29,7 +28,7 @@ use crate::server::postgres::models::common::{
 use crate::server::postgres::models::{recurring, transaction, MaskedUser, Row, UpdateArgs};
 use crate::server::postgres::repositories::budgets::get_owned_label_ids;
 
-/// A recurring as the API delivers it, the TypeScript `Recurring`:
+/// A recurring as the API delivers it, the client's `Recurring`:
 /// `{ recurring_id, merchant_key, merchant_name, cadence, is_income, status,
 /// transactions, label, splits, updated }`. `transactions` holds its live
 /// members as `JSONTransaction`s (none on an eviction signal), `label` is the
@@ -57,7 +56,7 @@ pub struct GetRecurringsOptions {
     pub recurring_ids: Option<Vec<String>>,
 }
 
-/// The TypeScript `RecurringResult`: `{ ok: true, recurring_id }` is
+/// A recurring write's result: `{ ok: true, recurring_id }` is
 /// `Ok { recurring_id }` and `{ ok: false, error }` is `Failed { error }`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecurringResult {
@@ -66,7 +65,7 @@ pub enum RecurringResult {
 }
 
 impl RecurringResult {
-    /// The object the TypeScript returns.
+    /// The `{ ok, … }` object it stands for.
     pub fn to_json(&self) -> Json {
         match self {
             RecurringResult::Ok { recurring_id } => json!({ "ok": true, "recurring_id": recurring_id }),
@@ -79,7 +78,7 @@ impl RecurringResult {
     }
 }
 
-/// The TypeScript `RecurringConfirmResult`: `{ ok: true }` is `Ok` and
+/// A recurring confirm's result: `{ ok: true }` is `Ok` and
 /// `{ ok: false, error }` is `Failed { error }`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecurringConfirmResult {
@@ -88,7 +87,7 @@ pub enum RecurringConfirmResult {
 }
 
 impl RecurringConfirmResult {
-    /// The object the TypeScript returns.
+    /// The `{ ok, … }` object it stands for.
     pub fn to_json(&self) -> Json {
         match self {
             RecurringConfirmResult::Ok => json!({ "ok": true }),
@@ -1119,7 +1118,6 @@ mod tests {
         assert_eq!(label(json!({ "category_id": "c-1" })), Label { budget_id: Json::Null, category_id: json!("c-1") });
     }
 
-    // The TypeScript server's `post-recurring.test.ts`, "a budget-only default marks the category empty on purpose, not unlabeled".
     #[test]
     fn a_budget_only_default_marks_the_category_empty_on_purpose() {
         let label = |value: Json| Label::of(&obj(value), "budget_id", "category_id");
@@ -1633,7 +1631,7 @@ mod tests {
     }
 
     #[test]
-    fn results_are_the_objects_the_typescript_returns() {
+    fn results_are_their_ok_objects() {
         assert_eq!(
             json_stringify(&RecurringResult::Ok { recurring_id: "r".into() }.to_json()),
             r#"{"ok":true,"recurring_id":"r"}"#

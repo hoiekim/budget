@@ -40,7 +40,7 @@ async fn get_daily_closes(ctx: &mut Ctx) -> HandlerResult {
 
     // The lookup runs as a task of its own: a caller who hangs up mid-fetch
     // ends this handler, and the fetch must still land in memory for the next
-    // ask, as it did in the TypeScript server, where a request's work was never cut short.
+    // ask.
     let lookup = tokio::spawn(async move { get_restatement_closes(&user, &ticker, &from, &to).await });
     Ok(ApiResponse::success_with(lookup.await??).into())
 }

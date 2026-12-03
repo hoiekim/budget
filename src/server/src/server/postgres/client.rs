@@ -1,6 +1,6 @@
 //! The connection pool and the one place values cross between JSON and
-//! Postgres. Values go on the wire the way the TypeScript server's Bun driver
-//! put them, because that decides which statements Postgres accepts:
+//! Postgres. Values go on the wire as follows, which decides which
+//! statements Postgres accepts:
 //!
 //! - a JS number is sent *typed* (`int4`, `int8` past 32 bits, `float8` when
 //!   fractional or past 2^53) and a boolean as `bool`, so `WHERE text_col = 5`
@@ -10,9 +10,9 @@
 //!   parameter, as an array literal for an array parameter, and as
 //!   `String(value)` (an object as JSON) for anything else.
 //!
-//! Results come back the way the TypeScript adapter converts them: `NUMERIC`
-//! and `BIGINT` as floats, `DATE` as `YYYY-MM-DD`, `TIMESTAMPTZ` as an ISO
-//! string with milliseconds and `Z`, json parsed.
+//! Results come back as JSON: `NUMERIC` and `BIGINT` as floats, `DATE` as
+//! `YYYY-MM-DD`, `TIMESTAMPTZ` as an ISO string with milliseconds and `Z`,
+//! json parsed.
 
 use std::error::Error as StdError;
 use std::fmt;
@@ -76,7 +76,7 @@ pub trait Executor: Send + Sync {
 
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
-/// The type the Bun driver declares for a value in `Parse`; `UNKNOWN` leaves it to Postgres.
+/// The type declared for a value in `Parse`; `UNKNOWN` leaves it to Postgres.
 fn declared_type(value: &Json) -> Type {
     match value {
         Json::Bool(_) => Type::BOOL,
@@ -255,7 +255,7 @@ fn decode_value(ty: &Type, raw: &[u8]) -> Json {
         Type::BOOL => Json::Bool(raw.first().map(|b| *b != 0).unwrap_or(false)),
         Type::INT2 => be_i16().map(|v| js::num(v as f64)).unwrap_or(Json::Null),
         Type::INT4 | Type::OID => be_i32().map(|v| js::num(v as f64)).unwrap_or(Json::Null),
-        // The TypeScript adapter runs `parseFloat` over BIGINT and NUMERIC text.
+        // BIGINT and NUMERIC become the number `parseFloat` reads from their text.
         Type::INT8 => be_i64().map(|v| js::num(v as f64)).unwrap_or(Json::Null),
         Type::NUMERIC => numeric_to_string(raw).map(|s| js::num(js::parse_float(&s))).unwrap_or(Json::Null),
         Type::FLOAT4 => be_i32()
@@ -363,7 +363,6 @@ fn deadpool() -> &'static DeadPool {
             config.password(password);
         }
         let manager = Manager::from_config(config, NoTls, ManagerConfig { recycling_method: RecyclingMethod::Fast });
-        // Same ceiling as the TypeScript server's pool.
         DeadPool::builder(manager).max_size(20).build().expect("the connection pool has valid settings")
     })
 }
@@ -422,7 +421,7 @@ impl Executor for Client {
     }
 }
 
-/// `executor` when given, else the pool: the `client ?? pool` of the TypeScript.
+/// `executor` when given, else the pool.
 pub fn or_pool(executor: Option<&dyn Executor>) -> &dyn Executor {
     executor.unwrap_or(&POOL_EXECUTOR)
 }
@@ -482,7 +481,7 @@ mod tests {
     }
 
     #[test]
-    fn declares_types_like_the_bun_driver() {
+    fn declares_a_type_for_numbers_and_booleans_only() {
         assert_eq!(declared_type(&serde_json::json!(5)), Type::INT4);
         assert_eq!(declared_type(&serde_json::json!(2147483648u64)), Type::INT8);
         assert_eq!(declared_type(&js::num(9007199254740992.0)), Type::FLOAT8);

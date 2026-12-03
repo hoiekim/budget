@@ -211,14 +211,9 @@ Rules that keep the suite the same on any machine:
 
 ## Pinned behaviours
 
-What the tests pin was checked to be what the Bun server (the reference this
-one was ported from) answered to the same tests, but for two 500 answers that
-Bun worded its own way (a malformed cookie escape in `http.test.ts`, and a
-refused introspection in `sso-api-keys.test.ts`). Since then the server
-always runs as Bun did in its production mode, so the session cookie carries
-`Secure` and route responses carry `Strict-Transport-Security`, which the Bun
-answers they were checked against, given outside that mode, did not.
-Otherwise they pin what clients have always been answered.
+The tests pin what clients have always been answered, but for the wording
+of two 500 answers (a malformed cookie escape in `http.test.ts`, and a
+refused introspection in `sso-api-keys.test.ts`).
 
 Where the server does something that looks like a bug, a test pins what it
 does too, so the behaviour clients see changes only on purpose. Each test
