@@ -130,6 +130,13 @@
           "autoIncrement": false
         },
         {
+          "name": "benchmark",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
           "name": "plan_fund_mappings",
           "type": "json",
           "nullable": true,
@@ -211,6 +218,10 @@
         {
           "name": "accounts_balances_iso_currency_code_length",
           "expr": "(balances_iso_currency_code IS NULL) OR (length(balances_iso_currency_code) <= 10)"
+        },
+        {
+          "name": "accounts_benchmark_length",
+          "expr": "(benchmark IS NULL) OR (length(benchmark) <= 10)"
         },
         {
           "name": "accounts_institution_id_length",

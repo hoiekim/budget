@@ -44,6 +44,7 @@ CREATE TABLE public.accounts (
     graph_options_use_snapshots boolean DEFAULT true,
     graph_options_use_holding_snapshots boolean DEFAULT true,
     graph_options_use_transactions boolean DEFAULT true,
+    benchmark character varying(10),
     plan_fund_mappings jsonb,
     raw jsonb,
     updated timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
