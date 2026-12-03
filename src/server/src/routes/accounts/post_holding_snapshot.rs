@@ -12,13 +12,13 @@ use crate::server::polygon::{self, LookupOptions, PolygonErrorKind};
 use crate::server::postgres::database::shared_with;
 use crate::server::postgres::models::{account, snapshot, MaskedUser, UpdateArgs};
 use crate::server::postgres::repositories::holdings::upsert_holdings;
-use crate::server::postgres::repositories::securities::{get_security, search_securities, upsert_securities, SearchSecuritiesOptions};
+use crate::server::postgres::repositories::securities::{get_security, get_security_by_ticker, upsert_securities};
 use crate::server::postgres::repositories::sharing::get_row_owner;
 use crate::server::postgres::repositories::snapshots::{get_holding_snapshot_by_id, get_latest_security_close_price, upsert_holding_snapshots};
 use crate::server::rate_limit::{POLYGON_LOOKUP_RATE_LIMITER, POLYGON_LOOKUP_SHED_MESSAGE};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
-    js_trim, optional_date_field, require_body_object, require_ticker_symbol, validate_fields, validation_error, FieldSpec, FieldType,
+    js_trim, optional_date_field, optional_security_type, require_body_object, require_ticker_symbol, validate_fields, validation_error, FieldSpec, FieldType,
     DECIMAL_15_2_MAX, DECIMAL_15_6_MAX,
 };
 
@@ -133,10 +133,12 @@ fn interpolate(value: Option<&Json>) -> String {
 /// yet. The price is intentionally not required, so a future-dated snapshot
 /// does not falsely reject a valid ticker (the validate-ticker route is as
 /// lenient). `Err` inside is the refusal to answer.
-async fn resolve_security_id(upper_ticker: &str, user_id: &str) -> anyhow::Result<Result<String, String>> {
-    let securities =
-        search_securities(SearchSecuritiesOptions { ticker_symbol: Some(upper_ticker.to_string()), ..Default::default() }).await?;
-    if let Some(security) = securities.first() {
+async fn resolve_security_id(
+    upper_ticker: &str,
+    user_id: &str,
+    security_type: Option<String>,
+) -> anyhow::Result<Result<String, String>> {
+    if let Some(security) = get_security_by_ticker(upper_ticker, security_type.as_deref()).await? {
         return Ok(Ok(interpolate(security.get("security_id"))));
     }
 
@@ -149,7 +151,11 @@ async fn resolve_security_id(upper_ticker: &str, user_id: &str) -> anyhow::Resul
 
     // Resolve via Polygon, falling back to Yahoo for symbols Polygon does not
     // carry (mutual funds, chiefly).
-    let options = LookupOptions { max_wait_ms: Some(polygon::FOREGROUND_QUEUE_WAIT_MS), ..Default::default() };
+    let options = LookupOptions {
+        max_wait_ms: Some(polygon::FOREGROUND_QUEUE_WAIT_MS),
+        security_type: security_type.clone(),
+        ..Default::default()
+    };
     let detail = match get_ticker_detail_with_fallback(upper_ticker, &options).await? {
         Ok(detail) => detail,
         // Asking the caller to check the symbol is only the right answer when
@@ -195,6 +201,7 @@ async fn resolve_security_id(upper_ticker: &str, user_id: &str) -> anyhow::Resul
     ] {
         new_security.insert(key.into(), Json::Null);
     }
+    new_security.insert("type".into(), security_type.map(Json::String).unwrap_or(Json::Null));
     upsert_securities(std::slice::from_ref(&new_security)).await;
     Ok(Ok(security_id))
 }
@@ -237,7 +244,11 @@ async fn update_holding_snapshot(user: &MaskedUser, body: &Obj, provided_snapsho
                 Ok(patch_ticker) => patch_ticker,
                 Err(message) => return Ok(validation_error(message).into()),
             };
-            let security_id = match resolve_security_id(&patch_ticker, &user.user_id).await? {
+            let patch_type = match optional_security_type(body, "security_type") {
+                Ok(patch_type) => patch_type,
+                Err(message) => return Ok(validation_error(message).into()),
+            };
+            let security_id = match resolve_security_id(&patch_ticker, &user.user_id, patch_type).await? {
                 Ok(security_id) => security_id,
                 Err(message) => return Ok(ApiResponse::failed(message).into()),
             };
@@ -379,6 +390,10 @@ async fn create_holding_snapshot(user: &MaskedUser, body: &Obj) -> HandlerResult
             Err(message) => return Ok(validation_error(message).into()),
         },
     };
+    let security_type = match optional_security_type(body, "security_type") {
+        Ok(security_type) => security_type,
+        Err(message) => return Ok(validation_error(message).into()),
+    };
     // `quantity` is the only required number; the other three are optional
     // and nullable. Checked before the ownership lookup, so the refusal
     // issues no SQL and no alarm.
@@ -416,7 +431,7 @@ async fn create_holding_snapshot(user: &MaskedUser, body: &Obj) -> HandlerResult
             }
             given_security_id.to_string()
         }
-        (None, ticker) => match resolve_security_id(ticker.as_deref().unwrap_or_default(), &user.user_id).await? {
+        (None, ticker) => match resolve_security_id(ticker.as_deref().unwrap_or_default(), &user.user_id, security_type).await? {
             Ok(security_id) => security_id,
             Err(message) => return Ok(ApiResponse::failed(message).into()),
         },

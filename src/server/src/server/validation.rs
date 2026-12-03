@@ -74,6 +74,20 @@ pub fn require_ticker_symbol(obj: &Obj, field: &str) -> Validation<String> {
     Ok(normalized)
 }
 
+/// The security types a manually entered security may be created as. A type
+/// absent from this list is looked up and priced as a US equity.
+pub const MANUAL_SECURITY_TYPES: [&str; 1] = ["cryptocurrency"];
+
+/// An optional `security_type` field naming what kind of security a ticker
+/// refers to. Absent or null is `None`: the ticker is an equity.
+pub fn optional_security_type(obj: &Obj, field: &str) -> Validation<Option<String>> {
+    match obj.get(field) {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::String(value)) if MANUAL_SECURITY_TYPES.contains(&value.as_str()) => Ok(Some(value.clone())),
+        Some(_) => Err(format!("Field {field} must be one of: {}", MANUAL_SECURITY_TYPES.join(", "))),
+    }
+}
+
 pub fn require_number_field(obj: &Obj, field: &str) -> Validation<f64> {
     match obj.get(field) {
         None | Some(Json::Null) => Err(format!("Missing required field: {field}")),
@@ -345,6 +359,22 @@ mod tests {
 
     fn obj(value: Json) -> Obj {
         value.as_object().cloned().unwrap()
+    }
+
+    #[test]
+    fn security_type_is_absent_or_one_of_the_manual_types() {
+        assert_eq!(optional_security_type(&obj(json!({})), "security_type"), Ok(None));
+        assert_eq!(optional_security_type(&obj(json!({ "security_type": null })), "security_type"), Ok(None));
+        assert_eq!(
+            optional_security_type(&obj(json!({ "security_type": "cryptocurrency" })), "security_type"),
+            Ok(Some("cryptocurrency".into()))
+        );
+        for value in [json!("equity"), json!("CRYPTOCURRENCY"), json!(""), json!(1), json!(true)] {
+            assert_eq!(
+                optional_security_type(&obj(json!({ "security_type": value })), "security_type"),
+                Err("Field security_type must be one of: cryptocurrency".into())
+            );
+        }
     }
 
     #[test]
