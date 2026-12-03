@@ -20,7 +20,8 @@
  *
  * Every file ends on BENCHMARK_HISTORY_THROUGH, the day after which the server
  * fetches each benchmark's daily closes itself. To extend the files, move that
- * constant (in both servers' constants) and re-run for every ticker.
+ * constant (in src/client/common/constants.ts and the server's constants.rs)
+ * and re-run for every ticker.
  *
  * Run: `bun scripts/fetch-benchmark-history.ts SPY QQQ` (no arguments fetches
  * every ticker in BENCHMARK_TICKERS).
