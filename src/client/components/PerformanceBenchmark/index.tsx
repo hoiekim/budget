@@ -315,7 +315,7 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
   const implausible = mwrShown.capped || (twr.status === "ok" && twrShown.capped);
   const lastSync = implausible
     ? describeLastSync(
-        accounts.map((a) => items.get(a.item_id)?.last_sync_at),
+        accounts.map((a) => items.get(a.item_id) ?? {}),
         new Date(),
       )
     : null;
