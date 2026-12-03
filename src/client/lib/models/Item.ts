@@ -1,4 +1,4 @@
-import { getRandomId, assign, JSONClientItem, ItemStatus, ItemProvider } from "client/common";
+import { getRandomId, assign, JSONClientItem, ItemStatus, ItemProvider, SyncStatus } from "client/common";
 import { PlaidError, Products } from "client/common/lib/plaid-enums";
 
 export class Item implements JSONClientItem {
@@ -20,6 +20,10 @@ export class Item implements JSONClientItem {
    * Timestamp in YYYY-MM-DD format.
    */
   updated?: string;
+  /**
+   * Status of the last sync attempt.
+   */
+  last_sync_status?: SyncStatus;
   /**
    * ISO timestamp of the last sync attempt.
    */
