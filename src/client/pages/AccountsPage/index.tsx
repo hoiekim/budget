@@ -5,6 +5,7 @@ import {
   colors,
   getAccountBalance,
   getDisplayBalance,
+  isLiabilityAccount,
   PATH,
   ScreenType,
   useAppContext,
@@ -112,7 +113,7 @@ export const AccountsPage = () => {
       // balance rather than $0 so the headline total doesn't flash a bogus
       // net-worth collapse.
       const value = getDisplayBalance(balanceData, a, viewDateDate, today, data.status.isLoading);
-      balanceTotal += value;
+      balanceTotal += isLiabilityAccount(a.type) ? -value : value;
       const color = colors[i % colors.length];
       const label = a.custom_name || a.name || "Unnamed";
       donutData.push({ id: a.id, value, color, label });
