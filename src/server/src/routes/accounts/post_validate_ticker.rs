@@ -12,7 +12,8 @@ use crate::server::rate_limit::{POLYGON_LOOKUP_RATE_LIMITER, POLYGON_LOOKUP_SHED
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_body_object, require_ticker_symbol, validation_error};
 
-/// `currency_name.toUpperCase()` on what the upstream sent, failing where the TypeScript throws.
+/// `currency_name.toUpperCase()` on what the upstream sent; `Err`, with
+/// JavaScript's `TypeError` message, when that is not text.
 fn upper_case_currency(currency_name: &Option<Json>) -> anyhow::Result<String> {
     match currency_name {
         Some(Json::String(currency_name)) => Ok(currency_name.to_uppercase()),
@@ -57,11 +58,10 @@ async fn post_validate_ticker(ctx: &mut Ctx) -> HandlerResult {
     POLYGON_LOOKUP_RATE_LIMITER.consume(&user.user_id, 1);
 
     // Validate against Polygon, falling back to Yahoo for symbols Polygon
-    // does not carry (mutual funds, chiefly). The TypeScript starts both
-    // lookups at once and the detail's requests always go out first; asking
-    // one after the other keeps that order at each upstream, where two
-    // concurrent requests here would race. The price is asked for even when
-    // the detail lookup failed, as it is there.
+    // does not carry (mutual funds, chiefly). The detail's requests go out
+    // first at each upstream, an order kept on purpose: the lookups run one
+    // after the other, where two concurrent requests would race. The price
+    // is asked for even when the detail lookup failed.
     let options = LookupOptions { max_wait_ms: Some(polygon::FOREGROUND_QUEUE_WAIT_MS), ..Default::default() };
     let detail_result = get_ticker_detail_with_fallback(&upper_ticker, &options).await;
     let price_result = get_close_price_with_fallback(&upper_ticker, JsDate::now(), &options).await;

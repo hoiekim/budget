@@ -86,7 +86,6 @@ mod tests {
         value.as_object().cloned().unwrap_or_default()
     }
 
-    // The TypeScript server's `post-transfer-pair.test.ts`, the transaction id checks.
     #[test]
     fn a_transaction_id_is_a_string_of_at_most_255_utf16_code_units() {
         let field = "transaction_id_a";

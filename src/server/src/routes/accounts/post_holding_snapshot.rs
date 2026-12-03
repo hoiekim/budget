@@ -105,7 +105,8 @@ async fn resolve_institution_price(security_id: &str, snapshot_date: &str) -> an
     Ok(get_security(security_id).await?.and_then(|security| security.get("close_price").and_then(Json::as_f64)))
 }
 
-/// `currency_name.toUpperCase()` on what the upstream sent, failing where the TypeScript throws.
+/// `currency_name.toUpperCase()` on what the upstream sent; `Err`, with
+/// JavaScript's `TypeError` message, when that is not text.
 fn upper_case_currency(currency_name: &Option<Json>) -> anyhow::Result<String> {
     match currency_name {
         Some(Json::String(currency_name)) => Ok(currency_name.to_uppercase()),

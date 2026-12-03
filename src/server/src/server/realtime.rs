@@ -204,8 +204,8 @@ fn group_emitter() -> &'static tokio::sync::mpsc::UnboundedSender<GroupEmit> {
     })
 }
 
-/// [`emit_to_sharing_group`] off the response path, the TypeScript's
-/// `void emitToSharingGroup(…)`: queued, and sent after the events queued before it.
+/// [`emit_to_sharing_group`] off the response path: queued, and sent after
+/// the events queued before it.
 pub fn spawn_emit_to_sharing_group(user_id: &str, domain: &str, origin_tab_id: Option<String>) {
     let _ = group_emitter().send(GroupEmit { user_id: user_id.to_string(), domain: domain.to_string(), origin_tab_id });
 }

@@ -107,9 +107,8 @@ pub fn columns() -> Vec<&'static str> {
 
 /// `toJSON()`: the `JSONSnapshotData` of the row's `snapshot_type`.
 ///
-/// A row of any other type is `undefined` in the TypeScript, whose `switch`
-/// has no case for it. That is `null` here: what `undefined` serializes to in
-/// the arrays every caller collects these into, and no snapshot is `null`.
+/// A row of any other type is `null`: what `undefined` serializes to in the
+/// arrays every caller collects these into, and no snapshot is `null`.
 pub fn to_json(row: &Row) -> Json {
     match row.get("snapshot_type").and_then(|kind| kind.as_str()).and_then(SnapshotType::parse) {
         Some(SnapshotType::AccountBalance) => to_account_snapshot(row),
@@ -180,8 +179,8 @@ pub fn to_holding_snapshot(row: &Row) -> Json {
         .into()
 }
 
-/// `d[key]`, for the property reads that follow on it: an error where the
-/// TypeScript throws reading a property of `undefined` or `null`.
+/// `d[key]`, for the property reads that follow on it: an error where it is
+/// `undefined` or `null`.
 fn part<'a>(d: &'a Obj, key: &str) -> anyhow::Result<&'a Json> {
     match d.get(key) {
         None | Some(Json::Null) => anyhow::bail!("The snapshot data has no {key}"),
@@ -191,7 +190,7 @@ fn part<'a>(d: &'a Obj, key: &str) -> anyhow::Result<&'a Json> {
 
 /// `fromAccountSnapshot()`: the row of a `JSONAccountSnapshot`. Balances the
 /// account lacks are written as NULL. An error when `d` has no `snapshot` or
-/// no `account`, which the TypeScript throws on.
+/// no `account`.
 pub fn from_account_snapshot(d: &Obj, user_id: &str) -> anyhow::Result<QueryData> {
     let snapshot = part(d, "snapshot")?;
     let account = part(d, "account")?;
@@ -210,8 +209,7 @@ pub fn from_account_snapshot(d: &Obj, user_id: &str) -> anyhow::Result<QueryData
 }
 
 /// `fromSecuritySnapshot()`: the row of a `JSONSecuritySnapshot`, which
-/// belongs to no user. An error when `d` has no `snapshot` or no `security`,
-/// which the TypeScript throws on.
+/// belongs to no user. An error when `d` has no `snapshot` or no `security`.
 pub fn from_security_snapshot(d: &Obj) -> anyhow::Result<QueryData> {
     let snapshot = part(d, "snapshot")?;
     let security = part(d, "security")?;
@@ -226,7 +224,7 @@ pub fn from_security_snapshot(d: &Obj) -> anyhow::Result<QueryData> {
 
 /// `fromHoldingSnapshot()`: the row of a `JSONHoldingSnapshot`. Amounts the
 /// holding lacks are written as NULL. An error when `d` has no `snapshot` or
-/// no `holding`, which the TypeScript throws on.
+/// no `holding`.
 pub fn from_holding_snapshot(d: &Obj, user_id: &str) -> anyhow::Result<QueryData> {
     let snapshot = part(d, "snapshot")?;
     let holding = part(d, "holding")?;
@@ -293,7 +291,7 @@ mod tests {
         TABLE.validate(row).unwrap()
     }
 
-    // The row of the TypeScript server's `snapshot.test.ts`.
+    // A holding snapshot row, with the cost basis each case gives it.
     fn holding_row(cost_basis: Json) -> Row {
         row(
             "holding",
@@ -309,7 +307,6 @@ mod tests {
         )
     }
 
-    // The TypeScript server's `snapshot.test.ts`, "SnapshotModel.toHoldingSnapshot".
     #[test]
     fn an_unknown_cost_basis_reaches_the_client_as_unknown_not_as_zero() {
         assert_eq!(to_holding_snapshot(&holding_row(Json::Null))["holding"].get("cost_basis"), Some(&Json::Null));

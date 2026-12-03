@@ -430,9 +430,9 @@ mod tests {
         assert_eq!(executor.calls().len(), 1);
     }
 
-    // The statements' text is the TypeScript's, whitespace included.
+    // The statements' text is pinned, whitespace included.
     #[tokio::test]
-    async fn repoint_sends_the_statements_as_the_typescript_writes_them() {
+    async fn repoint_sends_the_statements_word_for_word() {
         let executor = FakeExecutor::new();
         repoint_split_transactions_on(&executor, &user("usr-1"), "tx-pending", "tx-posted").await.unwrap();
         assert_eq!(

@@ -90,9 +90,9 @@ mod tests {
     use super::super::items::testing::{obj, test_user, update_columns_of, FakeExecutor};
     use super::*;
 
-    // The TypeScript server's `holdings.test.ts`: the cases that reach no database, and the conflict
-    // cases through `upsert_holding_or_throw`, which writes the same row with
-    // the same allowlist as `upsert_holdings` on the executor it is given.
+    // The cases that reach no database, and the conflict cases through
+    // `upsert_holding_or_throw`, which writes the same row with the same
+    // allowlist as `upsert_holdings` on the executor it is given.
 
     #[tokio::test]
     async fn empty_input_is_a_no_op() {

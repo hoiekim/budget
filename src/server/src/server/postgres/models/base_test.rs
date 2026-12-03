@@ -1,7 +1,6 @@
-//! The cases of the TypeScript server's `models/base.test.ts` that run
-//! without a database: the ones whose `Table` method takes the executor to
-//! query through. Its `Table.queryInBatches` cases are not here, because
-//! `query_in_batches` always reads from the pool.
+//! The `Table` cases that run without a database: the ones whose method
+//! takes the executor to query through. `query_in_batches` is not tested
+//! here, because it always reads from the pool.
 
 use std::sync::Mutex;
 
@@ -13,8 +12,7 @@ use super::js_object::testing::obj;
 use crate::js::{Json, Obj};
 use crate::server::postgres::client::{Executor, QueryResult};
 
-/// An executor that records each statement and answers it with no rows, as
-/// the TypeScript tests' `createFakeSql` stub does.
+/// An executor that records each statement and answers it with no rows.
 #[derive(Default)]
 pub(super) struct FakeExecutor {
     calls: Mutex<Vec<(String, Vec<Json>)>>,
@@ -58,8 +56,7 @@ static WIDGETS: Table = Table {
     supports_soft_delete: true,
 };
 
-/// `updateColumnsOf` of the TypeScript server's test helpers: the columns an upsert's
-/// `DO UPDATE SET` rewrites.
+/// The columns an upsert's `DO UPDATE SET` rewrites.
 fn update_columns_of(sql: &str) -> Vec<String> {
     let Some(clause) = sql.split("DO UPDATE SET").nth(1) else { return Vec::new() };
     clause

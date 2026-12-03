@@ -1,6 +1,5 @@
 //! The app side of single sign-on: discovery, the code flow with PKCE, JWKS,
-//! introspection of API keys with its cache, and security events. A port of
-//! the TypeScript server's vendored auth client.
+//! introspection of API keys with its cache, and security events.
 
 use std::fmt;
 

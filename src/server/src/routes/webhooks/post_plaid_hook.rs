@@ -116,7 +116,7 @@ fn failed() -> ApiResponse {
 }
 
 /// The user and item a webhook's `item_id` names. Any value but text is
-/// looked up as it is, failing in the database where the TypeScript does.
+/// looked up as it is, so one the database cannot compare fails there.
 async fn user_item_of(item_id: Option<&Json>) -> anyhow::Result<Option<UserItem>> {
     get_user_item_of(item_id.unwrap_or(&Json::Null)).await
 }

@@ -15,7 +15,7 @@ pub fn mask_user(user: &User) -> MaskedUser {
 pub async fn write_user(user_id: Option<&str>, username: &str, password: &str) -> anyhow::Result<Option<String>> {
     let mut row = Obj::new();
     row.insert("username".into(), json!(username));
-    // An empty password is falsy in the TypeScript: the column is left alone.
+    // An empty password leaves the column alone.
     if !password.is_empty() {
         row.insert("password".into(), json!(hash_password(password).await?));
     }

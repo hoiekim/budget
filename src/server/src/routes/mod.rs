@@ -1,5 +1,4 @@
-//! Every API endpoint, grouped by area, one module per route file of the
-//! TypeScript server.
+//! Every API endpoint, grouped by area, one module per route.
 
 pub mod accounts;
 pub mod api_keys;

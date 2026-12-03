@@ -1,10 +1,9 @@
-//! The `Table` base, method for method the TypeScript server's `models/base.ts`.
+//! The `Table` base.
 //!
-//! A row is a JSON object as the client decoded it. Where the TypeScript
-//! wraps a row in a `Model` whose constructor type-checks every column, a
-//! table here carries the same checks as data ([`Check`]) and `validate`
-//! applies them: a row that fails is an error, exactly as the `Model`
-//! constructor throws. Each table's module adds its own `to_json(&row)`.
+//! A row is a JSON object as the client decoded it. A table carries the type
+//! checks of its columns as data ([`Check`]) and `validate` applies them: a
+//! row that fails is an error. Each table's module adds its own
+//! `to_json(&row)`.
 
 use std::fmt;
 

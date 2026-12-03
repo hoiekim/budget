@@ -8,9 +8,8 @@
 //!
 //! The results are `polygon.rs`'s: `PolygonResult<T>` is `Result<T,
 //! PolygonFailure>`, the options are a `LookupOptions`, a `Date | string` is
-//! a `DateOrString` (see the top of that file). A chart, the TypeScript's
-//! `YahooChartResult`, stays the JSON Yahoo sent. Every lookup here returns
-//! `anyhow::Result<…>`: the `Err` is the one place the TypeScript throws, an
+//! a `DateOrString` (see the top of that file). A chart stays the JSON Yahoo
+//! sent. Every lookup here returns `anyhow::Result<…>`: the `Err` is an
 //! answer whose JSON is `null` (an empty body included).
 
 use std::borrow::Cow;
@@ -153,7 +152,7 @@ pub async fn fetch_chart(yahoo_ticker: &str, query: &str, max_wait_ms: Option<f6
     };
 
     if json.is_null() {
-        // The TypeScript reads `json.chart` of whatever parsed.
+        // Reading `json.chart` of a `null` body fails with JavaScript's message.
         anyhow::bail!("null is not an object (evaluating 'json.chart')");
     }
     match chart_result(&json) {

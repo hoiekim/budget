@@ -69,9 +69,9 @@ pub fn columns() -> Vec<&'static str> {
 /// `toJSON()`: a `JSONAccount`. `plan_fund_mappings` is there only when the
 /// column holds something, as the list of its entries.
 ///
-/// Where an entry of the column is `null` the TypeScript throws reading its
-/// `security_id`; here that entry keeps its `investment` alone. The
-/// plan-statement import, the column's one writer, stores an object per fund.
+/// Where an entry of the column is `null`, that entry keeps its
+/// `investment` alone. The plan-statement import, the column's one writer,
+/// stores an object per fund.
 pub fn to_json(row: &Row) -> Json {
     let mut json = Literal::new()
         .opt("account_id", row.get("account_id"))

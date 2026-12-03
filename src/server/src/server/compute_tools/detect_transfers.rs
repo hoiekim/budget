@@ -27,7 +27,7 @@ const SUGGEST_THRESHOLD: f64 = 0.7;
 const DATE_WINDOW_DAYS: i64 = TRANSFER_DATE_WINDOW_DAYS;
 const PER_USER_CANDIDATE_LIMIT: i64 = 500;
 
-/// One candidate pair, the TypeScript `DetectionCandidate`.
+/// One candidate pair.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetectionCandidate {
     pub transaction_id_a: String,
@@ -411,7 +411,6 @@ pub async fn run_transfer_detection() -> anyhow::Result<()> {
 mod tests {
     use super::*;
 
-    // The TypeScript server's `detect-transfers.test.ts`, "scoreConfidence".
     #[test]
     fn base_confidence_for_a_same_window_non_plaid_match() {
         assert_eq!(score_confidence(false, 3.0), 0.7);

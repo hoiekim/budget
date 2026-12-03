@@ -1,10 +1,9 @@
 //! The Plaid API client.
 //!
-//! The TypeScript uses the `plaid` SDK, whose generated client POSTs a JSON
-//! body to `<base path>/<endpoint>` with the credentials in headers, through
-//! axios. Here the same request is made directly, and a failure is reported
-//! the way axios reports it (see [`PlaidError`]), since callers branch on the
-//! `error_code` of the answer.
+//! Each call POSTs a JSON body to `<base path>/<endpoint>` with the
+//! credentials in headers, the request Plaid's `plaid` SDK makes through
+//! axios. A failure is reported the way axios reports it (see
+//! [`PlaidError`]), since callers branch on the `error_code` of the answer.
 
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
@@ -55,8 +54,7 @@ pub fn is_plaid_configured() -> bool {
         && present(&env.secret_sandbox)
 }
 
-/// Warns at start-up when Plaid is not configured, as loading the module does
-/// in the TypeScript.
+/// Warns at start-up when Plaid is not configured.
 pub fn warn_if_not_configured() {
     if !is_plaid_configured() {
         logger::warn("Plaid is not configured. Check env vars.", None, None);
@@ -181,9 +179,8 @@ impl std::fmt::Debug for PlaidClient {
 }
 
 impl PlaidClient {
-    /// A client that answers from `transport` instead of the network: the
-    /// seam the TypeScript's injected `getClient` dependencies give its tests.
-    /// Its calls go through the shared gate, as theirs do.
+    /// A client that answers from `transport` instead of the network, for
+    /// tests. Its calls go through the shared gate, as real ones do.
     pub fn fake(transport: FakeTransport) -> Self {
         PlaidClient { base_path: PLAID_PRODUCTION, client_id: None, secret: None, transport: Transport::Fake(transport), gate: Some(&PLAID_QUEUE) }
     }
@@ -236,7 +233,7 @@ impl PlaidClient {
         let response = request.body(json_stringify(body)).send().await.map_err(transport_error)?;
         let status = response.status().as_u16();
         let text = response.text().await.map_err(transport_error)?;
-        // axios parses a JSON answer and leaves anything else as text.
+        // A JSON answer is parsed, and anything else is left as text.
         let data = json_parse(&text).unwrap_or(Json::String(text));
         if (200..300).contains(&status) {
             Ok(data)
@@ -292,12 +289,12 @@ tokio::task_local! {
 /// Runs `work` with its Plaid calls made one at a time, each in the order it
 /// was asked for, whatever runs concurrently inside `work`.
 ///
-/// The TypeScript starts some Plaid calls at once (an item's transactions and
-/// investment transactions, its accounts and holdings), and they reach Plaid
-/// in the order they were started, each page after the first following its
-/// own answer. Two requests in flight at once here could reach Plaid in
-/// either order; taking turns keeps the order they were started in: the
-/// first page of each, then the next pages as their answers come back.
+/// Some Plaid calls are started at once (an item's transactions and
+/// investment transactions, its accounts and holdings). Two requests in
+/// flight at once could reach Plaid in either order; taking turns keeps the
+/// order they were started in: the first page of each, then the next pages
+/// as their answers come back. `conformance/tests/sync-plaid.test.ts` pins
+/// that order.
 pub async fn in_call_order<F: std::future::Future>(work: F) -> F::Output {
     CALL_ORDER.scope(Arc::new(tokio::sync::Mutex::new(())), work).await
 }

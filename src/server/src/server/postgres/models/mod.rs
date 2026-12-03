@@ -75,9 +75,8 @@ mod tests {
         }
     }
 
-    // The `tables` array of the TypeScript server's `postgres/initialize.ts`.
     #[test]
-    fn tables_are_created_in_the_order_the_typescript_creates_them() {
+    fn tables_are_created_in_a_fixed_order() {
         let names: Vec<&str> = tables().iter().map(|table| table.name).collect();
         assert_eq!(
             names,
@@ -109,8 +108,6 @@ mod tests {
         );
     }
 
-    // The TypeScript server's `initialize.test.ts`, "creates every sharing table after the users table
-    // they reference, and indexes their lookup columns".
     #[test]
     fn every_sharing_table_comes_after_users_and_indexes_its_lookup_column() {
         let tables = tables();
@@ -164,8 +161,6 @@ mod tests {
             assert_eq!(table.supports_soft_delete, soft_deletes, "{}", table.name);
         }
     }
-
-    // The TypeScript server's `indexes.test.ts`, "index definitions carry no leftmost-prefix redundancy".
 
     // A btree on (a, b) already serves every `WHERE a = ?` lookup as a
     // leftmost-prefix scan, so a standalone (a) alongside it is pure write

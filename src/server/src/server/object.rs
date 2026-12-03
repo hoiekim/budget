@@ -19,7 +19,7 @@ pub fn flatten(obj: &Obj) -> IndexMap<String, Json> {
             continue;
         }
         match map.get_mut(&address) {
-            // A falsy existing value is overwritten, as the TypeScript's `if (existingData)` does.
+            // A falsy existing value is overwritten.
             Some(existing) if truthy(existing) => match existing {
                 Json::Array(items) => items.push(value),
                 _ => {

@@ -533,7 +533,7 @@ mod tests {
             assert!(PLAN_STATEMENT_ID_PATTERN.is_match(id) && PLAN_STATEMENT_ID_PATTERN.is_match(&format!("{id}-cash")));
         }
         assert_eq!(INFERRED_DIVIDEND_ID_PREFIX, format!("{PLAN_STATEMENT_ID_PREFIX}dividend-"));
-        // The id `getReinvestmentId` gives under Bun.
+        // The id the client's `getReinvestmentId` gives.
         assert_eq!(get_reinvestment_id("acct-1", "sec-fund", "2026-03-04"), "plan-dividend-f31f1d8d6001087248b026c92b3e8a52");
     }
 

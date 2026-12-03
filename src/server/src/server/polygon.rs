@@ -1,28 +1,25 @@
 //! Polygon's market-data API, the primary source of prices.
 //! https://polygon.io/docs/stocks/getting-started
 //!
-//! How the TypeScript's shapes map here:
+//! The shapes:
 //!
-//! - `PolygonResult<T>` is `Result<T, PolygonFailure>`. `{ success: true,
-//!   data }` is `Ok(data)`; `{ success: false, error, message }` is
-//!   `Err(PolygonFailure { error, message })`, `error` being a
-//!   [`PolygonErrorKind`] whose `as_str()` is the TypeScript's string.
-//! - Every options object (`{ maxWaitMs, securityType, lookbackDays }`) is a
-//!   [`LookupOptions`]; a field left `None` is one the TypeScript leaves out.
-//! - A `Date | string` argument is a [`DateOrString`].
-//! - A function the TypeScript can throw from returns `anyhow::Result<…>`,
-//!   the error carrying the JavaScript error's message; the others cannot
-//!   fail outside their `PolygonResult`.
+//! - A lookup answers a `PolygonResult<T>`, `Result<T, PolygonFailure>`:
+//!   `Ok(data)`, or `Err(PolygonFailure { error, message })`, `error` being a
+//!   [`PolygonErrorKind`] whose `as_str()` is the string written for it.
+//! - Every lookup's options (`maxWaitMs`, `securityType`, `lookbackDays`) are
+//!   a [`LookupOptions`]; a field left `None` is not given.
+//! - A date given as a date or as text is a [`DateOrString`].
+//! - A function that can also fail outside its `PolygonResult` returns
+//!   `anyhow::Result<…>`, the error carrying a JavaScript error's message.
 //! - A price is an `f64`. Polygon sends numbers; anything else in a price's
 //!   place is NaN here, which `js::num` writes as `null`.
 //! - `TickerDetail::name` and `currency_name` hold what the upstream sent,
 //!   `None` standing for `undefined`, since callers pass them on as they are.
 //!
-//! The end of this file holds what the Bun runtime does around a `fetch`
-//! (what a failed request, an unreadable body or malformed JSON is reported
-//! as), which `yahoo.rs`, `daily_closes.rs` and `bls.rs` share: those messages
-//! reach users inside failure messages, so they keep the TypeScript server's
-//! wording.
+//! The end of this file holds what a failed request, an unreadable body or
+//! malformed JSON is reported as, which `yahoo.rs`, `daily_closes.rs` and
+//! `bls.rs` share: those messages reach users inside failure messages, so
+//! their wording is kept as it is.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -44,8 +41,7 @@ fn get_api_key() -> Option<String> {
     std::env::var("POLYGON_API_KEY").ok().filter(|key| !key.is_empty())
 }
 
-/// Warns at start-up when the API key is missing. The TypeScript does this
-/// as the module loads; the start-up path calls it once.
+/// Warns at start-up when the API key is missing. The start-up path calls it once.
 pub fn initialize() {
     if get_api_key().is_none() {
         logger::warn(
@@ -93,7 +89,7 @@ pub static POLYGON_QUEUE: LazyLock<Queue> = LazyLock::new(|| Queue::new(get_rate
 /// by a slot it would hold away from everyone else.
 pub const FOREGROUND_QUEUE_WAIT_MS: f64 = 5_000.0;
 
-/// The options the lookups take. `Default::default()` is the TypeScript's `{}`.
+/// The options the lookups take. `Default::default()` gives none of them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LookupOptions {
     /// Overrides the queue's default unbounded wait. See [`FOREGROUND_QUEUE_WAIT_MS`].
@@ -144,7 +140,7 @@ pub enum PolygonErrorKind {
 }
 
 impl PolygonErrorKind {
-    /// The TypeScript's `error` string.
+    /// The `error` string written for the kind.
     pub fn as_str(self) -> &'static str {
         match self {
             PolygonErrorKind::NoApiKey => "no_api_key",
@@ -279,10 +275,9 @@ fn sweep_caches() {
     DETAIL_CACHE.lock().unwrap().retain(|_, entry| now - entry.fetched_at < CACHE_TTL_MS);
 }
 
-/// Runs `sweep` every hour for as long as the process lives, the cadence of
-/// the TypeScript's `setInterval(…, CACHE_TTL_MS).unref()`. Readers check
-/// each entry's age themselves; the sweep only bounds memory. It starts with
-/// the first entry cached, and like an unref'd timer it never holds the
+/// Runs `sweep` every hour (`CACHE_TTL_MS`) for as long as the process
+/// lives. Readers check each entry's age themselves; the sweep only bounds
+/// memory. It starts with the first entry cached, and it never holds the
 /// process open.
 pub(crate) fn start_cache_sweep(started: &'static Once, sweep: fn()) {
     let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
@@ -326,7 +321,7 @@ fn no_api_key() -> PolygonFailure {
 /// says it does not carry the symbol, so it stays on that side.
 ///
 /// `status` is the response's HTTP status and `json` its body. A `null` body
-/// has no `status` to read: the TypeScript throws there, hence the `Err`.
+/// has no `status` to read, hence the `Err`.
 pub fn upstream_refusal(status: u16, json: &Json, subject: &str) -> Result<Option<PolygonFailure>, Thrown> {
     if json.is_null() {
         return Err(Thrown::new("null is not an object (evaluating 'json.status')"));
@@ -356,7 +351,8 @@ pub fn is_ok(status: u16) -> bool {
 
 /// Fetch with retry logic for transient failures: a network error or a 5xx
 /// is tried again, `max_retries` more times, after `delay_ms` times the
-/// attempt number. The TypeScript's defaults are 2 retries and 1000 ms.
+/// attempt number. The defaults are 2 retries and 1000 ms
+/// ([`fetch_with_default_retry`]).
 pub async fn fetch_with_retry(url: &str, max_retries: u32, delay_ms: u64) -> Result<reqwest::Response, Thrown> {
     let mut last_error: Option<Thrown> = None;
     // A client that cannot be built stays that way: no retry would help.
@@ -394,7 +390,7 @@ pub async fn fetch_with_retry(url: &str, max_retries: u32, delay_ms: u64) -> Res
     Err(last_error.unwrap_or_else(|| Thrown::new("Fetch failed")))
 }
 
-/// `fetchWithRetry(url)` with the TypeScript's default arguments.
+/// [`fetch_with_retry`] with its default arguments.
 pub async fn fetch_with_default_retry(url: &str) -> Result<reqwest::Response, Thrown> {
     fetch_with_retry(url, 2, 1000).await
 }
@@ -651,7 +647,7 @@ pub async fn get_daily_closes(
 
 /// The first day of a window of `lookback_days` ending at `to`, computed on
 /// the calendar alone, so no local-time shift can move it. `to` that is not a
-/// date is the TypeScript's `RangeError`.
+/// date is an `Err` carrying JavaScript's `RangeError` message.
 fn lookback_start(to: &str, lookback_days: i64) -> Result<String, Thrown> {
     let anchor = JsDate::parse(&format!("{to}T12:00:00Z"));
     if !anchor.is_valid() {
@@ -706,8 +702,7 @@ pub async fn get_latest_close_price_on_or_before(
 /// A security row for a symbol, from its close on `date` (yesterday when
 /// `None`) and its ticker detail, or `None` when either lookup fails.
 ///
-/// `Err` when the detail carries no currency to upper-case, where the
-/// TypeScript throws.
+/// `Err` when the detail carries no currency to upper-case.
 pub async fn get_security_for_symbol(ticker_symbol: &str, date: Option<JsDate>) -> anyhow::Result<Option<Obj>> {
     let date = date.unwrap_or_else(|| JsDate::now().plus_ms(-24.0 * 60.0 * 60.0 * 1000.0));
     let options = LookupOptions::default();
@@ -780,10 +775,10 @@ pub fn clear_price_cache() {
 }
 
 // ---------------------------------------------------------------------------
-// What the Bun runtime does around a `fetch`
+// What a `fetch` reports
 // ---------------------------------------------------------------------------
 
-/// An error the TypeScript throws, as its JavaScript `message`.
+/// A thrown error, as its JavaScript `message`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Thrown(pub String);
 
@@ -836,11 +831,12 @@ struct FetchFailure {
     causes: Vec<String>,
 }
 
-/// The message of the error Bun's `fetch` rejects with for a request that got
-/// no response (or whose body broke off), for the failures both runtimes
-/// were observed in: a refused or dropped connection, a host that does not
-/// resolve, a peer that does not speak TLS, a certificate nobody vouches for.
-/// Anything else is reported in the HTTP client's own words.
+/// The message a request that got no response (or whose body broke off)
+/// fails with, for the failures given a fixed wording: a refused or dropped
+/// connection, a host that does not resolve, a peer that does not speak TLS,
+/// a certificate nobody vouches for. The wording is kept as it is: it reaches
+/// users inside failure messages. Anything else is reported in the HTTP
+/// client's own words.
 pub fn fetch_error_message(error: &reqwest::Error) -> String {
     use std::error::Error as _;
     use std::io::ErrorKind;
@@ -908,7 +904,7 @@ fn is_null_body_status(status: u16) -> bool {
 
 /// `await response.json()`: the body parsed as JSON, or the message of what
 /// that throws. An empty body is `null` rather than an error, except on a
-/// status that never carries one: that is how Bun reads them.
+/// status that never carries one.
 pub async fn response_json(response: reqwest::Response) -> Result<Json, Thrown> {
     let status = response.status().as_u16();
     let bytes = response.bytes().await.map_err(|error| Thrown::new(fetch_error_message(&error)))?;
@@ -1221,7 +1217,7 @@ fn parse_json_value(lexer: &mut JsonLexer<'_>) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
-// Reading upstream JSON the way the TypeScript's property accesses do
+// Reading upstream JSON the way JavaScript's property accesses do
 // ---------------------------------------------------------------------------
 
 /// `value.key`: a property of an object; `undefined` (`None`) on anything else.
@@ -1583,8 +1579,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn failed_requests_read_like_buns_fetch() {
-        // The client's cause chains as observed, and what Bun 1.4 says for the same failure.
+    fn failed_requests_are_reported_in_fetch_s_words() {
+        // The client's cause chains as observed, and the message each one is reported with.
         let failure = |refused: bool, closed: bool, causes: &[&str]| FetchFailure {
             refused,
             closed,
@@ -1630,7 +1626,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn bodies_parse_the_way_bun_reads_them() {
+    fn bodies_parse_the_way_response_json_reads_them() {
         assert_eq!(parse_json_body(200, br#"{"results":[{"c":1.5}]}"#), Ok(json!({ "results": [{ "c": 1.5 }] })));
         // An empty body is `null`, except where the status never carries one.
         assert_eq!(parse_json_body(200, b""), Ok(Json::Null));
@@ -1651,7 +1647,7 @@ pub(crate) mod tests {
 
     #[test]
     fn json_errors_read_like_javascriptcore() {
-        // Each message as Bun 1.4 reports it for `JSON.parse(text)`.
+        // Each message as JavaScriptCore's `JSON.parse(text)` words it.
         let cases: &[(&str, &str)] = &[
             (" ", "Unexpected EOF"),
             ("<html><body>502</body></html>", "Unrecognized token '<'"),

@@ -58,8 +58,8 @@ pub fn to_json(row: &Row) -> Json {
 
 /// `fromJSON()`: the columns a (partial) `JSONChart` sets. The client sends
 /// `configuration` as JSON text, which is parsed to the value the JSONB
-/// column stores; text that is not JSON is an error, where the TypeScript
-/// throws out of `JSON.parse`, and the write is refused.
+/// column stores; text that is not JSON is an error, and the write is
+/// refused.
 pub fn from_json(c: &Obj, user_id: &str) -> anyhow::Result<QueryData> {
     let configuration = match c.get("configuration") {
         Some(Json::String(text)) => {

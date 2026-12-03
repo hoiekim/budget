@@ -10,7 +10,7 @@
 //! Results and options are `polygon.rs`'s (`PolygonResult<T>` is `Result<T,
 //! PolygonFailure>`; see the top of that file). Each function returns
 //! `anyhow::Result<…>` because the Yahoo lookup it may fall back to can fail
-//! where the TypeScript throws.
+//! outside its `PolygonResult` (see `yahoo.rs`).
 
 use crate::js::JsDate;
 use crate::server::logger;
