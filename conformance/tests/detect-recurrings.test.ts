@@ -15,7 +15,6 @@ import { createUser, startStack, type ApiClient, type Stack } from "../harness";
 import { seedBudget, seedCategory, seedSection } from "../harness/seed/budgets";
 import {
   loggedContexts,
-  loggedCounts,
   pick,
   seedAccount,
   seedPair,
@@ -45,9 +44,9 @@ const start = async (): Promise<Stack> => {
 const liveUsers = async (stack: Stack): Promise<number> =>
   Number((await stack.db.one<{ n: string }>("SELECT count(*)::text AS n FROM users WHERE is_deleted IS NOT TRUE"))!.n);
 
-/** Restarts the server and answers where its log lines start. */
+/** Restarts the server and answers where its log entries start. */
 const runDetection = async (stack: Stack): Promise<number> => {
-  const from = stack.logs.length;
+  const from = stack.entries.length;
   await stack.restart();
   return from;
 };
@@ -149,7 +148,7 @@ describe("recurring detection", () => {
     ];
     expect(await recurringsOf(stack, alice.id)).toEqual(expected);
     expect(loggedContexts(stack, "Updated recurrings for user", from)).toEqual([{ userId: alice.id, suggested: 10, attached: 0, groupsDetected: 10 }]);
-    expect(loggedCounts(stack, "Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 10, chargesAttached: 0 });
+    expect(stack.loggedContext("Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 10, chargesAttached: 0 });
     const listed = await (await alice.login()).get<{ merchant_key: string; status: string; transactions: unknown[] }[]>("/recurrings");
     expect(listed.body.map((r) => [r.merchant_key, r.status, r.transactions.length]).sort()).toEqual(
       expected.map((r) => [r.merchant_key, r.status, r.transaction_ids.length]).sort(),
@@ -159,7 +158,7 @@ describe("recurring detection", () => {
     const before = await recurringsOf(stack, alice.id, ["recurring_id", "updated"]);
     const again = await runDetection(stack);
     expect(loggedContexts(stack, "Updated recurrings for user", again)).toEqual([]);
-    expect(loggedCounts(stack, "Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 0, chargesAttached: 0 });
+    expect(stack.loggedContext("Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 0, chargesAttached: 0 });
     expect(await recurringsOf(stack, alice.id, ["recurring_id", "updated"])).toEqual(before);
   });
 
@@ -213,7 +212,7 @@ describe("recurring detection", () => {
     expect(await recurringsOf(stack, bob.id)).toEqual(expected);
     expect(await recurringsOf(stack, erin.id)).toEqual([]);
     expect(loggedContexts(stack, "Updated recurrings for user", from)).toEqual([{ userId: bob.id, suggested: 7, attached: 0, groupsDetected: 7 }]);
-    expect(loggedCounts(stack, "Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 7, chargesAttached: 0 });
+    expect(stack.loggedContext("Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 7, chargesAttached: 0 });
   });
 
   test("reconciles with stored recurrings: skips dismissed, refreshes suggested, revives deleted, cleans ghosts", async () => {
@@ -297,7 +296,7 @@ describe("recurring detection", () => {
     );
     expect(loggedContexts(stack, "Cleaned stale recurrings", from)).toEqual([{ userId: carol.id, count: 1 }]);
     expect(loggedContexts(stack, "Updated recurrings for user", from)).toEqual([{ userId: carol.id, suggested: 2, attached: 5, groupsDetected: 11 }]);
-    expect(loggedCounts(stack, "Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 2, chargesAttached: 5 });
+    expect(stack.loggedContext("Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 2, chargesAttached: 5 });
     // Listed: the live ones neither dismissed nor without a live member.
     expect((await (await carol.login()).get<unknown[]>("/recurrings")).body).toHaveLength(8);
   });
@@ -368,7 +367,7 @@ describe("recurring detection", () => {
     );
     expect(await storedLabels(stack, bakery)).toEqual(bakery.map((id) => ({ transaction_id: id, ...none })));
     expect(loggedContexts(stack, "Updated recurrings for user", from)).toEqual([{ userId: dave.id, suggested: 0, attached: 6, groupsDetected: 3 }]);
-    expect(loggedCounts(stack, "Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 0, chargesAttached: 6 });
+    expect(stack.loggedContext("Recurring-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), recurringsSuggested: 0, chargesAttached: 6 });
     const listed = await (await dave.login()).get<{ merchant_key: string; transactions: unknown[] }[]>("/recurrings");
     expect(listed.body.map((r) => [r.merchant_key, r.transactions.length]).sort()).toEqual([
       ["corner bakery", 4],
@@ -394,6 +393,6 @@ describe("recurring detection", () => {
     expect(loggedContexts(stack, "Recurring detection failed for user", from)).toEqual([{ userId: victim.id }]);
     expect(await recurringsOf(stack, victim.id)).toEqual([row("ghost", "Seeded Merchant", "monthly", ghost)]);
     expect(await recurringsOf(stack, fine.id)).toEqual([row("bill", "Bill", "monthly", bill)]);
-    expect(loggedCounts(stack, "Recurring-detection job completed")).toEqual({ usersProcessed: (await liveUsers(stack)) - 1, recurringsSuggested: 1, chargesAttached: 0 });
+    expect(stack.loggedContext("Recurring-detection job completed")).toEqual({ usersProcessed: (await liveUsers(stack)) - 1, recurringsSuggested: 1, chargesAttached: 0 });
   });
 });

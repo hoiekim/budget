@@ -1,7 +1,5 @@
 //! Baseline security headers stamped on every API response.
 
-use crate::server::node_env::is_production;
-
 pub const SECURITY_HEADERS: [(&str, &str); 5] = [
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "DENY"),
@@ -13,11 +11,7 @@ pub const SECURITY_HEADERS: [(&str, &str); 5] = [
     ),
 ];
 
-/// `SECURITY_HEADERS`, plus HSTS under the production posture.
-pub fn response_security_headers() -> Vec<(&'static str, &'static str)> {
-    let mut headers = SECURITY_HEADERS.to_vec();
-    if is_production() {
-        headers.push(("Strict-Transport-Security", "max-age=31536000; includeSubDomains"));
-    }
-    headers
+/// `SECURITY_HEADERS` and HSTS: what a response a route produced, and a client file, carry.
+pub fn response_security_headers() -> impl Iterator<Item = (&'static str, &'static str)> {
+    SECURITY_HEADERS.into_iter().chain([("Strict-Transport-Security", "max-age=31536000; includeSubDomains")])
 }

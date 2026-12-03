@@ -83,13 +83,6 @@ const plaidItem = async (user_id: string, item_id: string, init: Parameters<Stac
   return { item_id, access_token };
 };
 
-/** The logged context of the latest line containing `message`. */
-const loggedContext = (message: string): Record<string, unknown> => {
-  const line = [...stack.logs].reverse().find((l) => l.includes(message));
-  if (!line) throw new Error(`no "${message}" line in the log`);
-  return JSON.parse(line.slice(line.indexOf("{")));
-};
-
 /** An open tab of `client`, read up to its `connected` event. */
 const tab = async (client: ApiClient): Promise<EventStream> => {
   const stream = await openEventStream(client);
@@ -169,8 +162,8 @@ describe("verifying the signature", () => {
       expect([jwt, result.status, result.json]).toEqual([jwt, 401, INVALID]);
     }
     expect(keyFetches()).toHaveLength(before);
-    expect(stack.logs.some((line) => line.includes("Missing Plaid-Verification header"))).toBe(true);
-    expect(stack.logs.some((line) => line.includes("JWT missing key_id (kid)"))).toBe(true);
+    expect(stack.logCount("Missing Plaid-Verification header")).toBeGreaterThan(0);
+    expect(stack.logCount("JWT missing key_id (kid)")).toBeGreaterThan(0);
   });
 
   test("a webhook whose body changed after signing, signed by another key, stale, or without the body's hash is invalid", async () => {
@@ -222,7 +215,7 @@ describe("verifying the signature", () => {
     }
     // The item the body names does not exist, so no fetch was given priority.
     expect(keyFetches().slice(before)).toEqual([{ key_id: fresh.kid }, { key_id: fresh.kid }]);
-    expect(stack.logs.some((line) => line.includes("Failed to fetch verification key"))).toBe(true);
+    expect(stack.logCount("Failed to fetch verification key")).toBeGreaterThan(0);
     // Once Plaid answers, the same webhook verifies.
     expect((await hook(undefined, { rawBody: text, jwt })).json).toEqual(SUCCESS);
   });
@@ -274,7 +267,7 @@ describe("the body of a verified webhook", () => {
       const result = await hook(body);
       expect([body, result.status, result.text]).toEqual([body, 200, ""]);
       expect(stack.logCount("Unhandled webhook")).toBe(before + 1);
-      const context = loggedContext("Unhandled webhook");
+      const context = stack.loggedContext("Unhandled webhook");
       const expected: Record<string, unknown> = { body };
       if (body.item_id !== undefined) expected.itemId = body.item_id;
       if (body.webhook_type !== undefined) expected.webhookType = body.webhook_type;
@@ -301,7 +294,7 @@ describe("TRANSACTIONS, HOLDINGS and INVESTMENTS_TRANSACTIONS", () => {
     expect(stack.upstream.plaid.calls("/transactions/sync").filter((c) => c.body.access_token === access_token).map((c) => c.body)).toEqual([
       { access_token },
     ]);
-    expect(loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 1, modified: 0, removed: 0 });
+    expect(stack.loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 1, modified: 0, removed: 0 });
     expect(await rowOf(stack, "transactions", "hook-sync-tx")).toMatchObject({ account_id, user_id: adminId, is_deleted: false });
     expect(await rowOf(stack, "items", item_id)).toMatchObject({ cursor: "cursor-1" });
     await expectEvent(tabs, "transactions-updated");
@@ -309,7 +302,7 @@ describe("TRANSACTIONS, HOLDINGS and INVESTMENTS_TRANSACTIONS", () => {
 
     // Nothing new at Plaid: synced again, nobody told.
     expect((await hook({ webhook_type: "TRANSACTIONS", webhook_code: "SYNC_UPDATES_AVAILABLE", item_id })).json).toEqual(SUCCESS);
-    expect(loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 0, modified: 0, removed: 0 });
+    expect(stack.loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 0, modified: 0, removed: 0 });
     expect(stack.upstream.plaid.calls("/transactions/sync").filter((c) => c.body.access_token === access_token).map((c) => c.body)).toEqual([
       { access_token },
       { access_token, cursor: "cursor-1" },
@@ -335,7 +328,7 @@ describe("TRANSACTIONS, HOLDINGS and INVESTMENTS_TRANSACTIONS", () => {
       stack.upstream.plaid.addSyncPage(access_token, { added: [plaidTransaction({ transaction_id: `hook-holdings-tx-${n}`, account_id })] });
       const result = await hook({ webhook_type, webhook_code, item_id });
       expect([webhook_type, webhook_code, result.json]).toEqual([webhook_type, webhook_code, SUCCESS]);
-      expect(loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 1, modified: 0, removed: 0 });
+      expect(stack.loggedContext("Synced transactions via webhook")).toEqual({ itemId: item_id, added: 1, modified: 0, removed: 0 });
       await expectEvent([ownerTab], "transactions-updated");
     }
     expect(stack.upstream.plaid.calls("/transactions/sync").filter((c) => c.body.access_token === access_token)).toHaveLength(3);
@@ -420,7 +413,7 @@ describe("ITEM", () => {
         expect((await hook(body)).json).toEqual(FAILED);
         expect(stack.logCount("Plaid webhook status update skipped — no user for item")).toBe(before + 1);
         // Without an id the logger prints no context: only a named item's context is checked.
-        if (item_id !== undefined) expect(loggedContext("Plaid webhook status update skipped — no user for item")).toEqual({ itemId: item_id });
+        if (item_id !== undefined) expect(stack.loggedContext("Plaid webhook status update skipped — no user for item")).toEqual({ itemId: item_id });
       }
     }
     expect(await rowOf(stack, "items", "hook-deleted-bad-item")).toMatchObject({ status: "ok", status_reason: null });
@@ -437,7 +430,7 @@ describe("ITEM", () => {
       expect([webhook_code, result.json]).toEqual([webhook_code, SUCCESS]);
       expect(stack.upstream.plaid.calls("/item/get").at(-1)).toMatchObject({ host: PLAID_PRODUCTION_HOST, body: { access_token } });
       expect(await rowOf(stack, "items", item_id)).toMatchObject({ available_products: ["transactions", "investments"], status: "ok" });
-      expect(loggedContext("Refreshed available_products for item")).toEqual({
+      expect(stack.loggedContext("Refreshed available_products for item")).toEqual({
         itemId: item_id,
         available_products: ["transactions", "investments"],
       });

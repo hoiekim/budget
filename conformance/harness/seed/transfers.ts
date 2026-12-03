@@ -227,23 +227,9 @@ export const storedSplits = async (stack: Stack, transaction_ids: string[]): Pro
     [transaction_ids],
   );
 
-/** The counts a job logged with `message`, from its latest log line. */
-export const loggedCounts = (stack: Stack, message: string): Record<string, unknown> => {
-  const line = [...stack.logs].reverse().find((l) => l.includes(message));
-  if (!line) throw new Error(`no "${message}" line in the log`);
-  return JSON.parse(line.slice(line.indexOf("{")));
-};
-
-/** Every context a job logged with `message` since the log held `from` lines. */
+/** Every context a job logged with `message` since the log held `from` entries. */
 export const loggedContexts = (stack: Stack, message: string, from = 0): Record<string, unknown>[] =>
-  stack.logs
-    .slice(from)
-    .filter((line) => line.includes(message) && line.includes("{"))
-    .map((line) => {
-      const text = line.slice(line.indexOf("{"));
-      const end = text.lastIndexOf("}");
-      return JSON.parse(text.slice(0, end + 1));
-    });
+  stack.entries.slice(from).flatMap(({ text, context }) => (text.includes(message) && context ? [context] : []));
 
 /**
  * While `run` runs, a statement on `table` that would write a row matching

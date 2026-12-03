@@ -97,13 +97,6 @@ const expectPhases = (calls: unknown[][], phases: unknown[][][]) => {
   expect(calls).toHaveLength(at);
 };
 
-/** The logged context of the latest line containing `message`. */
-const logged = (message: string): Record<string, unknown> => {
-  const line = [...stack.logs].reverse().find((l) => l.includes(message));
-  if (!line) throw new Error(`no "${message}" line in the log`);
-  return JSON.parse(line.slice(line.indexOf("{")));
-};
-
 const alarmsTitled = (title: string) => stack.upstream.discord.alarms().filter((alarm) => alarm.title === `🚨 Budget Server Error: ${title}`);
 
 /** Posts Plaid's `SYNC_UPDATES_AVAILABLE` webhook for the item, signed. */
@@ -114,7 +107,7 @@ const syncViaWebhook = async (item_id: string) => {
     headers: { "Content-Type": "application/json", "Plaid-Verification": stack.upstream.plaid.signWebhook(text, { kid }) },
   });
   expect(result.json).toEqual({ status: "success" });
-  return logged("Synced transactions via webhook");
+  return stack.loggedContext("Synced transactions via webhook");
 };
 
 describe("the scheduled sync of a Plaid item", () => {
@@ -173,7 +166,7 @@ describe("the scheduled sync of a Plaid item", () => {
       { access_token },
       { access_token, cursor: "cursor-1" },
     ]);
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 4, transactionsUpdated: 3 });
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 4, transactionsUpdated: 3 });
 
     const accounts = await rowsOf(stack, "accounts", { item_id });
     expect(accounts.map((a) => [a.account_id, a.name, a.type, a.subtype, a.institution_id, a.hide, a.custom_name, a.balances_current])).toEqual([
@@ -269,7 +262,7 @@ describe("the scheduled sync of a Plaid item", () => {
     await seedHolding(stack, adminId, brokerage, "sync-again-sold", { holding_id: `${brokerage}_sync-again-sold` });
     await stack.restart();
 
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 6, transactionsUpdated: 0 });
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 6, transactionsUpdated: 0 });
     // An item without an institution files its accounts under "unknown".
     expect(await rowOf(stack, "accounts", checking)).toMatchObject({
       institution_id: "unknown",
@@ -341,7 +334,7 @@ describe("the scheduled sync of a Plaid item", () => {
     }
     await stack.restart();
 
-    expect(logged("Synced Plaid item")).toMatchObject({ itemId: item_id });
+    expect(stack.loggedContext("Synced Plaid item")).toMatchObject({ itemId: item_id });
     await stack.waitForLog(
       'upsertSecuritiesWithSnapshots: anomalous close rejected {"security_id":"sync-gate-jump","ticker_symbol":"GJMP","closePrice":500,"previousClose":10}',
     );
@@ -374,7 +367,7 @@ describe("the scheduled sync of a Plaid item", () => {
     await stack.restart();
 
     expect(stack.logCount("Provider re-issued account_id for an existing account")).toBe(1);
-    expect(logged("Provider re-issued account_id for an existing account")).toEqual({
+    expect(stack.loggedContext("Provider re-issued account_id for an existing account")).toEqual({
       itemId: item_id,
       oldAccountId: "sync-churn-old",
       newAccountId: "sync-churn-new",
@@ -443,9 +436,9 @@ describe("Plaid's errors during the scheduled sync", () => {
     );
     expect(stack.logCount(`Failed to get accounts data: ITEM_LOGIN_REQUIRED {"itemId":"${item_id}"}`)).toBe(1);
     expect(stack.logCount(`Failed to get transactions data: ITEM_LOGIN_REQUIRED {"itemId":"${item_id}"}`)).toBe(1);
-    expect(stack.logs.some((line) => line.includes(`Failed to get holdings data {"itemId":"${item_id}"}`))).toBe(true);
-    expect(stack.logs.some((line) => line.includes(`Failed to get investment transaction data {"itemId":"${item_id}"}`))).toBe(true);
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0 });
+    expect(stack.logCount(`Failed to get holdings data {"itemId":"${item_id}"}`)).toBeGreaterThan(0);
+    expect(stack.logCount(`Failed to get investment transaction data {"itemId":"${item_id}"}`)).toBeGreaterThan(0);
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0 });
     await stack.waitFor(async () => (await rowOf(stack, "items", item_id))?.status === "bad", { what: "the item marked bad" });
     expect(await rowOf(stack, "items", item_id)).toMatchObject({
       status: "bad",
@@ -462,8 +455,8 @@ describe("Plaid's errors during the scheduled sync", () => {
     stack.upstream.plaid.fail("/accounts/get", { error_code: "INTERNAL_SERVER_ERROR" }, { accessToken: access_token });
     stack.upstream.plaid.fail("/transactions/sync", { error_code: "RATE_LIMIT_EXCEEDED" }, { accessToken: access_token });
     await stack.restart();
-    expect(stack.logs.some((line) => line.includes(`Failed to get accounts data {"itemId":"${item_id}"}`))).toBe(true);
-    expect(stack.logs.some((line) => line.includes(`Failed to get transactions data {"itemId":"${item_id}"}`))).toBe(true);
+    expect(stack.logCount(`Failed to get accounts data {"itemId":"${item_id}"}`)).toBeGreaterThan(0);
+    expect(stack.logCount(`Failed to get transactions data {"itemId":"${item_id}"}`)).toBeGreaterThan(0);
     expect(await rowOf(stack, "items", item_id)).toMatchObject({ status: "ok", status_reason: null, last_sync_status: "success" });
   });
 
@@ -471,7 +464,7 @@ describe("Plaid's errors during the scheduled sync", () => {
     // No investment account: Plaid answers NO_INVESTMENT_ACCOUNTS, which the sync ignores.
     const quiet = await plaidItem(adminId, "sync-no-investments", { available_products: ["investments"] }, { accounts: [plaidAccount()] });
     await stack.restart();
-    expect(stack.logs.some((line) => line.includes("Failed to get holdings data") && line.includes(quiet.item_id))).toBe(false);
+    expect(stack.entries.some(({ text }) => text.includes("Failed to get holdings data") && text.includes(quiet.item_id))).toBe(false);
     expect(await rowOf(stack, "items", quiet.item_id)).toMatchObject({ status: "ok", available_products: ["investments"] });
     await stack.db.query("UPDATE items SET is_deleted = TRUE");
 
@@ -501,7 +494,7 @@ describe("a scheduled sync that fails", () => {
     const message = "null is not an object (evaluating 'item.available_products.includes')";
     expect(callsSince(from)).toEqual([[PLAID_PRODUCTION_HOST, "/accounts/get", { access_token }]]);
     expect(stack.logCount(`Sync Plaid accounts failed {"itemId":"${item_id}"}`)).toBe(1);
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0, syncError: message });
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0, syncError: message });
     await stack.waitFor(() => alarmsTitled("Scheduled Sync Error: Plaid accounts failed").length === 1, { what: "the alarm" });
     expect(alarmsTitled("Scheduled Sync Error: Plaid accounts failed")[0].description).toBe(`**Item:** ${item_id}\n**Error:** ${message}`);
     expect(await rowOf(stack, "items", item_id)).toMatchObject({ last_sync_status: "failed", last_sync_error: message });
@@ -570,7 +563,7 @@ describe("a scheduled sync that fails", () => {
     await stack.restart();
     const message = `dateString.includes is not a function. (In 'dateString.includes("T")', 'dateString.includes' is undefined)`;
     expect(stack.logCount(`Sync Plaid transactions failed {"itemId":"${item_id}"}`)).toBe(1);
-    expect(logged("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0, syncError: message });
+    expect(stack.loggedContext("Synced Plaid item")).toEqual({ itemId: item_id, accountsUpdated: 0, transactionsUpdated: 0, syncError: message });
     await stack.waitFor(() => alarmsTitled("Scheduled Sync Error: Plaid transactions failed").length === 1, { what: "the alarm" });
     expect(alarmsTitled("Scheduled Sync Error: Plaid transactions failed")[0].description).toBe(`**Item:** ${item_id}\n**Error:** ${message}`);
     expect(await rowOf(stack, "items", item_id)).toMatchObject({ last_sync_status: "failed", last_sync_error: message, cursor: null });

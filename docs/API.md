@@ -92,7 +92,7 @@ Security response headers are defined in `src/server/src/server/security_headers
 - **X-Frame-Options: DENY** — prevents clickjacking
 - **X-XSS-Protection** — legacy XSS filter (defense-in-depth)
 - **Referrer-Policy: strict-origin-when-cross-origin**
-- **Strict-Transport-Security** — production only, on route responses and static files
+- **Strict-Transport-Security: max-age=31536000; includeSubDomains** — on route responses and static files
 
 When adding frontend features that load external resources (fonts, images, scripts), update the CSP directives in `security_headers.rs` rather than disabling CSP.
 

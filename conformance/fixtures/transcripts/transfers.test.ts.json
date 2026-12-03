@@ -64,8 +64,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -76,6 +77,10 @@
           "username": "keyed1"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -138,8 +143,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -150,6 +156,10 @@
           "username": "alice2"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -161,8 +171,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -170,6 +181,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -181,8 +196,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -193,6 +209,10 @@
           "username": "alice3"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -204,8 +224,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -420,6 +441,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -431,8 +456,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -443,6 +469,10 @@
           "username": "alice4"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -454,8 +484,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -466,6 +497,10 @@
           "username": "stranger5"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -477,8 +512,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -590,6 +626,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -601,8 +641,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -714,6 +755,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -725,8 +770,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -838,6 +884,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -849,8 +899,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -962,6 +1013,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -973,8 +1028,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1086,6 +1142,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1097,8 +1157,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1234,6 +1295,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1245,8 +1310,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1257,6 +1323,10 @@
           "username": "alice6"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1268,8 +1338,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1277,6 +1348,10 @@
       "body": {
         "message": "Parameter include-deleted must be a single value, not an array",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1288,8 +1363,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1297,6 +1373,10 @@
       "body": {
         "message": "Parameter start-date must be a single value, not an array",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1308,8 +1388,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1317,6 +1398,10 @@
       "body": {
         "message": "Field start-date must be a date",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1328,8 +1413,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1337,6 +1423,10 @@
       "body": {
         "message": "Field start-date must be a date",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1348,8 +1438,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1357,6 +1448,10 @@
       "body": {
         "message": "Field start-date must be a date",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1368,8 +1463,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1377,6 +1473,10 @@
       "body": {
         "message": "Field start-date must be a date",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1388,8 +1488,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1397,6 +1498,10 @@
       "body": {
         "message": "Field start-date must be a date",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1408,8 +1513,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1417,6 +1523,10 @@
       "body": {
         "message": "Field start-date must be a date",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1428,8 +1538,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1437,6 +1548,10 @@
       "body": {
         "message": "Field start-date must be a date",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1448,8 +1563,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1457,6 +1573,10 @@
       "body": {
         "message": "Field start-date must be a date",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1468,8 +1588,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1480,6 +1601,10 @@
           "username": "alice7"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1491,8 +1616,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1810,6 +1936,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1821,8 +1951,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2037,6 +2168,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2048,8 +2183,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2264,6 +2400,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2275,8 +2415,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2388,6 +2529,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2399,8 +2544,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2512,6 +2658,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2523,8 +2673,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2532,6 +2683,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2543,8 +2698,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2868,6 +3024,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2879,8 +3039,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2891,6 +3052,10 @@
           "username": "alice8"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2902,8 +3067,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3015,6 +3181,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3026,8 +3196,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3035,6 +3206,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3046,8 +3221,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3058,6 +3234,10 @@
           "username": "alice9"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3069,8 +3249,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3081,6 +3262,10 @@
           "username": "bob10"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3092,8 +3277,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3104,6 +3290,10 @@
           "username": "carol11"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3115,8 +3305,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3331,6 +3522,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3342,8 +3537,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3558,6 +3754,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3569,8 +3769,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3791,6 +3992,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3802,8 +4007,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3915,6 +4121,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3926,8 +4136,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3938,6 +4149,10 @@
           "username": "alice12"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3949,8 +4164,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3958,6 +4174,10 @@
       "body": {
         "message": "Request body is required",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3969,8 +4189,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3978,6 +4199,10 @@
       "body": {
         "message": "Request body is required",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3989,8 +4214,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3998,6 +4224,10 @@
       "body": {
         "message": "Request body must be an object",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4009,8 +4239,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4018,6 +4249,10 @@
       "body": {
         "message": "Request body must be an object",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4029,8 +4264,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4038,6 +4274,10 @@
       "body": {
         "message": "Request body must be an object",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4049,8 +4289,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4058,6 +4299,10 @@
       "body": {
         "message": "Request body must be an object",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4069,8 +4314,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4078,6 +4324,10 @@
       "body": {
         "message": "Request body must be an object",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4089,8 +4339,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4101,6 +4352,10 @@
           "username": "alice13"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4112,8 +4367,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4121,6 +4377,10 @@
       "body": {
         "message": "Field pair_id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4132,8 +4392,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4141,6 +4402,10 @@
       "body": {
         "message": "Field pair_id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4152,8 +4417,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4161,6 +4427,10 @@
       "body": {
         "message": "Field pair_id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4172,8 +4442,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4181,6 +4452,10 @@
       "body": {
         "message": "Field pair_id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4192,8 +4467,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4201,6 +4477,10 @@
       "body": {
         "message": "Field pair_id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4212,8 +4492,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4221,6 +4502,10 @@
       "body": {
         "message": "Field pair_id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4232,8 +4517,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4241,6 +4527,10 @@
       "body": {
         "message": "Field pair_id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4252,8 +4542,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4261,6 +4552,10 @@
       "body": {
         "message": "Field pair_id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4272,8 +4567,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4281,6 +4577,10 @@
       "body": {
         "message": "Field pair_id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4292,8 +4592,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4304,6 +4605,10 @@
           "username": "alice14"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4315,8 +4620,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4326,6 +4632,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4337,8 +4647,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4348,6 +4659,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4359,8 +4674,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4371,6 +4687,10 @@
           "username": "alice15"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4382,8 +4702,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4393,6 +4714,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4404,8 +4729,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4416,6 +4742,10 @@
           "username": "alice16"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4427,8 +4757,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4439,6 +4770,10 @@
           "username": "stranger17"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4450,8 +4785,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4459,6 +4795,10 @@
       "body": {
         "message": "Pair not found.",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4470,8 +4810,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4479,6 +4820,10 @@
       "body": {
         "message": "Pair not found.",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4490,8 +4835,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4499,6 +4845,10 @@
       "body": {
         "message": "Pair not found.",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4510,8 +4860,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4519,6 +4870,10 @@
       "body": {
         "message": "Pair not found.",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4530,8 +4885,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4542,6 +4898,10 @@
           "username": "alice18"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4553,8 +4913,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4562,6 +4923,10 @@
       "body": {
         "message": "One of these transactions is already in another confirmed transfer pair. Reject or unpair the existing pair first.",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4573,8 +4938,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4585,6 +4951,10 @@
           "username": "alice19"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4596,8 +4966,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4608,6 +4979,10 @@
           "username": "bob20"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4619,8 +4994,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4630,6 +5006,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4641,8 +5021,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4653,6 +5034,10 @@
           "username": "alice21"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4664,8 +5049,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4673,6 +5059,10 @@
       "body": {
         "message": "Missing required field: transaction_id_a",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4684,8 +5074,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4693,6 +5084,10 @@
       "body": {
         "message": "Missing required field: transaction_id_a",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4704,8 +5099,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4713,6 +5109,10 @@
       "body": {
         "message": "Missing required field: transaction_id_a",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4724,8 +5124,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4733,6 +5134,10 @@
       "body": {
         "message": "Field transaction_id_a must be a string",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4744,8 +5149,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4753,6 +5159,10 @@
       "body": {
         "message": "Field transaction_id_a must be a string",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4764,8 +5174,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4773,6 +5184,10 @@
       "body": {
         "message": "Field transaction_id_a must be a string",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4784,8 +5199,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4793,6 +5209,10 @@
       "body": {
         "message": "Field transaction_id_a must be at most 255 characters",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4804,8 +5224,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4813,6 +5234,10 @@
       "body": {
         "message": "Field transaction_id_a must be at most 255 characters",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4824,8 +5249,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4833,6 +5259,10 @@
       "body": {
         "message": "Missing required field: transaction_id_b",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4844,8 +5274,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4853,6 +5284,10 @@
       "body": {
         "message": "Missing required field: transaction_id_b",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4864,8 +5299,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4873,6 +5309,10 @@
       "body": {
         "message": "Field transaction_id_b must be a string",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4884,8 +5324,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4893,6 +5334,10 @@
       "body": {
         "message": "Field transaction_id_b must be at most 255 characters",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4904,8 +5349,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4913,6 +5359,10 @@
       "body": {
         "message": "Field transaction_id_b must be at most 255 characters",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4924,8 +5374,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4933,6 +5384,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4944,8 +5399,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4953,6 +5409,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4964,8 +5424,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4973,6 +5434,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4984,8 +5449,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4996,6 +5462,10 @@
           "username": "alice22"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5007,8 +5477,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5018,6 +5489,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5029,8 +5504,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5040,6 +5516,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5051,8 +5531,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5062,6 +5543,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5073,8 +5558,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5084,6 +5570,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5095,8 +5585,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5106,6 +5597,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5117,8 +5612,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5128,6 +5624,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5139,8 +5639,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5150,6 +5651,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5161,8 +5666,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5173,6 +5679,10 @@
           "username": "alice30"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5184,8 +5694,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5195,6 +5706,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5206,8 +5721,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5218,6 +5734,10 @@
           "username": "alice31"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5229,8 +5749,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5240,6 +5761,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5251,8 +5776,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5262,6 +5788,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5273,8 +5803,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5284,6 +5815,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5295,8 +5830,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5307,6 +5843,10 @@
           "username": "alice32"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5318,8 +5858,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5329,6 +5870,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5340,8 +5885,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5352,6 +5898,10 @@
           "username": "alice33"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5363,8 +5913,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5372,6 +5923,10 @@
       "body": {
         "message": "One of these transactions is already in another confirmed transfer pair. Reject or unpair the existing pair first.",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5383,8 +5938,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5392,6 +5948,10 @@
       "body": {
         "message": "One of these transactions is already in another confirmed transfer pair. Reject or unpair the existing pair first.",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5403,8 +5963,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5415,6 +5976,10 @@
           "username": "alice34"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5426,8 +5991,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5438,6 +6004,10 @@
           "username": "stranger35"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5449,8 +6019,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5458,6 +6029,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5469,8 +6044,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5478,6 +6054,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5489,8 +6069,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5498,6 +6079,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5509,8 +6094,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5518,6 +6104,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5529,8 +6119,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5538,6 +6129,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5549,8 +6144,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5558,6 +6154,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5569,8 +6169,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5581,6 +6182,10 @@
           "username": "alice36"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5592,8 +6197,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5603,6 +6209,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5614,8 +6224,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5626,6 +6237,10 @@
           "username": "alice37"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5637,8 +6252,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5649,6 +6265,10 @@
           "username": "bob38"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5660,8 +6280,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5672,6 +6293,10 @@
           "username": "carol39"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5683,8 +6308,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5695,6 +6321,10 @@
           "username": "stranger40"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5706,8 +6336,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5717,6 +6348,10 @@
           "pair_id": "<uuid>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5728,8 +6363,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5841,6 +6477,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5852,8 +6492,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5861,6 +6502,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5872,8 +6517,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5881,6 +6527,10 @@
       "body": {
         "message": "One or both transactions no longer exist (deleted or never belonged to this user).",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5892,8 +6542,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5904,6 +6555,10 @@
           "username": "alice41"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5915,8 +6570,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5924,6 +6580,10 @@
       "body": {
         "message": "Missing required parameter: id",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5935,8 +6595,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5944,6 +6605,10 @@
       "body": {
         "message": "Missing required parameter: id",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5955,8 +6620,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5964,6 +6630,10 @@
       "body": {
         "message": "Missing required parameter: id",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5975,8 +6645,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5984,6 +6655,10 @@
       "body": {
         "message": "Missing required parameter: id",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5995,8 +6670,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6004,6 +6680,10 @@
       "body": {
         "message": "Parameter id must be a single value, not an array",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6015,8 +6695,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6024,6 +6705,10 @@
       "body": {
         "message": "Parameter id must be a single value, not an array",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6035,8 +6720,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6044,6 +6730,10 @@
       "body": {
         "message": "Parameter id cannot be empty",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6055,8 +6745,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6064,6 +6755,10 @@
       "body": {
         "message": "Parameter id cannot be empty",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6075,8 +6770,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6084,6 +6780,10 @@
       "body": {
         "message": "Parameter id cannot be empty",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6095,8 +6795,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6104,6 +6805,10 @@
       "body": {
         "message": "Parameter id cannot be empty",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6115,8 +6820,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6124,6 +6830,10 @@
       "body": {
         "message": "Parameter id cannot be empty",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6135,8 +6845,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6144,6 +6855,10 @@
       "body": {
         "message": "Field id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6155,8 +6870,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6164,6 +6880,10 @@
       "body": {
         "message": "Field id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6175,8 +6895,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6184,6 +6905,10 @@
       "body": {
         "message": "Field id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6195,8 +6920,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6204,6 +6930,10 @@
       "body": {
         "message": "Field id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6215,8 +6945,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6224,6 +6955,10 @@
       "body": {
         "message": "Field id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6235,8 +6970,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6244,6 +6980,10 @@
       "body": {
         "message": "Field id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6255,8 +6995,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6264,6 +7005,10 @@
       "body": {
         "message": "Field id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6275,8 +7020,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6284,6 +7030,10 @@
       "body": {
         "message": "Field id must be a uuid",
         "status": "failed"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6295,8 +7045,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6307,6 +7058,10 @@
           "username": "alice42"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6318,8 +7073,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6330,6 +7086,10 @@
           "username": "bob43"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6341,14 +7101,19 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6360,14 +7125,19 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6379,14 +7149,19 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6398,8 +7173,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6407,6 +7183,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6418,8 +7198,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6430,6 +7211,10 @@
           "username": "alice44"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6441,8 +7226,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -6453,6 +7239,10 @@
           "username": "stranger45"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6464,14 +7254,19 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6483,14 +7278,19 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6502,14 +7302,19 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -6521,14 +7326,19 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     }
   ],

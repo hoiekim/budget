@@ -15,11 +15,16 @@
         "set-cookie": [
           "__Host-login=<token>; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
     },
     {
       "server": 0,
@@ -31,34 +36,17 @@
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
           "__Host-login=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
-    },
-    {
-      "server": 0,
-      "request": "POST /api/suggest-category",
-      "status": 200,
-      "headers": {
-        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
-        "content-type": "application/json",
-        "referrer-policy": "strict-origin-when-cross-origin",
-        "x-content-type-options": "nosniff",
-        "x-frame-options": "DENY",
-        "x-xss-protection": "1; mode=block"
-      },
-      "body": {
-        "body": {
-          "errored": 0,
-          "outcomes": [],
-          "skipped": 0,
-          "updated": 0
-        },
-        "status": "success"
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -69,6 +57,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -81,6 +70,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -91,6 +84,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -103,6 +97,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -113,6 +111,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -125,6 +124,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -135,6 +138,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -147,6 +151,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -157,6 +165,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -169,6 +178,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -179,6 +192,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -191,6 +205,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -201,6 +219,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -213,6 +232,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -223,6 +246,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -235,6 +259,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -245,6 +273,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -257,6 +286,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -267,6 +300,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -279,6 +313,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -289,6 +327,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -301,6 +340,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -311,6 +354,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -323,6 +367,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -333,6 +381,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -345,6 +394,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -355,6 +408,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -367,6 +421,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -377,6 +435,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -389,6 +448,37 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/suggest-category",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "errored": 0,
+          "outcomes": [],
+          "skipped": 0,
+          "updated": 0
+        },
+        "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -637,6 +727,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -649,6 +740,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -659,6 +754,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -671,6 +767,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -681,6 +781,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -693,6 +794,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -706,11 +811,16 @@
         "set-cookie": [
           "__Host-login=<token>; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
     },
     {
       "server": 0,
@@ -722,13 +832,18 @@
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
           "__Host-login=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
     },
     {
       "server": 0,
@@ -738,6 +853,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -750,6 +866,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -981,6 +1101,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -993,6 +1114,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1004,8 +1129,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1018,6 +1144,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1055,6 +1185,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1067,6 +1198,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1077,6 +1212,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1089,6 +1225,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1099,6 +1239,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1111,6 +1252,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1121,6 +1266,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1133,6 +1279,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1245,6 +1395,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1257,6 +1408,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1267,6 +1422,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1279,6 +1435,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1289,6 +1449,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1301,6 +1462,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1311,6 +1476,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1323,6 +1489,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1333,6 +1503,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1345,6 +1516,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1355,6 +1530,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1367,6 +1543,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1377,6 +1557,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1389,6 +1570,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1399,6 +1584,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1411,6 +1597,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1421,12 +1611,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1454,6 +1649,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1466,6 +1662,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1479,11 +1679,16 @@
         "set-cookie": [
           "__Host-login=<token>; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
     },
     {
       "server": 0,
@@ -1495,34 +1700,17 @@
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
           "__Host-login=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
-    },
-    {
-      "server": 0,
-      "request": "POST /api/suggest-category",
-      "status": 200,
-      "headers": {
-        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
-        "content-type": "application/json",
-        "referrer-policy": "strict-origin-when-cross-origin",
-        "x-content-type-options": "nosniff",
-        "x-frame-options": "DENY",
-        "x-xss-protection": "1; mode=block"
-      },
-      "body": {
-        "body": {
-          "errored": 0,
-          "outcomes": [],
-          "skipped": 0,
-          "updated": 0
-        },
-        "status": "success"
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1533,6 +1721,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1545,6 +1734,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1555,6 +1748,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1567,6 +1761,37 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/suggest-category",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "errored": 0,
+          "outcomes": [],
+          "skipped": 0,
+          "updated": 0
+        },
+        "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1577,12 +1802,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1593,6 +1823,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1605,6 +1836,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1632,6 +1867,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1644,6 +1880,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1657,11 +1897,16 @@
         "set-cookie": [
           "__Host-login=<token>; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
     },
     {
       "server": 0,
@@ -1673,34 +1918,17 @@
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
           "__Host-login=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
-    },
-    {
-      "server": 0,
-      "request": "POST /api/suggest-category",
-      "status": 200,
-      "headers": {
-        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
-        "content-type": "application/json",
-        "referrer-policy": "strict-origin-when-cross-origin",
-        "x-content-type-options": "nosniff",
-        "x-frame-options": "DENY",
-        "x-xss-protection": "1; mode=block"
-      },
-      "body": {
-        "body": {
-          "errored": 0,
-          "outcomes": [],
-          "skipped": 0,
-          "updated": 0
-        },
-        "status": "success"
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1711,6 +1939,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1723,6 +1952,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1733,6 +1966,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1745,6 +1979,37 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/suggest-category",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "errored": 0,
+          "outcomes": [],
+          "skipped": 0,
+          "updated": 0
+        },
+        "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1755,12 +2020,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1771,6 +2041,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1783,6 +2054,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1810,6 +2085,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1822,6 +2098,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1835,11 +2115,16 @@
         "set-cookie": [
           "__Host-login=<token>; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
     },
     {
       "server": 0,
@@ -1851,34 +2136,17 @@
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
           "__Host-login=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
-    },
-    {
-      "server": 0,
-      "request": "POST /api/suggest-category",
-      "status": 200,
-      "headers": {
-        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
-        "content-type": "application/json",
-        "referrer-policy": "strict-origin-when-cross-origin",
-        "x-content-type-options": "nosniff",
-        "x-frame-options": "DENY",
-        "x-xss-protection": "1; mode=block"
-      },
-      "body": {
-        "body": {
-          "errored": 0,
-          "outcomes": [],
-          "skipped": 0,
-          "updated": 0
-        },
-        "status": "success"
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1889,6 +2157,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1901,6 +2170,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1911,6 +2184,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1923,6 +2197,37 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/suggest-category",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "errored": 0,
+          "outcomes": [],
+          "skipped": 0,
+          "updated": 0
+        },
+        "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1933,12 +2238,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1949,6 +2259,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1961,6 +2272,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1988,6 +2303,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2000,6 +2316,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2013,11 +2333,16 @@
         "set-cookie": [
           "__Host-login=<token>; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
     },
     {
       "server": 0,
@@ -2029,34 +2354,17 @@
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
           "__Host-login=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
-      "body": ""
-    },
-    {
-      "server": 0,
-      "request": "POST /api/suggest-category",
-      "status": 200,
-      "headers": {
-        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
-        "content-type": "application/json",
-        "referrer-policy": "strict-origin-when-cross-origin",
-        "x-content-type-options": "nosniff",
-        "x-frame-options": "DENY",
-        "x-xss-protection": "1; mode=block"
-      },
-      "body": {
-        "body": {
-          "errored": 0,
-          "outcomes": [],
-          "skipped": 0,
-          "updated": 0
-        },
-        "status": "success"
+      "body": "",
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2067,6 +2375,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2079,6 +2388,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2089,6 +2402,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2101,6 +2415,37 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
+      }
+    },
+    {
+      "server": 0,
+      "request": "POST /api/suggest-category",
+      "status": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+        "content-type": "application/json",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": {
+        "body": {
+          "errored": 0,
+          "outcomes": [],
+          "skipped": 0,
+          "updated": 0
+        },
+        "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2111,12 +2456,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2127,6 +2477,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2139,6 +2490,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2166,6 +2521,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2178,6 +2534,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2188,6 +2548,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2200,6 +2561,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2210,12 +2575,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2226,12 +2596,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2242,12 +2617,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2258,12 +2638,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2274,12 +2659,17 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
       },
       "body": {
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2290,6 +2680,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2302,6 +2693,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2313,8 +2708,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2326,6 +2722,10 @@
           "prefix": "<api-key-prefix>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2336,6 +2736,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2348,6 +2749,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2358,6 +2763,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2370,6 +2776,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2381,8 +2791,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2394,6 +2805,10 @@
           "prefix": "<api-key-prefix>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2422,8 +2837,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2435,6 +2851,10 @@
           "prefix": "<api-key-prefix>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2446,8 +2866,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2459,6 +2880,10 @@
           "prefix": "<api-key-prefix>"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2470,8 +2895,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2481,6 +2907,10 @@
           "revoked": true
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2559,6 +2989,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2571,6 +3002,10 @@
           "updated": 0
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2683,6 +3118,7 @@
         "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2699,6 +3135,10 @@
         },
         "message": "Not logged in.",
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     }
   ],

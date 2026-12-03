@@ -4,7 +4,6 @@ use crate::common::constants::sso_error;
 use crate::js::{truthy_opt, Json, JsDate};
 use crate::server::auth_client::AuthError;
 use crate::server::logger;
-use crate::server::node_env::is_production;
 use crate::server::postgres::models::SessionAuth;
 use crate::server::route::{Ctx, HandlerResult, Route};
 use crate::server::session::{build_session_cookie, build_session_data, session_store, SESSION_MAX_AGE_S, SSO_RECHECK_INTERVAL_MS};
@@ -62,14 +61,13 @@ async fn get_auth_callback(ctx: &mut Ctx) -> HandlerResult {
     };
 
     ctx.session.regenerate().await?;
-    let secure = is_production();
     let auth = SessionAuth {
         sid: claim("sid").to_string(),
         refresh_token: login.refresh_token.clone(),
         recheck_at: JsDate::from_ms(JsDate::now_ms() + SSO_RECHECK_INTERVAL_MS),
     };
-    session_store().set(&ctx.session.id, &build_session_data(&user, secure, Some(auth))).await?;
-    redirect_response(&login.return_to, &[&login.clear_cookie, &build_session_cookie(&ctx.session.id, SESSION_MAX_AGE_S, secure)])
+    session_store().set(&ctx.session.id, &build_session_data(&user, Some(auth))).await?;
+    redirect_response(&login.return_to, &[&login.clear_cookie, &build_session_cookie(&ctx.session.id, SESSION_MAX_AGE_S)])
 }
 
 pub fn routes() -> Vec<Route> {

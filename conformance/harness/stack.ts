@@ -19,6 +19,7 @@ import {
 } from "./config";
 import { ApiClient } from "./client";
 import { Database } from "./postgres";
+import { parseLogLine, type LogEntry } from "./log";
 import { callerTestFile, flush, record } from "./transcript";
 import { UpstreamHub } from "./upstreams/hub";
 import { FakeIssuer } from "./upstreams/issuer";
@@ -50,7 +51,10 @@ const fileStackCounts = new Map<string, number>();
 const UPSTREAM_HEADERS = ["authorization", "plaid-client-id", "plaid-secret", "x-real-ip", "content-type"];
 
 export class Stack {
+  /** Every line the server printed, as printed: one JSON object per log entry. */
   readonly logs: string[] = [];
+  /** `logs`, parsed (`harness/log.ts`): `entries[i]` is `logs[i]`. */
+  readonly entries: LogEntry[] = [];
   readonly upstream: {
     hub: UpstreamHub;
     issuer: FakeIssuer;
@@ -157,11 +161,16 @@ export class Stack {
       const lines = pending.split("\n");
       pending = lines.pop() ?? "";
       for (const line of lines) {
-        this.logs.push(line);
+        this.log(line);
         if (VERBOSE) console.log(`[${this.port}] ${line}`);
       }
     }
-    if (pending) this.logs.push(pending);
+    if (pending) this.log(pending);
+  }
+
+  private log(line: string): void {
+    this.logs.push(line);
+    this.entries.push(parseLogLine(line));
   }
 
   private async spawn(): Promise<void> {
@@ -193,12 +202,19 @@ export class Stack {
     throw new Error(`the server did not become healthy:\n${this.logs.join("\n")}`);
   }
 
-  /** How many log lines so far contain `text`. */
+  /** How many log entries so far contain `text`, read as `message {"context":…}` and the error's message (`LogEntry.text`). */
   logCount(text: string): number {
-    return this.logs.filter((line) => line.includes(text)).length;
+    return this.entries.filter((entry) => entry.text.includes(text)).length;
   }
 
-  /** Resolves once `count` log lines contain `text` (by default, once one more than now does). */
+  /** The context of the latest log entry that contains `text` (as `logCount` reads it). Throws when there is none. */
+  loggedContext(text: string): Record<string, unknown> {
+    const entry = [...this.entries].reverse().find((entry) => entry.text.includes(text));
+    if (!entry) throw new Error(`no log entry containing "${text}"`);
+    return entry.context ?? {};
+  }
+
+  /** Resolves once `count` log entries contain `text`, as `logCount` reads it (by default, once one more than now does). */
   async waitForLog(text: string, { count, timeoutMs = 30_000 }: { count?: number; timeoutMs?: number } = {}): Promise<void> {
     const target = count ?? Math.max(1, this.logCount(text));
     const deadline = Date.now() + timeoutMs;

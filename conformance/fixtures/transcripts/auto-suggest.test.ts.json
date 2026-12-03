@@ -13,8 +13,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -25,6 +26,10 @@
           "username": "auto-merchant"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -36,8 +41,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -54,7 +60,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -102,7 +108,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -150,7 +156,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -198,7 +204,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -246,7 +252,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -294,7 +300,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -342,7 +348,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -390,7 +396,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -438,7 +444,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-11-20",
+              "date": "2026-11-21",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -486,7 +492,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -534,7 +540,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-11-20",
+              "date": "2026-11-21",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -582,7 +588,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -678,7 +684,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": true,
               "iso_currency_code": null,
@@ -721,6 +727,10 @@
           ]
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -732,8 +742,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -744,7 +755,7 @@
             "account_id": "acc-merchant",
             "amount": 5,
             "custom_name": "",
-            "date": "2026-12-01",
+            "date": "2026-12-02",
             "is_deleted": false,
             "label": {
               "budget_id": "<uuid>",
@@ -759,7 +770,7 @@
             "account_id": "acc-unseeded",
             "amount": 5,
             "custom_name": "",
-            "date": "2026-12-01",
+            "date": "2026-12-02",
             "is_deleted": false,
             "label": {
               "budget_id": null,
@@ -774,7 +785,7 @@
             "account_id": "acc-unseeded",
             "amount": 5,
             "custom_name": "",
-            "date": "2026-12-01",
+            "date": "2026-12-02",
             "is_deleted": false,
             "label": {
               "budget_id": null,
@@ -789,7 +800,7 @@
             "account_id": "acc-unseeded",
             "amount": 5,
             "custom_name": "",
-            "date": "2026-12-01",
+            "date": "2026-12-02",
             "is_deleted": false,
             "label": {
               "budget_id": null,
@@ -804,7 +815,7 @@
             "account_id": "acc-unseeded",
             "amount": 5,
             "custom_name": "",
-            "date": "2026-12-01",
+            "date": "2026-12-02",
             "is_deleted": false,
             "label": {
               "budget_id": null,
@@ -819,7 +830,7 @@
             "account_id": "acc-unseeded",
             "amount": 5,
             "custom_name": "",
-            "date": "2026-12-01",
+            "date": "2026-12-02",
             "is_deleted": true,
             "label": {
               "budget_id": null,
@@ -832,6 +843,10 @@
           }
         ],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -843,8 +858,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -855,6 +871,10 @@
           "username": "auto-tenth"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -866,8 +886,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -884,7 +905,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -932,7 +953,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -980,7 +1001,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1028,7 +1049,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1076,7 +1097,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1124,7 +1145,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1172,7 +1193,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1220,7 +1241,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1268,7 +1289,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1316,7 +1337,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1364,7 +1385,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1412,7 +1433,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": true,
               "iso_currency_code": null,
@@ -1455,6 +1476,10 @@
           ]
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1466,8 +1491,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1475,6 +1501,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1486,8 +1516,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1498,6 +1529,10 @@
           "username": "auto-quality"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1509,8 +1544,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1527,7 +1563,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1575,7 +1611,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1623,7 +1659,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1671,7 +1707,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1719,7 +1755,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1762,6 +1798,10 @@
           ]
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1773,8 +1813,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1782,6 +1823,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1793,8 +1838,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1805,6 +1851,10 @@
           "username": "auto-floor"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -1816,8 +1866,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -1834,7 +1885,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1882,7 +1933,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1930,7 +1981,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -1978,7 +2029,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2026,7 +2077,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2074,7 +2125,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2122,7 +2173,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2170,7 +2221,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2213,6 +2264,10 @@
           ]
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2224,8 +2279,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2233,6 +2289,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2244,8 +2304,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2256,6 +2317,10 @@
           "username": "auto-tier"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -2267,8 +2332,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -2285,7 +2351,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2333,7 +2399,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2381,7 +2447,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2429,7 +2495,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2477,7 +2543,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2525,7 +2591,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2573,7 +2639,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2621,7 +2687,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2669,7 +2735,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2717,7 +2783,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2765,7 +2831,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2813,7 +2879,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2861,7 +2927,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2909,7 +2975,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -2957,7 +3023,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3005,7 +3071,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3053,7 +3119,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3101,7 +3167,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3149,7 +3215,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3197,7 +3263,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3245,7 +3311,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3288,6 +3354,10 @@
           ]
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3299,8 +3369,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3308,6 +3379,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3319,8 +3394,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3331,6 +3407,10 @@
           "username": "auto-fallback"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3342,8 +3422,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3360,7 +3441,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3408,7 +3489,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3456,7 +3537,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3504,7 +3585,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3547,6 +3628,10 @@
           ]
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3558,8 +3643,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3567,6 +3653,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3578,8 +3668,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3590,6 +3681,10 @@
           "username": "auto-shared"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -3601,8 +3696,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -3619,7 +3715,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3667,7 +3763,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3715,7 +3811,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3763,7 +3859,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3811,7 +3907,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3859,7 +3955,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3907,7 +4003,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -3955,7 +4051,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4003,7 +4099,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4046,6 +4142,10 @@
           ]
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4057,8 +4157,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4066,6 +4167,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4077,8 +4182,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4089,6 +4195,10 @@
           "username": "auto-member"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4100,8 +4210,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4118,7 +4229,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4166,7 +4277,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4214,7 +4325,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4262,7 +4373,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4310,7 +4421,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4358,7 +4469,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4406,7 +4517,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4454,7 +4565,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4502,7 +4613,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4545,6 +4656,10 @@
           ]
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4556,8 +4671,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4565,6 +4681,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4576,8 +4696,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4588,6 +4709,10 @@
           "username": "auto-competing"
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -4599,8 +4724,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -4617,7 +4743,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4665,7 +4791,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4713,7 +4839,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4761,7 +4887,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-12-01",
+              "date": "2026-12-02",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4809,7 +4935,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-11-20",
+              "date": "2026-11-21",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4857,7 +4983,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-11-20",
+              "date": "2026-11-21",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4905,7 +5031,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-11-20",
+              "date": "2026-11-21",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4953,7 +5079,7 @@
               "authorized_datetime": null,
               "category": null,
               "category_id": null,
-              "date": "2026-11-20",
+              "date": "2026-11-21",
               "datetime": null,
               "is_deleted": false,
               "iso_currency_code": null,
@@ -4996,6 +5122,10 @@
           ]
         },
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     },
     {
@@ -5007,8 +5137,9 @@
         "content-type": "application/json",
         "referrer-policy": "strict-origin-when-cross-origin",
         "set-cookie": [
-          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict"
+          "session_id=<uuid>; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure"
         ],
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
         "x-xss-protection": "1; mode=block"
@@ -5016,6 +5147,10 @@
       "body": {
         "body": [],
         "status": "success"
+      },
+      "day": {
+        "local": "2026-12-03",
+        "utc": "2026-12-03"
       }
     }
   ],

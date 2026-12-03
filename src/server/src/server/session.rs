@@ -47,22 +47,12 @@ pub fn parse_cookies(cookie_header: &str) -> Option<IndexMap<String, String>> {
     Some(cookies)
 }
 
-pub fn build_session_cookie(sid: &str, max_age: i64, secure: bool) -> String {
-    let mut parts = vec![
-        format!("{}={}", SESSION_COOKIE_NAME, encode_uri_component(sid)),
-        format!("Max-Age={max_age}"),
-        "Path=/".to_string(),
-        "HttpOnly".to_string(),
-        "SameSite=Strict".to_string(),
-    ];
-    if secure {
-        parts.push("Secure".to_string());
-    }
-    parts.join("; ")
+pub fn build_session_cookie(sid: &str, max_age: i64) -> String {
+    format!("{SESSION_COOKIE_NAME}={}; Max-Age={max_age}; Path=/; HttpOnly; SameSite=Strict; Secure", encode_uri_component(sid))
 }
 
 /// A session's row as of now: a fresh expiry, and `auth` only when the caller is starting the session.
-pub fn build_session_data(user: &MaskedUser, secure: bool, auth: Option<SessionAuth>) -> SessionData {
+pub fn build_session_data(user: &MaskedUser, auth: Option<SessionAuth>) -> SessionData {
     SessionData {
         user: user.clone(),
         cookie: SessionCookie {
@@ -73,7 +63,7 @@ pub fn build_session_data(user: &MaskedUser, secure: bool, auth: Option<SessionA
             http_only: Some(true),
             path: Some("/".to_string()),
             domain: None,
-            secure: Some(secure),
+            secure: Some(true),
             same_site: Some("strict".to_string()),
         },
         auth,
@@ -83,8 +73,8 @@ pub fn build_session_data(user: &MaskedUser, secure: bool, auth: Option<SessionA
 /// Writes a signed-in session's row with a fresh expiry. `stored` says the row
 /// was read on this request: with single sign-on on, it is then updated rather
 /// than upserted, so a session an event deleted mid-request stays deleted.
-pub async fn save_session(sid: &str, user: &MaskedUser, secure: bool, stored: bool) -> anyhow::Result<()> {
-    let data = build_session_data(user, secure, None);
+pub async fn save_session(sid: &str, user: &MaskedUser, stored: bool) -> anyhow::Result<()> {
+    let data = build_session_data(user, None);
     if stored && get_sso().is_some() {
         session_store().touch(sid, &data).await
     } else {
@@ -211,12 +201,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_session_cookie_is_the_apps_own_and_secure_only_when_asked() {
-        assert_eq!(build_session_cookie("abc", 60, false), "session_id=abc; Max-Age=60; Path=/; HttpOnly; SameSite=Strict");
-        assert!(build_session_cookie("abc", 60, true).ends_with("; Secure"));
+    fn the_session_cookie_is_the_apps_own_and_secure() {
+        assert_eq!(build_session_cookie("abc", 60), "session_id=abc; Max-Age=60; Path=/; HttpOnly; SameSite=Strict; Secure");
         // The value is percent-encoded, and clearing it writes an empty one.
-        assert_eq!(build_session_cookie("a b;c", 60, false), "session_id=a%20b%3Bc; Max-Age=60; Path=/; HttpOnly; SameSite=Strict");
-        assert_eq!(build_session_cookie("", 0, false), "session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict");
+        assert_eq!(build_session_cookie("a b;c", 60), "session_id=a%20b%3Bc; Max-Age=60; Path=/; HttpOnly; SameSite=Strict; Secure");
+        assert_eq!(build_session_cookie("", 0), "session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; Secure");
     }
 
     #[test]
@@ -244,7 +233,7 @@ mod tests {
     fn a_new_session_row_expires_a_week_out_and_carries_the_sign_in_only_when_given() {
         let user = MaskedUser { user_id: "u1".into(), username: "alice".into() };
         let before = JsDate::now_ms();
-        let plain = build_session_data(&user, true, None);
+        let plain = build_session_data(&user, None);
         assert_eq!(plain.user, user);
         assert_eq!(plain.cookie.original_max_age, Some(604_800_000.0));
         assert_eq!(plain.cookie.max_age, Some(604_800_000.0));
@@ -255,8 +244,7 @@ mod tests {
         assert!(plain.auth.is_none());
 
         let auth = SessionAuth { sid: "ses_1".into(), refresh_token: None, recheck_at: JsDate::from_ms(5.0) };
-        let single_sign_on = build_session_data(&user, false, Some(auth));
-        assert_eq!(single_sign_on.cookie.secure, Some(false));
+        let single_sign_on = build_session_data(&user, Some(auth));
         assert_eq!(single_sign_on.auth.map(|auth| (auth.sid, auth.refresh_token, auth.recheck_at.get_time())), Some(("ses_1".into(), None, 5.0)));
     }
 }

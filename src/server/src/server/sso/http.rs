@@ -12,7 +12,7 @@ pub const CLEAR_LOGIN_COOKIE: &str = "__Host-login=; Path=/; Secure; HttpOnly; S
 
 fn redirect(location: &str, cookies: &[&str]) -> Reply {
     let mut headers: Vec<(String, String)> =
-        response_security_headers().into_iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
+        response_security_headers().map(|(name, value)| (name.to_string(), value.to_string())).collect();
     headers.push(("Location".to_string(), location.to_string()));
     for cookie in cookies {
         headers.push(("Set-Cookie".to_string(), cookie.to_string()));

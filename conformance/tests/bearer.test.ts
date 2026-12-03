@@ -265,7 +265,7 @@ describe("a key next to a cookie session", () => {
     const result = await suggest(`Bearer ${key.plaintext}`, signedIn.client);
     expectReached(result);
     // The session cookie is refreshed, as on any request of a signed-in user.
-    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict`]);
+    expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
     // Let a touch that should not happen have its chance to.
     expectReached(await suggest(`Bearer ${key.plaintext}`, signedIn.client));
     expect(await lastUsedAt(key.key_id)).toBeNull();

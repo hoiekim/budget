@@ -49,7 +49,7 @@ Budget can let people sign in through an OpenID Connect identity provider, such 
 | `AUTH_LOCAL_LOGIN` | no (`false`) | `true` keeps budget's own password sign-in next to single sign-on, e.g. during a migration. |
 | `AUTH_LINK_USERS` | no | Comma-separated `<local username>=<SSO username>` pairs, e.g. `admin=alice,bob=bob`: existing accounts to link on their first SSO sign-in. |
 
-Budget checks these at start and refuses to start, listing every problem, when one is wrong. It never contacts the identity provider at start, so it starts whether or not the provider is up. The sign-in cookie is `Secure`, so serve budget over HTTPS (browsers make an exception for `localhost`).
+Budget checks these at start and refuses to start, listing every problem, when one is wrong. It never contacts the identity provider at start, so it starts whether or not the provider is up. The sign-in cookie is `Secure`, like the session cookie, so serve budget over HTTPS (see [HTTPS](docs/GETTING_STARTED.md#https) for `localhost`).
 
 ### Registering budget with the identity provider
 

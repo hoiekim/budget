@@ -1,11 +1,9 @@
-//! Structured logging: JSON
-//! lines in production, colored human-readable lines otherwise, silent below
-//! `LOG_LEVEL` (default `info`, or `error` under `NODE_ENV=test`).
+//! Structured logging: one JSON line per entry, silent below `LOG_LEVEL`
+//! (default `info`).
 
 use serde_json::json;
 
 use crate::js::{json_stringify, Json, JsDate, Obj};
-use crate::server::node_env::{is_production, node_env};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
@@ -24,18 +22,7 @@ impl Level {
             Level::Error => "error",
         }
     }
-
-    fn color(self) -> &'static str {
-        match self {
-            Level::Debug => "\x1b[36m",
-            Level::Info => "\x1b[32m",
-            Level::Warn => "\x1b[33m",
-            Level::Error => "\x1b[31m",
-        }
-    }
 }
-
-const RESET: &str = "\x1b[0m";
 
 fn current_level() -> Level {
     match std::env::var("LOG_LEVEL").ok().map(|v| v.to_lowercase()).as_deref() {
@@ -43,7 +30,6 @@ fn current_level() -> Level {
         Some("info") => Level::Info,
         Some("warn") => Level::Warn,
         Some("error") => Level::Error,
-        _ if node_env().as_deref() == Some("test") => Level::Error,
         _ => Level::Info,
     }
 }
@@ -129,43 +115,17 @@ fn log(level: Level, message: &str, context: Option<&Context>, error: Option<&an
     if level < current_level() {
         return;
     }
-    let timestamp = JsDate::now();
-    let context = context.filter(|c| !c.is_empty());
-    let output = if is_production() {
-        let mut entry = Obj::new();
-        entry.insert("timestamp".into(), timestamp.to_json());
-        entry.insert("level".into(), json!(level.name()));
-        entry.insert("message".into(), json!(message));
-        if let Some(context) = context {
-            entry.insert("context".into(), Json::Object(context.clone()));
-        }
-        if let Some(error) = error {
-            entry.insert("error".into(), error_entry(error));
-        }
-        json_stringify(&Json::Object(entry))
-    } else {
-        let mut line = format!(
-            "{} {}{:<5}{} {}",
-            timestamp.to_locale_time_string(),
-            level.color(),
-            level.name().to_uppercase(),
-            RESET,
-            message
-        );
-        if let Some(context) = context {
-            line.push(' ');
-            line.push_str(&json_stringify(&Json::Object(context.clone())));
-        }
-        if let Some(error) = error {
-            line.push_str(&format!("\n  {}Error: {:#}{}", Level::Error.color(), error, RESET));
-            if current_level() == Level::Debug {
-                if let Some(stack) = stack_of(error) {
-                    line.push_str(&format!("\n  {stack}"));
-                }
-            }
-        }
-        line
-    };
+    let mut entry = Obj::new();
+    entry.insert("timestamp".into(), JsDate::now().to_json());
+    entry.insert("level".into(), json!(level.name()));
+    entry.insert("message".into(), json!(message));
+    if let Some(context) = context.filter(|c| !c.is_empty()) {
+        entry.insert("context".into(), Json::Object(context.clone()));
+    }
+    if let Some(error) = error {
+        entry.insert("error".into(), error_entry(error));
+    }
+    let output = json_stringify(&Json::Object(entry));
     if level >= Level::Warn {
         eprintln!("{output}");
     } else {

@@ -610,7 +610,7 @@ describe("what the database refuses", () => {
     });
     expect(alarm?.description).toBe('**Error:** invalid byte sequence for encoding "UTF8": 0x00');
     await stack.waitFor(
-      () => stack.logs.filter((line) => line.includes("Failed to create API key") && line.includes(user.user_id)).length >= 2,
+      () => stack.entries.filter(({ text }) => text.includes("Failed to create API key") && text.includes(user.user_id)).length >= 2,
       { what: "the logged failures" },
     );
   });

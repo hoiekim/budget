@@ -9,7 +9,17 @@ bun run build
 bun run start-server
 ```
 
-The server listens on port 3005.
+The server listens on port 3005. Serve it over HTTPS: the session cookie
+always carries `Secure`, and responses carry
+`Strict-Transport-Security: max-age=31536000; includeSubDomains`, which asks
+browsers to reach the host and every subdomain of it over HTTPS only, for a
+year (see [HTTPS](GETTING_STARTED.md#https)). The log is one JSON line per
+entry. There is nothing to set for any of this.
+
+Before PR 1163 the server read `NODE_ENV`, and only `production` turned this
+posture on; a deployment that still sets it needs no change, since nothing
+reads it now. One that did not set it gets the `Secure` cookie, the header
+and JSON logs from that version on.
 
 ## Docker
 

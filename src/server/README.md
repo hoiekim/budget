@@ -162,6 +162,10 @@ than of the TypeScript.
 - **`undefined` in log context.** Bun's logger prints a context of only
   undefined values as `{}`; Rust has no `undefined` and prints nothing. It
   shows on one webhook log line, for a body without an `item_id`.
+- **One posture.** The TypeScript server took a production mode from the
+  environment, and outside it sent the session cookie without `Secure`, sent
+  no `Strict-Transport-Security`, and logged coloured text. This one always
+  runs as that server did in production.
 - **Error stacks in logs.** A logged error's `stack` lists the Rust functions
   it passed through, not TypeScript files, and its `message` includes the
   context Rust adds on the way up (`outer: inner`). Its `name` is the
@@ -177,6 +181,12 @@ than of the TypeScript.
   request waiting on an upstream between two writes stops there.
 
 ## Running it in production
+
+There is no other way to run it: the session cookie carries `Secure`,
+responses a route produced and the client files carry
+`Strict-Transport-Security`, and the log is one JSON line per entry (warnings
+and errors on stderr, the rest on stdout). Serve it over HTTPS
+(`docs/GETTING_STARTED.md`, "HTTPS").
 
 The image is built from `Dockerfile`: the client and this server, on Debian.
 It listens on `PORT` (3005 by default) and answers its own health check

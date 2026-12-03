@@ -25,10 +25,17 @@ names a server binary to test in place of `target/debug/budget-server`.
 - **`harness/stack.ts`** — `startStack(options)` makes an empty database,
   starts the fakes, and starts the server on a free port. It returns a `Stack`: clients
   (`stack.anonymous()`, `stack.login()`), the database (`stack.db`), the fakes
-  (`stack.upstream`), the server's log (`stack.logs`, `stack.waitForLog`), and
-  `stack.restart()`. A file starts one stack in `beforeAll` and stops it in
-  `afterAll`; a file that needs other settings (single sign-on on, production
-  mode, no Polygon key) starts its own with `env`.
+  (`stack.upstream`), the server's log, and `stack.restart()`. A file starts
+  one stack in `beforeAll` and stops it in `afterAll`; a file that needs other
+  settings (single sign-on on, no Polygon key) starts its own with `env`.
+- **`harness/log.ts`** — the server prints one JSON object per log entry
+  (`stack.logs`, as printed; `stack.entries`, parsed). Tests match text
+  against each entry read the way a person would write it, `message`, a
+  space and the context as JSON, then the error's message on a line of its
+  own: `stack.logCount('Sync holdings failed {"itemId":"x"}')`,
+  `stack.waitForLog("Scheduled sync completed")`, and
+  `stack.loggedContext(text)` for the context of the latest entry that
+  matches.
 - **`harness/upstreams/hub.ts`** — the server calls its upstreams at fixed
   `https://` hosts. Each one started is given `HTTPS_PROXY` pointing at a
   local proxy that hands every connection to one TLS server holding a
@@ -165,9 +172,12 @@ The fixtures were recorded from this server, and checked to be the answers
 the Bun server (the reference this one was ported from) gave to the same
 tests, but for two 500 answers that Bun worded its own way (a malformed
 cookie escape in `http.test.ts`, and a refused introspection in
-`sso-api-keys.test.ts`). So they pin what clients have always been answered;
-together with the assertions, they are what a change to the server is
-measured against.
+`sso-api-keys.test.ts`). Since then the server always runs as Bun did in
+its production mode, so the session cookie carries `Secure` and route
+responses carry `Strict-Transport-Security`, which the Bun answers they were
+checked against, given outside that mode, did not. Otherwise they pin what
+clients have always been answered; together with the assertions, they are
+what a change to the server is measured against.
 
 Where the server does something that looks like a bug, the suite pins what
 it does too, so the behaviour clients see changes only on purpose. Each test

@@ -70,13 +70,9 @@ logger::error("Sync failed", Some(&crate::ctx! { "userId": user.user_id }), Some
 logger::debug("Processing item", Some(&crate::ctx! { "itemId": item_id }));
 ```
 
-| Environment | Output |
-|---|---|
-| Production | JSON for log aggregators |
-| Development | Human-readable colored output |
-| Test | Silent by default (set `LOG_LEVEL=debug` to enable) |
+Each entry is one JSON line, the same wherever the server runs: `timestamp`, `level`, `message`, and `context` and `error` when given. `warn` and `error` go to stderr, the rest to stdout.
 
-Log levels: `debug` < `info` < `warn` < `error`. Set minimum with `LOG_LEVEL` env var.
+Log levels: `debug` < `info` < `warn` < `error`. Set the minimum with the `LOG_LEVEL` env var (default `info`).
 
 ## Time Constants
 

@@ -9,7 +9,6 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { createUser, startStack, type ApiClient, type Stack } from "../harness";
 import {
   loggedContexts,
-  loggedCounts,
   localDay,
   seedAccount,
   seedPair,
@@ -38,9 +37,9 @@ const start = async (): Promise<Stack> => {
 const liveUsers = async (stack: Stack): Promise<number> =>
   Number((await stack.db.one<{ n: string }>("SELECT count(*)::text AS n FROM users WHERE is_deleted IS NOT TRUE"))!.n);
 
-/** Restarts the server and answers the log lines its run wrote. */
+/** Restarts the server and answers where the log entries its run wrote start. */
 const runDetection = async (stack: Stack): Promise<number> => {
-  const from = stack.logs.length;
+  const from = stack.entries.length;
   await stack.restart();
   return from;
 };
@@ -141,7 +140,7 @@ describe("transfer detection", () => {
     expect(loggedContexts(stack, "Suggested transfer pairs for user", from)).toEqual([
       { userId: alice.id, members: 1, suggested: 4, candidatesConsidered: 4 },
     ]);
-    expect(loggedCounts(stack, "Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 4 });
+    expect(stack.loggedContext("Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 4 });
     const listed = await (await alice.login()).get<{ status: string; transactions: { transaction_id: string }[] }[]>("/transfers");
     // Pairs list in pair id order, which is random: compare them sorted.
     expect(listed.body.map((pair) => [pair.status, ...pair.transactions.map((t) => t.transaction_id)]).sort()).toEqual(
@@ -151,7 +150,7 @@ describe("transfer detection", () => {
     // The next run finds them paired and suggests nothing.
     const again = await runDetection(stack);
     expect(loggedContexts(stack, "Suggested transfer pairs for user", again)).toEqual([]);
-    expect(loggedCounts(stack, "Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 0 });
+    expect(stack.loggedContext("Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 0 });
     expect(await pairsAmong(stack, "alice-")).toHaveLength(4);
   });
 
@@ -170,7 +169,7 @@ describe("transfer detection", () => {
     expect(loggedContexts(stack, "Suggested transfer pairs for user", from)).toEqual([
       { userId: alice.id, members: 1, suggested: 2, candidatesConsidered: 4 },
     ]);
-    expect(loggedCounts(stack, "Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 2 });
+    expect(stack.loggedContext("Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 2 });
   });
 
   // Pins a behaviour that looks like a bug: a pair matching a deleted one is counted but not stored; a stranger's pair for the same transactions makes the insert fail.
@@ -218,7 +217,7 @@ describe("transfer detection", () => {
     expect(loggedContexts(stack, "Suggested transfer pairs for user", from)).toEqual([
       { userId: alice.id, members: 1, suggested: 3, candidatesConsidered: 5 },
     ]);
-    expect(loggedCounts(stack, "Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 3 });
+    expect(stack.loggedContext("Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 3 });
     expect([c, f, l]).toHaveLength(3);
   });
 
@@ -265,7 +264,7 @@ describe("transfer detection", () => {
     }
     // Carol's own pair names Alice's transaction, which Carol cannot see, so she is shown nothing.
     expect((await (await carol.login()).get<unknown[]>("/transfers")).body).toEqual([]);
-    expect(loggedCounts(stack, "Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 3 });
+    expect(stack.loggedContext("Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 3 });
   });
 
   test("warns when a run's candidates reach the cap of 500 per member", async () => {
@@ -294,7 +293,7 @@ describe("transfer detection", () => {
     const pairs = await pairsAmong(stack, "capped-");
     expect(pairs).toHaveLength(20);
     expect(new Set(pairs.flatMap((pair) => [pair.transaction_id_a, pair.transaction_id_b])).size).toBe(40);
-    expect(loggedCounts(stack, "Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 21 });
+    expect(stack.loggedContext("Transfer-detection job completed")).toEqual({ usersProcessed: await liveUsers(stack), pairsSuggested: 21 });
   });
 
   test("a group whose run fails is rolled back and left out of the count, and the others carry on", async () => {
@@ -319,6 +318,6 @@ describe("transfer detection", () => {
     expect(await pairsAmong(stack, "victim-")).toEqual([suggested(victim.id, a, b)]);
     expect(await pairsAmong(stack, "fine-")).toEqual([suggested(fine.id, e, f)]);
     expect(await pairsAmong(stack, "deleted-")).toEqual([]);
-    expect(loggedCounts(stack, "Transfer-detection job completed")).toEqual({ usersProcessed: (await liveUsers(stack)) - 1, pairsSuggested: 1 });
+    expect(stack.loggedContext("Transfer-detection job completed")).toEqual({ usersProcessed: (await liveUsers(stack)) - 1, pairsSuggested: 1 });
   });
 });

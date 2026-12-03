@@ -59,6 +59,16 @@ ctx.session.regenerate().await?;
 ctx.session.user = Some(masked.clone());
 ```
 
+## One Posture
+
+The server has no development mode, and no setting switches any of this:
+
+- The session cookie is `session_id=…; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure` (`build_session_cookie` in `src/server/src/server/session.rs`), and its row stores `cookie_secure` as true.
+- Responses a route produced and the client files carry `Strict-Transport-Security: max-age=31536000; includeSubDomains` (`response_security_headers` in `src/server/src/server/security_headers.rs`). Answers the server gives before any route runs, such as the authentication gate's `401` or an unknown path's `404`, and the `/events` stream carry the other security headers but not HSTS.
+- The log is one JSON line per entry (`src/server/src/server/logger.rs`). The access log line names a request body's fields, never their values.
+
+A diff that makes any of these depend on the environment is a finding (`docs/agents/budget-reviewer.md`). Serve the app over HTTPS; see [HTTPS](GETTING_STARTED.md#https) for plain HTTP on `localhost`.
+
 ## Anti-Enumeration on Login
 
 Login endpoints must not reveal whether a username exists.

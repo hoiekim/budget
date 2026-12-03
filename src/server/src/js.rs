@@ -879,16 +879,6 @@ impl JsDate {
     pub fn to_json(&self) -> Json {
         self.to_iso_string().map(Json::String).unwrap_or(Json::Null)
     }
-
-    /// `toLocaleTimeString()` in the default (en-US) locale: `6:48:32 AM`.
-    pub fn to_locale_time_string(&self) -> String {
-        let Some(f) = self.local_fields() else { return "Invalid Date".to_string() };
-        let hour12 = match f.hour % 12 {
-            0 => 12,
-            h => h,
-        };
-        format!("{}:{:02}:{:02} {}", hour12, f.minute, f.second, if f.hour < 12 { "AM" } else { "PM" })
-    }
 }
 
 // ---------------------------------------------------------------------------

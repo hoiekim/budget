@@ -34,7 +34,6 @@ use crate::server::alarm::send_alarm;
 use crate::server::bearer_auth::resolve_bearer_auth;
 use crate::server::connection::{self, IdleTimeout, Tracked};
 use crate::server::logger;
-use crate::server::node_env::is_production;
 use crate::server::postgres::{initialize_postgres, pool};
 use crate::server::rate_limit::{get_client_ip, pre_session_shed_message, start_rate_limit_cleanup};
 use crate::server::realtime::{self, mutation_emit_domain, mutation_side_effect_domains, origin_tab_payload, spawn_emit_to_sharing_group};
@@ -106,10 +105,10 @@ async fn load_session(headers: &HashMap<String, String>) -> anyhow::Result<Sessi
 }
 
 /// The `Set-Cookie` value for the session after the route ran, if any.
-async fn persist_session(session: &Session, secure: bool) -> anyhow::Result<Option<String>> {
+async fn persist_session(session: &Session) -> anyhow::Result<Option<String>> {
     if session.destroyed {
         // Clear the cookie regardless of whether the session existed.
-        return Ok(Some(build_session_cookie("", 0, secure)));
+        return Ok(Some(build_session_cookie("", 0)));
     }
     // Bearer-authenticated requests are stateless: never bind a session cookie
     // to the holder of an API key.
@@ -117,15 +116,15 @@ async fn persist_session(session: &Session, secure: bool) -> anyhow::Result<Opti
         return Ok(None);
     }
     let Some(user) = &session.user else { return Ok(None) };
-    save_session(&session.id, user, secure, session.stored).await?;
-    Ok(Some(build_session_cookie(&session.id, SESSION_MAX_AGE_S, secure)))
+    save_session(&session.id, user, session.stored).await?;
+    Ok(Some(build_session_cookie(&session.id, SESSION_MAX_AGE_S)))
 }
 
 /// Persists the session and assembles the headers every route response carries.
 async fn final_response_headers(session: &Session, content_type: Option<&str>) -> Vec<(String, String)> {
     // Best-effort: the route already produced its response, and a dead
     // database must not replace it.
-    let set_cookie = match persist_session(session, is_production()).await {
+    let set_cookie = match persist_session(session).await {
         Ok(cookie) => cookie,
         Err(error) => {
             logger::error("Session persist failed", None, Some(&error));
@@ -133,7 +132,7 @@ async fn final_response_headers(session: &Session, content_type: Option<&str>) -
         }
     };
     let mut headers: Vec<(String, String)> =
-        response_security_headers().into_iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
+        response_security_headers().map(|(name, value)| (name.to_string(), value.to_string())).collect();
     if let Some(cookie) = set_cookie {
         headers.push(("Set-Cookie".to_string(), cookie));
     }

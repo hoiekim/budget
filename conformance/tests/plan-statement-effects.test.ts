@@ -394,7 +394,7 @@ describe("the monthly price backfill", () => {
     const logged = stack.logCount(message);
     expect((await post(owner.client, importBody(owner.account_id, legs))).json).toEqual(success({ written: 2, alreadyImported: 0 }));
     await stack.waitForLog(message, { count: logged + 1 });
-    expect(stack.logs.some((line) => line.includes(message) && line.includes(owner.account_id))).toBe(true);
+    expect(stack.entries.some(({ text }) => text.includes(message) && text.includes(owner.account_id))).toBe(true);
     expect(urlsOf(stack.upstream.polygon.about(broken))).toEqual([aggsUrl(broken, month.asked)]);
     expect(urlsOf(stack.upstream.yahoo.about(broken))).toEqual([yahooPriceUrl(broken, month.asked)]);
     // The failure ends the whole backfill: the security after it is never priced.
