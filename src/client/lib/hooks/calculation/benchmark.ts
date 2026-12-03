@@ -1,6 +1,7 @@
 import { InvestmentTransactionType } from "client/common/lib/plaid-enums";
 import { InvestmentTransactionDictionary, HoldingSnapshotDictionary, SecuritySnapshotDictionary } from "../../models/Data";
 import { BENCHMARK_TICKER } from "client/common/constants";
+import { SyncStatus } from "client/common/models/Item";
 
 /**
  * Investment-performance benchmarking math — money-weighted return (IRR) of
@@ -1046,10 +1047,22 @@ export const guardImplausibleReturn = (
   };
 };
 
-/** "last sync 5 hours ago" for the oldest of the given sync times; null when none is known. */
-export const describeLastSync = (syncTimes: (string | undefined | null)[], now: Date): string | null => {
-  const times = syncTimes
-    .map((t) => (t ? new Date(t).getTime() : NaN))
+export interface ItemSync {
+  last_sync_at?: string | null;
+  last_sync_status?: string | null;
+}
+
+/**
+ * How fresh the data behind the given items is, for the stale-data note:
+ * "the last sync failed" when any item's last attempt failed (the server
+ * stamps `last_sync_at` on failed attempts too, so its time says nothing
+ * then), otherwise "last sync 5 hours ago" for the oldest attempt. Null when
+ * no item has a sync time.
+ */
+export const describeLastSync = (items: ItemSync[], now: Date): string | null => {
+  if (items.some((i) => i.last_sync_status === SyncStatus.FAILED)) return "the last sync failed";
+  const times = items
+    .map((i) => (i.last_sync_at ? new Date(i.last_sync_at).getTime() : NaN))
     .filter((t) => Number.isFinite(t));
   if (!times.length) return null;
   const hours = Math.max(0, (now.getTime() - Math.min(...times)) / 3_600_000);

@@ -1603,21 +1603,30 @@ describe("guardImplausibleReturn", () => {
 
 describe("describeLastSync", () => {
   const now = new Date("2026-12-03T12:00:00.000Z");
+  const at = (last_sync_at: string | null, last_sync_status = "success") => ({ last_sync_at, last_sync_status });
 
   test("names the oldest sync time among the items", () => {
     expect(
-      describeLastSync(["2026-12-03T11:00:00.000Z", "2026-12-03T07:00:00.000Z"], now),
+      describeLastSync([at("2026-12-03T11:00:00.000Z"), at("2026-12-03T07:00:00.000Z")], now),
     ).toBe("last sync 5 hours ago");
   });
 
   test("uses singular, under-an-hour and day wording", () => {
-    expect(describeLastSync(["2026-12-03T10:30:00.000Z"], now)).toBe("last sync 1 hour ago");
-    expect(describeLastSync(["2026-12-03T11:30:00.000Z"], now)).toBe("last sync under an hour ago");
-    expect(describeLastSync(["2026-11-29T12:00:00.000Z"], now)).toBe("last sync 4 days ago");
+    expect(describeLastSync([at("2026-12-03T10:30:00.000Z")], now)).toBe("last sync 1 hour ago");
+    expect(describeLastSync([at("2026-12-03T11:30:00.000Z")], now)).toBe("last sync under an hour ago");
+    expect(describeLastSync([at("2026-11-29T12:00:00.000Z")], now)).toBe("last sync 4 days ago");
+  });
+
+  test("says the last sync failed, whatever time the failed attempt was stamped with", () => {
+    // The server stamps last_sync_at on failed attempts too, so a recent time
+    // with a failed status is the stalest case, not a fresh one.
+    expect(
+      describeLastSync([at("2026-12-03T11:50:00.000Z", "failed"), at("2026-12-03T11:00:00.000Z")], now),
+    ).toBe("the last sync failed");
   });
 
   test("is null when no item has a sync time", () => {
-    expect(describeLastSync([undefined, null, ""], now)).toBeNull();
-    expect(describeLastSync(["not a date"], now)).toBeNull();
+    expect(describeLastSync([{}, at(null), at("")], now)).toBeNull();
+    expect(describeLastSync([at("not a date")], now)).toBeNull();
   });
 });
