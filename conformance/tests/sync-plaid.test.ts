@@ -85,16 +85,15 @@ const plaidItem = async (user_id: string, item_id: string, row: Row = {}, plaid:
 /** The Plaid calls made from `from` on, as `[host, path, body]`. */
 const callsSince = (from: number) => stack.upstream.plaid.seen().slice(from).map((r) => [r.host, r.path, r.json]);
 
-const byJson = (a: unknown, b: unknown) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
-
-/** Expects `calls` to be the `phases` one after another, the calls of each phase in any order. */
+/**
+ * Expects `calls` to be the `phases` one after another, each phase's calls in
+ * the order given. The server makes an item's Plaid calls one at a time in a
+ * fixed order (`in_call_order`, src/server/src/server/plaid/util.rs): within a
+ * phase, the first call of each branch in the order `futures::join!` lists the
+ * branches, then each further page after its own answer.
+ */
 const expectPhases = (calls: unknown[][], phases: unknown[][][]) => {
-  let at = 0;
-  for (const phase of phases) {
-    expect([...calls.slice(at, at + phase.length)].sort(byJson)).toEqual([...phase].sort(byJson));
-    at += phase.length;
-  }
-  expect(calls).toHaveLength(at);
+  expect(calls).toEqual(phases.flat());
 };
 
 const alarmsTitled = (title: string) => stack.upstream.discord.alarms().filter((alarm) => alarm.title === `🚨 Budget Server Error: ${title}`);

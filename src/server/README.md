@@ -155,7 +155,8 @@ than of the TypeScript.
   detail and price lookups of `POST /validate-ticker`, and the Plaid calls
   of an item's sync (`plaid::util::in_call_order`). Bun's own order was
   fixed in the first case and racy in the second; this server's is fixed in
-  both, and the conformance tests pin it. Only latency differs.
+  both, and the conformance tests pin it (`expectPhases` in
+  `sync-plaid.test.ts`). Only latency differs.
 - **When one of two concurrent branches fails.** `Promise.all` rejects at
   the first failure and leaves the other branch running in the background;
   Rust waits for both and reports the first failure in branch order. The
