@@ -1007,3 +1007,56 @@ export const computeHoldingBenchmark = (params: {
   const gain = hypothetical - net;
   return { gain, returnPercent: (gain / net) * 100 };
 };
+
+/**
+ * Annualized return above which a figure is shown capped, with a stale-data
+ * note. A real market return rarely compounds faster than 300%/yr; a gap
+ * between the transaction and holdings streams of a sync easily does.
+ */
+export const IMPLAUSIBLE_ANNUALIZED_RETURN = 3;
+
+export interface GuardedReturn {
+  cumulative: number | null;
+  annualized: number | null;
+  /** True when the figures were capped at what 300%/yr compounds to. */
+  capped: boolean;
+}
+
+/**
+ * Caps a return whose annualized rate is implausible. Both figures are capped
+ * together, at what `IMPLAUSIBLE_ANNUALIZED_RETURN` compounds to over the
+ * window, so the total and the per-year line never disagree. Windows too short
+ * to show an annualized rate are left alone: annualizing a short window
+ * inflates an ordinary gain past any threshold.
+ */
+export const guardImplausibleReturn = (
+  r: { cumulative: number | null; annualized: number | null },
+  years: number,
+  annualizedShown: boolean,
+): GuardedReturn => {
+  const { cumulative, annualized } = r;
+  if (!annualizedShown || annualized === null || !(annualized > IMPLAUSIBLE_ANNUALIZED_RETURN)) {
+    return { cumulative, annualized, capped: false };
+  }
+  const cumulativeCap = Math.pow(1 + IMPLAUSIBLE_ANNUALIZED_RETURN, years) - 1;
+  return {
+    cumulative: cumulative === null ? null : Math.min(cumulative, cumulativeCap),
+    annualized: IMPLAUSIBLE_ANNUALIZED_RETURN,
+    capped: true,
+  };
+};
+
+/** "last sync 5 hours ago" for the oldest of the given sync times; null when none is known. */
+export const describeLastSync = (syncTimes: (string | undefined | null)[], now: Date): string | null => {
+  const times = syncTimes
+    .map((t) => (t ? new Date(t).getTime() : NaN))
+    .filter((t) => Number.isFinite(t));
+  if (!times.length) return null;
+  const hours = Math.max(0, (now.getTime() - Math.min(...times)) / 3_600_000);
+  if (hours < 1) return "last sync under an hour ago";
+  if (hours < 48) {
+    const n = Math.floor(hours);
+    return `last sync ${n} hour${n === 1 ? "" : "s"} ago`;
+  }
+  return `last sync ${Math.floor(hours / 24)} days ago`;
+};

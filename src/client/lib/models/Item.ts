@@ -20,6 +20,10 @@ export class Item implements JSONClientItem {
    * Timestamp in YYYY-MM-DD format.
    */
   updated?: string;
+  /**
+   * ISO timestamp of the last sync attempt.
+   */
+  last_sync_at?: string;
 
   constructor(init: Partial<Item>) {
     assign(this, init);
