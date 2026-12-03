@@ -11,6 +11,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import net from "node:net";
 import { PLAID_PRODUCTION_HOST, plaidAccount, startStack, type ApiClient, type Stack } from "../harness";
+import { assertRawHeaderPolicy } from "../harness/headers";
 import { rowOf } from "../harness/seed/accounts";
 import { openEventStream } from "../harness/sse";
 
@@ -44,7 +45,16 @@ const timeUntilClosed = (request?: string): Promise<{ silentMs: number; received
       received += chunk.toString("latin1");
       lastByte = Date.now();
     });
-    socket.on("close", () => resolve({ silentMs: Date.now() - lastByte, received }));
+    socket.on("close", () => {
+      try {
+        // An answer it got is held to the header policy like any other.
+        if (request && received) assertRawHeaderPolicy(stack.origin, request, received);
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      resolve({ silentMs: Date.now() - lastByte, received });
+    });
     socket.on("error", reject);
   });
 

@@ -6,12 +6,17 @@
  *
  * The policy is read from where the server sets headers, not from what it
  * answers today. `HEADER_POLICY` has a row per kind of answer: the headers it
- * carries and their values, the headers it must not carry, and the cookies it
- * may set. `answerKind` says which row an answer falls under. An answer a
- * route produced is the rule; every other kind is an exception, named with the
- * server code that makes it so. Where the server's own choice looks like a
- * gap (no security headers, no HSTS), the row says so: the policy records it
- * rather than hiding it.
+ * carries and their values, the headers it must not carry, the headers it may
+ * carry, and the cookies it may set. `answerKind` says which row an answer
+ * falls under. An answer a route produced is the rule; every other kind is an
+ * exception, named with the server code that makes it so. Where the server's
+ * own choice looks like a gap (no security headers, no HSTS), the row says
+ * so: the policy records it rather than hiding it.
+ *
+ * Every header an answer carries must be one its row names, a cookie its row
+ * allows, or one of the `TRANSPORT` headers the HTTP stack adds on its own.
+ * Any other header fails the test too: a header the server starts sending is
+ * as much a change in what clients are promised as one it stops sending.
  *
  * A change to this file is a change to what clients are promised: make it on
  * purpose, with the server change that needs it.
@@ -29,6 +34,24 @@ const SECURITY: Record<string, string> = {
 
 /** What `response_security_headers` (security_headers.rs) adds to `SECURITY_HEADERS`. */
 const HSTS: Record<string, string> = { "strict-transport-security": "max-age=31536000; includeSubDomains" };
+
+/**
+ * The headers hyper, the server's HTTP stack, adds on its own, to any answer
+ * and with any value: no row names them. Nothing else is let through
+ * unnamed. Hyper sends no `Server` or `Keep-Alive` header, so neither is here:
+ * one the server starts sending fails like any other unknown header.
+ */
+const TRANSPORT = new Set([
+  // Every answer: hyper's server writes the date unless the response has one.
+  "date",
+  // A body of known size; `read_static` and a HEAD answer (start.rs `handle`) also set it by hand.
+  "content-length",
+  // A body of unknown size, sent chunked: `Reply::Stream`, the event stream.
+  "transfer-encoding",
+  // `close` when hyper means to close the connection after this answer (the
+  // event stream and a body too large set it themselves: their rows say so).
+  "connection",
+]);
 
 /** Any value, as long as the header is there. */
 const PRESENT = /^.+$/;
@@ -67,6 +90,8 @@ export interface KindPolicy {
   source: string;
   /** Each header's value (or a pattern it matches), or `ABSENT`. Names are lower case. */
   headers: Record<string, Expected>;
+  /** Headers it may carry, and the pattern each matches when it does. */
+  optional?: Record<string, RegExp>;
   /** The cookies it may set (`COOKIES`). */
   cookies: string[];
 }
@@ -99,7 +124,13 @@ export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
   // session cookie.
   "event stream": {
     source: "routes/events/get_events.rs sse_headers; start.rs (Reply::Raw)",
-    headers: { ...SECURITY, "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" },
+    headers: {
+      ...SECURITY,
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no",
+    },
     cookies: [],
   },
   // The single sign-on redirects: no body, no type, the cookies they are given.
@@ -108,17 +139,20 @@ export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
     headers: { ...SECURITY, ...HSTS, location: PRESENT, "content-type": ABSENT },
     cookies: ["__Host-login", "session_id"],
   },
-  // Every client file, the app shell included; `content_type_of` labels it by its extension.
+  // Every client file, the app shell included; `content_type_of` labels it by
+  // its extension. A `Range` request is answered in part (206), or refused
+  // (416), with the range headers.
   "client file": {
     source: "start.rs serve_static, read_static",
     headers: { ...SECURITY, ...HSTS, "content-type": PRESENT },
+    optional: { "accept-ranges": /^bytes$/, "content-range": /^bytes (?:\d+-\d+|\*)\/\d+$/ },
     cookies: [],
   },
   // Refused by its size before anything reads it. It carries none of the
   // security headers: recorded here as the server answers it.
   "body too large": {
     source: "start.rs payload_too_large",
-    headers: { "content-type": ABSENT },
+    headers: { "content-type": ABSENT, connection: "close" },
     cookies: [],
   },
   // A request the server could not take apart (a cookie with a malformed
@@ -255,6 +289,17 @@ export const headerViolations = (exchange: Exchange): string[] => {
     }
   }
 
+  for (const [name, pattern] of Object.entries(policy.optional ?? {})) {
+    const actual = exchange.headers.get(name);
+    if (actual !== null && !pattern.test(actual)) problems.push(`${name}: expected ${pattern} when sent, got ${describe(actual)}`);
+  }
+  // Every other header is one the HTTP stack adds, or one the server should
+  // not send. A cookie is held to the cookie rules below instead.
+  const known = new Set([...Object.keys(policy.headers), ...Object.keys(policy.optional ?? {}), ...TRANSPORT, "set-cookie"]);
+  exchange.headers.forEach((value, name) => {
+    if (!known.has(name)) problems.push(`${name}: not a header this kind of answer carries, got ${describe(value)}`);
+  });
+
   const cookies = exchange.headers.getSetCookie();
   const named = new Map<string, number>();
   for (const cookie of cookies) {
@@ -289,4 +334,69 @@ export class HeaderPolicyError extends Error {
 export const assertHeaderPolicy = (exchange: Exchange): void => {
   const problems = headerViolations(exchange);
   if (problems.length > 0) throw new HeaderPolicyError(exchange, problems);
+};
+
+const lowerCased = (headers: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+
+/**
+ * The check for an answer a test read with `fetch` instead of the clients:
+ * the URL and request it sent, and the body as text when it read it whole.
+ */
+export const assertFetchedHeaderPolicy = (
+  url: string,
+  request: { method?: string; headers?: Record<string, string> },
+  response: Response,
+  text?: string,
+): void =>
+  assertHeaderPolicy({
+    method: request.method ?? "GET",
+    url,
+    requestHeaders: lowerCased(request.headers ?? {}),
+    status: response.status,
+    headers: response.headers,
+    text,
+  });
+
+/** A chunked body (`Transfer-Encoding: chunked`) as one string; a cut-off one as far as it goes. */
+const dechunk = (body: string): string => {
+  let text = "";
+  let rest = body;
+  for (;;) {
+    const lineEnd = rest.indexOf("\r\n");
+    const size = lineEnd === -1 ? 0 : Number.parseInt(rest.slice(0, lineEnd), 16);
+    if (!size) return text;
+    text += rest.slice(lineEnd + 2, lineEnd + 2 + size);
+    rest = rest.slice(lineEnd + 4 + size);
+  }
+};
+
+/**
+ * The check for an answer a test read off a raw connection (`net.connect`):
+ * the request as written, and the answer as read, both as latin1 text.
+ */
+export const assertRawHeaderPolicy = (origin: string, request: string, answer: string): void => {
+  const [requestLine, ...requestLines] = request.slice(0, request.indexOf("\r\n\r\n")).split("\r\n");
+  const [method, target] = requestLine.split(" ");
+  const requestHeaders: Record<string, string> = {};
+  for (const line of requestLines) {
+    const colon = line.indexOf(":");
+    requestHeaders[line.slice(0, colon).trim().toLowerCase()] = line.slice(colon + 1).trim();
+  }
+  const headEnd = answer.indexOf("\r\n\r\n");
+  const [statusLine, ...lines] = (headEnd === -1 ? answer : answer.slice(0, headEnd)).split("\r\n");
+  const headers = new Headers();
+  for (const line of lines) {
+    const colon = line.indexOf(":");
+    headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
+  }
+  const body = headEnd === -1 ? "" : answer.slice(headEnd + 4);
+  assertHeaderPolicy({
+    method,
+    url: new URL(target, origin).href,
+    requestHeaders,
+    status: Number(statusLine.split(" ")[1]),
+    headers,
+    text: headers.get("transfer-encoding") === "chunked" ? dechunk(body) : body,
+  });
 };

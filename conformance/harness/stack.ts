@@ -18,6 +18,7 @@ import {
   serverCommand,
 } from "./config";
 import { ApiClient } from "./client";
+import { assertFetchedHeaderPolicy } from "./headers";
 import { Database } from "./postgres";
 import { parseLogLine, type LogEntry } from "./log";
 import { callerTestFile, flush, record } from "./transcript";
@@ -190,12 +191,18 @@ export class Stack {
       if (child.exitCode !== null) {
         throw new Error(`the server exited with ${child.exitCode} while starting:\n${this.logs.join("\n")}`);
       }
+      const url = `${this.origin}/api/health`;
+      let answer: { response: Response; text: string } | undefined;
       try {
-        const response = await fetch(`${this.origin}/api/health`);
-        await response.arrayBuffer();
-        if (response.status === 200) return;
+        const response = await fetch(url);
+        answer = { response, text: await response.text() };
       } catch {
         // not listening yet
+      }
+      if (answer?.response.status === 200) {
+        // The probe's answer is held to the header policy like any other.
+        assertFetchedHeaderPolicy(url, {}, answer.response, answer.text);
+        return;
       }
       await sleep(50);
     }

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { ADMIN_PASSWORD, CLIENT_DIR, startStack, type ApiClient, type Stack } from "../harness";
+import { assertFetchedHeaderPolicy, assertRawHeaderPolicy } from "../harness/headers";
 
 let stack: Stack;
 let admin: ApiClient;
@@ -29,9 +30,9 @@ const expectSecurityHeaders = (headers: Headers) => {
   expect(headers.get("strict-transport-security")).toBeNull();
 };
 
-/** One raw HTTP/1.1 exchange, for what `fetch` will not send or show. */
+/** One raw HTTP/1.1 exchange, for what `fetch` will not send or show. Its answer is held to the header policy. */
 const raw = (request: string): Promise<string> =>
-  new Promise((resolve, reject) => {
+  new Promise<string>((resolve, reject) => {
     const socket = net.connect(stack.port, "127.0.0.1");
     let response = "";
     socket.on("connect", () => socket.write(request));
@@ -45,6 +46,9 @@ const raw = (request: string): Promise<string> =>
       socket.destroy();
       resolve(response);
     }, 4000);
+  }).then((response) => {
+    assertRawHeaderPolicy(stack.origin, request, response);
+    return response;
   });
 
 describe("the authentication gate", () => {
@@ -331,7 +335,9 @@ describe("the client files", () => {
       ["sw.ts", "text/javascript;charset=utf-8"],
     ]) {
       const expected = fs.readFileSync(path.join(CLIENT_DIR, file));
-      const response = await fetch(`${stack.origin}/${file}`);
+      const url = `${stack.origin}/${file}`;
+      const response = await fetch(url);
+      assertFetchedHeaderPolicy(url, {}, response);
       const body = Buffer.from(await response.arrayBuffer());
       expect([file, response.status]).toEqual([file, 200]);
       expect([file, response.headers.get("content-type")]).toEqual([file, type]);
