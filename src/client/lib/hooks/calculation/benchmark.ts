@@ -1,6 +1,7 @@
 import { InvestmentTransactionType } from "client/common/lib/plaid-enums";
 import { InvestmentTransactionDictionary, HoldingSnapshotDictionary, SecuritySnapshotDictionary } from "../../models/Data";
 import { BENCHMARK_TICKER } from "client/common/constants";
+import { SyncStatus } from "client/common/models/Item";
 
 /**
  * Investment-performance benchmarking math — money-weighted return (IRR) of
@@ -1006,4 +1007,69 @@ export const computeHoldingBenchmark = (params: {
 
   const gain = hypothetical - net;
   return { gain, returnPercent: (gain / net) * 100 };
+};
+
+/**
+ * Annualized return above which a figure is shown capped, with a stale-data
+ * note. A real market return rarely compounds faster than 300%/yr; a gap
+ * between the transaction and holdings streams of a sync easily does.
+ */
+export const IMPLAUSIBLE_ANNUALIZED_RETURN = 3;
+
+export interface GuardedReturn {
+  cumulative: number | null;
+  annualized: number | null;
+  /** True when the figures were capped at what 300%/yr compounds to. */
+  capped: boolean;
+}
+
+/**
+ * Caps a return whose annualized rate is implausible. Both figures are capped
+ * together, at what `IMPLAUSIBLE_ANNUALIZED_RETURN` compounds to over the
+ * window, so the total and the per-year line never disagree. Windows too short
+ * to show an annualized rate are left alone: annualizing a short window
+ * inflates an ordinary gain past any threshold.
+ */
+export const guardImplausibleReturn = (
+  r: { cumulative: number | null; annualized: number | null },
+  years: number,
+  annualizedShown: boolean,
+): GuardedReturn => {
+  const { cumulative, annualized } = r;
+  if (!annualizedShown || annualized === null || !(annualized > IMPLAUSIBLE_ANNUALIZED_RETURN)) {
+    return { cumulative, annualized, capped: false };
+  }
+  const cumulativeCap = Math.pow(1 + IMPLAUSIBLE_ANNUALIZED_RETURN, years) - 1;
+  return {
+    cumulative: cumulative === null ? null : Math.min(cumulative, cumulativeCap),
+    annualized: IMPLAUSIBLE_ANNUALIZED_RETURN,
+    capped: true,
+  };
+};
+
+export interface ItemSync {
+  last_sync_at?: string | null;
+  last_sync_status?: string | null;
+}
+
+/**
+ * How fresh the data behind the given items is, for the stale-data note:
+ * "the last sync failed" when any item's last attempt failed (the server
+ * stamps `last_sync_at` on failed attempts too, so its time says nothing
+ * then), otherwise "last sync 5 hours ago" for the oldest attempt. Null when
+ * no item has a sync time.
+ */
+export const describeLastSync = (items: ItemSync[], now: Date): string | null => {
+  if (items.some((i) => i.last_sync_status === SyncStatus.FAILED)) return "the last sync failed";
+  const times = items
+    .map((i) => (i.last_sync_at ? new Date(i.last_sync_at).getTime() : NaN))
+    .filter((t) => Number.isFinite(t));
+  if (!times.length) return null;
+  const hours = Math.max(0, (now.getTime() - Math.min(...times)) / 3_600_000);
+  if (hours < 1) return "last sync under an hour ago";
+  if (hours < 48) {
+    const n = Math.floor(hours);
+    return `last sync ${n} hour${n === 1 ? "" : "s"} ago`;
+  }
+  return `last sync ${Math.floor(hours / 24)} days ago`;
 };

@@ -19,6 +19,9 @@ import {
   buildBenchmarkPriceAt,
   earliestDataDate,
   computeEffectiveWindowStart,
+  guardImplausibleReturn,
+  describeLastSync,
+  IMPLAUSIBLE_ANNUALIZED_RETURN,
 } from "client/lib/hooks/calculation/benchmark";
 import { BENCHMARK_TICKER } from "client/common/constants";
 import { getDateString } from "client/common";
@@ -48,7 +51,7 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
   // Stable string key for memo deps so array identity doesn't matter.
   const accountIdsKey = accountIds.slice().sort().join(",");
   const { data, viewDate, calculations } = useAppContext();
-  const { investmentTransactions, securitySnapshots } = data;
+  const { investmentTransactions, securitySnapshots, items } = data;
   const { holdingSnapshots } = calculations;
 
   const [windowKey, setWindowKey] = useState<WindowKey>("1Y");
@@ -190,6 +193,11 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
       (new Date(windowEnd).getTime() - new Date(windowStart).getTime()) / (1000 * 60 * 60 * 24 * 365);
     const suppressAnnualized = yearsInWindow < 0.5;
 
+    // Figures as displayed: an implausible annualized rate is capped, and the
+    // diff is taken from the capped MWR so the rows agree with each other.
+    const mwrShown = guardImplausibleReturn(mwr, yearsInWindow, !suppressAnnualized);
+    const twrShown = guardImplausibleReturn(twr, yearsInWindow, !suppressAnnualized);
+
     // Raw dollar counterparts to the percentage returns. Simple accounting:
     // `netContributed = vStart + Σ flows` is money the user put in over the
     // window (vStart is the position at window-open, treated as a
@@ -211,9 +219,9 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
     const benchmarkGain = vooEndValue !== null ? vooEndValue - netContributed : null;
 
     const gapPct =
-      mwr.cumulative !== null && benchmark ? mwr.cumulative - benchmark.cumulative : null;
+      mwrShown.cumulative !== null && benchmark ? mwrShown.cumulative - benchmark.cumulative : null;
     const gapPctAnnualized =
-      mwr.annualized !== null && benchmark ? mwr.annualized - benchmark.annualized : null;
+      mwrShown.annualized !== null && benchmark ? mwrShown.annualized - benchmark.annualized : null;
     const gapDollars =
       mwrGain !== null && benchmarkGain !== null ? mwrGain - benchmarkGain : null;
 
@@ -256,8 +264,10 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
       flowCount: flows.length,
       yearsInWindow,
       mwr,
+      mwrShown,
       mwrGain,
       twr,
+      twrShown,
       benchmark,
       benchmarkGain,
       gapPct,
@@ -287,9 +297,10 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
     windowStart,
     windowEnd,
     yearsInWindow,
-    mwr,
+    mwrShown,
     mwrGain,
     twr,
+    twrShown,
     benchmark,
     benchmarkGain,
     gapPct,
@@ -301,16 +312,26 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
     txnExcessSecurityCount,
   } = computed;
 
+  const implausible = mwrShown.capped || (twr.status === "ok" && twrShown.capped);
+  const lastSync = implausible
+    ? describeLastSync(
+        accounts.map((a) => items.get(a.item_id) ?? {}),
+        new Date(),
+      )
+    : null;
+
   // Every value cell renders the same shape: a "total" line on top and, if
   // annualization isn't suppressed for short windows, a per-year line under
   // it in smaller grey. `renderValues` emits both. The diff row passes
   // `colorBySign` so the total goes green/red; MWR + benchmark stay neutral.
+  // A capped figure carries a trailing "+": the real number is at least that.
   const renderValues = (
     cumulative: number | null,
     perYear: number | null,
     fallback: string,
     formatter: (n: number | null) => string,
     colorBySign?: number | null,
+    capped = false,
   ): JSX.Element => {
     if (cumulative === null && perYear === null) {
       return <span className="no-data">{fallback}</span>;
@@ -319,9 +340,17 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
       colorBySign == null ? "cum" : `cum ${colorBySign >= 0 ? "positive" : "negative"}`;
     return (
       <>
-        {cumulative !== null && <span className={cumCls}>{formatter(cumulative)}</span>}
+        {cumulative !== null && (
+          <span className={cumCls}>
+            {formatter(cumulative)}
+            {capped && "+"}
+          </span>
+        )}
         {!suppressAnnualized && perYear !== null && (
-          <span className="ann">{formatter(perYear)}/yr</span>
+          <span className="ann">
+            {formatter(perYear)}
+            {capped && "+"}/yr
+          </span>
         )}
       </>
     );
@@ -357,7 +386,7 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
             onKeyDown={handleToggleKey}
           >
             {displayMode === "pct"
-              ? renderValues(mwr.cumulative, mwr.annualized, "—", formatPct)
+              ? renderValues(mwrShown.cumulative, mwrShown.annualized, "—", formatPct, null, mwrShown.capped)
               : renderValues(mwrGain, perYear(mwrGain), "—", formatSignedDollars)}
           </span>
         </div>
@@ -369,7 +398,7 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
               and doesn't participate in the $ ↔ % toggle. */}
           <span className="performanceValues">
             {twr.status === "ok"
-              ? renderValues(twr.cumulative, twr.annualized, "—", formatPct)
+              ? renderValues(twrShown.cumulative, twrShown.annualized, "—", formatPct, null, twrShown.capped)
               : <span className="no-data">—</span>}
           </span>
         </div>
@@ -410,7 +439,7 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
               onKeyDown={handleToggleKey}
             >
               {displayMode === "pct"
-                ? renderValues(gapPct, gapPctAnnualized, "—", formatPct, gapPct)
+                ? renderValues(gapPct, gapPctAnnualized, "—", formatPct, gapPct, mwrShown.capped)
                 : renderValues(
                     gapDollars,
                     perYear(gapDollars),
@@ -426,6 +455,13 @@ export const PerformanceBenchmark = ({ accounts }: Props) => {
           Showing {windowStart} → {windowEnd} · asset positions only (cash excluded)
           {isClamped && " · clamped to earliest data"}
           {suppressAnnualized && " · annualized hidden (window <6mo)"}
+          {implausible && (
+            <span className="performanceDivergence">
+              {` · returns above ${IMPLAUSIBLE_ANNUALIZED_RETURN * 100}%/yr shown capped: data may be stale, ${
+                lastSync ?? "last sync time unknown"
+              }`}
+            </span>
+          )}
           {/* Aggregate flag only — per-security detail lives on the
               HoldingsComposition table (red dot on affected rows) and the
               holding detail page's "Add transaction for N missing units"
