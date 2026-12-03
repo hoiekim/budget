@@ -4,7 +4,7 @@ import {
   HoldingValueHistory,
   HoldingsValueData,
 } from "./Calculations";
-import { ViewDate } from "../../../common/utils";
+import { ViewDate } from "../../common/utils";
 
 describe("HoldingValueSummary", () => {
   test("should initialize with default values", () => {

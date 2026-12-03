@@ -1,5 +1,5 @@
-import { AccountSubtype, AccountType } from "common/lib/plaid-enums";
-import { currencyCodeToSymbol, numberToCommaString } from "common";
+import { AccountSubtype, AccountType } from "client/common/lib/plaid-enums";
+import { currencyCodeToSymbol, numberToCommaString } from "client/common";
 import { Account, getDisplayBalance, useAppContext } from "client";
 
 interface BalanceProps {

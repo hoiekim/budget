@@ -1,4 +1,4 @@
-//! Small shared helpers: `src/common/utils/{index,hash,math}.ts`.
+//! Small shared helpers: `src/client/common/utils/{index,hash,math}.ts`.
 
 use rand::Rng;
 
@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn hash128_matches_the_typescript() {
-        // Values produced by `hash128` in src/common/utils/hash.ts.
+        // Values produced by `hash128` in src/client/common/utils/hash.ts.
         assert_eq!(hash128(""), "811c1cd96c624b4c07bb06f99e37e78e");
         assert_eq!(hash128("abc"), "1a47f34c916f5e69d9932fe5689a01ef");
         assert_eq!(hash128("plan|2026-01-05|Vanguard 500|12.5|-3.25"), "4c686b826c558e707db4af7ba8d9a287");

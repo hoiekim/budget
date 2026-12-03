@@ -3,7 +3,7 @@ import {
   AccountSubtype,
   AccountBaseVerificationStatusEnum,
   AccountBalance,
-} from "common/lib/plaid-enums";
+} from "client/common/lib/plaid-enums";
 import {
   getRandomId,
   assign,
@@ -11,7 +11,7 @@ import {
   AccountLabel,
   AccountGraphOptions,
   PlanFundMapping,
-} from "common";
+} from "client/common";
 
 export class Account implements JSONAccount {
   get id() {

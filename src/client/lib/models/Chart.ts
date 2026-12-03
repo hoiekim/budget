@@ -9,7 +9,7 @@ import {
   excludeEnumeration,
   JSONFlowChartConfiguration,
   LocalDate,
-} from "common";
+} from "client/common";
 
 type ChartConfiguration =
   | BalanceChartConfiguration

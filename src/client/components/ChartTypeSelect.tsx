@@ -1,5 +1,5 @@
 import { ChangeEventHandler, useState } from "react";
-import { ChartType } from "common";
+import { ChartType } from "client/common";
 import {
   Chart,
   BalanceChart,

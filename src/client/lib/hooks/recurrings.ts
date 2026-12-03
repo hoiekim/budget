@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import type { JSONRecurringLabel, JSONRecurringSplit } from "common";
-import type { Recurring, RecurringPostResponse } from "common";
+import type { JSONRecurringLabel, JSONRecurringSplit } from "client/common";
+import type { Recurring, RecurringPostResponse } from "client/common";
 import {
   call,
   Data,

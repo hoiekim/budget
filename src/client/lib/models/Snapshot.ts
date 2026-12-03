@@ -5,7 +5,7 @@ import {
   JSONHoldingSnapshot,
   JSONSecuritySnapshot,
   JSONSnapshot,
-} from "common";
+} from "client/common";
 import { Account } from "./Account";
 import { Holding, Security } from "./miscellaneous";
 

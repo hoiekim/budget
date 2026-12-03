@@ -1,4 +1,4 @@
-//! `src/common/plan-statement/preview.ts`.
+//! `src/client/common/plan-statement/preview.ts`.
 //!
 //! The JSON objects, with the TypeScript's keys:
 //!

@@ -61,7 +61,7 @@ bun run build-client   # Client only (Vite, outputs to build/client/)
 1. Create route file in `src/server/src/routes/<domain>/`
 2. Export its `routes()`, built with `route!("GET", "/path", handler)`
 3. Add it to `src/server/src/routes/<domain>/mod.rs`
-4. Define the response type the client reads in `src/common/api.ts`
+4. Define the response type the client reads in `src/client/common/api.ts`
 5. Cover every branch of it in `conformance/tests/` (see
    `src/server/README.md` and `conformance/README.md`), and write the
    test file's fixture with `bun conformance/run.ts tests/<file> --update-fixtures`

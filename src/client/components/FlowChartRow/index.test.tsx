@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { cleanup } from "@testing-library/react";
 import { Account, Chart, Data, FlowChart, FlowChartConfiguration } from "client";
-import { ChartType } from "common";
+import { ChartType } from "client/common";
 import { buildContext, renderWithContext, resetDom } from "test-render";
 import { Transaction } from "../../lib/models/Transaction";
 import { FlowChartRow } from ".";

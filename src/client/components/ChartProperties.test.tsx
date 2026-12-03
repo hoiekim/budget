@@ -6,7 +6,7 @@
 // not in this change.)
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, screen } from "@testing-library/react";
-import { ChartType } from "common";
+import { ChartType } from "client/common";
 import {
   Account,
   BalanceChart,

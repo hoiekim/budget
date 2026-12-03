@@ -1,4 +1,4 @@
-//! `src/common/investment-transaction-shape.ts`: the canonical form of a
+//! `src/client/common/investment-transaction-shape.ts`: the canonical form of a
 //! hand-entered share movement, and the fields one edit of it writes.
 //!
 //! A row (`ShareMovement`) is a JSON object with `type`, `quantity`, `price`

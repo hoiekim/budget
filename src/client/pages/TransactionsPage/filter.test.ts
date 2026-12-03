@@ -1,6 +1,6 @@
 // Run with: bun test --preload ./scripts/test-preload.ts filter.test.ts
 import { describe, test, expect } from "bun:test";
-import { InvestmentTransactionType, InvestmentTransactionSubtype } from "common/lib/plaid-enums";
+import { InvestmentTransactionType, InvestmentTransactionSubtype } from "client/common/lib/plaid-enums";
 
 import {
   isAcceptableSuggestion,
@@ -14,7 +14,7 @@ import { Transaction } from "../../lib/models/Transaction";
 import { SplitTransaction } from "../../lib/models/SplitTransaction";
 import { InvestmentTransaction } from "../../lib/models/InvestmentTransaction";
 import { RecurringDictionary, TransferDictionary } from "../../lib/models/Data";
-import type { Recurring, TransferPair } from "common";
+import type { Recurring, TransferPair } from "client/common";
 
 // Thin per-test wrapper around the class API so the assertions stay in
 // the `predicate(row, types, ctx)` shape. Each call constructs its own

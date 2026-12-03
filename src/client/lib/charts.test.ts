@@ -10,7 +10,7 @@ import {
 } from "./charts";
 import { AmountInTime, BalanceData, Budget, Capacity } from "client";
 import type { BudgetFamily } from "client/lib/models/BudgetFamily";
-import { estimateIncomeTax, MAX_FLOAT, TAX_YEAR, ViewDate } from "common";
+import { estimateIncomeTax, MAX_FLOAT, TAX_YEAR, ViewDate } from "client/common";
 
 const makeBalanceData = (arrays: Record<string, number[]>): BalanceData =>
   ({

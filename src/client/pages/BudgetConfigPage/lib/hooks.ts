@@ -15,7 +15,7 @@ import {
   indexedDb,
   StoreName,
 } from "client";
-import { LocalDate } from "common";
+import { LocalDate } from "client/common";
 
 export const useEventHandlers = (isSynced: boolean, isIncome: boolean, isInfinite: boolean) => {
   return {

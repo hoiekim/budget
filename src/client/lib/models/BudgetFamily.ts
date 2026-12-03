@@ -6,7 +6,7 @@ import {
   LocalDate,
   MAX_FLOAT,
   ViewDate,
-} from "common";
+} from "client/common";
 import { Capacity, sortCapacities, type Interval } from "./Capacity";
 import { globalData } from "./Data";
 import { CapacityData } from "client";

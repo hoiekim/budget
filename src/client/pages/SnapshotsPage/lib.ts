@@ -1,9 +1,9 @@
-import { getDateString } from "common";
+import { getDateString } from "client/common";
 
 // Shared with HoldingProperties: renders a stored ISO date as a local
-// `YYYY-MM-DD` for a date input (`common/utils/date.ts`), and reads the
+// `YYYY-MM-DD` for a date input (`client/common/utils/date.ts`), and reads the
 // day a snapshot id encodes.
-export { dateInputValue, dateFromSnapshotId } from "common";
+export { dateInputValue, dateFromSnapshotId } from "client/common";
 
 /**
  * A snapshot belongs on the page when the day it occupies falls inside the

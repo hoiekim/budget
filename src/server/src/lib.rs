@@ -2,7 +2,7 @@
 //!
 //! - `server/…` holds the libraries the routes are built on
 //! - `routes/…` holds the API endpoints
-//! - `common/…` is the part of `src/common/…` the server uses
+//! - `common/…` is the part of `src/client/common/…` the server uses
 //! - `start.rs` is the HTTP server
 //! - `js.rs` holds the JavaScript value semantics the API keeps
 //!

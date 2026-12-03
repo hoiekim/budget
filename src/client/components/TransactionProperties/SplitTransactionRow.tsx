@@ -1,5 +1,5 @@
 import { ChangeEventHandler } from "react";
-import { currencyCodeToSymbol } from "common";
+import { currencyCodeToSymbol } from "client/common";
 import {
   TransactionLabel,
   Data,

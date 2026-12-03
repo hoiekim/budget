@@ -1,6 +1,6 @@
-import { InvestmentTransactionType } from "common/lib/plaid-enums";
+import { InvestmentTransactionType } from "client/common/lib/plaid-enums";
 import { InvestmentTransactionDictionary, HoldingSnapshotDictionary, SecuritySnapshotDictionary } from "../../models/Data";
-import { BENCHMARK_TICKER } from "common/constants";
+import { BENCHMARK_TICKER } from "client/common/constants";
 
 /**
  * Investment-performance benchmarking math — money-weighted return (IRR) of

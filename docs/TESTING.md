@@ -3,7 +3,7 @@
 ## Running Tests
 
 ```bash
-bun run test           # All client and shared-code tests
+bun run test           # All TypeScript tests
 bun run test:coverage  # Same, with lcov coverage + check-coverage gate
 bun test src/path/to/file.test.ts   # Single file (preload is wired via bunfig.toml)
 cargo test             # The server's unit tests
@@ -157,8 +157,8 @@ Write additional tests for existing uncovered lines when feasible.
 Tests are co-located with source files:
 
 ```
-src/common/utils/date.ts
-src/common/utils/date.test.ts
+src/client/common/utils/date.ts
+src/client/common/utils/date.test.ts
 src/client/lib/models/Data.ts
 src/client/lib/models/Data.test.ts
 ```

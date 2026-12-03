@@ -608,7 +608,7 @@ mod tests {
         ];
         let dividends = [dividend("2026-03-04", 2.04), dividend("2026-06-02", 0.8125)];
         let adjusted = adjust_for_dividends(&bars, &dividends);
-        // `distributionsFromCloses` of `src/common/plan-statement/reinvest.ts`:
+        // `distributionsFromCloses` of `src/client/common/plan-statement/reinvest.ts`:
         // the ratio of adjusted to raw close steps on each ex-date.
         let mut distributions = Vec::new();
         for pair in adjusted.windows(2) {

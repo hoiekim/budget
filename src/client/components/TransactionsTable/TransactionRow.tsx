@@ -17,7 +17,7 @@ import {
   indexedDb,
 } from "client";
 import { CheckIcon, TransactionRowInfo } from "client/components";
-import { ApiResponse } from "common";
+import { ApiResponse } from "client/common";
 import TransferControls from "./TransferControls";
 import RecurringControls from "./RecurringControls";
 import { getTransactionTitle } from "./transactionTitle";

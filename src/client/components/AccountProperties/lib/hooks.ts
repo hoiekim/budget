@@ -12,10 +12,10 @@ import {
   indexedDb,
   StoreName,
 } from "client";
-import { AccountGraphOptions, currencyCodeToSymbol, ItemProvider, numberToCommaString, ViewDate } from "common";
-import { AccountType } from "common/lib/plaid-enums";
+import { AccountGraphOptions, currencyCodeToSymbol, ItemProvider, numberToCommaString, ViewDate } from "client/common";
+import { AccountType } from "client/common/lib/plaid-enums";
 import { ChangeEventHandler, MouseEventHandler, useEffect, useState } from "react";
-import { AccountPostResponse, SnapshotPostResponse } from "common";
+import { AccountPostResponse, SnapshotPostResponse } from "client/common";
 
 export const useAccountEventHandlers = (account: Account, cursorAmount?: number) => {
   const { account_id, custom_name, type, label, hide, archived, graphOptions, balances } = account;

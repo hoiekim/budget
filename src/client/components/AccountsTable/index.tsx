@@ -1,5 +1,5 @@
 import { CSSProperties, ReactNode, useState } from "react";
-import { AccountType } from "common/lib/plaid-enums";
+import { AccountType } from "client/common/lib/plaid-enums";
 import { Account, DonutData, PATH, useAppContext } from "client";
 import { AddButton, Placeholder } from "client/components";
 import AccountRow from "./AccountRow";

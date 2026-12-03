@@ -1,5 +1,5 @@
-//! Names both the server and the client reference: `src/common/constants.ts`
-//! and `src/common/transfers.ts`.
+//! Names both the server and the client reference: `src/client/common/constants.ts`
+//! and `src/client/common/transfers.ts`.
 
 pub const USERS: &str = "users";
 pub const SESSIONS: &str = "sessions";

@@ -1,5 +1,5 @@
 import { test, expect, afterEach, describe } from "bun:test";
-import { MAX_FLOAT } from "common";
+import { MAX_FLOAT } from "client/common";
 import { Capacity, type CapacityChildLike } from "./Capacity";
 
 const UUID_V4_RE =

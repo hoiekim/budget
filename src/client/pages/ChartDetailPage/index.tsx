@@ -1,4 +1,4 @@
-import { ChartType } from "common";
+import { ChartType } from "client/common";
 import { BalanceChart, ProjectionChart, useAppContext, PATH, FlowChart } from "client";
 import {
   BalanceChartProperties,

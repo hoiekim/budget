@@ -1,5 +1,5 @@
 import { ChangeEventHandler } from "react";
-import { ChartType, MAX_FLOAT, numberToCommaString, UNSORTED_BUDGET_ID } from "common";
+import { ChartType, MAX_FLOAT, numberToCommaString, UNSORTED_BUDGET_ID } from "client/common";
 import {
   useAppContext,
   useMutate,

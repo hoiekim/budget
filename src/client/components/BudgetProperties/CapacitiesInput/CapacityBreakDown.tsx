@@ -1,4 +1,4 @@
-import { numberToCommaString } from "common";
+import { numberToCommaString } from "client/common";
 import { DonutData } from "client/components";
 
 interface Props {

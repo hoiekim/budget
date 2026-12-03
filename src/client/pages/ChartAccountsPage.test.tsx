@@ -11,7 +11,7 @@ import {
   PATH,
   ProjectionChartConfiguration,
 } from "client";
-import { ChartType, MAX_FLOAT } from "common";
+import { ChartType, MAX_FLOAT } from "client/common";
 import { buildContext, buildRouter, renderWithContext, resetDom, stubFetch } from "test-render";
 import { ChartAccountsPage } from "./ChartAccountsPage";
 

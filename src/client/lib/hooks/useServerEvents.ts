@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { TableName } from "common/constants";
+import { TableName } from "client/common/constants";
 
 export type ServerEventDomain = TableName;
 

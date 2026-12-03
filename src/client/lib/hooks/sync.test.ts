@@ -39,7 +39,7 @@ import {
   TransferDictionary,
   RecurringDictionary,
 } from "client";
-import type { TransferPair, Recurring, Sharing } from "common";
+import type { TransferPair, Recurring, Sharing } from "client/common";
 
 describe("cursorUpdateAfterSync", () => {
   test("advances after a clean sync", () => {

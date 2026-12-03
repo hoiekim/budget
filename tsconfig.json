@@ -22,8 +22,6 @@
     "paths": {
       "client": ["./client"],
       "client/*": ["./client/*"],
-      "common": ["./common"],
-      "common/*": ["./common/*"],
       "test-helpers": ["../scripts/test-helpers.ts"],
       "test-render": ["../scripts/test-render.tsx"]
     },

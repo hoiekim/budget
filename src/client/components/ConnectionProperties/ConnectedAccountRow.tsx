@@ -1,5 +1,5 @@
 import { MouseEventHandler } from "react";
-import { ItemProvider, toTitleCase } from "common";
+import { ItemProvider, toTitleCase } from "client/common";
 import { Account, Item, KeyValue, PATH, Property, ButtonRow, useAppContext } from "client";
 
 interface Props {

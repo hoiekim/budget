@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ApiKeyJSON } from "common";
+import type { ApiKeyJSON } from "client/common";
 import {
   call,
   DeleteButton,

@@ -11,7 +11,7 @@ import {
   TAX_YEAR,
   US_STATE_NAMES,
   ViewDate,
-} from "common";
+} from "client/common";
 
 export const getChartTypeName = (type: ChartType) => {
   if (type === ChartType.BALANCE) return "Balance Chart";

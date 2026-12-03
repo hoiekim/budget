@@ -1,7 +1,7 @@
 /**
- * Cross-cutting name constants that both server and client reference. Kept
- * in `common/` so the client — e.g. the SSE receiver hook — names the same
- * identifiers the server emits with; the server's copy is
+ * Cross-cutting name constants that both server and client reference. This
+ * is the client's one copy, so the client — e.g. the SSE receiver hook —
+ * names the same identifiers the server emits with; the server's copy is
  * `server/src/common/constants.rs`.
  */
 

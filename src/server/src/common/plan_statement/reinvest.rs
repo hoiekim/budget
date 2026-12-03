@@ -1,4 +1,4 @@
-//! `src/common/plan-statement/reinvest.ts`.
+//! `src/client/common/plan-statement/reinvest.ts`.
 //!
 //! The JSON objects, with the TypeScript's keys:
 //!

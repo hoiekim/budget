@@ -20,8 +20,8 @@ import {
   earliestDataDate,
   computeEffectiveWindowStart,
 } from "client/lib/hooks/calculation/benchmark";
-import { BENCHMARK_TICKER } from "common/constants";
-import { getDateString } from "common";
+import { BENCHMARK_TICKER } from "client/common/constants";
+import { getDateString } from "client/common";
 import "./index.css";
 
 interface Props {

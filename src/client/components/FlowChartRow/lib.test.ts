@@ -1,8 +1,8 @@
 // Run with: bun test --preload ./scripts/test-preload.ts lib.test.ts
 import { describe, test, expect } from "bun:test";
-import { InvestmentTransactionType, InvestmentTransactionSubtype } from "common/lib/plaid-enums";
+import { InvestmentTransactionType, InvestmentTransactionSubtype } from "client/common/lib/plaid-enums";
 
-import { LocalDate, ViewDate } from "common";
+import { LocalDate, ViewDate } from "client/common";
 import { getSankeyData, getVerticalLines, SankeyColumn } from "./lib";
 import {
   BudgetDictionary,
@@ -21,7 +21,7 @@ import { Category } from "../../lib/models/Category";
 import { Transaction } from "../../lib/models/Transaction";
 import { InvestmentTransaction } from "../../lib/models/InvestmentTransaction";
 import { SplitTransaction } from "../../lib/models/SplitTransaction";
-import type { TransferPair } from "common";
+import type { TransferPair } from "client/common";
 
 // Fixed month so the viewDate span covers every fixture transaction.
 const DATE = "2026-03-15";

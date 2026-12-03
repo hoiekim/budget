@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState } from "react";
-import { getDateString, LocalDate } from "common";
+import { getDateString, LocalDate } from "client/common";
 import {
   call,
   PATH,
@@ -19,7 +19,7 @@ import {
   ButtonRow,
   KeyValue,
 } from "client";
-import { SnapshotPostResponse } from "common";
+import { SnapshotPostResponse } from "client/common";
 import {
   dateInputValue,
   isDayInRange,

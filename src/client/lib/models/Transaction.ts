@@ -5,7 +5,7 @@ import {
   TransactionPaymentChannelEnum,
   TransactionTransactionTypeEnum,
   PaymentMeta,
-} from "common/lib/plaid-enums";
+} from "client/common/lib/plaid-enums";
 
 import {
   getRandomId,
@@ -15,7 +15,7 @@ import {
   JSONTransactionLabel,
   JSONTransaction,
   excludeEnumeration,
-} from "common";
+} from "client/common";
 import { TransactionFamilies } from "client";
 import { globalData } from "./Data";
 

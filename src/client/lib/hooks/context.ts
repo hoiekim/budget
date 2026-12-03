@@ -1,6 +1,6 @@
 import { createContext, useContext, Dispatch, SetStateAction } from "react";
-import { LoginGetResponse, MaskedUser } from "common";
-import { ViewDate } from "common";
+import { LoginGetResponse, MaskedUser } from "client/common";
+import { ViewDate } from "client/common";
 import { ClientRouter, Status, Data, Calculations, CapacityData } from "client";
 
 export enum ScreenType {

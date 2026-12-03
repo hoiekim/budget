@@ -1,4 +1,4 @@
-//! `src/common/recurrings.ts`.
+//! `src/client/common/recurrings.ts`.
 
 use crate::common::date::get_date_string;
 use crate::js::JsDate;

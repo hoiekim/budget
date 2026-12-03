@@ -11,8 +11,7 @@ COPY scripts scripts
 # Read by the tests, which check it against the variables the server reads.
 COPY .env.example ./
 
-# The client and the code it shares are TypeScript: their checks, then the
-# client's build.
+# The client is TypeScript: its checks, then its build.
 RUN bun install
 RUN bun run lint
 RUN bun run typecheck

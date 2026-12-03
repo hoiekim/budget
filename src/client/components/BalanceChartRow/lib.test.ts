@@ -1,7 +1,7 @@
 // Run with: bun test --preload ./scripts/test-preload.ts lib.test.ts
 import { describe, test, expect } from "bun:test";
 
-import { LocalDate, MAX_FLOAT, ViewDate } from "common";
+import { LocalDate, MAX_FLOAT, ViewDate } from "client/common";
 import { getBudgetColumns } from "./lib";
 import { Budget, Capacity } from "client";
 

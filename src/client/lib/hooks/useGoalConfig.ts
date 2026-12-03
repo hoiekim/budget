@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { inferResidenceState } from "common";
+import { inferResidenceState } from "client/common";
 import { inferGoalConfig, InferredGoalConfig, ProjectionChartConfiguration } from "client";
 import { useAppContext } from "./context";
 

@@ -15,7 +15,7 @@ import {
   isCalendarDate,
 } from "./date";
 
-const REPO_ROOT = resolve(import.meta.dir, "..", "..", "..");
+const REPO_ROOT = resolve(import.meta.dir, "..", "..", "..", "..");
 
 describe("getDateString", () => {
   it("should format date as YYYY-MM-DD", () => {
@@ -40,7 +40,7 @@ describe("getDateString", () => {
     // month). Pin the zone in a child process: process.env.TZ in-process
     // leaks into every suite that runs after this one.
     const script = [
-      'import { getDateString } from "./src/common/utils/date";',
+      'import { getDateString } from "./src/client/common/utils/date";',
       "const d = new Date(2026, 8, 30, 18, 0, 0);",
       "console.log(JSON.stringify({ local: getDateString(d), utc: d.toISOString().slice(0, 10) }));",
     ].join("\n");
@@ -65,7 +65,7 @@ describe("dateInputValue", () => {
     // stored ISO instant with an explicit offset: 18:00 PDT is 01:00 UTC
     // the next day.
     const script = [
-      'import { dateInputValue } from "./src/common/utils/date";',
+      'import { dateInputValue } from "./src/client/common/utils/date";',
       'const raw = "2026-09-30T18:00:00-07:00";',
       "console.log(JSON.stringify({ rendered: dateInputValue(raw), utc: new Date(raw).toISOString().slice(0, 10) }));",
     ].join("\n");
@@ -112,7 +112,7 @@ describe("dateFromSnapshotId", () => {
     // 2026-06-30 in America/Los_Angeles — while its id says 2026-07-01.
     // Pin the zone in a child process (never `process.env.TZ` in-process).
     const script = [
-      'import { dateInputValue, dateFromSnapshotId } from "./src/common/utils/date";',
+      'import { dateInputValue, dateFromSnapshotId } from "./src/client/common/utils/date";',
       'const id = "holding-acct-A-sec-1-20260701";',
       'const stored = "2026-07-01T00:00:00.000Z";',
       "console.log(JSON.stringify({",

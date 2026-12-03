@@ -6,7 +6,7 @@ use crate::js::{json_parse, truthy, Json, Obj};
 use crate::server::postgres::database::{Filters, SearchFilters};
 use crate::server::postgres::models::{chart, MaskedUser, UpdateArgs};
 
-/// `ChartType.BALANCE` of `src/common/models/Chart.ts`: what a new chart is.
+/// `ChartType.BALANCE` of `src/client/common/models/Chart.ts`: what a new chart is.
 const BALANCE_CHART: &str = "balance_chart";
 
 /// `value || fallback`.

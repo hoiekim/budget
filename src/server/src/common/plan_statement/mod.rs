@@ -1,4 +1,4 @@
-//! `src/common/plan-statement/`: reading a recordkeeper's plan statement,
+//! `src/client/common/plan-statement/`: reading a recordkeeper's plan statement,
 //! planning the investment transactions it imports, and previewing what the
 //! import does to the account.
 //!

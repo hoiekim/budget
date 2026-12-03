@@ -15,7 +15,7 @@ import {
   dateFromSnapshotId,
   dateInputValue,
   getDateString,
-} from "common";
+} from "client/common";
 import {
   call,
   PATH,
@@ -40,7 +40,7 @@ import {
   isDerivedHoldingSnapshot,
 } from "client";
 import { CASH_TICKER } from "../HoldingsComposition";
-import { HoldingSnapshotPostResponse, ValidateTickerResponse } from "common";
+import { HoldingSnapshotPostResponse, ValidateTickerResponse } from "client/common";
 
 import "./index.css";
 

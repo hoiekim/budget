@@ -16,7 +16,7 @@ import {
   numberToCommaString,
   parsePlanStatement,
   previewPlanStatement,
-} from "common";
+} from "client/common";
 import {
   call,
   PATH,
@@ -31,7 +31,7 @@ import {
   Row,
   ToggleInput,
 } from "client";
-import type { ValidateTickerResponse } from "common";
+import type { ValidateTickerResponse } from "client/common";
 import "./index.css";
 
 const DECISION_LABELS: Record<Decision, string> = {

@@ -1,4 +1,4 @@
-import { ApiResponse } from "common";
+import { ApiResponse } from "client/common";
 
 /**
  * Stable per-tab identifier, generated once when the client bundle loads (so

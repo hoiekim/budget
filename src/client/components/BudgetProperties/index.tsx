@@ -1,5 +1,5 @@
 import { ChangeEventHandler, Dispatch, SetStateAction } from "react";
-import { LocalDate, ViewDate, getDateString } from "common";
+import { LocalDate, ViewDate, getDateString } from "client/common";
 import { Capacity, useAppContext } from "client";
 import { BudgetFamily } from "client/lib/models/BudgetFamily";
 import { Properties, Property, Row, ToggleInput } from "client/components";

@@ -1,6 +1,6 @@
 import { Dispatch, KeyboardEvent, MouseEventHandler, SetStateAction } from "react";
-import { AccountType } from "common/lib/plaid-enums";
-import { numberToCommaString, toTitleCase } from "common";
+import { AccountType } from "client/common/lib/plaid-enums";
+import { numberToCommaString, toTitleCase } from "client/common";
 import { BalanceChart, getDisplayBalance, useAppContext } from "client";
 import { ChartRowShell, QuestionIcon } from "client/components";
 import { ColumnData, StackData, Stacks } from "./Stacks";

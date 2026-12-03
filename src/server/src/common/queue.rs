@@ -1,5 +1,5 @@
 //! An async work queue with a sliding-window rate gate and a concurrency
-//! cap: `src/common/utils/Queue.ts`. Built for rate-limited external APIs:
+//! cap: `src/client/common/utils/Queue.ts`. Built for rate-limited external APIs:
 //! only the operation that actually consumes a slot goes through it.
 
 use std::collections::VecDeque;

@@ -1,4 +1,4 @@
-//! `src/common/plan-statement/parse.ts`.
+//! `src/client/common/plan-statement/parse.ts`.
 //!
 //! A statement row (`StatementRow`) is a JSON object:
 //! `{ line, date, investment, label, amount, shares, shareRounding }`, where

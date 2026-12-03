@@ -1,4 +1,4 @@
-//! `src/common/holding-positions.ts`: the one derivation of a holding's
+//! `src/client/common/holding-positions.ts`: the one derivation of a holding's
 //! positions from its transactions, shared by the holding values and the
 //! plan-statement import (which needs the shares held on an ex-date).
 //!

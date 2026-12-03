@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ViewDate } from "common";
+import { ViewDate } from "client/common";
 import { Budget, AreaInput, GraphInput, LineInput, useAppContext } from "client";
 
 export const useBudgetGraph = (budget: Budget) => {

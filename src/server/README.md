@@ -24,7 +24,7 @@ reads.
 | Libraries the routes use | `src/server/<name>.rs` |
 | Data access | `src/server/postgres/…` |
 | Endpoints | `src/routes/<group>/<file>.rs` |
-| The part of `src/common/…` the server uses | `src/common/…` |
+| The part of `src/client/common/…` the server uses | `src/common/…` |
 | JavaScript value semantics | `src/js.rs` |
 
 The crate is a port of the TypeScript (Bun) server the app ran before, made

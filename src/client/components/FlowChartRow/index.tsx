@@ -4,7 +4,7 @@ import { ChartRowShell } from "client/components";
 import { getSankeyData } from "./lib";
 import { Sankey } from "./Sankey";
 import "./index.css";
-import { numberToCommaString } from "common";
+import { numberToCommaString } from "client/common";
 
 export interface FlowChartRowProps {
   chart: FlowChart;

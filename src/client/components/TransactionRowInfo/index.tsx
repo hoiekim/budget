@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { currencyCodeToSymbol, LocalDate, numberToCommaString } from "common";
+import { currencyCodeToSymbol, LocalDate, numberToCommaString } from "client/common";
 
 interface Props {
   /** ISO date string or any Date-parseable value. Rendered as

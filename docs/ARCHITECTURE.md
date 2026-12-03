@@ -17,38 +17,38 @@ budget/
 │   │   ├── components/       # Reusable UI components
 │   │   ├── pages/            # Page components
 │   │   ├── lib/              # Frontend utilities, hooks, models
+│   │   ├── common/           # Data models, utilities, the API's response types
+│   │   │   ├── models/       # Data models and types
+│   │   │   ├── utils/        # Utilities
+│   │   │   └── api.ts        # The API's response types
 │   │   ├── public/           # Static assets (icons, manifest, splash screens)
 │   │   ├── index.html        # HTML entry point
 │   │   ├── start.tsx         # JS entry point
 │   │   └── sw.ts             # Service worker
-│   ├── server/               # Backend server (Rust crate `budget-server`)
-│   │   └── src/
-│   │       ├── start.rs      # HTTP server
-│   │       ├── server/       # Server utilities and integrations
-│   │       │   ├── postgres/     # PostgreSQL client and operations
-│   │       │   ├── plaid/        # Plaid API integration
-│   │       │   ├── simple_fin/   # SimpleFin API integration
-│   │       │   ├── sso/          # Optional single sign-on: settings, account linking, events
-│   │       │   └── compute_tools/  # Data processing utilities
-│   │       ├── routes/       # API endpoints
-│   │       │   ├── accounts/     # Account management
-│   │       │   ├── api_keys/     # Scoped API key management
-│   │       │   ├── auth/         # Single sign-on: sign-in, callback, identity provider events
-│   │       │   ├── budgets/      # Budget management
-│   │       │   ├── charts/       # Chart data
-│   │       │   ├── client_error.rs  # Client-error reporting endpoint
-│   │       │   ├── events/       # Event feed
-│   │       │   ├── health.rs     # Health check endpoint
-│   │       │   ├── recurrings/   # Recurring transaction management
-│   │       │   ├── sharing/      # Invitations and membership of a data-sharing group
-│   │       │   ├── transfers/    # Transfer pair management
-│   │       │   ├── users/        # User management
-│   │       │   └── webhooks/     # Webhook handlers
-│   │       └── common/       # The part of src/common the server uses
-│   └── common/               # Shared code (client + server)
-│       ├── models/           # Data models and types
-│       ├── utils/            # Shared utilities
-│       └── api.ts            # The API's response types
+│   └── server/               # Backend server (Rust crate `budget-server`)
+│       └── src/
+│           ├── start.rs      # HTTP server
+│           ├── server/       # Server utilities and integrations
+│           │   ├── postgres/     # PostgreSQL client and operations
+│           │   ├── plaid/        # Plaid API integration
+│           │   ├── simple_fin/   # SimpleFin API integration
+│           │   ├── sso/          # Optional single sign-on: settings, account linking, events
+│           │   └── compute_tools/  # Data processing utilities
+│           ├── routes/       # API endpoints
+│           │   ├── accounts/     # Account management
+│           │   ├── api_keys/     # Scoped API key management
+│           │   ├── auth/         # Single sign-on: sign-in, callback, identity provider events
+│           │   ├── budgets/      # Budget management
+│           │   ├── charts/       # Chart data
+│           │   ├── client_error.rs  # Client-error reporting endpoint
+│           │   ├── events/       # Event feed
+│           │   ├── health.rs     # Health check endpoint
+│           │   ├── recurrings/   # Recurring transaction management
+│           │   ├── sharing/      # Invitations and membership of a data-sharing group
+│           │   ├── transfers/    # Transfer pair management
+│           │   ├── users/        # User management
+│           │   └── webhooks/     # Webhook handlers
+│           └── common/       # The part of src/client/common the server uses
 ├── conformance/              # HTTP test suite run against the server
 ├── docs/                     # Documentation
 ├── build/                    # Compiled output
@@ -57,7 +57,7 @@ budget/
 
 ## Data Models
 
-Core models are defined in `src/common/models/`:
+Core models are defined in `src/client/common/models/`:
 
 - **Account** — a financial account
 - **Transaction** — a financial transaction
@@ -84,9 +84,9 @@ A projection chart's goal (living cost, its as-of date, tax rate, and yearly inf
 | Living cost | Sum of the monthly amounts of the budgets in `configuration.budget_ids` at today; income, zero and unlimited budgets add nothing (`getLivingCostAmount`, which the projection's budget picker also filters by, keeping selected rows so they can be turned off) | Stored manual value when no selected budget contributes |
 | Living cost as of | Latest `active_from` among those budgets' active capacities ("periods"), walking into children for synced capacities | Start of the current month when no period is dated |
 | YoY inflation | `Data.inflation`, synced from `GET /api/inflation` — compound annual CPI-U growth over the last 15 years of stored history (`src/server/src/server/inflation.rs`) | Stored manual value until the CPI backfill has a year of data, or while the fetch has not succeeded |
-| Tax rate | Effective federal + state income tax rate on the gross income that leaves 12 × living cost (carried into the tax tables' dollars, the middle of `TAX_YEAR`, so a constant real living cost keeps its rate after that year) after tax, single filer, standard deduction (`common/utils/tax.ts`). The chart grosses living cost up by `1 / (1 - rate)`, which recovers that income | Federal only when no state can be inferred |
+| Tax rate | Effective federal + state income tax rate on the gross income that leaves 12 × living cost (carried into the tax tables' dollars, the middle of `TAX_YEAR`, so a constant real living cost keeps its rate after that year) after tax, single filer, standard deduction (`client/common/utils/tax.ts`). The chart grosses living cost up by `1 / (1 - rate)`, which recovers that income | Federal only when no state can be inferred |
 
-The residence state is the U.S. state that appears most often in `location.region` across the past 365 days of transactions (`inferResidenceState`). Tax tables live in `common/utils/tax-tables.ts` and are for one tax year (`TAX_YEAR`); local income taxes and payroll taxes are out of scope, and only the CT, UT and WI phase-outs are modeled. To roll forward a year, update `TAX_YEAR`, the federal table (the IRS Rev. Proc. for that year) and each state; the shape tests in `tax.test.ts` catch malformed entries. The manual values stay stored, so turning auto off restores them. In auto mode, the `?` icon beside the Goal Configuration label alerts `describeGoalInference`: how many selected budgets, which state and which CPI range each value came from, or why it fell back.
+The residence state is the U.S. state that appears most often in `location.region` across the past 365 days of transactions (`inferResidenceState`). Tax tables live in `client/common/utils/tax-tables.ts` and are for one tax year (`TAX_YEAR`); local income taxes and payroll taxes are out of scope, and only the CT, UT and WI phase-outs are modeled. To roll forward a year, update `TAX_YEAR`, the federal table (the IRS Rev. Proc. for that year) and each state; the shape tests in `tax.test.ts` catch malformed entries. The manual values stay stored, so turning auto off restores them. In auto mode, the `?` icon beside the Goal Configuration label alerts `describeGoalInference`: how many selected budgets, which state and which CPI range each value came from, or why it fell back.
 
 ### Transaction Categorization (Auto-Suggest)
 

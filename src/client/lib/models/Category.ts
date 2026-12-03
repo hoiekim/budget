@@ -1,4 +1,4 @@
-import { getRandomId, assign, JSONCategory } from "common";
+import { getRandomId, assign, JSONCategory } from "client/common";
 import { BudgetFamily } from "./BudgetFamily";
 
 export class Category extends BudgetFamily {

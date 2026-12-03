@@ -1,4 +1,4 @@
-//! The part of `src/common/` the server uses.
+//! The part of `src/client/common/` the server uses.
 
 pub mod constants;
 pub mod date;

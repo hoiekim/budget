@@ -1,6 +1,6 @@
 import { useAppContext, PATH } from "client";
 import { RightArrowIcon, TransactionRowInfo } from "client/components";
-import type { JSONTransaction } from "common";
+import type { JSONTransaction } from "client/common";
 import { getTransactionTitle } from "./transactionTitle";
 
 interface Props {

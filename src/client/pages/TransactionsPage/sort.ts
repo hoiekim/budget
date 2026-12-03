@@ -18,7 +18,7 @@ import type {
   TransactionHeaders,
   TransactionsPageType,
 } from "client/components";
-import { LocalDate, movesShares } from "common";
+import { LocalDate, movesShares } from "client/common";
 
 export type TransactionRow = Transaction | SplitTransaction | InvestmentTransaction;
 export type TransactionHeaderSet = TransactionHeaders & InvestmentTransactionHeaders;

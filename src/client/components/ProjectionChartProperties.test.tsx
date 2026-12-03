@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { ChartType, numberToCommaString, ViewDate } from "common";
+import { ChartType, numberToCommaString, ViewDate } from "client/common";
 import {
   Account,
   AmountInTime,

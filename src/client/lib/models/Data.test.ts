@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import type { TransferPair } from "common";
+import type { TransferPair } from "client/common";
 import {
   Data,
   Dictionary,

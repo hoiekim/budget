@@ -2,12 +2,12 @@
 
 ## Module Imports
 
-**Always import from the highest module alias** (`common` or `client`). Do not use relative import paths.
+**Always import through the `client` alias, from the highest barrel** (`client` or `client/common`). Do not use relative import paths.
 
 ```typescript
 // Good
 import { Account, useAppContext, GraphInput } from "client";
-import { LocalDate, ViewDate } from "common";
+import { LocalDate, ViewDate } from "client/common";
 
 // Bad
 import { Account } from "../../models/Account";
@@ -80,10 +80,10 @@ Log levels: `debug` < `info` < `warn` < `error`. Set minimum with `LOG_LEVEL` en
 
 ## Time Constants
 
-Use named constants from `common/utils/date.ts`:
+Use named constants from `client/common/utils/date.ts`:
 
 ```typescript
-import { ONE_DAY, THIRTY_DAYS } from "common";
+import { ONE_DAY, THIRTY_DAYS } from "client/common";
 ```
 
 ## Component className Convention

@@ -1,6 +1,6 @@
-import { AccountType } from "common/lib/plaid-enums";
+import { AccountType } from "client/common/lib/plaid-enums";
 import { useEffect, useMemo, useState } from "react";
-import { cap, currencyCodeToSymbol, ViewDate } from "common";
+import { cap, currencyCodeToSymbol, ViewDate } from "client/common";
 import {
   colors,
   getAccountBalance,

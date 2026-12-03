@@ -5,7 +5,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
  *
  * Registers happy-dom as the global DOM. That gives `@testing-library/react`
  * a document to render React components into, and it makes client-side env
- * detection (`src/common/utils:environment`) resolve to "unknown" rather
+ * detection (`src/client/common/utils:environment`) resolve to "unknown" rather
  * than "server" — without a `window`, `Dictionary.set()` no-ops and the
  * holdings-calculation tests fail. Registration is process-wide and
  * reaches well past the DOM — see the note on the `register` call.

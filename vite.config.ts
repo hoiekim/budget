@@ -7,7 +7,6 @@ export default defineConfig({
   resolve: {
     alias: {
       client: path.resolve(__dirname, "./src/client"),
-      common: path.resolve(__dirname, "./src/common"),
     },
   },
   root: "src/client",

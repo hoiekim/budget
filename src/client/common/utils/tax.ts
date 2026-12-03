@@ -1,4 +1,4 @@
-import type { JSONTransaction } from "common";
+import type { JSONTransaction } from "client/common";
 import { getDateString, ONE_DAY } from "./date";
 import { FEDERAL_INCOME_TAX, STATE_INCOME_TAX, TAX_YEAR } from "./tax-tables";
 

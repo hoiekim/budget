@@ -4,7 +4,7 @@ import {
   numberToCommaString,
   numberToCompactString,
   ViewDate,
-} from "common";
+} from "client/common";
 import {
   useAccountGraph,
   useAppContext,

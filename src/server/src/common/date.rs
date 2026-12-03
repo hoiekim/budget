@@ -1,4 +1,4 @@
-//! Date helpers the server shares with the client: `src/common/utils/date.ts`.
+//! Date helpers the server shares with the client: `src/client/common/utils/date.ts`.
 //! "Local" means the process time zone (`TZ`), as it did in the TypeScript server.
 
 use std::sync::LazyLock;

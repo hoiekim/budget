@@ -1,4 +1,4 @@
-import { assign, ValueOf, environment, JSONAverageInflation } from "common";
+import { assign, ValueOf, environment, JSONAverageInflation } from "client/common";
 import { StoreName } from "client/lib/indexed-db/accessor";
 import { Account } from "./Account";
 import { Holding, Institution, Security, Status } from "./miscellaneous";
@@ -12,7 +12,7 @@ import { Category } from "./Category";
 import { Item } from "./Item";
 import { Chart } from "./Chart";
 import { AccountSnapshot, HoldingSnapshot, SecuritySnapshot } from "./Snapshot";
-import type { TransferPair, Recurring, Sharing } from "common";
+import type { TransferPair, Recurring, Sharing } from "client/common";
 import type { MutableModel } from "client/lib/hooks/useMutate";
 import type { StoredModel } from "client/lib/indexed-db/service";
 

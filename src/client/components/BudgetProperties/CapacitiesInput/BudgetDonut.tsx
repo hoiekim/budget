@@ -1,5 +1,5 @@
 import { ChangeEventHandler } from "react";
-import { MAX_FLOAT, currencyCodeToSymbol, numberToCommaString } from "common";
+import { MAX_FLOAT, currencyCodeToSymbol, numberToCommaString } from "client/common";
 import {
   Budget,
   Capacity,

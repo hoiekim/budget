@@ -6,8 +6,8 @@ import {
   LocalDate,
   numberToCommaString,
   TRANSFER_DATE_WINDOW_DAYS as PARTNER_DATE_WINDOW_DAYS,
-} from "common";
-import { NewSplitTransactionGetResponse } from "common";
+} from "client/common";
+import { NewSplitTransactionGetResponse } from "client/common";
 import {
   Data,
   SplitTransaction,
@@ -40,7 +40,7 @@ import SplitTransactionRow from "./SplitTransactionRow";
 import "./index.css";
 
 // Window for the partner-candidate filter — single source of truth in
-// `common/transfers.ts` so the FE picker stays in lockstep with the
+// `client/common/transfers.ts` so the FE picker stays in lockstep with the
 // detect-transfers cron. Previously this was a separate `const` that
 // drifted to 3 days while the cron moved to 7, so engine-surfaced
 // partners outside ±3 days couldn't be manually re-paired.

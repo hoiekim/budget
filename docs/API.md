@@ -20,7 +20,7 @@ A `scope = "…"` argument to `route!` enables API-key bearer auth for that rout
 
 ## Response Format
 
-All API responses follow this structure (`ApiResponse` in `src/common/api.ts`):
+All API responses follow this structure (`ApiResponse` in `src/client/common/api.ts`):
 
 ```typescript
 interface ApiResponse<T> {
