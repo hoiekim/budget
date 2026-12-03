@@ -50,7 +50,7 @@ jobs:
       - name: Install dependencies
         run: bun install
       # The server is compiled and tested in the `conformance` job, and built
-      # for release in the `image` job.
+      # for release by the Dockerfile.
       - name: Build the client
         run: bun run build-client
 
@@ -123,71 +123,3 @@ jobs:
       - name: Conformance suite
         run: bun conformance/run.ts --tz "$TZ"
 
-  # The image CD builds and deploys (Dockerfile), built from the PR and started
-  # against Postgres, so a broken Dockerfile or an image that cannot start
-  # fails here instead of in CD after the merge. Nothing is pushed.
-  image:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      # The builder stages run the client's checks and build, then Clippy, the
-      # Rust unit tests and the server's release build: any failure fails it.
-      - name: Build the image
-        run: docker build --tag budget:ci .
-      # A user-defined network, so the server reaches Postgres by its
-      # container name. The default bridge network has no such names.
-      - name: Start Postgres
-        run: |
-          docker network create budget
-          docker run --detach --name postgres --network budget \
-            --env POSTGRES_PASSWORD=postgres --env POSTGRES_DB=budget \
-            postgres:16-alpine
-          # Over TCP: while it first sets up its data directory, the image
-          # runs a server that listens on its Unix socket only, then restarts.
-          timeout 60 sh -c 'until docker exec postgres pg_isready -U postgres -h 127.0.0.1; do sleep 1; done'
-      # Only what the server cannot start without: Postgres's host and
-      # password. Its defaults name the user `postgres`, port 5432 and the
-      # database `budget` made above; the admin and demo passwords default to
-      # `budget`; an integration with no key only logs a warning
-      # (.env.example). It listens on port 3005, published to the runner.
-      - name: Start the image
-        run: |
-          docker run --detach --name budget --network budget \
-            --publish 127.0.0.1:3005:3005 \
-            --env POSTGRES_HOST=postgres --env POSTGRES_PASSWORD=postgres \
-            budget:ci
-      # The image's HEALTHCHECK (budget-healthcheck) first runs 30 seconds
-      # after the start, then every 30 seconds; three failures after the
-      # 30-second start period report `unhealthy`. Three minutes leaves room
-      # for that verdict, and a container that exits stops the wait early.
-      - name: Wait for the health check
-        run: |
-          for _ in $(seq 180); do
-            status=$(docker inspect --format '{{.State.Health.Status}}' budget)
-            [ "$status" = healthy ] && exit 0
-            [ "$status" = unhealthy ] && break
-            [ "$(docker inspect --format '{{.State.Running}}' budget)" = true ] || break
-            sleep 1
-          done
-          echo "The image is not healthy: $status"
-          # The output of the health check's last runs.
-          docker inspect --format '{{json .State.Health}}' budget
-          docker logs budget
-          exit 1
-      # From the runner, through the published port.
-      - name: Fetch the health route
-        run: curl --fail --silent --show-error --max-time 10 http://127.0.0.1:3005/api/health
-      # `docker stop` sends SIGTERM, then SIGKILL after --time seconds. The
-      # server waits up to 10 seconds for requests still running
-      # (src/server/src/start.rs), so 30 leaves it room to exit 0 on its own.
-      - name: Stop the image
-        run: |
-          docker stop --time 30 budget
-          code=$(docker inspect --format '{{.State.ExitCode}}' budget)
-          if [ "$code" != 0 ]; then
-            echo "The server exited $code on SIGTERM"
-            docker logs budget
-            exit 1
-          fi

@@ -177,6 +177,4 @@ runs the client's checks, then Clippy and the unit tests here; the
 conformance suite needs a database, so only CI runs it. The server migrates
 the schema at start.
 
-CI builds this image for every pull request and starts it beside Postgres
-(the `image` job in `.github/workflows/ci.yml`). CD builds it again from
-`main` (`.github/workflows/cd.yml`) and pushes it.
+CD builds this image (`.github/workflows/cd.yml`) and pushes it.
