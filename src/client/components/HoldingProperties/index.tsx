@@ -27,6 +27,7 @@ import {
   ButtonRow,
   Row,
   KeyValue,
+  ToggleInput,
   indexedDb,
 } from "client";
 import { CASH_TICKER } from "../HoldingsComposition";
@@ -213,7 +214,9 @@ export const HoldingProperties = () => {
     "idle",
   );
   const [tickerMessage, setTickerMessage] = useState("");
+  const [isCrypto, setIsCrypto] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const securityTypeField = isCrypto ? { security_type: "cryptocurrency" } : {};
 
   useEffect(() => {
     if (isNew) setSnapshotDateInput(getDateString(viewDate.getEndDate()));
@@ -229,13 +232,23 @@ export const HoldingProperties = () => {
       }
     };
 
+  const onChangeIsCrypto: ChangeEventHandler<HTMLInputElement> = (e) => {
+    setIsCrypto(e.target.checked);
+    setTickerStatus("idle");
+    setTickerMessage("");
+  };
+
   const onValidateTicker = async () => {
     const ticker = form.ticker.trim().toUpperCase();
     if (!ticker) return;
     setTickerStatus("validating");
     setTickerMessage("");
     const r = await call
-      .post<ValidateTickerResponse>("/api/validate-ticker", { ticker_symbol: ticker, save: false })
+      .post<ValidateTickerResponse>("/api/validate-ticker", {
+        ticker_symbol: ticker,
+        save: false,
+        ...securityTypeField,
+      })
       .catch(console.error);
     if (r?.status === "success" && r.body) {
       if (r.body.valid) {
@@ -285,6 +298,7 @@ export const HoldingProperties = () => {
       ticker_symbol: ticker,
       quantity,
       snapshot_date: snapshotDateInput,
+      ...securityTypeField,
     };
     if (costBasis !== undefined) body.cost_basis = costBasis;
 
@@ -354,11 +368,14 @@ export const HoldingProperties = () => {
             cascade via descendant selectors. */}
         <Property>
           <form onSubmit={onSubmitNew}>
+            <KeyValue name="Cryptocurrency">
+              <ToggleInput checked={isCrypto} onChange={onChangeIsCrypto} />
+            </KeyValue>
             <KeyValue name="Ticker">
               <div className="tickerField">
                 <input
                   type="text"
-                  placeholder="e.g. AAPL"
+                  placeholder={isCrypto ? "e.g. BTC" : "e.g. AAPL"}
                   value={form.ticker}
                   onChange={onChangeField("ticker")}
                   autoCapitalize="characters"

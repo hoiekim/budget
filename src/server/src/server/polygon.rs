@@ -506,35 +506,41 @@ fn detail_of(ticker_symbol: &str, json: &Json) -> Option<TickerDetail> {
     Some(TickerDetail {
         ticker_symbol: ticker_symbol.to_string(),
         name: member(results, "name").cloned(),
-        currency_name: member(results, "currency_name").cloned(),
+        // A crypto pair names its quote currency in full ("United States
+        // dollar") and carries the ISO code as `currency_symbol`.
+        currency_name: member(results, "currency_symbol")
+            .filter(|symbol| !symbol.is_null())
+            .or_else(|| member(results, "currency_name"))
+            .cloned(),
     })
 }
 
-/// Looks the ticker up as given: only `max_wait_ms` of the options applies.
+/// Looks the ticker up in the namespace its `security_type` puts it in.
 pub async fn get_ticker_detail(ticker_symbol: &str, options: &LookupOptions) -> PolygonResult<TickerDetail> {
     let Some(api_key) = get_api_key() else { return Err(no_api_key()) };
+    let polygon_ticker = to_polygon_ticker(ticker_symbol, options.security_type.as_deref());
 
-    if let Some(cached) = DETAIL_CACHE.lock().unwrap().get(ticker_symbol) {
+    if let Some(cached) = DETAIL_CACHE.lock().unwrap().get(&polygon_ticker) {
         if JsDate::now_ms() - cached.fetched_at < CACHE_TTL_MS {
             return Ok(cached.detail.clone());
         }
     }
 
-    let miss_key = format!("detail:{ticker_symbol}");
+    let miss_key = format!("detail:{polygon_ticker}");
     let no_data =
-        || PolygonFailure::new(PolygonErrorKind::NoData, format!("No ticker details found for {ticker_symbol}"));
+        || PolygonFailure::new(PolygonErrorKind::NoData, format!("No ticker details found for {polygon_ticker}"));
     if is_recent_miss(&miss_key) {
         return Err(no_data());
     }
 
-    let path = ticker_detail_url(ticker_symbol, &api_key);
+    let path = ticker_detail_url(&polygon_ticker, &api_key);
 
     let attempt = async {
         // Same queue as get_close_price: a backfill pass that uses both
         // endpoints stays under the per-minute cap across both methods.
         let (status, json) = get_json(&path, options.max_wait_ms).await?;
 
-        if let Some(refusal) = upstream_refusal(status, &json, ticker_symbol)? {
+        if let Some(refusal) = upstream_refusal(status, &json, &polygon_ticker)? {
             return Ok(Err(refusal));
         }
 
@@ -545,23 +551,23 @@ pub async fn get_ticker_detail(ticker_symbol: &str, options: &LookupOptions) -> 
         DETAIL_CACHE
             .lock()
             .unwrap()
-            .insert(ticker_symbol.to_string(), CachedDetail { detail: detail.clone(), fetched_at: JsDate::now_ms() });
+            .insert(polygon_ticker.clone(), CachedDetail { detail: detail.clone(), fetched_at: JsDate::now_ms() });
         start_cache_sweep(&SWEEP, sweep_caches);
 
         Ok::<PolygonResult<TickerDetail>, Caught>(Ok(detail))
     };
     match attempt.await {
         Ok(result) => result,
-        Err(Caught::QueueWait) => Err(rate_limited_result(ticker_symbol)),
+        Err(Caught::QueueWait) => Err(rate_limited_result(&polygon_ticker)),
         Err(Caught::Error(message)) => {
             logger::error(
-                &format!("Polygon API error for ticker detail {ticker_symbol}: {message}"),
+                &format!("Polygon API error for ticker detail {polygon_ticker}: {message}"),
                 Some(&crate::ctx! { "component": "polygon" }),
                 None,
             );
             Err(PolygonFailure::new(
                 PolygonErrorKind::ApiError,
-                format!("Failed to fetch ticker details for {ticker_symbol}: {message}"),
+                format!("Failed to fetch ticker details for {polygon_ticker}: {message}"),
             ))
         }
     }
@@ -1389,6 +1395,14 @@ pub(crate) mod tests {
         assert_eq!(detail_of("INVALID", &json!({})), None);
         assert_eq!(detail_of("INVALID", &json!({ "results": null })), None);
         assert_eq!(detail_of("ODD", &json!({ "results": { "name": 5 } })).unwrap().to_json(), json!({ "ticker_symbol": "ODD", "name": 5 }));
+    }
+
+    #[test]
+    fn a_crypto_pairs_currency_is_its_iso_symbol() {
+        let answer = json!({ "results": { "name": "Bitcoin - United States dollar", "currency_name": "United States dollar", "currency_symbol": "USD" } });
+        assert_eq!(detail_of("BTC", &answer).unwrap().currency_name, Some(json!("USD")));
+        let null_symbol = json!({ "results": { "name": "Odd", "currency_name": "usd", "currency_symbol": null } });
+        assert_eq!(detail_of("ODD", &null_symbol).unwrap().currency_name, Some(json!("usd")));
     }
 
     #[test]
