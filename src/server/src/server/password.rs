@@ -55,16 +55,17 @@ pub async fn verify_password(password: &str, hash: &str) -> anyhow::Result<bool>
 mod tests {
     use super::*;
 
-    // Hashes of "pw" made by `Bun.password.hash`.
-    const BUN_BCRYPT: &str = "$2b$04$kCCa.zhJpzNrI4zzy4i7BOwpE2K5m/Kxj0pvqFPa5MiYZ8K1pTzYu";
+    // A bcrypt hash of "pw" made by another implementation, like the hashes
+    // already stored.
+    const STORED_BCRYPT: &str = "$2b$04$kCCa.zhJpzNrI4zzy4i7BOwpE2K5m/Kxj0pvqFPa5MiYZ8K1pTzYu";
 
     #[test]
     fn refuses_empty_and_malformed_hashes() {
         assert!(!verify_blocking("pw", "").unwrap());
         assert!(verify_blocking("pw", "plaintext").is_err());
         assert!(verify_blocking("pw", "$2b$10$short").is_err());
-        assert!(verify_blocking("pw", &format!("{BUN_BCRYPT}x")).is_err());
-        assert!(verify_blocking("pw", &BUN_BCRYPT.replace("$04$", "$03$")).is_err());
+        assert!(verify_blocking("pw", &format!("{STORED_BCRYPT}x")).is_err());
+        assert!(verify_blocking("pw", &STORED_BCRYPT.replace("$04$", "$03$")).is_err());
     }
 
     #[test]
