@@ -95,14 +95,12 @@ async fn post_public_token(ctx: &mut Ctx) -> HandlerResult {
             forget_unresolvable_institution(institution_id);
 
             // Both syncs at once, each on the item as it was stored here,
-            // whatever the other changes on it. In the TypeScript both reads
-            // go out before either sync sends anything else, and both answer
-            // before either sync has changed the item. Here the second read
-            // can wait for a new database connection while the first sync
-            // goes on, so the two reads are awaited together first. Which
-            // sync then reaches Plaid first is left open, as there. Both run
-            // to their end even when one fails, as the other goes on there
-            // after the request has failed.
+            // whatever the other changes on it: both reads answer before
+            // either sync has changed the item. The second read can wait for
+            // a new database connection while the first sync goes on, so the
+            // two reads are awaited together first. Which sync then reaches
+            // Plaid first is left open. Both run to their end even when one
+            // fails.
             let item_id = match item.get("item_id") {
                 Some(Json::String(item_id)) => item_id.clone(),
                 Some(other) => crate::js::to_js_string(other),

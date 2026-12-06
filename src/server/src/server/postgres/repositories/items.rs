@@ -72,8 +72,8 @@ pub async fn get_user_item(item_id: &str) -> anyhow::Result<Option<UserItem>> {
 }
 
 /// [`get_user_item`] for an id that may be any value a request carried: it is
-/// bound as it is, so a number fails in the database as it does in the
-/// TypeScript, and `undefined` is passed as null.
+/// bound as it is, so a number fails in the database, and `undefined` is
+/// passed as null.
 pub async fn get_user_item_of(item_id: &Json) -> anyhow::Result<Option<UserItem>> {
     // JOIN with users to attach `username`, which is outside `Table::query`'s surface.
     let result = pool()
@@ -209,7 +209,7 @@ pub(super) mod testing {
     use crate::server::postgres::client::{DbError, Executor, QueryResult};
     use crate::server::postgres::models::MaskedUser;
 
-    /// The user of the TypeScript tests.
+    /// The user these tests run as.
     pub fn test_user() -> MaskedUser {
         MaskedUser { user_id: "usr-1".to_string(), username: "hoie".to_string() }
     }
@@ -223,8 +223,7 @@ pub(super) mod testing {
     }
 
     /// An executor that records each statement and answers it with no rows
-    /// and a row count of one, as the TypeScript tests' `createFakeSql` stub
-    /// does; a failing one refuses every statement instead.
+    /// and a row count of one; a failing one refuses every statement instead.
     #[derive(Default)]
     pub struct FakeExecutor {
         calls: Mutex<Vec<(String, Vec<Json>)>>,
@@ -258,8 +257,7 @@ pub(super) mod testing {
         }
     }
 
-    /// `updateColumnsOf` of the TypeScript server's test helpers: the columns an
-    /// upsert's `DO UPDATE SET` rewrites.
+    /// The columns an upsert's `DO UPDATE SET` rewrites.
     pub fn update_columns_of(sql: &str) -> Vec<String> {
         let Some(clause) = sql.split("DO UPDATE SET").nth(1) else { return Vec::new() };
         let clause = clause.split(" RETURNING").next().unwrap_or(clause);
@@ -286,8 +284,6 @@ mod tests {
 
     use super::testing::{obj, test_user, updated_tables, FakeExecutor};
     use super::*;
-
-    // The TypeScript server's `items.test.ts`, "deleteItem".
 
     async fn delete_item_statements(account_ids: &[&str]) -> Vec<(String, Vec<Json>)> {
         let client = FakeExecutor::default();
@@ -371,8 +367,6 @@ mod tests {
         assert_eq!(calls[0].1, vec![json!("item-del"), json!("usr-1")]);
     }
 
-    // The TypeScript server's `items.test.ts`, "upsertItems".
-
     #[tokio::test]
     async fn upsert_items_writes_through_the_executor_it_is_handed() {
         let client = FakeExecutor::default();
@@ -415,8 +409,6 @@ mod tests {
         assert!(upsert_items(&test_user(), &[], Some(&client)).await.is_empty());
         assert!(client.calls().is_empty());
     }
-
-    // The TypeScript server's `items.test.ts`, "toClientItem".
 
     #[test]
     fn to_client_item_strips_the_server_side_credential_and_keeps_every_other_field() {

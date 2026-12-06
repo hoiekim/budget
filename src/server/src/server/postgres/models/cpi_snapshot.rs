@@ -57,9 +57,9 @@ pub fn to_json(row: &Row) -> Json {
 /// `fromJSON()`: the row of a CPI month in `to_json`'s shape, its id derived
 /// from the series and the month.
 ///
-/// `date` must be a string. Anything else is
-/// an error, where the TypeScript throws calling `date.slice`; except an
-/// array, which has a `slice` of its own.
+/// `date` must be a string, or an array, whose first seven items stand for
+/// the month as JavaScript's `date.slice(0, 7)` gives them. Anything else is
+/// an error.
 pub fn from_json(s: &Obj) -> anyhow::Result<QueryData> {
     let month = match s.get("date") {
         Some(Json::String(date)) => month_of(date),
@@ -92,7 +92,6 @@ mod tests {
         })
     }
 
-    // The TypeScript server's `repositories/cpi_snapshots.test.ts`, "one row per series and month".
     #[test]
     fn the_id_is_the_series_and_the_month() {
         assert_eq!(get_cpi_snapshot_id("CUUR0000SA0", "2026-09-01"), "CUUR0000SA0-2026-09");

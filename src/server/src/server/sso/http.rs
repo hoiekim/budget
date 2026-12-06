@@ -20,9 +20,8 @@ fn redirect(location: &str, cookies: &[&str]) -> Reply {
     Reply::Raw(RawResponse { status: 302, headers, body: RawBody::Empty })
 }
 
-/// A redirect to `location`. Fails, as setting the header does in the
-/// TypeScript, on a location a header cannot carry: a header value is a byte
-/// string, and a character past U+00FF has no byte.
+/// A redirect to `location`. Fails on a location a header cannot carry: a
+/// header value is a byte string, and a character past U+00FF has no byte.
 pub fn redirect_response(location: &str, cookies: &[&str]) -> anyhow::Result<Reply> {
     if location.chars().any(|c| c > '\u{ff}') {
         anyhow::bail!("Header 'Location' has invalid value");

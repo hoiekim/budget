@@ -132,8 +132,6 @@ mod tests {
         );
     }
 
-    // The TypeScript server's `sharing.test.ts`, "sharingEmailInvitationsTable" and "SharingEmailInvitationModel".
-
     use super::super::base::ModelValidationError;
     use super::super::base_test::FakeExecutor;
     use super::super::js_object::testing::obj;
@@ -151,7 +149,7 @@ mod tests {
         row
     }
 
-    /// The statement with its whitespace runs collapsed, as the TypeScript tests' `flat` reads it.
+    /// The statement with its whitespace runs collapsed.
     fn flat(sql: &str) -> String {
         sql.split_whitespace().collect::<Vec<_>>().join(" ")
     }

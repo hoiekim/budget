@@ -71,7 +71,7 @@ fn seed_before(known: &[KnownClose], at: f64) -> Option<f64> {
     seed.map(|seed| seed.price)
 }
 
-/// The options of `backfill_monthly_security_snapshots_forward`. `Default::default()` is the TypeScript's `{}`.
+/// The options of `backfill_monthly_security_snapshots_forward`. `Default::default()` sets none of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BackfillOptions {
     /// At most this many months per security; 60 when `None`.
@@ -96,7 +96,7 @@ const MAX_MONTHS_PER_INVOCATION: i64 = 60;
 /// Cash-equivalents (`type = 'cash'`, tickers like `CUR:USD`) are skipped:
 /// Polygon does not price them.
 ///
-/// `Err` where the Yahoo fallback fails in a way the TypeScript throws from.
+/// `Err` where the Yahoo fallback fails outside its `PolygonResult` (see `yahoo.rs`).
 pub async fn backfill_monthly_security_snapshots_forward(
     refs: &[BackfillSecurityRef],
     options: BackfillOptions,

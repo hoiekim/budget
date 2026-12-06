@@ -1,7 +1,7 @@
 //! Data sharing between users.
 //!
-//! The TypeScript's `SharingResult<T>` (`{ ok: true, …T } | { ok: false, error }`)
-//! is [`SharingOutcome<T>`]: `Shared(T)` or `Refused(message)`.
+//! A sharing change's result is a [`SharingOutcome<T>`]: `Shared(T)` or
+//! `Refused(message)`.
 
 use std::collections::HashMap;
 
@@ -530,7 +530,7 @@ mod tests {
     use super::super::transactions::testing::{obj, FakeExecutor};
     use super::*;
 
-    // The statements as the TypeScript sends them, character for character.
+    // The statements as they are sent, character for character.
 
     const SELECT_INVITATIONS_CONCERNING_USER: &str = "\n  SELECT i.invitation_id,\n         inviter.user_id AS inviter_user_id, inviter.username AS inviter_username,\n         invitee.user_id AS invitee_user_id, invitee.username AS invitee_username\n  FROM sharing_invitations i\n  JOIN users inviter ON inviter.user_id = i.inviter_user_id\n  JOIN users invitee ON invitee.user_id = i.invitee_user_id\n       WHERE (i.invitee_user_id = $1 OR i.inviter_user_id = ANY(sharing_user_ids($1)))\n       ORDER BY invitee.username, i.invitation_id";
     const SELECT_EMAIL_INVITATIONS_CONCERNING_USER: &str = "SELECT e.invitation_id, e.invitee_email, e.expires_at,\n              inviter.user_id AS inviter_user_id, inviter.username AS inviter_username,\n              e.inviter_user_id = ANY(sharing_user_ids($1)) AS sent\n       FROM sharing_email_invitations e\n       JOIN users inviter ON inviter.user_id = e.inviter_user_id\n       WHERE (e.inviter_user_id = ANY(sharing_user_ids($1)) OR (e.invitee_email = (SELECT lower(u.email) FROM users u WHERE u.user_id = $1) AND e.expires_at > CURRENT_TIMESTAMP))\n       ORDER BY e.invitee_email, e.invitation_id";
@@ -547,7 +547,7 @@ mod tests {
     }
 
     #[test]
-    fn every_statement_is_the_typescript_s() {
+    fn every_statement_is_sent_word_for_word() {
         assert_eq!(SELECT_MEMBERS, "SELECT u.user_id, u.username\n       FROM sharing_members m\n       JOIN users u ON u.user_id = m.user_id\n       WHERE m.group_id = (\n         SELECT own.group_id FROM sharing_members own WHERE own.user_id = $1\n       )\n       ORDER BY u.username");
         assert_eq!(select_invitations_concerning_user(), SELECT_INVITATIONS_CONCERNING_USER);
         assert_eq!(select_email_invitations_concerning_user(), SELECT_EMAIL_INVITATIONS_CONCERNING_USER);
@@ -613,7 +613,7 @@ mod tests {
         let invitations = sharing["invitations"].as_array().unwrap();
         assert_eq!(invitations[0], json!({ "invitation_id": "inv-user", "inviter": alice.to_json(), "invitee": person("carol").to_json() }));
         assert_eq!(invitations[1]["invitation_id"], json!("inv-email"));
-        // The keys keep the TypeScript's order, which is what the response shows.
+        // The keys keep their order, which is what the response shows.
         let keys: Vec<&String> = invitations[1].as_object().unwrap().keys().collect();
         assert_eq!(keys, ["invitation_id", "inviter", "invitee", "expires_at"]);
     }

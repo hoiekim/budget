@@ -34,8 +34,9 @@ fn current_level() -> Level {
     }
 }
 
-/// The `name` the TypeScript server's error would carry: the class of the
-/// error it throws where this one fails. Anything else is a plain `Error`.
+/// The `name` a logged error carries, by its kind; anything else is a plain
+/// `Error`. The names are kept as they are on purpose: what reads the log
+/// may match on them.
 fn error_name(error: &anyhow::Error) -> &'static str {
     use crate::common::queue::QueueWaitTimeoutError;
     use crate::server::auth_client::AuthError;
@@ -47,10 +48,10 @@ fn error_name(error: &anyhow::Error) -> &'static str {
         .chain()
         .find_map(|cause| {
             if cause.is::<PlaidError>() {
-                // The Plaid SDK calls through axios.
+                // A failed Plaid call.
                 Some("AxiosError")
             } else if let Some(db) = cause.downcast_ref::<DbError>() {
-                // node-postgres names an error the server reported `error`.
+                // An error the database reported (it carries a code) is `error`; any other is `Error`.
                 Some(if db.code.is_some() { "error" } else { "Error" })
             } else if cause.is::<ModelValidationError>() {
                 Some("ModelValidationError")
@@ -97,7 +98,7 @@ fn stack_of(error: &anyhow::Error) -> Option<String> {
     Some(format!("{}: {:#}\n{}", error_name(error), error, frames.join("\n")))
 }
 
-/// `{ message, stack, name }`, as the TypeScript logger writes an `Error`.
+/// `{ message, stack, name }`: how the log writes an error.
 fn error_entry(error: &anyhow::Error) -> Json {
     let mut entry = Obj::new();
     entry.insert("message".into(), json!(format!("{error:#}")));
@@ -172,7 +173,7 @@ mod tests {
     use crate::server::postgres::client::DbError;
 
     #[test]
-    fn errors_carry_the_name_the_typescript_server_gives_them() {
+    fn errors_carry_the_name_of_their_kind() {
         let plaid = anyhow::Error::new(PlaidError::from_response(400, json!({}))).context("Failed to get institution data");
         assert_eq!(error_name(&plaid), "AxiosError");
         let reported = anyhow::Error::new(DbError { code: Some("23505".into()), message: "duplicate key".into() });

@@ -1,5 +1,4 @@
-//! Generic query builders, statement for statement the TypeScript server's.
-//! A column's value is a JSON value;
+//! Generic query builders. A column's value is a JSON value;
 //! a key absent from the data is `undefined` and is skipped, `null` is
 //! written (or matched with `IS NULL`).
 
@@ -297,8 +296,8 @@ pub struct DateRange {
 
 #[derive(Clone, Debug, Default)]
 pub struct SearchFilters {
-    /// The owner filter: a user id (an empty one adds no condition, as a
-    /// falsy id does in the TypeScript) or [`shared_with`] a user.
+    /// The owner filter: a user id (a falsy one, like an empty one, adds no
+    /// condition) or [`shared_with`] a user.
     pub user_id: Option<Filter>,
     pub primary_key: Option<(String, Json)>,
     pub filters: Filters,
@@ -320,7 +319,7 @@ pub fn build_select_with_filters(table: &str, columns: &str, options: &SearchFil
     let mut conditions: Vec<String> = Vec::new();
     let mut values: Vec<Json> = Vec::new();
 
-    // A falsy user id (`""`, `null`) adds no condition, as in the TypeScript.
+    // A falsy user id (`""`, `null`) adds no condition.
     match &options.user_id {
         Some(Filter::Value(value)) if !crate::js::truthy(value) => {}
         Some(filter) => match equality_condition("user_id", filter, values.len() + 1) {
@@ -474,8 +473,6 @@ mod tests {
         );
     }
 
-    // The TypeScript server's `database.test.ts`, "buildUpsert".
-
     #[test]
     fn upsert_finds_the_conflicting_row_by_the_conflict_columns_given_and_never_rewrites_them() {
         let query = build_upsert(
@@ -507,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn select_orders_conditions_like_the_typescript() {
+    fn select_lists_its_conditions_in_a_fixed_order() {
         let query = build_select_with_filters(
             "t",
             "*",

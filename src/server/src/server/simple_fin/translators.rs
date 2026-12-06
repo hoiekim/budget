@@ -3,7 +3,7 @@
 //!
 //! The SimpleFin payload is read as JSON: a field that is missing stays
 //! missing (`undefined`) in what is built from it, and a number field that
-//! does not hold a number becomes `null` (`NaN`), as in the TypeScript.
+//! does not hold a number becomes `null` (`NaN`).
 
 use serde_json::json;
 
@@ -261,8 +261,6 @@ pub fn translate_holding(simple_fin_holding: &Json, simple_fin_account: &Json) -
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // The TypeScript server's `translators.test.ts`.
 
     fn org() -> Json {
         json!({

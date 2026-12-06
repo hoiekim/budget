@@ -1,11 +1,10 @@
-//! The life of one client connection, kept the way `Bun.serve` keeps it.
+//! The life of one client connection.
 //!
 //! - **Idle timeout.** A connection on which nothing is read or written for
 //!   10 seconds is closed, whether it waits between requests or a handler is
 //!   still working on its answer. A route that holds a response open with
 //!   long silences between writes (the event stream) widens the deadline for
-//!   its own connection, as the TypeScript route does with
-//!   `server.timeout(request, seconds)`.
+//!   its own connection ([`IdleTimeout::set`]).
 //! - **Handlers run to completion.** A handler keeps running when its client
 //!   goes away or its connection is closed: what it writes is written, only
 //!   the answer has nobody to go to. Each one runs as a task of its own,
@@ -22,10 +21,11 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-/// `Bun.serve`'s default `idleTimeout`, in seconds.
+/// How long a connection may stay silent, in seconds, unless its route
+/// widens the deadline.
 pub const DEFAULT_IDLE_TIMEOUT_SECONDS: u64 = 10;
 
-/// The longest idle timeout `Bun.serve` takes, in seconds.
+/// The longest idle timeout a route can set, in seconds.
 pub const MAX_IDLE_TIMEOUT_SECONDS: u64 = 255;
 
 struct Activity {
@@ -51,8 +51,8 @@ impl Default for IdleTimeout {
 }
 
 impl IdleTimeout {
-    /// `server.timeout(request, seconds)`: from now on the connection may stay
-    /// silent this long; 0 lets it stay silent forever. Capped at 255 seconds.
+    /// From now on the connection may stay silent `seconds` long; 0 lets it
+    /// stay silent forever. Capped at 255 seconds.
     pub fn set(&self, seconds: u64) {
         self.0.timeout_seconds.store(seconds.min(MAX_IDLE_TIMEOUT_SECONDS), Ordering::Relaxed);
         self.touch();

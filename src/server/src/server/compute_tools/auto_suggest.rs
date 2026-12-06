@@ -571,7 +571,7 @@ mod tests {
         value.as_object().cloned().unwrap_or_default()
     }
 
-    /// The default target of the TypeScript tests: merchant "Coffee Shop",
+    /// The default target of these tests: merchant "Coffee Shop",
     /// amount 5, no name, channel or PFC, so `max_per_row` is
     /// 5 + 1 + 1 + 100 = 107.
     fn coffee() -> TargetFeatures {

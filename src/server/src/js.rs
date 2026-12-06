@@ -1,10 +1,10 @@
-//! JavaScript value semantics the TypeScript server leaned on, reproduced so
-//! the API keeps its answers on edge cases: truthiness, `typeof`, number
-//! formatting, `Date` parsing and local-time arithmetic, URI encoding.
+//! JavaScript value semantics, reproduced so the API keeps its answers on
+//! edge cases: truthiness, `typeof`, number formatting, `Date` parsing and
+//! local-time arithmetic, URI encoding.
 //!
 //! Request bodies, database rows and responses are all `serde_json::Value`
-//! (`Json`) here, with object keys in insertion order, the way the TypeScript
-//! code holds them as plain objects. An absent key stands for `undefined`.
+//! (`Json`) here, with object keys in insertion order, the way JavaScript
+//! holds plain objects. An absent key stands for `undefined`.
 
 use chrono::{DateTime, Datelike, NaiveDateTime, Offset, TimeZone, Timelike, Utc};
 use serde_json::Number;
@@ -127,7 +127,7 @@ pub fn write_json(value: &Json, out: &mut String) {
         Json::Null => out.push_str("null"),
         Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         // The digits `Number.prototype.toString` writes, so text that is
-        // stored or hashed is what the TypeScript server wrote.
+        // stored or hashed matches what is already stored.
         Json::Number(n) => match (n.as_i64(), n.as_f64()) {
             // A safe integer prints as its digits; past 2^53 `toString` pads the shortest digits with zeros.
             (Some(integer), _) if integer.unsigned_abs() <= MAX_SAFE_INTEGER as u64 => {
@@ -885,11 +885,12 @@ impl JsDate {
 // Date.parse
 // ---------------------------------------------------------------------------
 //
-// Bun's JavaScriptCore does not parse dates with WTF's `parseES5Date` and
-// `parseDate`: `Options::useV8DateParser` is on, so `DateCache::parseDate`
-// (`Source/JavaScriptCore/runtime/JSDateMath.cpp` in oven-sh/WebKit) hands the
-// text to a port of V8's date parser (`JSDateMath-v8.cpp`, from V8's
-// `src/date/dateparser*`). What follows ports both, step for step, so the
+// The expected values below were recorded from `Date.parse` in Bun 1.4.4's
+// JavaScriptCore (oven-sh/WebKit), which does not parse dates with WTF's
+// `parseES5Date` and `parseDate`: `Options::useV8DateParser` is on, so
+// `DateCache::parseDate` (`Source/JavaScriptCore/runtime/JSDateMath.cpp`)
+// hands the text to a port of V8's date parser (`JSDateMath-v8.cpp`, from
+// V8's `src/date/dateparser*`). What follows ports both, step for step, so the
 // quirks come along: a lone number is a month (`"12"` is 2001-12-01), the
 // default year is 2001 (`"Dec 25"`), any word before the first number is
 // skipped, digits past the ninth are dropped, NUL ends the text.
@@ -1709,7 +1710,7 @@ mod tests {
     #[allow(clippy::excessive_precision)]
     #[test]
     fn number_to_string_takes_the_even_of_two_equally_close_digits() {
-        // As Bun prints them.
+        // As JavaScript prints them.
         assert_eq!(number_to_string(900719925474099.25), "900719925474099.2");
         assert_eq!(number_to_string(135130428281141.625), "135130428281141.62");
         assert_eq!(number_to_string(-900719925474099.25), "-900719925474099.2");
@@ -1794,9 +1795,11 @@ mod tests {
         a == b || (a.is_nan() && b.is_nan())
     }
 
-    // Expected values from Bun 1.4.4.
+    // Expected values from `Date.parse` in Bun 1.4.4's JavaScriptCore
+    // (oven-sh/WebKit, with V8's date parser), as described above. Stock
+    // JavaScriptCore reads the legacy forms differently.
     #[test]
-    fn parses_the_ecmascript_format_like_bun() {
+    fn parses_the_ecmascript_format_as_recorded() {
         assert_eq!(date_parse("2024-01-05T10:11:12.5Z"), 1_704_449_472_500.0);
         assert_eq!(date_parse("2024-01-05t10:11:12z"), 1_704_449_472_000.0);
         assert_eq!(date_parse("2024-01-05T10:11Z"), 1_704_449_460_000.0);
@@ -1821,7 +1824,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_the_legacy_forms_like_bun() {
+    fn parses_the_legacy_forms_as_recorded() {
         assert_eq!(date_parse("Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)"), 0.0);
         assert_eq!(date_parse("Fri, 05 Jan 2024 10:11:12 GMT+0530"), 1_704_429_672_000.0);
         assert_eq!(date_parse("Fri, 05 Jan 2024 10:11:12 UTC+05:30"), 1_704_429_672_000.0);
@@ -1862,7 +1865,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_white_space_and_nul_like_bun() {
+    fn reads_white_space_and_nul_as_recorded() {
         // A no-break space is a space; a vertical tab only in a string with a character past Latin-1.
         assert_eq!(date_parse("Jan\u{a0}5\u{a0}2024 GMT"), 1_704_412_800_000.0);
         assert!(date_parse("Jan 5 2024 10:20:30\u{b}GMT").is_nan());
@@ -1872,7 +1875,7 @@ mod tests {
     }
 
     #[test]
-    fn fills_in_missing_fields_like_bun() {
+    fn fills_in_missing_fields_as_recorded() {
         // Each pair is read in the same (local) time zone, so they agree in any zone.
         let pairs = [
             ("0", "2000-01-01T00:00:00"),
@@ -1902,7 +1905,7 @@ mod tests {
         // A zone with Los Angeles' 2024 transitions: PDT from 2024-03-10T10:00Z, PST again from 2024-11-03T09:00Z.
         let los_angeles = |utc: i64| if (1_710_064_800..1_730_624_400).contains(&utc) { -7 * 3600 } else { -8 * 3600 };
         let utc_of = |wall: i64| wall - former_offset_seconds(wall, los_angeles);
-        // Bun under TZ=America/Los_Angeles: 02:30 and 03:30 on 2024-03-10 are both 10:30Z.
+        // JavaScriptCore under TZ=America/Los_Angeles: 02:30 and 03:30 on 2024-03-10 are both 10:30Z.
         assert_eq!(utc_of(1_710_037_800), 1_710_066_600);
         assert_eq!(utc_of(1_710_041_400), 1_710_066_600);
         assert_eq!(utc_of(1_710_035_999), 1_710_064_799);
@@ -1912,7 +1915,7 @@ mod tests {
         // Lord Howe's half-hour shifts: +11:00 from 2024-10-05T15:30Z, +10:30 from 2024-04-06T15:00Z.
         let lord_howe = |utc: i64| if (1_712_415_600..1_728_142_200).contains(&utc) { 37_800 } else { 39_600 };
         let utc_of = |wall: i64| wall - former_offset_seconds(wall, lord_howe);
-        // Bun under TZ=Australia/Lord_Howe: 2024-10-06T02:15 is 15:45Z, 2024-04-07T01:45 is 14:45Z.
+        // JavaScriptCore under TZ=Australia/Lord_Howe: 2024-10-06T02:15 is 15:45Z, 2024-04-07T01:45 is 14:45Z.
         assert_eq!(utc_of(1_728_180_900), 1_728_143_100);
         assert_eq!(utc_of(1_712_454_300), 1_712_414_700);
         assert_eq!(utc_of(1_712_455_200), 1_712_417_400);

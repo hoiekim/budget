@@ -19,7 +19,7 @@ fn or(value: Option<&Json>, fallback: Json) -> Json {
 
 /// The value the JSONB column stores for a `configuration` as the client
 /// sends it: JSON text is parsed, anything else is taken as it is. Text that
-/// is not JSON is an error, where the TypeScript throws out of `JSON.parse`.
+/// is not JSON is an error.
 fn parse_configuration(configuration: &Json) -> anyhow::Result<Json> {
     match configuration {
         Json::String(text) => json_parse(text).ok_or_else(|| anyhow::anyhow!("The chart configuration is not valid JSON")),

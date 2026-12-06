@@ -122,7 +122,6 @@ mod tests {
         assert_eq!(to_json(&row).get("updated"), Some(&Json::Null));
     }
 
-    // The TypeScript server's `repositories/transfers.test.ts`, "canonicalizePairIds".
     #[test]
     fn the_smaller_id_is_always_a() {
         assert_eq!(canonicalize_pair_ids("z", "a"), PairIds { transaction_id_a: "a", transaction_id_b: "z" });

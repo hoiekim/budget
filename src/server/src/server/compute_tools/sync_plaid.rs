@@ -345,10 +345,9 @@ fn transactions_start_date(item: &Json) -> JsDate {
 /// stores them: new and changed rows, removals, pending→posted migrations,
 /// and the item's cursor and watermark. `None` when there is no such Plaid item.
 ///
-/// Both are fetched and stored at once, as in the TypeScript, with the Plaid
-/// calls taking turns in the order they are asked for (`in_call_order`): the
-/// first transactions page, the investment transactions, then the next
-/// transactions pages, which is the order they reach Plaid there.
+/// Both are fetched and stored at once, with the Plaid calls taking turns in
+/// the order they are asked for (`in_call_order`): the first transactions
+/// page, the investment transactions, then the next transactions pages.
 pub async fn sync_plaid_transactions(item_id: &str) -> anyhow::Result<Option<SyncTransactionsResult>> {
     sync_plaid_transactions_of(item_id, get_user_item(item_id).await).await
 }
@@ -653,8 +652,8 @@ fn stored_or(existing: Option<&Json>, key: &str, fallback: Json) -> Json {
 /// the Investments product, and stores them with their snapshots. `None` when
 /// there is no such Plaid item.
 ///
-/// Both are fetched and stored at once, as in the TypeScript, with the
-/// accounts request going to Plaid before the holdings request (`in_call_order`).
+/// Both are fetched and stored at once, with the accounts request going to
+/// Plaid before the holdings request (`in_call_order`).
 pub async fn sync_plaid_accounts(item_id: &str) -> anyhow::Result<Option<SyncAccountsResult>> {
     sync_plaid_accounts_of(item_id, get_user_item(item_id).await).await
 }
@@ -705,7 +704,7 @@ pub async fn sync_plaid_accounts_of(item_id: &str, read: anyhow::Result<Option<U
     };
 
     // Reading the products of an item that has no list fails the sync, but
-    // only once the accounts request is on its way, as in the TypeScript.
+    // only once the accounts request is on its way, an order kept on purpose.
     let is_investment_available = has_product(&item, INVESTMENTS);
     let Ok(is_investment_available) = is_investment_available else {
         let _ = in_call_order(sync_accounts).await;

@@ -113,9 +113,8 @@ fn description_names(name: &str, key: &str) -> bool {
     format!(" {} ", normalize_merchant_name(name)).contains(&format!(" {key} "))
 }
 
-/// One settled transaction the detector considers, the TypeScript
-/// `RecurringCandidate`. A recurring's members take the same shape, with no
-/// `name`.
+/// One settled transaction the detector considers. A recurring's members
+/// take the same shape, with no `name`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecurringCandidate {
     pub transaction_id: String,
@@ -139,7 +138,7 @@ impl RecurringCandidate {
     }
 }
 
-/// A merchant and direction found recurring, the TypeScript `DetectedRecurringGroup`.
+/// A merchant and direction found recurring.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetectedRecurringGroup {
     pub merchant_key: String,
@@ -350,8 +349,7 @@ pub fn detect_recurring_groups(candidates: &[RecurringCandidate], now: JsDate) -
     result
 }
 
-/// A confirmed recurring as `select_confirmed_attachments` sees it, the
-/// TypeScript `ConfirmedRecurringSnapshot`.
+/// A confirmed recurring as `select_confirmed_attachments` sees it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConfirmedRecurringSnapshot {
     pub merchant_key: String,
@@ -997,7 +995,6 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
-    // The TypeScript server's `detect-recurrings.test.ts`, "normalizeMerchantName".
     #[test]
     fn normalizes_merchant_names() {
         assert_eq!(normalize_merchant_name("NETFLIX.COM"), "netflix");
@@ -1033,7 +1030,6 @@ mod tests {
         assert_eq!(normalize_merchant_name("a_07/03"), "a 07 03");
     }
 
-    // The TypeScript server's `detect-recurrings.test.ts`, "detectRecurringGroups".
     #[test]
     fn detects_a_monthly_bill() {
         let groups = detect_recurring_groups(&monthly("Netflix", 4, 15.99), now());
@@ -1290,7 +1286,6 @@ mod tests {
         assert_eq!(cadences(detect_recurring_groups(&candidates, JsDate::parse("2026-10-16T00:00:00Z"))), Vec::<&str>::new());
     }
 
-    // The TypeScript server's `detect-recurrings.test.ts`, "selectConfirmedAttachments".
     fn confirmed(members: Vec<RecurringCandidate>, merchant_key: &str, is_income: bool) -> ConfirmedRecurringSnapshot {
         ConfirmedRecurringSnapshot { merchant_key: merchant_key.into(), is_income, cadence: "monthly".into(), members }
     }

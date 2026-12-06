@@ -218,7 +218,7 @@ pub struct Request {
 }
 
 impl Request {
-    /// The query as the object the TypeScript handlers read.
+    /// The query as a JSON object, a repeated name's values as an array.
     pub fn query_json(&self) -> Obj {
         self.query.iter().map(|(key, value)| (key.clone(), value.to_json())).collect()
     }

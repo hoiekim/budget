@@ -5,16 +5,15 @@
 //! Only the scheduled refresh (`compute_tools/refresh_cpi_snapshots.rs`) calls
 //! this module. Client requests read the stored rows and never reach BLS.
 //!
-//! How the TypeScript's shapes map here:
+//! The shapes:
 //!
-//! - `BlsResult<T>` is `Result<T, BlsFailure>`. `{ success: true, data }` is
-//!   `Ok(data)`; `{ success: false, error, message }` is `Err(BlsFailure {
-//!   error, message })`, `error` being a [`BlsErrorKind`] whose `as_str()` is
-//!   the TypeScript's string.
-//! - `getCpiSeries`'s optional `seriesId` is an `Option<&str>`; `None` is
-//!   [`CPI_SERIES_ID`].
-//! - `parseCpiObservations` returns `Result<…, Thrown>`: the `Err` is a body
-//!   the TypeScript throws on (`null`, or rows that cannot be walked).
+//! - A request answers a `BlsResult<T>`, `Result<T, BlsFailure>`: `Ok(data)`,
+//!   or `Err(BlsFailure { error, message })`, `error` being a
+//!   [`BlsErrorKind`] whose `as_str()` is the string written for it.
+//! - [`get_cpi_series`]'s optional `series_id` is an `Option<&str>`; `None`
+//!   is [`CPI_SERIES_ID`].
+//! - [`parse_cpi_observations`] returns `Result<…, Thrown>`: the `Err` is a
+//!   body it cannot read (`null`, or rows that cannot be walked).
 //!   [`get_cpi_series`] itself never fails outside its `BlsResult`.
 
 use std::sync::{LazyLock, Mutex};
@@ -95,7 +94,7 @@ pub enum BlsErrorKind {
 }
 
 impl BlsErrorKind {
-    /// The TypeScript's `error` string.
+    /// The `error` string written for the kind.
     pub fn as_str(self) -> &'static str {
         match self {
             BlsErrorKind::ApiError => "api_error",

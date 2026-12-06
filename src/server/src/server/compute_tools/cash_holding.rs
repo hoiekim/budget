@@ -236,8 +236,8 @@ mod tests {
 
     use super::*;
 
-    // The TypeScript server's `cash-holding.test.ts`, "inferCashHoldings". The cash security comes
-    // from a resolver that counts its calls in place of the securities table.
+    // The cash security comes from a resolver that counts its calls in place
+    // of the securities table.
 
     fn obj(value: Json) -> Obj {
         value.as_object().cloned().unwrap()

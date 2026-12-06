@@ -235,14 +235,10 @@ mod tests {
     use super::*;
     use crate::server::postgres::database::build_insert;
 
-    // The TypeScript server's `accounts.test.ts`, "searchAccountsById".
-
     #[tokio::test]
     async fn search_accounts_by_id_answers_no_ids_without_a_query() {
         assert!(search_accounts_by_id(&test_user(), &[]).await.unwrap().is_empty());
     }
-
-    // The TypeScript server's `accounts.test.ts`, "upsertAccounts".
 
     fn account(account_id: &str) -> Obj {
         obj(json!({
@@ -300,8 +296,6 @@ mod tests {
         );
         assert_eq!(values[..2], [json!("usr-1"), json!("acc-1")]);
     }
-
-    // The TypeScript server's `accounts.test.ts`, "createManualAccount".
 
     fn manual_account_insert(user: &MaskedUser, input: &ManualAccountInput) -> (String, Vec<Json>) {
         let query = build_insert("accounts", &manual_account_row(user, "manual-abc", input), &["*"], false);
@@ -361,8 +355,6 @@ mod tests {
         assert!(!row.contains_key("graph_options_use_snapshots"));
     }
 
-    // The TypeScript server's `write-scope.test.ts` relied on `updateAccounts` deleting these from the row.
-
     #[test]
     fn update_accounts_never_sets_the_key_the_owner_the_item_or_the_institution() {
         let body = obj(json!({
@@ -377,8 +369,6 @@ mod tests {
         let columns: Vec<&str> = row.keys().map(|column| column.as_str()).collect();
         assert_eq!(columns, ["custom_name", "label_budget_id", "balances_current", "raw"]);
     }
-
-    // The TypeScript server's `accounts.test.ts`, "deleteAccounts".
 
     async fn delete_accounts_statements(account_ids: &[&str]) -> Vec<(String, Vec<Json>)> {
         let client = FakeExecutor::default();

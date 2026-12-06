@@ -1,9 +1,7 @@
-//! The result unions become enums carrying the same information:
-//! `PairResult` `{ ok: true, pair_id }` is [`PairResult::Ok`] and
-//! `{ ok: false, error }` is [`PairResult::Failed`]; `ConfirmResult`
-//! `{ ok: true }` is [`ConfirmResult::Ok`] and `{ ok: false, error }` is
-//! [`ConfirmResult::Failed`]. `to_json` gives the object the TypeScript
-//! returns.
+//! The results are enums, each `to_json` giving the object it stands for:
+//! [`PairResult::Ok`] is `{ ok: true, pair_id }` and [`PairResult::Failed`]
+//! is `{ ok: false, error }`; [`ConfirmResult::Ok`] is `{ ok: true }` and
+//! [`ConfirmResult::Failed`] is `{ ok: false, error }`.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -42,7 +40,7 @@ pub async fn lock_transfer_pairs(client: &dyn Executor, user_id: &str) -> anyhow
     Ok(())
 }
 
-/// A transfer pair as the API delivers it, the TypeScript `TransferPair`:
+/// A transfer pair as the API delivers it, the client's `TransferPair`:
 /// `{ pair_id, status, transactions, updated }`, where `transactions` holds
 /// the two paired transactions as `JSONTransaction`s, or nothing on an
 /// eviction signal. `updated` is bumped on every mutation
@@ -65,7 +63,7 @@ pub struct GetTransferPairsOptions {
     pub start_date: Option<String>,
 }
 
-/// Result of a pair mutation, the TypeScript `PairResult`:
+/// Result of a pair mutation:
 /// `{ ok: true, pair_id }` is `Ok { pair_id }` and `{ ok: false, error }` is
 /// `Failed { error }`. The route turns a `Failed` into a
 /// `{ status: "failed", message }` response so the client can surface the
@@ -77,7 +75,7 @@ pub enum PairResult {
 }
 
 impl PairResult {
-    /// The object the TypeScript returns.
+    /// The `{ ok, … }` object it stands for.
     pub fn to_json(&self) -> Json {
         match self {
             PairResult::Ok { pair_id } => json!({ "ok": true, "pair_id": pair_id }),
@@ -86,7 +84,7 @@ impl PairResult {
     }
 }
 
-/// Result of a confirm, the TypeScript `ConfirmResult`: `{ ok: true }` is
+/// Result of a confirm: `{ ok: true }` is
 /// `Ok` and `{ ok: false, error }` is `Failed { error }`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfirmResult {
@@ -95,7 +93,7 @@ pub enum ConfirmResult {
 }
 
 impl ConfirmResult {
-    /// The object the TypeScript returns.
+    /// The `{ ok, … }` object it stands for.
     pub fn to_json(&self) -> Json {
         match self {
             ConfirmResult::Ok => json!({ "ok": true }),
@@ -612,7 +610,7 @@ mod tests {
         MaskedUser { user_id: "usr-1".into(), username: "tester".into() }
     }
 
-    // `makePairRow` of the TypeScript server's `transfers.test.ts`.
+    // A pair row, with `overrides` on top.
     fn pair_json(overrides: Json) -> Json {
         let mut row = obj(json!({
             "pair_id": "pair-1",
@@ -632,7 +630,7 @@ mod tests {
         transaction_pair::TABLE.validate(obj(pair_json(overrides))).unwrap()
     }
 
-    // `makeTxRow` of the TypeScript server's `transfers.test.ts`.
+    // A transaction row.
     fn tx_json(transaction_id: &str) -> Json {
         json!({
             "transaction_id": transaction_id,
@@ -1103,7 +1101,7 @@ mod tests {
     }
 
     #[test]
-    fn results_are_the_objects_the_typescript_returns() {
+    fn results_are_their_ok_objects() {
         assert_eq!(
             crate::js::json_stringify(&PairResult::Ok { pair_id: "p".into() }.to_json()),
             r#"{"ok":true,"pair_id":"p"}"#

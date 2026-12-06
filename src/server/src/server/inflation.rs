@@ -64,7 +64,8 @@ struct Point<'a> {
 /// the real span either way.
 ///
 /// `snapshots` are CPI months as `get_cpi_snapshots` returns them; the
-/// result is a `JSONAverageInflation`, or `None` where the TypeScript returns `null`.
+/// result is the client's `JSONAverageInflation`, or `None` (`null` to the
+/// client) when the stored months cannot give a rate.
 pub fn compute_average_inflation(snapshots: &[Json], years: i64) -> Option<Json> {
     let mut points: Vec<Point> = snapshots
         .iter()
@@ -133,8 +134,6 @@ mod tests {
         assert!((actual - expected).abs() < 5e-13, "{actual} is not close to {expected}");
     }
 
-    // The TypeScript server's `inflation.test.ts`, "month index helpers".
-
     #[test]
     fn round_trips_a_date_through_its_month_index() {
         assert_eq!(from_month_index(to_month_index("2026-09-01")), "2026-09");
@@ -153,8 +152,6 @@ mod tests {
         assert_eq!(from_month_index(24322.5), "2026-11.5");
     }
 
-    // The TypeScript server's `inflation.test.ts`, "computeAverageInflation".
-
     #[test]
     fn is_the_compound_annual_rate_between_the_windows_first_and_last_month() {
         // Index doubles over exactly 30 years: 2^(1/30) per year.
@@ -163,7 +160,7 @@ mod tests {
         assert_eq!(field(&result, "from"), "1996-09");
         assert_eq!(field(&result, "to"), "2026-09");
         assert_eq!(field(&result, "series_id"), "CUUR0000SA0");
-        // The keys in the order the TypeScript writes them.
+        // The keys in the order the answer lists them.
         let keys: Vec<&String> = result.as_ref().and_then(Json::as_object).map(|o| o.keys().collect()).unwrap_or_default();
         assert_eq!(keys, ["year_over_year_inflation", "from", "to", "series_id"]);
     }

@@ -973,7 +973,7 @@ mod tests {
 
     #[test]
     fn lowercasing_follows_javascript() {
-        // `["İ", "ΑΣ", "ǅ", "ẞ", "ΑΣ Β", "Σ", "AΣ.", "A­Σ"].map((s) => s.toLowerCase())` under Bun.
+        // `["İ", "ΑΣ", "ǅ", "ẞ", "ΑΣ Β", "Σ", "AΣ.", "A­Σ"].map((s) => s.toLowerCase())` in JavaScript.
         let lowered: Vec<String> =
             ["İ", "ΑΣ", "ǅ", "ẞ", "ΑΣ Β", "Σ", "AΣ.", "A\u{ad}Σ"].iter().map(|text| text.to_lowercase()).collect();
         assert_eq!(lowered, ["i\u{307}", "ας", "ǆ", "ß", "ας β", "σ", "aς.", "a\u{ad}ς"]);
@@ -1034,7 +1034,7 @@ mod tests {
 
     #[test]
     fn row_ids_are_the_typescripts() {
-        // `getRowIds("acct-1", [row, row, { ...row, amount: -0.001, shares: -0.0000004 }])` under Bun;
+        // `getRowIds("acct-1", [row, row, { ...row, amount: -0.001, shares: -0.0000004 }])` in the client;
         // the last row's figures print as "-0.00" and "-0.000000".
         let rows = [row(json!({})), row(json!({})), row(json!({ "amount": -0.001, "shares": -0.0000004 }))];
         assert_eq!(
@@ -1121,7 +1121,7 @@ mod tests {
         // 2.38% apart nominally; the rounding allowance narrows it only slightly.
         let spread = result["spread"].as_f64().unwrap();
         assert!(spread > 0.023 && spread < 0.0239);
-        // What `checkRestatement` answers under Bun.
+        // What the client's `checkRestatement` answers.
         assert_json(
             &result,
             json!({ "ok": false, "spread": 0.023430130105057456, "message": "Unit price drifts 2.34% against XPUB, more than 1.5%" }),

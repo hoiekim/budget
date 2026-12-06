@@ -49,7 +49,7 @@ pub async fn exchange_public_token(user: &MaskedUser, public_token: &str, max_wa
     exchange_public_token_with(&get_client(Some(user))?, public_token, max_wait_ms).await
 }
 
-/// [`exchange_public_token`] on a given client: the TypeScript's `deps` seam.
+/// [`exchange_public_token`] on a given client, which tests give a fake.
 pub async fn exchange_public_token_with(client: &PlaidClient, public_token: &str, max_wait_ms: Option<f64>) -> anyhow::Result<Json> {
     client.call_within("/item/public_token/exchange", &json!({ "public_token": public_token }), max_wait_ms).await
 }
@@ -80,8 +80,6 @@ mod tests {
 
     use super::*;
     use crate::server::plaid::util::PlaidError;
-
-    // The TypeScript server's `tokens.test.ts`, "exchangePublicToken".
 
     fn user() -> MaskedUser {
         MaskedUser { user_id: "u-1".to_string(), username: "test".to_string() }
