@@ -14,6 +14,8 @@ import {
   Data,
   InvestmentTransaction,
   InvestmentTransactionDictionary,
+  Security,
+  SecurityDictionary,
   TransactionLabel,
   useAppContext,
   useBudgetCategorySelect,
@@ -29,6 +31,7 @@ import {
   Property,
   PropertyLabel,
   Row,
+  ToggleInput,
 } from "client/components";
 import type { ValidateTickerResponse } from "client/common";
 
@@ -60,6 +63,7 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
 
   const account = accounts.get(account_id);
   const security = security_id ? securities.get(security_id) : null;
+  const securityIsCrypto = security?.type === "cryptocurrency";
 
   const {
     selectedBudgetIdLabel,
@@ -147,14 +151,21 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
   const [quantityValue, setQuantityValue] = useState(String(quantity ?? 0));
   const [priceValue, setPriceValue] = useState(String(price ?? 0));
   const [tickerValue, setTickerValue] = useState(security?.ticker_symbol ?? "");
+  const [isCrypto, setIsCrypto] = useState(securityIsCrypto);
   const [tickerMessage, setTickerMessage] = useState<string | null>(null);
+  const tickerRequestRef = useRef(0);
   useEffect(() => {
     setNameValue(name ?? "");
     setDateValue((date || "").slice(0, 10));
     setQuantityValue(String(quantity ?? 0));
     setPriceValue(String(price ?? 0));
+  }, [investment_transaction_id, name, date, quantity, price]);
+  useEffect(() => {
+    tickerRequestRef.current += 1;
     setTickerValue(security?.ticker_symbol ?? "");
-  }, [investment_transaction_id, name, date, quantity, price, security?.ticker_symbol]);
+    setIsCrypto(securityIsCrypto);
+    setTickerMessage(null);
+  }, [investment_transaction_id, security_id, security?.ticker_symbol, securityIsCrypto]);
 
   // What the last write stored. Props cannot serve: their effect is flushed on
   // a macrotask while the queue below advances on a microtask, so a queued
@@ -176,7 +187,10 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
     };
   }, [type, quantity, price, amount]);
 
-  const persistInvTxField = async (patch: Partial<InvestmentTransaction>) => {
+  const persistInvTxField = async (
+    patch: Partial<InvestmentTransaction>,
+    resolvedSecurity?: Security,
+  ) => {
     const r = await call.post("/api/investment-transaction", {
       investment_transaction_id,
       ...patch,
@@ -193,6 +207,12 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
         dict.set(investment_transaction_id, updated);
       }
       newData.investmentTransactions = dict;
+      if (resolvedSecurity) {
+        const secDict = new SecurityDictionary(oldData.securities);
+        indexedDb.save(resolvedSecurity).catch(console.error);
+        secDict.set(resolvedSecurity.security_id, resolvedSecurity);
+        newData.securities = secDict;
+      }
       return newData;
     });
     return true;
@@ -278,30 +298,51 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
     await persistInvTxField({ subtype: value });
   };
   // Ticker → security_id resolution mirrors HoldingProperties'
-  // `POST /api/validate-ticker` flow. Body field is `ticker_symbol`;
-  // response wraps the security under `body.security` when
-  // `body.valid === true`. On blur, if the ticker resolves, patch
-  // `security_id`; otherwise surface the server's validation message
-  // and leave the field untouched.
-  const onBlurTicker = async () => {
+  // `POST /api/validate-ticker` flow. Body carries `ticker_symbol` and, when
+  // Cryptocurrency is toggled on, `security_type: "cryptocurrency"`; response
+  // wraps the security under `body.security` when `body.valid === true`.
+  const resolveTicker = async (rawTicker: string, crypto: boolean) => {
     if (!isManual) return;
-    const raw = tickerValue.trim();
-    if (!raw || raw === (security?.ticker_symbol ?? "")) {
+    const ticker = rawTicker.trim().toUpperCase();
+    const currentTicker = (security?.ticker_symbol ?? "").trim().toUpperCase();
+    if (!ticker || (ticker === currentTicker && crypto === securityIsCrypto)) {
+      tickerRequestRef.current += 1;
       setTickerMessage(null);
       return;
     }
+    const reqId = ++tickerRequestRef.current;
     const r = await call.post<ValidateTickerResponse>("/api/validate-ticker", {
-      ticker_symbol: raw,
+      ticker_symbol: ticker,
+      ...(crypto ? { security_type: "cryptocurrency" } : {}),
     });
+    if (reqId !== tickerRequestRef.current) return;
     if (r.status === "success" && r.body?.valid && r.body.security) {
       // Success: the resolved security's name appears in the Security row
       // above; a "Valid ticker" / echoed-name message here duplicates that.
       // Clear any prior error text so a subsequent valid ticker doesn't
       // leave a stale "Invalid ticker" line behind.
       setTickerMessage(null);
-      await persistInvTxField({ security_id: r.body.security.security_id });
+      const resolved = new Security(r.body.security);
+      const saved = await persistInvTxField({ security_id: resolved.security_id }, resolved);
+      if (!saved && reqId === tickerRequestRef.current) {
+        setTickerMessage("Failed to save security");
+      }
     } else {
       setTickerMessage(r.body?.message ?? r.message ?? "Invalid ticker");
+    }
+  };
+
+  const onBlurTicker = async () => {
+    await resolveTicker(tickerValue, isCrypto);
+  };
+
+  const onChangeIsCrypto: ChangeEventHandler<HTMLInputElement> = async (e) => {
+    if (!isManual) return;
+    const nextIsCrypto = e.target.checked;
+    setIsCrypto(nextIsCrypto);
+    setTickerMessage(null);
+    if (tickerValue.trim()) {
+      await resolveTicker(tickerValue, nextIsCrypto);
     }
   };
 
@@ -380,12 +421,17 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
         <KeyValue name="Security">
           <span>{security?.name || "—"}</span>
         </KeyValue>
+        {isManual && (
+          <KeyValue name="Cryptocurrency">
+            <ToggleInput checked={isCrypto} onChange={onChangeIsCrypto} />
+          </KeyValue>
+        )}
         <KeyValue name="Ticker">
           {isManual ? (
             <input
               type="text"
               value={tickerValue}
-              placeholder="e.g. VOO"
+              placeholder={isCrypto ? "e.g. BTC" : "e.g. VOO"}
               onChange={(e) => setTickerValue(e.target.value.toUpperCase())}
               onBlur={onBlurTicker}
             />

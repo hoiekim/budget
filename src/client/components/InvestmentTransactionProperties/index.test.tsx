@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { InvestmentTransactionType, InvestmentTransactionSubtype } from "client/common/lib/plaid-enums";
-import { Account, Data, InvestmentTransaction, PATH } from "client";
+import { Account, Data, InvestmentTransaction, PATH, Security } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom, stubFetch } from "test-render";
 import { InvestmentTransactionProperties } from ".";
 
@@ -258,5 +258,233 @@ describe("InvestmentTransactionProperties — Amount display", () => {
 
   it("shows a buy with no sign", () => {
     expect(renderAmount({})).toBe("Amount$ 150.00");
+  });
+});
+
+describe("InvestmentTransactionProperties — Cryptocurrency toggle", () => {
+  const cryptoCheckbox = (container: HTMLElement): HTMLInputElement | null => {
+    const label = [...container.querySelectorAll(".propertyName")].find(
+      (el) => el.textContent === "Cryptocurrency",
+    );
+    return label?.closest(".keyValue")?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? null;
+  };
+
+  const tickerInput = (container: HTMLElement): HTMLInputElement | null => {
+    const label = [...container.querySelectorAll(".propertyName")].find(
+      (el) => el.textContent === "Ticker",
+    );
+    return label?.closest(".keyValue")?.querySelector<HTMLInputElement>('input[type="text"]') ?? null;
+  };
+
+  const recordRequests = () => {
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.body) {
+        sent.push({ url: String(input), body: JSON.parse(String(init.body)) });
+      }
+      return stubbed(input, init);
+    }) as typeof globalThis.fetch;
+    unwrapFetch = () => {
+      globalThis.fetch = stubbed;
+    };
+    return sent;
+  };
+
+  it("sends security_type cryptocurrency when toggled on and persists the resolved coin", async () => {
+    const { data, tx } = buildData();
+    const coin = {
+      security_id: "sec-btc-coin",
+      ticker_symbol: "BTC",
+      name: "Bitcoin - United States dollar",
+      type: "cryptocurrency",
+      iso_currency_code: "USD",
+    };
+    stub = stubFetch([
+      { path: "validate-ticker", response: { status: "success", body: { valid: true, security: coin } } },
+      { path: "investment-transaction", response: { status: "success", body: { investment_transaction_id: TX_ID } } },
+    ]);
+    const sent = recordRequests();
+
+    let latestData = data;
+    const { router } = buildRouter(PATH.TRANSACTIONS);
+    const { container } = renderWithContext(
+      <InvestmentTransactionProperties investmentTransaction={tx} />,
+      buildContext({
+        data,
+        router,
+        setData: (update) => {
+          latestData = typeof update === "function" ? update(latestData) : update;
+        },
+      }),
+    );
+
+    const toggle = cryptoCheckbox(container)!;
+    const input = tickerInput(container)!;
+    expect(toggle.checked).toBe(false);
+    expect(input.placeholder).toBe("e.g. VOO");
+
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(toggle.checked).toBe(true);
+    expect(input.placeholder).toBe("e.g. BTC");
+    expect(sent).toEqual([]);
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: "btc" } });
+      fireEvent.blur(input);
+    });
+
+    const validateCall = sent.find((req) => req.url.includes("validate-ticker"));
+    expect(validateCall?.body).toEqual({ ticker_symbol: "BTC", security_type: "cryptocurrency" });
+    const txCall = sent.find((req) => req.url.includes("investment-transaction"));
+    expect(txCall?.body).toEqual({ investment_transaction_id: TX_ID, security_id: "sec-btc-coin" });
+    expect(latestData.securities.get("sec-btc-coin")?.type).toBe("cryptocurrency");
+  });
+
+  it("omits security_type when the toggle is left off", async () => {
+    const { data, tx } = buildData();
+    const etf = {
+      security_id: "sec-btc-etf",
+      ticker_symbol: "BTC",
+      name: "Grayscale Bitcoin Mini Trust ETF",
+      type: "etf",
+      iso_currency_code: "USD",
+    };
+    stub = stubFetch([
+      { path: "validate-ticker", response: { status: "success", body: { valid: true, security: etf } } },
+      { path: "investment-transaction", response: { status: "success", body: { investment_transaction_id: TX_ID } } },
+    ]);
+    const sent = recordRequests();
+
+    const { router } = buildRouter(PATH.TRANSACTIONS);
+    const { container } = renderWithContext(
+      <InvestmentTransactionProperties investmentTransaction={tx} />,
+      buildContext({ data, router }),
+    );
+
+    const input = tickerInput(container)!;
+    await act(async () => {
+      fireEvent.change(input, { target: { value: "BTC" } });
+      fireEvent.blur(input);
+    });
+
+    const validateCall = sent.find((req) => req.url.includes("validate-ticker"));
+    expect(validateCall?.body).toEqual({ ticker_symbol: "BTC" });
+  });
+
+  it("defaults the toggle on from an existing cryptocurrency security so ticker edits stay crypto", async () => {
+    const { data, tx } = buildData();
+    data.securities.set(
+      "sec-btc-coin",
+      new Security({
+        security_id: "sec-btc-coin",
+        ticker_symbol: "BTC",
+        name: "Bitcoin - United States dollar",
+        type: "cryptocurrency",
+      } as never),
+    );
+    tx.security_id = "sec-btc-coin";
+
+    const eth = {
+      security_id: "sec-eth-coin",
+      ticker_symbol: "ETH",
+      name: "Ethereum - United States dollar",
+      type: "cryptocurrency",
+      iso_currency_code: "USD",
+    };
+    stub = stubFetch([
+      { path: "validate-ticker", response: { status: "success", body: { valid: true, security: eth } } },
+      { path: "investment-transaction", response: { status: "success", body: { investment_transaction_id: TX_ID } } },
+    ]);
+    const sent = recordRequests();
+
+    const { router } = buildRouter(PATH.TRANSACTIONS);
+    const { container } = renderWithContext(
+      <InvestmentTransactionProperties investmentTransaction={tx} />,
+      buildContext({ data, router }),
+    );
+
+    const toggle = cryptoCheckbox(container)!;
+    const input = tickerInput(container)!;
+    expect(toggle.checked).toBe(true);
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: "ETH" } });
+      fireEvent.blur(input);
+    });
+
+    const validateCall = sent.find((req) => req.url.includes("validate-ticker"));
+    expect(validateCall?.body).toEqual({ ticker_symbol: "ETH", security_type: "cryptocurrency" });
+  });
+
+  it("re-resolves an existing equity ticker as crypto when the toggle is flipped on", async () => {
+    const { data, tx } = buildData();
+    data.securities.set(
+      "sec-btc-etf",
+      new Security({
+        security_id: "sec-btc-etf",
+        ticker_symbol: "BTC",
+        name: "Grayscale Bitcoin Mini Trust ETF",
+        type: "etf",
+      } as never),
+    );
+    tx.security_id = "sec-btc-etf";
+
+    const coin = {
+      security_id: "sec-btc-coin",
+      ticker_symbol: "BTC",
+      name: "Bitcoin - United States dollar",
+      type: "cryptocurrency",
+      iso_currency_code: "USD",
+    };
+    stub = stubFetch([
+      { path: "validate-ticker", response: { status: "success", body: { valid: true, security: coin } } },
+      { path: "investment-transaction", response: { status: "success", body: { investment_transaction_id: TX_ID } } },
+    ]);
+    const sent = recordRequests();
+
+    const { router } = buildRouter(PATH.TRANSACTIONS);
+    const { container } = renderWithContext(
+      <InvestmentTransactionProperties investmentTransaction={tx} />,
+      buildContext({ data, router }),
+    );
+
+    const toggle = cryptoCheckbox(container)!;
+    expect(toggle.checked).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+
+    const validateCall = sent.find((req) => req.url.includes("validate-ticker"));
+    expect(validateCall?.body).toEqual({ ticker_symbol: "BTC", security_type: "cryptocurrency" });
+    const txCall = sent.find((req) => req.url.includes("investment-transaction"));
+    expect(txCall?.body).toEqual({ investment_transaction_id: TX_ID, security_id: "sec-btc-coin" });
+  });
+
+  it("hides the toggle on synced non-manual transactions", () => {
+    const { data } = buildData();
+    const syncedTx = new InvestmentTransaction({
+      investment_transaction_id: "plaid-1",
+      account_id: ACCOUNT_ID,
+      security_id: null,
+      date: "2026-01-15",
+      name: "Synced Buy",
+      quantity: 1,
+      price: 100,
+      amount: 100,
+      iso_currency_code: "USD",
+      type: InvestmentTransactionType.Buy,
+      subtype: InvestmentTransactionSubtype.Buy,
+      source: "plaid",
+    } as never);
+    const { router } = buildRouter(PATH.TRANSACTIONS);
+    const { container } = renderWithContext(
+      <InvestmentTransactionProperties investmentTransaction={syncedTx} />,
+      buildContext({ data, router }),
+    );
+    expect(cryptoCheckbox(container)).toBeNull();
   });
 });
