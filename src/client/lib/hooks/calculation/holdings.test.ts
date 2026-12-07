@@ -888,8 +888,7 @@ describe("getHoldingsValueData", () => {
 
 describe("getEarningsForPeriod", () => {
   /**
-   * Build HoldingsValueData directly (bypasses Dictionary.set constraints
-   * in server test context) so we can test getEarningsForPeriod in isolation.
+   * Build HoldingsValueData directly so we can test getEarningsForPeriod in isolation.
    */
   const jan = new Date("2026-01-15");
   const feb = new Date("2026-02-15");

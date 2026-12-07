@@ -10,7 +10,6 @@ import {
 import {
   getRandomId,
   getDateTimeString,
-  environment,
   assign,
   JSONTransactionLabel,
   JSONTransaction,
@@ -26,7 +25,6 @@ export class TransactionLabel implements JSONTransactionLabel {
   category_confidence?: number | null;
 
   get section_id(): string | null | undefined {
-    if (environment === "server") return undefined;
     const { category_id } = this;
     if (!category_id) return undefined;
     const category = globalData.categories.get(category_id);

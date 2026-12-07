@@ -13,10 +13,8 @@ Native `bun:test`. `bunfig.toml` registers `scripts/test-preload.ts`, which
 runs once before any test file and:
 
 1. Registers happy-dom as the global DOM at a 390×844 viewport — the phone
-   viewport the app is designed against — so client-side env detection
-   resolves to "unknown" instead of "server" (without a `window`,
-   `Dictionary.set()` no-ops and client-side calc tests fail) and
-   components have a document to render into. It then restores the
+   viewport the app is designed against — so components have a document
+   to render into. It then restores the
    runtime's native network globals (`fetch`, `Request`, `Response`, …):
    happy-dom's network stack does not carry the runtime's semantics, so a
    test covering a static-asset route would assert against happy-dom's

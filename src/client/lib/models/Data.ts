@@ -1,4 +1,4 @@
-import { assign, ValueOf, environment, JSONAverageInflation } from "client/common";
+import { assign, ValueOf, JSONAverageInflation } from "client/common";
 import { StoreName } from "client/lib/indexed-db/accessor";
 import { Account } from "./Account";
 import { Holding, Institution, Security, Status } from "./miscellaneous";
@@ -72,17 +72,6 @@ export class Dictionary<T = any, S extends Dictionary<T> = any> extends Map<stri
   clone = (): S => {
     const Ctor = this.constructor as new (init: Iterable<readonly [string, T]>) => S;
     return new Ctor(this);
-  };
-
-  override set = (key: string, value: T) => {
-    if (environment === "server") {
-      // TODO: currently the ability to store data in dictionary is disabled in server.
-      // This is because server shouldn't store all users' data in memory, which will
-      // cause infinite memory increase.
-      console.warn("Dictionary.set() is disabled in server.");
-      return this;
-    }
-    return super.set(key, value);
   };
 }
 
@@ -201,11 +190,6 @@ export class TransferDictionary extends Dictionary<TransferPair, TransferDiction
     });
   };
 
-  // Dictionary's `set` is an arrow-function field, not a prototype
-  // method, so `super.set` from our own arrow field doesn't resolve
-  // (TS2855). Call `Map.prototype.set` directly — same effect as
-  // bypassing Dictionary's server-side guard, which doesn't apply to
-  // transfers (this is FE-only code).
   override set = (pair_id: string, pair: TransferPair): this => {
     const prev = Map.prototype.get.call(this, pair_id) as TransferPair | undefined;
     if (prev) this.unclaim(prev);
@@ -255,9 +239,6 @@ export class RecurringDictionary extends Dictionary<Recurring, RecurringDictiona
     });
   };
 
-  // Same arrow-field `set`/`delete` pattern as TransferDictionary (see the
-  // comment there): Dictionary's `set` is an arrow-function field, so
-  // `super.set` doesn't resolve from ours — call Map.prototype directly.
   override set = (recurring_id: string, recurring: Recurring): this => {
     const prev = Map.prototype.get.call(this, recurring_id) as Recurring | undefined;
     if (prev) this.unclaim(prev);
