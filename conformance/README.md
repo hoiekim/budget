@@ -56,7 +56,7 @@ naming the server code that builds it:
 | redirect (single sign-on) | `SECURITY_HEADERS`, HSTS, `Location`, no `Content-Type` | the login cookie, the session cookie |
 | client file (`serve_static`) | `SECURITY_HEADERS`, HSTS, a `Content-Type`; `Accept-Ranges` and `Content-Range` on a range request | none |
 | body too large (`payload_too_large`) | `Connection: close`, no `Content-Type` | none |
-| internal error (`internal_error`) | `Content-Type: text/html;charset=utf-8` | none |
+| internal error (`internal_error`) | `SECURITY_HEADERS`, no HSTS, `Content-Type: application/json` | none |
 
 A cookie the server sets must have the exact shape `build_session_cookie` or
 the sign-in's login cookie gives it. Every other header an answer carries
@@ -66,9 +66,9 @@ stack, adds on its own (`TRANSPORT`: `Date`, `Content-Length`,
 fails the test: one the server starts sending (`Access-Control-Allow-Origin`,
 `Vary`, `Server`, …) changes what clients are promised as much as one it
 stops sending. A header the row pins to a value fails too when it is sent
-twice, since its two values, read together, are not that value. Three rows record what looks like a
+twice, since its two values, read together, are not that value. Two rows record what looks like a
 gap in the server rather than hide it: the event stream has no HSTS, and a
-body too large and an internal error carry none of the security headers.
+body too large carries none of the security headers.
 
 Answers a test reads some other way are held to the policy as well: those
 read with `fetch` (client files compared byte for byte, a streamed body that
@@ -81,8 +81,8 @@ them. Nothing is left unchecked but what has no answer: the request
 never sends a request.
 
 `answerKind` says which row an answer falls under, from the request and the
-answer's status and body (never from the headers being checked, but for one
-429 that is given both before and inside a route). A change to the policy is
+answer's status and body (never from the headers being checked, but for the
+429 and 500 that are given both before and inside a route). A change to the policy is
 a change to what clients are promised: make it on purpose, with the server
 change that needs it.
 
@@ -211,9 +211,7 @@ Rules that keep the suite the same on any machine:
 
 ## Pinned behaviours
 
-The tests pin what clients have always been answered, but for the wording
-of two 500 answers (a malformed cookie escape in `http.test.ts`, and a
-refused introspection in `sso-api-keys.test.ts`).
+The tests pin what clients have always been answered.
 
 Where the server does something that looks like a bug, a test pins what it
 does too, so the behaviour clients see changes only on purpose. Each test

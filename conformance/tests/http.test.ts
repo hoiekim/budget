@@ -214,9 +214,20 @@ describe("the session cookie", () => {
     expect((await client.get("/login")).json.message).toBe("Not logged in.");
   });
 
-  test("a malformed percent-escape in any cookie fails the request", async () => {
-    const result = await stack.anonymous().get("/login", { headers: { Cookie: "theme=%E0%A4%A" } });
-    expect(result.status).toBe(500);
+  test("a cookie value with a malformed percent-escape reads as absent, and the others still count", async () => {
+    const client = await stack.login();
+    const sid = client.cookies.get("session_id")!;
+    const login = (cookie: string) => stack.anonymous().get<{ user?: { username: string } }>("/login", { headers: { Cookie: cookie } });
+    const anonymous = await login("theme=%E0%A4%A");
+    expect(anonymous.status).toBe(200);
+    expect(anonymous.json.message).toBe("Not logged in.");
+    expect((await login(`theme=%E0%A4%A; session_id=${sid}`)).body.user?.username).toBe("admin");
+    expect((await login(`session_id=${sid}; session_id=%`)).body.user?.username).toBe("admin");
+    expect((await login(`session_id=${sid}; session_id=%+1`)).body.user?.username).toBe("admin");
+    expect((await login("session_id=%E0%A4%A")).body.user).toBeUndefined();
+    const protectedRoute = await stack.anonymous().get("/accounts", { headers: { Cookie: "session_id=%E0%A4%A" } });
+    expect(protectedRoute.status).toBe(401);
+    expect(protectedRoute.json).toEqual({ status: "failed", message: "Not authenticated." });
   });
 
   test("the session still names its user after the user row changes", async () => {
@@ -478,5 +489,16 @@ describe("the access log", () => {
     await stack.anonymous().get("/login", { headers: { "X-Real-IP": "10.4.0.3" } });
     await stack.waitFor(() => stack.logs.some((l) => l.includes("10.4.0.3")), { what: "the later access log line" });
     expect(stack.logs.some((l) => l.includes("10.4.0.2"))).toBe(false);
+  });
+});
+
+describe("pre-dispatch errors", () => {
+  test("an unparseable Host header answers with the JSON 500 error shape and baseline security headers", async () => {
+    for (const target of ["/api/health", "/"]) {
+      const response = await raw(`GET ${target} HTTP/1.1\r\nHost: bad:port\r\nConnection: close\r\n\r\n`);
+      const [head, body] = response.split("\r\n\r\n");
+      expect(head.split("\r\n")[0]).toMatch(/^HTTP\/1\.1 500 /);
+      expect(JSON.parse(body)).toEqual({ status: "error", message: "Internal server error" });
+    }
   });
 });
