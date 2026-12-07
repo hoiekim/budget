@@ -69,6 +69,11 @@ against the merged commit inside the Docker build,
 so a squash-merge that combines two individually-green PRs into a broken
 result fails the image build and never reaches production.
 
+Both install the JavaScript packages `bun.lock` pins, with
+`bun install --frozen-lockfile`, so the PR run and the image build check the
+same versions. The install fails when `package.json` and `bun.lock`
+disagree.
+
 The two sets are not quite identical. `ci.yml` runs `test:coverage`, which
 also enforces the thresholds in `scripts/check-coverage.ts`; the builder
 stage runs plain `test`. A coverage regression is therefore caught on the PR
