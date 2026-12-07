@@ -3,7 +3,11 @@ import tsParser from "@typescript-eslint/parser";
 import tsPlugin from "@typescript-eslint/eslint-plugin";
 import globals from "globals";
 
-const nodeOnlyGlobals = Object.keys(globals.node).filter((name) => !(name in globals.browser));
+// The bun types declare Node's and Bun's globals for every file, so TypeScript
+// accepts them in client code; this list is what refuses them.
+const nonBrowserGlobals = [
+  ...new Set([...Object.keys(globals.node), ...Object.keys(globals.bunBuiltin)]),
+].filter((name) => !(name in globals.browser));
 
 const tests = ["src/**/*.test.ts", "src/**/*.test.tsx"];
 
@@ -71,7 +75,7 @@ export default [
     rules: {
       "no-restricted-globals": [
         "error",
-        ...nodeOnlyGlobals.map((name) => ({
+        ...nonBrowserGlobals.map((name) => ({
           name,
           message: "The client runs in the browser, which has no such global.",
         })),
