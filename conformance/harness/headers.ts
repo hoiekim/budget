@@ -155,12 +155,11 @@ export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
     headers: { "content-type": ABSENT, connection: "close" },
     cookies: [],
   },
-  // A request the server could not take apart (a cookie with a malformed
-  // percent-escape fails `load_session`). A plain error page with none of the
-  // security headers: recorded here as the server answers it.
+  // A pre-dispatch fault (`handle` or a handler panic) answered through
+  // `json_response`: the baseline security headers without HSTS, and no cookies.
   "internal error": {
     source: "start.rs internal_error",
-    headers: { "content-type": "text/html;charset=utf-8" },
+    headers: { ...SECURITY, "strict-transport-security": ABSENT, "content-type": "application/json" },
     cookies: [],
   },
 };
@@ -243,8 +242,13 @@ export const answerKind = (exchange: Exchange): AnswerKind => {
   const { method, status, text } = exchange;
   // start.rs `handle`: a body over the limit is refused before anything else looks at the request.
   if (status === 413) return "body too large";
+  // start.rs `internal_error`: a pre-dispatch fault (`handle` or a handler panic)
+  // answers with the same JSON 500 body a route gives, without HSTS.
+  if (status === 500 && !exchange.headers.has("strict-transport-security")) {
+    const json = parseJson(text);
+    if (json?.status === "error" && json.message === "Internal server error") return "internal error";
+  }
   if (!isApiPath(path)) return "client file";
-  if (status === 500 && text === "Internal Server Error") return "internal error";
   // No route declares HEAD (src/server/src/routes/), so a HEAD under /api is
   // always answered before routing, without its body (start.rs `handle`).
   if (method === "HEAD") return "before routing";

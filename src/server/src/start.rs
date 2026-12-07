@@ -85,23 +85,23 @@ pub fn is_api_path(path: &str) -> bool {
 // Session
 // ---------------------------------------------------------------------------
 
-async fn load_session(headers: &HashMap<String, String>) -> anyhow::Result<Session> {
+async fn load_session(headers: &HashMap<String, String>) -> Session {
     let cookie_header = headers.get("cookie").map(String::as_str).unwrap_or("");
-    let cookies = parse_cookies(cookie_header).ok_or_else(|| anyhow::anyhow!("URI error"))?;
+    let cookies = parse_cookies(cookie_header);
     // An empty session id is never looked up.
     if let Some(sid) = cookies.get(SESSION_COOKIE_NAME).filter(|sid| !sid.is_empty()) {
         if let Ok(Some(data)) = load_session_data(sid).await {
-            return Ok(Session {
+            return Session {
                 id: sid.clone(),
                 user: Some(data.user),
                 auth: data.auth,
                 destroyed: false,
                 stored: true,
                 bearer: false,
-            });
+            };
         }
     }
-    Ok(Session { id: uuid::Uuid::new_v4().to_string(), user: None, auth: None, destroyed: false, stored: false, bearer: false })
+    Session { id: uuid::Uuid::new_v4().to_string(), user: None, auth: None, destroyed: false, stored: false, bearer: false }
 }
 
 /// The `Set-Cookie` value for the session after the route ran, if any.
@@ -238,7 +238,7 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
         log.insert("query".into(), Json::Object(logged));
     }
 
-    let mut session = load_session(&headers).await?;
+    let mut session = load_session(&headers).await;
     let username = |session: &Session| session.user.as_ref().map(|u| u.username.clone()).unwrap_or_else(|| "anonymous".into());
     log.insert("user".into(), json!(username(&session)));
 
@@ -531,10 +531,7 @@ fn payload_too_large() -> HttpResponse {
 }
 
 fn internal_error() -> HttpResponse {
-    let mut response = Response::new(full("Internal Server Error"));
-    *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
-    set_header(&mut response, "content-type", "text/html;charset=utf-8");
-    response
+    json_response(&ApiResponse::error("Internal server error").to_json(), 500)
 }
 
 /// Listens on `::` with IPv6-only off where the host can open an IPv6

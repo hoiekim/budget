@@ -268,6 +268,8 @@ describe("when the provider cannot say", () => {
       issuer().state.introspect = answer;
       const result = await suggest(providerKey());
       expect(result.status).toBe(500);
+      expect(result.headers.get("content-type")).toBe("application/json");
+      expect(result.json).toEqual({ status: "error", message: "Internal server error" });
     }
     await stack.waitForLog("introspection refused the request (invalid_request)");
     await stack.waitForLog("introspection refused the request (invalid_client)");
