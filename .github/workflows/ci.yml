@@ -192,9 +192,9 @@ jobs:
       - name: Show the container's state and log
         if: failure()
         run: |
-          if ! docker inspect budget > /dev/null 2>&1; then
+          if ! docker container inspect budget > /dev/null 2>&1; then
             echo "No container was started."
             exit 0
           fi
-          docker inspect --format '{{json .State}}' budget
+          docker container inspect --format '{{json .State}}' budget
           docker logs budget
