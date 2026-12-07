@@ -1,14 +1,3 @@
-const isNodejs = typeof window === "undefined";
-const isBrowser = typeof process === "undefined";
-
-export const environment = isNodejs
-  ? !isBrowser
-    ? "server"
-    : "unknown"
-  : isBrowser
-    ? "client"
-    : "unknown";
-
 const compactNumberFormat = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumSignificantDigits: 3,

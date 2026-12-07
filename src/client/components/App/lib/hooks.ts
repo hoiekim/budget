@@ -139,9 +139,7 @@ export const useData = () => {
 };
 
 export const useScreenType = () => {
-  const [screenWidth, setScreenWidth] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth : 0,
-  );
+  const [screenWidth, setScreenWidth] = useState(() => window.innerWidth);
 
   useEffect(() => {
     const handleResize = () => setScreenWidth(window.innerWidth);

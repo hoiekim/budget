@@ -3,6 +3,14 @@ import tsParser from "@typescript-eslint/parser";
 import tsPlugin from "@typescript-eslint/eslint-plugin";
 import globals from "globals";
 
+// The bun types declare Node's and Bun's globals for every file, so TypeScript
+// accepts them in client code; this list is what refuses them.
+const nonBrowserGlobals = [
+  ...new Set([...Object.keys(globals.node), ...Object.keys(globals.bunBuiltin)]),
+].filter((name) => !(name in globals.browser));
+
+const tests = ["src/**/*.test.ts", "src/**/*.test.tsx"];
+
 export default [
   {
     files: [
@@ -18,10 +26,6 @@ export default [
       parserOptions: {
         ecmaVersion: "latest",
         sourceType: "module",
-      },
-      globals: {
-        ...globals.browser,
-        ...globals.node,
       },
     },
     plugins: {
@@ -48,6 +52,34 @@ export default [
       // Helpful rules
       "no-console": "off", // Allow console
       "prefer-const": "error",
+    },
+  },
+  {
+    // The browser, and the tests and test helpers that run under happy-dom.
+    files: ["src/client/**/*.ts", "src/client/**/*.tsx", "scripts/test-*.ts", "scripts/test-*.tsx"],
+    ignores: ["src/client/sw.ts"],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ["src/client/sw.ts"],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
+    // Run by Bun or Node.
+    files: [...tests, "scripts/**/*.ts", "scripts/**/*.tsx", "conformance/**/*.ts", "vite.config.ts"],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["src/client/**/*.ts", "src/client/**/*.tsx"],
+    ignores: tests,
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        ...nonBrowserGlobals.map((name) => ({
+          name,
+          message: "The client runs in the browser, which has no such global.",
+        })),
+      ],
     },
   },
   {
