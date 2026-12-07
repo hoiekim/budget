@@ -42,7 +42,10 @@ Merges to `main` trigger:
 `ci.yml`'s `test` job runs ESLint (`bun run lint`), TypeScript
 (`bun run typecheck`) and the suite with coverage thresholds
 (`bun run test:coverage`). A `build` job runs `bun run build-client` after
-it (`needs: test`); the `conformance` job compiles and tests the server.
+it (`needs: test`); the `conformance` job compiles and tests the server. The
+`image` job builds the image from `Dockerfile`, starts it beside Postgres 16,
+waits for its health check to report `healthy`, fetches `/api/health` from the
+runner, and checks that it exits 0 on `SIGTERM`. It pushes nothing.
 
 ### Where the checks actually gate
 
@@ -51,7 +54,7 @@ risks:
 
 | Trigger | Runs | Gates |
 |---------|------|-------|
-| `ci.yml` on `pull_request: [main]` | lint, typecheck, test **with coverage thresholds**, build | Nothing mechanically — it is a visible signal on the PR. `main`'s ruleset requires a review and thread resolution, but has no required status check, so a red run does not block the merge button |
+| `ci.yml` on `pull_request: [main]` | lint, typecheck, test **with coverage thresholds**, client build; Clippy, Rust unit tests, conformance suite; the image's build and start | Nothing mechanically — it is a visible signal on the PR. `main`'s ruleset requires a review and thread resolution, but has no required status check, so a red run does not block the merge button |
 | `Dockerfile` builder stages, via `cd.yml` on `push: [main]` | lint, typecheck, test, client build; Clippy, Rust unit tests, server build | The deploy — `docker-push` fails, and `deploy` is `needs: docker-push`, so nothing ships |
 
 **The image's builder stages are the only mechanical gate.** Every commit that reaches
@@ -70,7 +73,8 @@ The two sets are not quite identical. `ci.yml` runs `test:coverage`, which
 also enforces the thresholds in `scripts/check-coverage.ts`; the builder
 stage runs plain `test`. A coverage regression is therefore caught on the PR
 only. So is a failure of the conformance suite: it needs a database, so only
-`ci.yml` runs it.
+`ci.yml` runs it. So is an image that builds but does not start: `cd.yml`
+pushes the image without starting it.
 
 ### Decision: CI does not trigger on `push: [main]`
 
