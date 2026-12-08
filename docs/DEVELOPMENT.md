@@ -38,10 +38,16 @@ itself: export them first (see [Getting Started](GETTING_STARTED.md)).
 
 ```bash
 cargo build                    # debug build at target/debug/budget-server
-cargo test                     # its unit tests
+cargo test                     # its unit tests (those that need a database run with TEST_DATABASE_URL)
 cargo clippy --all-targets -- -D warnings   # its lints, as CI runs them
-bun run test:conformance       # the HTTP suite against it (needs PostgreSQL)
+bun run test:conformance       # the HTTP suite against it (needs hoie-database)
 ```
+
+The tests that need a database read `TEST_DATABASE_URL`, and the
+conformance suite `CONFORMANCE_DATABASE_URL`: the administrator's URL of a
+hoie-database server they may make databases in (CI uses
+`database://:admin@localhost:5454`). Each makes databases of its own and
+drops them. Without `TEST_DATABASE_URL`, `cargo test` skips those tests.
 
 See `src/server/README.md` for its conventions and `conformance/README.md`
 for the suite.
@@ -92,25 +98,29 @@ packages at run time.
 
 ### Adding Database Tables/Columns
 
-Schema migrations run automatically on server startup. The migration system compares the table definitions with the actual database schema and adds missing columns.
+The server brings the database's schema up to date every time it starts
+(and `budget-server migrate` does only that): it compares the tables each
+model declares with the database and adds what is missing.
 
 1. Add the table in `src/server/src/server/postgres/models/`
 2. Add repository in `src/server/src/server/postgres/repositories/`
-3. Define the schema in the table's definition
-4. Server startup will automatically add any missing columns
+3. Declare its columns, keys and indexes in the table's definition
+4. Server startup will create the table, or add the missing columns and indexes
 5. Write `conformance/fixtures/schema.json`, the schema the conformance suite expects, with `bun run test:conformance:update-schema`, and check its diff is the change you made
 
 **What's automatic:**
-- Adding new columns to existing tables
-- Detecting type mismatches (logged as warnings)
+- Creating new tables (add to `tables()` in `models/mod.rs`), with their indexes, foreign keys and checks
+- Adding new columns to existing tables; a `NOT NULL` one without a default gets one inferred from its type
+- Adding new indexes, after checking that no rows already share a new unique key
+- Stopping the start when a column's type differs from its declaration
 
 **What requires manual migration:**
-- Dropping columns
+- Dropping columns (one the schema no longer declares is only warned about)
 - Renaming columns
 - Changing column types
-- Creating new tables (add to `tables()` in `models/mod.rs`)
+- Adding a foreign key or check to a table that already exists (warned about)
 
-See `src/server/src/server/postgres/migration.rs` for implementation details.
+See `src/server/src/server/postgres/schema.rs` for implementation details.
 
 ### Dark Mode CSS
 

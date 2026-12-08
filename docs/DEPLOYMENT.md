@@ -21,6 +21,61 @@ posture on; a deployment that still sets it needs no change, since nothing
 reads it now. One that did not set it gets the `Secure` cookie, the header
 and JSON logs from that version on.
 
+## Database
+
+The server keeps its data in [hoie-database](https://github.com/hoiekim/database),
+in one database named by `DATABASE_URL`
+(`database://<database>:<password>@<host>:5454`; see
+[Getting Started](GETTING_STARTED.md#environment-variables)). Make the
+database once, as the server's administrator, with the password the URL
+carries:
+
+```bash
+DATABASE_PASSWORD=<password> database create budget
+```
+
+The server makes and updates its tables itself when it starts, under a
+lock, so two copies starting at once (a rolling deploy) don't both change
+the schema. `budget-server migrate` does only that and exits: run it to
+make the tables without starting the server. Neither ever drops a table or
+a column.
+
+### Moving from Postgres
+
+The server ran on PostgreSQL up to the release that moved it to
+hoie-database. A deployment moves its data across once, with
+`scripts/migrate-from-postgres.ts`; Postgres is only read, so going back is
+the previous image with the previous settings.
+
+1. Make the database (above), and its schema with the new image:
+
+   ```bash
+   DATABASE_URL=database://budget:<password>@<host>:5454 budget-server migrate
+   ```
+
+2. Stop every copy of the server, so nothing changes in Postgres while it is
+   copied.
+3. Copy, from a checkout of this repository after `bun install`, with the URL
+   of the Postgres database the server used (its `POSTGRES_*` settings) and
+   the new database's:
+
+   ```bash
+   SOURCE_POSTGRES_URL=postgres://<user>:<password>@<host>:5432/<database> \
+   TARGET_DATABASE_URL=database://budget:<password>@<host>:5454 \
+   bun scripts/migrate-from-postgres.ts
+   ```
+
+   It copies every table, then checks each: the same number of rows on both
+   sides, and the same values. It exits 0 when every table matches, 1 when
+   one doesn't, and 2 when it can't start (for instance, a target without
+   the schema). A run that stopped part way can be run again.
+4. Replace the `POSTGRES_*` settings with `DATABASE_URL`, and start the
+   server.
+
+Once no deployment needs to go back, Postgres (and its `pg_trgm` extension)
+can go, and with it the script and `scripts/postgres-schema.sql`, which its
+test uses.
+
 ## Docker
 
 ```bash
@@ -43,7 +98,7 @@ Merges to `main` trigger:
 (`bun run typecheck`) and the suite with coverage thresholds
 (`bun run test:coverage`). A `build` job runs `bun run build-client` after
 it (`needs: test`); the `conformance` job compiles and tests the server. The
-`image` job builds the image from `Dockerfile`, starts it beside Postgres 16,
+`image` job builds the image from `Dockerfile`, starts it beside hoie-database,
 waits for its health check to report `healthy`, fetches `/api/health` from the
 runner, and checks that it exits 0 on `SIGTERM`. It pushes nothing.
 
@@ -77,8 +132,9 @@ disagree.
 The two sets are not quite identical. `ci.yml` runs `test:coverage`, which
 also enforces the thresholds in `scripts/check-coverage.ts`; the builder
 stage runs plain `test`. A coverage regression is therefore caught on the PR
-only. So is a failure of the conformance suite: it needs a database, so only
-`ci.yml` runs it. So is an image that builds but does not start: `cd.yml`
+only. So are the server's unit tests that need a database, and a failure of
+the conformance suite: they need a database server, so only `ci.yml` runs
+them. So is an image that builds but does not start: `cd.yml`
 pushes the image without starting it.
 
 ### Decision: CI does not trigger on `push: [main]`

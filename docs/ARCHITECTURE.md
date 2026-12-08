@@ -4,7 +4,7 @@
 
 - **Frontend**: React (TypeScript), built with Vite
 - **Backend**: HTTP server in Rust (`src/server`)
-- **Database**: PostgreSQL
+- **Database**: [hoie-database](https://github.com/hoiekim/database)
 - **Containerization**: Docker
 - **External APIs**: Plaid, SimpleFin, Polygon, BLS
 
@@ -29,7 +29,7 @@ budget/
 │       └── src/
 │           ├── start.rs      # HTTP server
 │           ├── server/       # Server utilities and integrations
-│           │   ├── postgres/     # PostgreSQL client and operations
+│           │   ├── postgres/     # Database client, schema and operations
 │           │   ├── plaid/        # Plaid API integration
 │           │   ├── simple_fin/   # SimpleFin API integration
 │           │   ├── sso/          # Optional single sign-on: settings, account linking, events
