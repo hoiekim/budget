@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "bun:test";
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { InvestmentTransactionType, InvestmentTransactionSubtype } from "client/common/lib/plaid-enums";
-import { Account, Data, InvestmentTransaction, PATH, Security } from "client";
+import { Account, Context, Data, InvestmentTransaction, PATH, Security } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom, stubFetch } from "test-render";
+import { restoreFetch } from "test-helpers";
 import { InvestmentTransactionProperties } from ".";
 
 let stub: ReturnType<typeof stubFetch> | undefined;
@@ -276,6 +278,41 @@ describe("InvestmentTransactionProperties — Cryptocurrency toggle", () => {
     return label?.closest(".keyValue")?.querySelector<HTMLInputElement>('input[type="text"]') ?? null;
   };
 
+  const securityRowText = (container: HTMLElement): string => {
+    const label = [...container.querySelectorAll(".propertyName")].find(
+      (el) => el.textContent === "Security",
+    );
+    return (label?.closest(".keyValue")?.textContent ?? "").replace(/\s+/g, " ").trim();
+  };
+
+  const defer = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  };
+
+  const renderStateful = (initialData: Data) => {
+    const { router } = buildRouter(PATH.TRANSACTIONS);
+    let latestData = initialData;
+    const StatefulHost = () => {
+      const [currentData, setCurrentData] = useState(initialData);
+      latestData = currentData;
+      const currentTx = currentData.investmentTransactions.get(TX_ID)!;
+      const ctx = buildContext({ data: currentData, setData: setCurrentData, router });
+      return (
+        <Context.Provider value={ctx}>
+          <InvestmentTransactionProperties investmentTransaction={currentTx} />
+        </Context.Provider>
+      );
+    };
+    const result = render(<StatefulHost />);
+    return { ...result, getData: () => latestData };
+  };
+
+  const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
+
   const recordRequests = () => {
     const sent: { url: string; body: Record<string, unknown> }[] = [];
     const stubbed = globalThis.fetch;
@@ -486,5 +523,255 @@ describe("InvestmentTransactionProperties — Cryptocurrency toggle", () => {
       buildContext({ data, router }),
     );
     expect(cryptoCheckbox(container)).toBeNull();
+  });
+
+  it("keeps the crypto toggle and saves the coin when an earlier equity save finishes mid-lookup", async () => {
+    const { data } = buildData();
+    const etf = {
+      security_id: "sec-btc-etf",
+      ticker_symbol: "BTC",
+      name: "Grayscale Bitcoin Mini Trust ETF",
+      type: "etf",
+      iso_currency_code: "USD",
+    };
+    const coin = {
+      security_id: "sec-btc-coin",
+      ticker_symbol: "BTC",
+      name: "Bitcoin - United States dollar",
+      type: "cryptocurrency",
+      iso_currency_code: "USD",
+    };
+
+    const firstSaveHold = defer();
+    const cryptoLookupHold = defer();
+    const txPosts: Record<string, unknown>[] = [];
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      if (url.includes("validate-ticker")) {
+        if (body.security_type === "cryptocurrency") {
+          await cryptoLookupHold.promise;
+          return new Response(JSON.stringify({ status: "success", body: { valid: true, security: coin } }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ status: "success", body: { valid: true, security: etf } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("investment-transaction")) {
+        txPosts.push(body);
+        if (txPosts.length === 1) await firstSaveHold.promise;
+        return new Response(JSON.stringify({ status: "success", body: { investment_transaction_id: TX_ID } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }) as typeof globalThis.fetch;
+    unwrapFetch = restoreFetch;
+
+    const { container, getData } = renderStateful(data);
+    const input = tickerInput(container)!;
+    const toggle = cryptoCheckbox(container)!;
+
+    // Blur fires equity lookup -> resolves fast and starts the held equity POST.
+    await act(async () => {
+      fireEvent.change(input, { target: { value: "BTC" } });
+      fireEvent.blur(input);
+      await flushMicrotasks();
+    });
+    expect(txPosts).toEqual([{ investment_transaction_id: TX_ID, security_id: "sec-btc-etf" }]);
+
+    // Toggle click starts the held crypto lookup while the equity POST is still open.
+    await act(async () => {
+      fireEvent.click(toggle);
+      await flushMicrotasks();
+    });
+    expect(toggle.checked).toBe(true);
+
+    // Releasing the stale equity POST must not flip the toggle back off or cancel the crypto lookup.
+    await act(async () => {
+      firstSaveHold.resolve();
+      await firstSaveHold.promise;
+      await flushMicrotasks();
+    });
+    expect(toggle.checked).toBe(true);
+
+    // Releasing the crypto lookup persists the coin and updates the UI.
+    await act(async () => {
+      cryptoLookupHold.resolve();
+      await cryptoLookupHold.promise;
+      await flushMicrotasks();
+    });
+
+    expect(toggle.checked).toBe(true);
+    expect(securityRowText(container)).toContain("Bitcoin - United States dollar");
+    expect(getData().investmentTransactions.get(TX_ID)?.security_id).toBe("sec-btc-coin");
+    expect(getData().securities.get("sec-btc-coin")?.type).toBe("cryptocurrency");
+    expect(txPosts).toEqual([
+      { investment_transaction_id: TX_ID, security_id: "sec-btc-etf" },
+      { investment_transaction_id: TX_ID, security_id: "sec-btc-coin" },
+    ]);
+  });
+
+  it("serializes security_id writes and reverts when toggled off while a crypto save is in flight", async () => {
+    const { data, tx } = buildData();
+    const etf = {
+      security_id: "sec-btc-etf",
+      ticker_symbol: "BTC",
+      name: "Grayscale Bitcoin Mini Trust ETF",
+      type: "etf",
+      iso_currency_code: "USD",
+    };
+    const coin = {
+      security_id: "sec-btc-coin",
+      ticker_symbol: "BTC",
+      name: "Bitcoin - United States dollar",
+      type: "cryptocurrency",
+      iso_currency_code: "USD",
+    };
+    data.securities.set("sec-btc-etf", new Security(etf as never));
+    tx.security_id = "sec-btc-etf";
+
+    const firstSaveHold = defer();
+    const txPosts: Record<string, unknown>[] = [];
+    const validateCalls: Record<string, unknown>[] = [];
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      if (url.includes("validate-ticker")) {
+        validateCalls.push(body);
+        const security = body.security_type === "cryptocurrency" ? coin : etf;
+        return new Response(JSON.stringify({ status: "success", body: { valid: true, security } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("investment-transaction")) {
+        txPosts.push(body);
+        if (txPosts.length === 1) await firstSaveHold.promise;
+        return new Response(JSON.stringify({ status: "success", body: { investment_transaction_id: TX_ID } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }) as typeof globalThis.fetch;
+    unwrapFetch = restoreFetch;
+
+    const { container, getData } = renderStateful(data);
+    const toggle = cryptoCheckbox(container)!;
+    expect(toggle.checked).toBe(false);
+
+    // Toggle ON -> crypto lookup finishes and POST /api/investment-transaction is held open.
+    await act(async () => {
+      fireEvent.click(toggle);
+      await flushMicrotasks();
+    });
+    expect(toggle.checked).toBe(true);
+    expect(txPosts).toEqual([{ investment_transaction_id: TX_ID, security_id: "sec-btc-coin" }]);
+
+    // Toggle OFF before the first POST completes -> must not short-circuit against pre-save props,
+    // and must queue behind the in-flight POST instead of racing it.
+    await act(async () => {
+      fireEvent.click(toggle);
+      await flushMicrotasks();
+    });
+    expect(toggle.checked).toBe(false);
+    expect(validateCalls).toEqual([
+      { ticker_symbol: "BTC", security_type: "cryptocurrency" },
+      { ticker_symbol: "BTC" },
+    ]);
+    expect(txPosts).toEqual([{ investment_transaction_id: TX_ID, security_id: "sec-btc-coin" }]);
+
+    // Releasing the first POST runs the queued revert write next and ends back on the equity row.
+    await act(async () => {
+      firstSaveHold.resolve();
+      await firstSaveHold.promise;
+      await flushMicrotasks();
+    });
+
+    expect(toggle.checked).toBe(false);
+    expect(securityRowText(container)).toContain("Grayscale Bitcoin Mini Trust ETF");
+    expect(getData().investmentTransactions.get(TX_ID)?.security_id).toBe("sec-btc-etf");
+    expect(txPosts).toEqual([
+      { investment_transaction_id: TX_ID, security_id: "sec-btc-coin" },
+      { investment_transaction_id: TX_ID, security_id: "sec-btc-etf" },
+    ]);
+  });
+
+  it("drops a late validate-ticker response that resolves after a newer request completes", async () => {
+    const { data } = buildData();
+    const coin = {
+      security_id: "sec-btc-coin",
+      ticker_symbol: "BTC",
+      name: "Bitcoin - United States dollar",
+      type: "cryptocurrency",
+      iso_currency_code: "USD",
+    };
+
+    const equityLookupHold = defer();
+    const txPosts: Record<string, unknown>[] = [];
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      if (url.includes("validate-ticker")) {
+        if (body.security_type === "cryptocurrency") {
+          return new Response(JSON.stringify({ status: "success", body: { valid: true, security: coin } }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        await equityLookupHold.promise;
+        return new Response(JSON.stringify({ status: "success", body: { valid: false, message: "Stale equity error" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("investment-transaction")) {
+        txPosts.push(body);
+        return new Response(JSON.stringify({ status: "success", body: { investment_transaction_id: TX_ID } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }) as typeof globalThis.fetch;
+    unwrapFetch = restoreFetch;
+
+    const { container, getData } = renderStateful(data);
+    const input = tickerInput(container)!;
+    const toggle = cryptoCheckbox(container)!;
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: "BTC" } });
+      fireEvent.blur(input);
+      await flushMicrotasks();
+    });
+
+    await act(async () => {
+      fireEvent.click(toggle);
+      await flushMicrotasks();
+    });
+    expect(toggle.checked).toBe(true);
+    expect(getData().investmentTransactions.get(TX_ID)?.security_id).toBe("sec-btc-coin");
+
+    // Releasing the earlier held validate-ticker must neither write nor show its stale message.
+    await act(async () => {
+      equityLookupHold.resolve();
+      await equityLookupHold.promise;
+      await flushMicrotasks();
+    });
+
+    expect(txPosts).toEqual([{ investment_transaction_id: TX_ID, security_id: "sec-btc-coin" }]);
+    expect(container.textContent).not.toContain("Stale equity error");
+    expect(toggle.checked).toBe(true);
+    expect(getData().investmentTransactions.get(TX_ID)?.security_id).toBe("sec-btc-coin");
   });
 });

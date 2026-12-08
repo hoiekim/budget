@@ -153,7 +153,17 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
   const [tickerValue, setTickerValue] = useState(security?.ticker_symbol ?? "");
   const [isCrypto, setIsCrypto] = useState(securityIsCrypto);
   const [tickerMessage, setTickerMessage] = useState<string | null>(null);
+  const prevTxIdRef = useRef(investment_transaction_id);
+  const txEpochRef = useRef(0);
   const tickerRequestRef = useRef(0);
+  const lastResolvedReqRef = useRef(0);
+  const tickerInFlightRef = useRef(0);
+  const tickerWrites = useRef<Promise<unknown>>(Promise.resolve());
+  const tickerWritePendingRef = useRef(0);
+  const committedSecurityRef = useRef({
+    ticker: (security?.ticker_symbol ?? "").trim().toUpperCase(),
+    isCrypto: securityIsCrypto,
+  });
   useEffect(() => {
     setNameValue(name ?? "");
     setDateValue((date || "").slice(0, 10));
@@ -161,10 +171,27 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
     setPriceValue(String(price ?? 0));
   }, [investment_transaction_id, name, date, quantity, price]);
   useEffect(() => {
-    tickerRequestRef.current += 1;
-    setTickerValue(security?.ticker_symbol ?? "");
-    setIsCrypto(securityIsCrypto);
-    setTickerMessage(null);
+    const txChanged = prevTxIdRef.current !== investment_transaction_id;
+    prevTxIdRef.current = investment_transaction_id;
+    if (txChanged) {
+      txEpochRef.current += 1;
+      tickerRequestRef.current += 1;
+      lastResolvedReqRef.current = tickerRequestRef.current;
+      tickerInFlightRef.current = 0;
+      tickerWritePendingRef.current = 0;
+      tickerWrites.current = Promise.resolve();
+    }
+    if (txChanged || tickerInFlightRef.current === 0) {
+      committedSecurityRef.current = {
+        ticker: (security?.ticker_symbol ?? "").trim().toUpperCase(),
+        isCrypto: securityIsCrypto,
+      };
+      if (txChanged || lastResolvedReqRef.current === tickerRequestRef.current) {
+        setTickerValue(security?.ticker_symbol ?? "");
+        setIsCrypto(securityIsCrypto);
+        setTickerMessage(null);
+      }
+    }
   }, [investment_transaction_id, security_id, security?.ticker_symbol, securityIsCrypto]);
 
   // What the last write stored. Props cannot serve: their effect is flushed on
@@ -297,6 +324,40 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
     const value = e.target.value as InvestmentTransactionSubtype;
     await persistInvTxField({ subtype: value });
   };
+  // Serialize security_id writes so an earlier POST cannot land after a newer
+  // lookup, and skip queued writes once a newer request has superseded them.
+  const persistTickerSecurity = (
+    reqId: number,
+    epoch: number,
+    resolved: Security,
+  ): Promise<boolean | null> => {
+    tickerWritePendingRef.current += 1;
+    const queued = tickerWrites.current.then(async () => {
+      try {
+        if (reqId !== tickerRequestRef.current || epoch !== txEpochRef.current) {
+          return null;
+        }
+        const saved = await persistInvTxField({ security_id: resolved.security_id }, resolved);
+        if (saved && epoch === txEpochRef.current) {
+          committedSecurityRef.current = {
+            ticker: (resolved.ticker_symbol ?? "").trim().toUpperCase(),
+            isCrypto: resolved.type === "cryptocurrency",
+          };
+          if (reqId === tickerRequestRef.current) {
+            lastResolvedReqRef.current = reqId;
+          }
+        }
+        return saved;
+      } finally {
+        if (epoch === txEpochRef.current) {
+          tickerWritePendingRef.current -= 1;
+        }
+      }
+    });
+    tickerWrites.current = queued.catch(() => undefined);
+    return queued;
+  };
+
   // Ticker → security_id resolution mirrors HoldingProperties'
   // `POST /api/validate-ticker` flow. Body carries `ticker_symbol` and, when
   // Cryptocurrency is toggled on, `security_type: "cryptocurrency"`; response
@@ -304,31 +365,43 @@ export const InvestmentTransactionProperties = ({ investmentTransaction }: Props
   const resolveTicker = async (rawTicker: string, crypto: boolean) => {
     if (!isManual) return;
     const ticker = rawTicker.trim().toUpperCase();
-    const currentTicker = (security?.ticker_symbol ?? "").trim().toUpperCase();
-    if (!ticker || (ticker === currentTicker && crypto === securityIsCrypto)) {
+    const alreadyCommitted =
+      tickerWritePendingRef.current === 0 &&
+      ticker === committedSecurityRef.current.ticker &&
+      crypto === committedSecurityRef.current.isCrypto;
+    if (!ticker || alreadyCommitted) {
       tickerRequestRef.current += 1;
+      lastResolvedReqRef.current = tickerRequestRef.current;
       setTickerMessage(null);
       return;
     }
     const reqId = ++tickerRequestRef.current;
-    const r = await call.post<ValidateTickerResponse>("/api/validate-ticker", {
-      ticker_symbol: ticker,
-      ...(crypto ? { security_type: "cryptocurrency" } : {}),
-    });
-    if (reqId !== tickerRequestRef.current) return;
-    if (r.status === "success" && r.body?.valid && r.body.security) {
-      // Success: the resolved security's name appears in the Security row
-      // above; a "Valid ticker" / echoed-name message here duplicates that.
-      // Clear any prior error text so a subsequent valid ticker doesn't
-      // leave a stale "Invalid ticker" line behind.
-      setTickerMessage(null);
-      const resolved = new Security(r.body.security);
-      const saved = await persistInvTxField({ security_id: resolved.security_id }, resolved);
-      if (!saved && reqId === tickerRequestRef.current) {
-        setTickerMessage("Failed to save security");
+    const epoch = txEpochRef.current;
+    tickerInFlightRef.current += 1;
+    try {
+      const r = await call.post<ValidateTickerResponse>("/api/validate-ticker", {
+        ticker_symbol: ticker,
+        ...(crypto ? { security_type: "cryptocurrency" } : {}),
+      });
+      if (reqId !== tickerRequestRef.current || epoch !== txEpochRef.current) return;
+      if (r.status === "success" && r.body?.valid && r.body.security) {
+        // Success: the resolved security's name appears in the Security row
+        // above; a "Valid ticker" / echoed-name message here duplicates that.
+        // Clear any prior error text so a subsequent valid ticker doesn't
+        // leave a stale "Invalid ticker" line behind.
+        setTickerMessage(null);
+        const resolved = new Security(r.body.security);
+        const saved = await persistTickerSecurity(reqId, epoch, resolved);
+        if (saved === false && reqId === tickerRequestRef.current && epoch === txEpochRef.current) {
+          setTickerMessage("Failed to save security");
+        }
+      } else {
+        setTickerMessage(r.body?.message ?? r.message ?? "Invalid ticker");
       }
-    } else {
-      setTickerMessage(r.body?.message ?? r.message ?? "Invalid ticker");
+    } finally {
+      if (epoch === txEpochRef.current) {
+        tickerInFlightRef.current -= 1;
+      }
     }
   };
 
