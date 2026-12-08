@@ -3,10 +3,10 @@
  * straight to the database, and the stored rows read back: for what no
  * endpoint creates, and for asserting what a request stored.
  */
-import type { Row } from "../postgres";
+import type { Row } from "../database";
 import type { Stack } from "../stack";
 
-/** A row as plain JSON: a TIMESTAMPTZ as the database's text, a NUMERIC as a number, JSONB as stored. */
+/** A row as plain JSON (`stack.db.stored`): a timestamp as text, a decimal as a number, json as stored. */
 export type StoredRow = Record<string, unknown>;
 
 const PRIMARY_KEYS: Record<string, string> = {
@@ -16,18 +16,9 @@ const PRIMARY_KEYS: Record<string, string> = {
   snapshots: "snapshot_id",
 };
 
-/** Every row of `table` matching `where`, as plain JSON, in primary-key order. */
-export const storedRows = async (stack: Stack, table: string, where: Row = {}): Promise<StoredRow[]> => {
-  const keys = Object.keys(where);
-  const conditions = keys.map((key, i) => (where[key] === null ? `t.${key} IS NULL` : `t.${key} = $${i + 1}`));
-  let index = 0;
-  const numbered = conditions.map((condition) => (condition.includes("$") ? condition.replace(/\$\d+/, `$${++index}`) : condition));
-  const rows = await stack.db.query<{ row: StoredRow }>(
-    `SELECT to_jsonb(t) AS row FROM ${table} t${numbered.length ? ` WHERE ${numbered.join(" AND ")}` : ""} ORDER BY t.${PRIMARY_KEYS[table]}`,
-    keys.map((key) => where[key]).filter((value) => value !== null),
-  );
-  return rows.map(({ row }) => row);
-};
+/** Every row of `table` matching `where` (`null` is `IS NULL`), as plain JSON, in primary-key order. */
+export const storedRows = async (stack: Stack, table: string, where: Row = {}): Promise<StoredRow[]> =>
+  stack.db.stored(table, where, PRIMARY_KEYS[table]);
 
 /** The row of `table` whose primary key is `id`, as plain JSON; `undefined` when there is none. */
 export const storedRow = async (stack: Stack, table: string, id: string): Promise<StoredRow | undefined> =>
@@ -41,7 +32,7 @@ export const withoutStamps = (row: StoredRow | undefined): StoredRow | undefined
 };
 
 export const softDelete = async (stack: Stack, table: string, id: string): Promise<void> => {
-  await stack.db.query(`UPDATE ${table} SET is_deleted = TRUE WHERE ${PRIMARY_KEYS[table]} = $1`, [id]);
+  await stack.db.update(table, { [PRIMARY_KEYS[table]]: id }, { is_deleted: true });
 };
 
 /** An account of `user_id`, with the columns no default fills. Returns its id. */
@@ -83,7 +74,8 @@ export const seedSnapshot = async (stack: Stack, row: Row & { snapshot_id: strin
 
 /**
  * `count` account-balance snapshots of one account, one per day back from
- * `lastDay`, ids `<account_id>-<YYYYMMDD>`, in one statement.
+ * `lastDay`, ids `<account_id>-<YYYYMMDD>`, balances 1000, 1001, … from the
+ * last day back, in one statement.
  */
 export const seedAccountSnapshots = async (
   stack: Stack,
@@ -92,11 +84,21 @@ export const seedAccountSnapshots = async (
   count: number,
   lastDay = "2026-01-31",
 ): Promise<void> => {
-  await stack.db.query(
-    `INSERT INTO snapshots (snapshot_id, user_id, snapshot_type, snapshot_date, account_id, balances_current, balances_iso_currency_code)
-     SELECT $1 || '-' || to_char(day, 'YYYYMMDD'), $2::uuid, 'account_balance', (day::text || 'T00:00:00Z')::timestamptz, $1, 1000 + n, 'USD'
-     FROM generate_series(0, $3::int - 1) n, LATERAL (SELECT $4::date - n AS day) d`,
-    [account_id, user_id, count, lastDay],
+  const last = new Date(`${lastDay}T00:00:00Z`);
+  await stack.db.insertMany(
+    "snapshots",
+    Array.from({ length: count }, (_, n) => {
+      const day = new Date(last.getTime() - n * 86_400_000).toISOString().slice(0, 10);
+      return {
+        snapshot_id: `${account_id}-${day.replace(/-/g, "")}`,
+        user_id,
+        snapshot_type: "account_balance",
+        snapshot_date: `${day}T00:00:00Z`,
+        account_id,
+        balances_current: 1000 + n,
+        balances_iso_currency_code: "USD",
+      };
+    }),
   );
 };
 
@@ -107,37 +109,22 @@ export const shareData = async (stack: Stack, ...user_ids: string[]): Promise<st
   return group_id;
 };
 
-/**
- * While `run` runs, a write of `event` (`UPDATE`, `INSERT`) to a row of
- * `table` that `when` matches (a condition on `NEW`) either fails with
- * `conformance: refused` (`"raise"`) or is silently skipped, touching no row
- * (`"skip"`): the two ways a write can come back other than as asked.
- */
-export const withWritesBroken = async <T>(
+/** Every snapshot row of a security's price, oldest first: its date to the second in UTC, its price as a number. */
+export const storedSecuritySnapshots = async (
   stack: Stack,
-  table: string,
-  { event, when = "TRUE", mode }: { event: "UPDATE" | "INSERT"; when?: string; mode: "raise" | "skip" },
-  run: () => Promise<T>,
-): Promise<T> => {
-  const action = mode === "raise" ? "RAISE EXCEPTION 'conformance: refused'" : "RETURN NULL";
-  await stack.db.query(
-    `CREATE OR REPLACE FUNCTION conformance_break_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF ${when} THEN ${action}; END IF; RETURN NEW; END $$`,
-  );
-  await stack.db.query(`CREATE TRIGGER conformance_break_write BEFORE ${event} ON ${table} FOR EACH ROW EXECUTE FUNCTION conformance_break_write()`);
-  try {
-    return await run();
-  } finally {
-    await stack.db.query(`DROP TRIGGER conformance_break_write ON ${table}`);
-  }
-};
-
-/** Every snapshot row of a security's price, oldest first. */
-export const storedSecuritySnapshots = (stack: Stack, security_id: string) =>
-  stack.db.query<{ snapshot_id: string; snapshot_date: string; close_price: number | null }>(
-    `SELECT snapshot_id, to_char(snapshot_date AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') AS snapshot_date, close_price::float8 AS close_price
-     FROM snapshots WHERE snapshot_type = 'security' AND security_id = $1 ORDER BY snapshot_date, snapshot_id`,
-    [security_id],
-  );
+  security_id: string,
+): Promise<{ snapshot_id: string; snapshot_date: string; close_price: number | null }[]> =>
+  (
+    await stack.db.rows<{ snapshot_id: string; snapshot_date: Date; close_price: string | null }>(
+      "snapshots",
+      { snapshot_type: "security", security_id },
+      "snapshot_date, snapshot_id",
+    )
+  ).map(({ snapshot_id, snapshot_date, close_price }) => ({
+    snapshot_id,
+    snapshot_date: snapshot_date.toISOString().slice(0, 19),
+    close_price: close_price === null ? null : Number(close_price),
+  }));
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

@@ -12,14 +12,13 @@ import {
   CLIENT_DIR,
   DEMO_PASSWORD,
   HOST_NAME,
-  POSTGRES,
   REPO_ROOT,
   VERBOSE,
   serverCommand,
 } from "./config";
 import { ApiClient } from "./client";
 import { assertFetchedHeaderPolicy } from "./headers";
-import { Database } from "./postgres";
+import { Database } from "./database";
 import { parseLogLine, type LogEntry } from "./log";
 import { describeViolations, UpstreamHub } from "./upstreams/hub";
 import { FakeIssuer } from "./upstreams/issuer";
@@ -117,11 +116,7 @@ export class Stack {
       HOST_NAME,
       ADMIN_PASSWORD,
       DEMO_PASSWORD,
-      POSTGRES_HOST: POSTGRES.host,
-      POSTGRES_PORT: String(POSTGRES.port),
-      POSTGRES_USER: POSTGRES.user,
-      POSTGRES_PASSWORD: POSTGRES.password,
-      POSTGRES_DATABASE: this.db.name,
+      DATABASE_URL: this.db.url,
       PLAID_CLIENT_ID: "conformance-plaid-client",
       PLAID_SECRET_PRODUCTION: "conformance-plaid-production",
       PLAID_SECRET_DEVELOPMENT: "conformance-plaid-development",
@@ -255,7 +250,7 @@ export class Stack {
 
   /** The `user_id` of a user by name. */
   async userId(username: string): Promise<string> {
-    const row = await this.db.one<{ user_id: string }>("SELECT user_id FROM users WHERE username = $1", [username]);
+    const row = await this.db.one<{ user_id: string }>("users", { username });
     if (!row) throw new Error(`no user named ${username}`);
     return row.user_id;
   }

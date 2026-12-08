@@ -4,7 +4,7 @@
  * the database; and what the API answers for a stored row. For what no
  * endpoint creates, and for asserting what a request stored.
  */
-import type { Row } from "../postgres";
+import type { Row } from "../database";
 import type { Stack } from "../stack";
 import { storedRow, type StoredRow } from "./budgets";
 
@@ -230,30 +230,12 @@ export const investmentJson = (row: StoredRow): Record<string, unknown> => ({
   source: row.source ?? "plaid",
 });
 
-/**
- * While `run` runs, an UPDATE of `table` changes no row and reports none,
- * the way a row changed by someone else between a read and a write would.
- */
-export const withUpdatesDropped = async <T>(stack: Stack, table: string, run: () => Promise<T>): Promise<T> => {
-  await stack.db.query(
-    "CREATE OR REPLACE FUNCTION conformance_drop_row() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$",
-  );
-  await stack.db.query(
-    `CREATE TRIGGER conformance_drop_update BEFORE UPDATE ON ${table} FOR EACH ROW EXECUTE FUNCTION conformance_drop_row()`,
-  );
-  try {
-    return await run();
-  } finally {
-    await stack.db.query(`DROP TRIGGER conformance_drop_update ON ${table}`);
-  }
-};
-
 /** Soft-deletes the row of `table` whose `column` is `id`. */
 export const softDeleteWhere = async (stack: Stack, table: string, column: string, id: string): Promise<void> => {
-  await stack.db.query(`UPDATE ${table} SET is_deleted = TRUE WHERE ${column} = $1`, [id]);
+  await stack.db.update(table, { [column]: id }, { is_deleted: true });
 };
 
 /** Sets the `updated` column of a row to an exact instant. */
 export const setUpdated = async (stack: Stack, table: string, column: string, id: string, iso: string): Promise<void> => {
-  await stack.db.query(`UPDATE ${table} SET updated = $2::timestamptz WHERE ${column} = $1`, [id, iso]);
+  await stack.db.update(table, { [column]: id }, { updated: iso });
 };

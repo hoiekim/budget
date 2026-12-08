@@ -3,7 +3,7 @@
  * streams through: `GET /snapshots`, `POST /snapshot`, `DELETE /snapshot`.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createUserClient, startStack, type ApiClient, type Stack } from "../harness";
+import { WRITE_REFUSED, createUserClient, oneOf, startStack, type ApiClient, type Stack } from "../harness";
 import { seedApiKey } from "../harness/seed/budgets";
 import {
   localMidnight,
@@ -16,7 +16,6 @@ import {
   squashedDay,
   storedRow,
   storedRows,
-  withWritesBroken,
   withoutStamps,
   type StoredRow,
 } from "../harness/seed/snapshots";
@@ -49,8 +48,7 @@ const iso = (text: string) => new Date(text).toISOString();
 
 /** When every seeded row was last written, so date-range filters on `updated` are deterministic. */
 const SEEDED_AT = "2026-01-10T12:00:00Z";
-const stampAll = (ids: string[], at = SEEDED_AT) =>
-  stack.db.query("UPDATE snapshots SET updated = $1::timestamptz WHERE snapshot_id = ANY($2::text[])", [at, ids]);
+const stampAll = (ids: string[], at = SEEDED_AT) => stack.db.update("snapshots", { snapshot_id: oneOf(ids) }, { updated: at });
 
 // ---------------------------------------------------------------------------
 // The JSON a stored snapshot is listed as
@@ -319,7 +317,7 @@ describe("GET /snapshots", () => {
       };
       for (const row of [rows.a1, rows.a1b, rows.a2, rows.m1, rows.withSecurity]) await seedAccountRow(row);
       for (const row of [rows.h1, rows.h1bare, rows.h2, rows.hm]) await seedHoldingRow(row);
-      await stack.db.query("UPDATE snapshots SET security_id = $1 WHERE snapshot_id = $2", [BARE.security_id, rows.withSecurity.snapshot_id]);
+      await stack.db.update("snapshots", { snapshot_id: rows.withSecurity.snapshot_id }, { security_id: BARE.security_id });
       await stampAll(Object.values(rows).map((row) => row.snapshot_id));
     });
 
@@ -744,14 +742,10 @@ describe("DELETE /snapshot", () => {
     expect((await storedRow(stack, "snapshots", "snap-sec-priced-20260105"))?.is_deleted).toBe(false);
   });
 
-  test("answers that it found nothing when the delete touches no row, and fails as a server error when it fails", async () => {
+  test("fails as a server error when the delete fails", async () => {
     const owner = await person("deleter-broken");
     const snapshot_id = await seedAccountRow({ snapshot_id: `db${counter}-acc-20260101`, user_id: owner.user_id, account_id: `db${counter}-acc`, snapshot_date: "2026-01-01T00:00:00Z" });
-    const when = `NEW.snapshot_id = '${snapshot_id}'`;
-    await withWritesBroken(stack, "snapshots", { event: "UPDATE", when, mode: "skip" }, async () => {
-      expect((await owner.client.delete(`/snapshot?id=${snapshot_id}`)).json).toEqual(failed("Snapshot not found."));
-    });
-    await withWritesBroken(stack, "snapshots", { event: "UPDATE", when, mode: "raise" }, async () => {
+    await stack.db.refuseWrites("snapshots", { snapshot_id }, async () => {
       const result = await owner.client.delete(`/snapshot?id=${snapshot_id}`);
       expect(result.status).toBe(500);
       expect(result.json).toEqual({ status: "error", message: "Internal server error" });
@@ -759,7 +753,7 @@ describe("DELETE /snapshot", () => {
     const { discord } = stack.upstream;
     const title = "🚨 Budget Server Error: Route Error: DELETE /snapshot";
     await stack.waitFor(() => discord.alarms().some((alarm) => alarm.title === title), { what: "the route error alarm" });
-    expect(discord.alarms().find((alarm) => alarm.title === title)?.description).toBe("**Error:** conformance: refused");
+    expect(discord.alarms().find((alarm) => alarm.title === title)?.description).toBe(`**Error:** ${WRITE_REFUSED}`);
     expect((await storedRow(stack, "snapshots", snapshot_id))?.is_deleted).toBe(false);
   });
 

@@ -217,7 +217,7 @@ describe("a key the provider issued", () => {
     const secret = providerKey();
     issuer().state.introspect = () => jsonResponse(200, active({ sub: "usr_deleted_holder" }));
     expectReached(await suggest(secret));
-    await stack.db.query("UPDATE users SET is_deleted = TRUE WHERE auth_sub = $1", ["usr_deleted_holder"]);
+    await stack.db.update("users", { auth_sub: "usr_deleted_holder" }, { is_deleted: true });
     expectRefused(await suggest(secret));
   });
 });
@@ -415,7 +415,7 @@ describe("budget's own keys", () => {
 
   test("that carry the wrong scope are refused here, without asking", async () => {
     const key = await issue();
-    await stack.db.query("UPDATE api_keys SET scopes = $2 WHERE key_id = $1", [key.key_id, ["transactions:read"]]);
+    await stack.db.update("api_keys", { key_id: key.key_id }, { scopes: ["transactions:read"] });
     issuer().state.introspect = () => jsonResponse(200, active());
     const before = introspections().length;
     expectRefused(await suggest(key.plaintext));
@@ -426,7 +426,7 @@ describe("budget's own keys", () => {
     const revoked = await issue();
     const expired = await issue();
     await holder.client.delete("/api-keys", { query: { key_id: revoked.key_id } });
-    await stack.db.query("UPDATE api_keys SET expires_at = $2 WHERE key_id = $1", [expired.key_id, new Date(Date.now() - 1000)]);
+    await stack.db.update("api_keys", { key_id: expired.key_id }, { expires_at: new Date(Date.now() - 1000) });
     const before = introspections().length;
     expectRefused(await suggest(revoked.plaintext));
     expectRefused(await suggest(expired.plaintext));

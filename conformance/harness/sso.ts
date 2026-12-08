@@ -113,12 +113,13 @@ export const ssoSignIn = async (stack: Stack, client: ApiClient, tokens: SsoToke
 
 /** The stored session of `client`, as its row. */
 export const sessionRow = async (stack: Stack, client: ApiClient): Promise<Record<string, unknown> | undefined> =>
-  stack.db.one("SELECT * FROM sessions WHERE session_id = $1", [client.cookies.get("session_id")]);
+  stack.db.one("sessions", { session_id: client.cookies.get("session_id") ?? null });
 
 /** Makes the session's re-check with the identity provider due `secondsAgo` seconds ago. */
 export const makeRecheckDue = async (stack: Stack, client: ApiClient, secondsAgo = 1): Promise<void> => {
-  await stack.db.query("UPDATE sessions SET auth_recheck_at = $2 WHERE session_id = $1", [
-    client.cookies.get("session_id"),
-    new Date(Date.now() - secondsAgo * 1000),
-  ]);
+  await stack.db.update(
+    "sessions",
+    { session_id: client.cookies.get("session_id") ?? null },
+    { auth_recheck_at: new Date(Date.now() - secondsAgo * 1000) },
+  );
 };

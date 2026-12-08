@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { createUserClient, startStack, type ApiClient, type SeededUser, type Stack } from "../harness";
+import { WRITE_REFUSED, createUserClient, startStack, type ApiClient, type SeededUser, type Stack } from "../harness";
 
 // Tests here start, restart and wait on real server processes: give each the suite's 30 seconds
 // rather than the runner's default of five.
@@ -334,7 +334,7 @@ describe("POST /api-keys", () => {
         const instant = Date.parse(expires_at);
         expect(Number.isNaN(instant)).toBe(false);
         const created = await create(client, { name: expires_at, expires_at });
-        const row = await stack.db.one("SELECT expires_at FROM api_keys WHERE key_id = $1", [created.key_id]);
+        const row = await stack.db.one("api_keys", { key_id: created.key_id });
         expect((row?.expires_at as Date).getTime()).toBe(instant);
       }
       const listed = await list(client);
@@ -447,7 +447,7 @@ describe("GET /api-keys", () => {
     const { client } = await newUser("last-used");
     const created = await create(client);
     const used = new Date(Date.now() - 3_600_000);
-    await stack.db.query("UPDATE api_keys SET last_used_at = $2 WHERE key_id = $1", [created.key_id, used]);
+    await stack.db.update("api_keys", { key_id: created.key_id }, { last_used_at: used });
     expect((await list(client))[0].last_used_at).toBe(used.toISOString());
   });
 
@@ -456,8 +456,8 @@ describe("GET /api-keys", () => {
     const expired = await create(client, { name: "expired" });
     const revoked = await create(client, { name: "revoked" });
     const yesterday = new Date(Date.now() - 86_400_000);
-    await stack.db.query("UPDATE api_keys SET expires_at = $2 WHERE key_id = $1", [expired.key_id, yesterday]);
-    await stack.db.query("UPDATE api_keys SET revoked_at = $2 WHERE key_id = $1", [revoked.key_id, yesterday]);
+    await stack.db.update("api_keys", { key_id: expired.key_id }, { expires_at: yesterday });
+    await stack.db.update("api_keys", { key_id: revoked.key_id }, { revoked_at: yesterday });
     const listed = await list(client);
     expect(listed.map((key) => key.name)).toEqual(["expired"]);
     expect(listed[0].expires_at).toBe(yesterday.toISOString());
@@ -561,7 +561,7 @@ describe("DELETE /api-keys", () => {
   test("revokes a key that has already expired", async () => {
     const { client } = await newUser("revoke-expired");
     const key = await create(client);
-    await stack.db.query("UPDATE api_keys SET expires_at = $2 WHERE key_id = $1", [key.key_id, new Date(Date.now() - 1000)]);
+    await stack.db.update("api_keys", { key_id: key.key_id }, { expires_at: new Date(Date.now() - 1000) });
     expect((await client.delete("/api-keys", { query: { key_id: key.key_id } })).json).toEqual({
       status: "success",
       body: { revoked: true },
@@ -593,9 +593,12 @@ describe("what the database refuses", () => {
     expect(alarm?.description).toBe('**Error:** invalid input syntax for type uuid: "abc"');
   });
 
-  test("a name the database cannot store fails as a server error, is logged, and raises the alarm", async () => {
+  test("a key the database will not store fails as a server error, is logged, and raises the alarm", async () => {
     const { user, client } = await newUser("unstorable");
-    const result = await client.post("/api-keys", { name: "nul\u0000inside", scopes: [SCOPE] });
+    // A write the database is made to refuse.
+    const result = await stack.db.refuseWrites("api_keys", { user_id: user.user_id }, () =>
+      client.post("/api-keys", { name: "refused", scopes: [SCOPE] }),
+    );
     expect(result.status).toBe(500);
     expect(result.json).toEqual(serverError);
     // An expiry `Date` can hold and the database cannot.
@@ -608,7 +611,7 @@ describe("what the database refuses", () => {
     const alarm = await stack.waitFor(() => stack.upstream.discord.alarms().find((a) => a.title === title), {
       what: "the route error alarm",
     });
-    expect(alarm?.description).toBe('**Error:** invalid byte sequence for encoding "UTF8": 0x00');
+    expect(alarm?.description).toBe(`**Error:** ${WRITE_REFUSED}`);
     await stack.waitFor(
       () => stack.entries.filter(({ text }) => text.includes("Failed to create API key") && text.includes(user.user_id)).length >= 2,
       { what: "the logged failures" },

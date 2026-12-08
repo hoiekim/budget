@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createUserClient, startStack, type ApiClient, type Stack } from "../harness";
+import { WRITE_REFUSED, createUserClient, oneOf, startStack, type ApiClient, type Row, type Stack } from "../harness";
 import { NO_SUCH_ID, uuidQueryCases } from "../harness/query-cases";
-import { seedApiKey, storedRows, updatedLater, withInsertsDropped, type StoredRow } from "../harness/seed/budgets";
+import { seedApiKey, storedRows, updatedLater } from "../harness/seed/budgets";
 import {
   seedCategoryTree,
   seedSplit,
@@ -50,14 +50,9 @@ const byDateThenId = (rows: Record<string, unknown>[]) =>
       : String(b.date).localeCompare(String(a.date)),
   );
 
-const storedSplitsOf = async (user_ids: string[], where = "TRUE", values: unknown[] = []): Promise<Record<string, unknown>[]> => {
-  const owners = user_ids.map((_, i) => `$${i + 1}`).join(", ");
-  const shift = (sql: string) => sql.replace(/\$(\d+)/g, (_, n) => `$${Number(n) + user_ids.length}`);
-  const rows = await stack.db.query<{ row: StoredRow }>(
-    `SELECT to_jsonb(t) AS row FROM split_transactions t WHERE t.user_id IN (${owners}) AND ${shift(where)}`,
-    [...user_ids, ...values],
-  );
-  return byDateThenId(rows.map(({ row }) => splitJson(row)));
+const storedSplitsOf = async (user_ids: string[], where: Row = {}): Promise<Record<string, unknown>[]> => {
+  const rows = await stack.db.stored("split_transactions", { user_id: oneOf(user_ids), ...where });
+  return byDateThenId(rows.map((row) => splitJson(row)));
 };
 
 describe("a caller without a session", () => {
@@ -138,7 +133,7 @@ describe("GET /split-transactions", () => {
       const result = await lister.get("/split-transactions", { query: { "account-id": account_id } });
       expect(result.json).toEqual({
         status: "success",
-        body: await storedSplitsOf([listerId, memberId], "t.account_id = $1", [account_id]),
+        body: await storedSplitsOf([listerId, memberId], { account_id }),
       });
     }
     expect((await lister.get<unknown[]>("/split-transactions", { query: { "account-id": "" } })).body).toHaveLength(5);
@@ -356,12 +351,14 @@ describe("POST /split-transaction", () => {
     const split_transaction_id = await target({ custom_name: "Kept" });
     const before = await storedSplit(stack, split_transaction_id);
     expect(alarmsFor(route)).toHaveLength(0);
-    for (const body of [
-      { split_transaction_id, custom_name: "nul \u0000" },
+    // A write the database is made to refuse, and text longer than the column holds.
+    for (const [i, body] of [
+      { split_transaction_id, custom_name: "refused" },
       { split_transaction_id, account_id: "a".repeat(256) },
-    ]) {
-      const result = await owner.post("/split-transaction", body);
-      expect([result.status, result.json]).toEqual([500, SERVER_ERROR]);
+    ].entries()) {
+      const send = () => owner.post("/split-transaction", body);
+      const result = i === 0 ? await stack.db.refuseWrites("split_transactions", { split_transaction_id }, send) : await send();
+      expect([body, result.status, result.json]).toEqual([body, 500, SERVER_ERROR]);
       await stack.waitFor(() => alarmsFor(route).length > 0, { what: `the ${route} alarm` });
     }
     expect(alarmsFor(route).map((alarm) => alarm.description)).toEqual(["**Error:** Database responded with an error."]);
@@ -502,16 +499,16 @@ describe("GET /new-split-transaction", () => {
     }
   });
 
-  test("answers 500 and raises an alarm when the insert stores no row", async () => {
+  test("answers 500 and raises an alarm when the insert fails", async () => {
     const route = "GET /new-split-transaction";
     const transaction_id = await seedTransaction(stack, ownerId);
     expect(alarmsFor(route)).toHaveLength(0);
-    await withInsertsDropped(stack, "split_transactions", async () => {
+    await stack.db.refuseWrites("split_transactions", { transaction_id }, async () => {
       const result = await owner.get("/new-split-transaction", { query: { transaction_id, account_id: "acc" } });
       expect([result.status, result.json]).toEqual([500, SERVER_ERROR]);
     });
     await stack.waitFor(() => alarmsFor(route).length > 0, { what: `the ${route} alarm` });
-    expect(alarmsFor(route).map((alarm) => alarm.description)).toEqual(["**Error:** Failed to create split transaction"]);
+    expect(alarmsFor(route).map((alarm) => alarm.description)).toEqual([`**Error:** ${WRITE_REFUSED}`]);
     expect(await storedRows(stack, "split_transactions", { transaction_id })).toEqual([]);
   });
 });

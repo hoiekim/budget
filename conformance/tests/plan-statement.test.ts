@@ -566,8 +566,7 @@ describe("a planned row the account can take", () => {
     const security_id = await cashSecurity(stack);
     const legs = Array.from({ length: 1001 }, () => shareLeg(owner.account_id, security_id, { name: "", iso_currency_code: null }));
     expect((await post(owner.client, importBody(owner.account_id, legs))).json).toEqual(success({ written: 1001, alreadyImported: 0 }));
-    const [{ count }] = await stack.db.query<{ count: number }>("SELECT count(*)::int AS count FROM investment_transactions WHERE account_id = $1", [owner.account_id]);
-    expect(count).toBe(1001);
+    expect(await stack.db.count("investment_transactions", { account_id: owner.account_id })).toBe(1001);
     expect((await post(owner.client, importBody(owner.account_id, legs))).json).toEqual(success({ written: 0, alreadyImported: 1001 }));
   });
 });

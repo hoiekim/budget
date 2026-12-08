@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createUserClient, startStack, type ApiClient, type Stack } from "../harness";
+import { createUserClient, minutes, now, startStack, type ApiClient, type Stack } from "../harness";
 import { NO_SUCH_ID } from "../harness/query-cases";
 import { seedApiKey, softDelete, storedRows } from "../harness/seed/budgets";
 import {
@@ -7,7 +7,6 @@ import {
   seedTransaction,
   shareData,
   storedTransaction,
-  withUpdatesDropped,
 } from "../harness/seed/transactions";
 
 let stack: Stack;
@@ -119,9 +118,9 @@ describe("who may suggest", () => {
       "not-even-prefixed",
     ];
     const revoked = await seedApiKey(stack, strangerId, ["transactions:suggest"]);
-    await stack.db.query("UPDATE api_keys SET revoked_at = NOW() WHERE key_prefix = $1", [revoked.slice(0, 11)]);
+    await stack.db.update("api_keys", { key_prefix: revoked.slice(0, 11) }, { revoked_at: now() });
     const expired = await seedApiKey(stack, strangerId, ["transactions:suggest"]);
-    await stack.db.query("UPDATE api_keys SET expires_at = NOW() - INTERVAL '1 minute' WHERE key_prefix = $1", [expired.slice(0, 11)]);
+    await stack.db.update("api_keys", { key_prefix: expired.slice(0, 11) }, { expires_at: now().sub(minutes(1)) });
     keys.push(revoked, expired);
     for (const [index, key] of keys.entries()) {
       for (const authorization of [`Bearer ${key}`, key]) {
@@ -350,7 +349,7 @@ describe("each suggestion", () => {
     }
   });
 
-  test("errs for a write the database refuses, and is skipped for one that changes no row, without failing the rest", async () => {
+  test("errs for a write the database refuses, without failing the rest", async () => {
     const good = await target();
     const emptyCategory = await target();
     const emptyBudget = await target();
@@ -368,13 +367,6 @@ describe("each suggestion", () => {
     await stack.waitForLog(`suggest-category update failed {"transactionId":"${emptyBudget}"}`);
     expect(await labelOf(good)).toEqual([own.category_id, null, 0.5]);
     expect(await labelOf(emptyCategory)).toEqual([null, null, null]);
-
-    const dropped = await target();
-    await withUpdatesDropped(stack, "transactions", async () => {
-      const answerDropped = await suggest({ suggestions: [{ transaction_id: dropped, confidence: 0.5, label_category_id: own.category_id }] });
-      expect(answerDropped.json).toEqual(answer(skipped(dropped, "Update produced no row change (concurrent modification?).")));
-    });
-    expect(await labelOf(dropped)).toEqual([null, null, null]);
     // No alarm: these are per-row outcomes, not route failures.
     expect(alarmsFor("POST /suggest-category")).toHaveLength(0);
   });
@@ -404,10 +396,7 @@ describe("each suggestion", () => {
       const again = await suggest({ suggestions: [raw] });
       expect([raw, again.status, again.json]).toEqual([raw, 500, SERVER_ERROR]);
     }
-    // An id the database cannot read fails the pre-fetch, and with it the batch.
-    const unreadable = await suggest({ suggestions: [{ transaction_id: "nul \u0000", confidence: 0.5, label_budget_id: null }] });
-    expect([unreadable.status, unreadable.json]).toEqual([500, SERVER_ERROR]);
-    await stack.waitForLog('Route handler error {"method":"POST","path":"/suggest-category"}', { count: 8 });
+    await stack.waitForLog('Route handler error {"method":"POST","path":"/suggest-category"}', { count: 7 });
     // One alarm a minute per route.
     expect(alarmsFor(route)).toHaveLength(1);
     expect(await labelOf(transaction_id)).toEqual([null, null, null]);

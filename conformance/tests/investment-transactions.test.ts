@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createUserClient, startStack, type ApiClient, type Stack } from "../harness";
 import { NO_SUCH_ID } from "../harness/query-cases";
-import { seedApiKey, softDelete, storedRows, updatedLater, withInsertsDropped } from "../harness/seed/budgets";
+import { seedApiKey, softDelete, storedRows, updatedLater } from "../harness/seed/budgets";
 import {
   investmentJson,
   seedAccount,
@@ -249,14 +249,18 @@ describe("POST /investment-transaction", () => {
     const investment_transaction_id = await target({ name: "Kept" });
     const before = await storedInvestmentTransaction(stack, investment_transaction_id);
     expect(alarmsFor(route)).toHaveLength(0);
+    const refused = await stack.db.refuseWrites("investment_transactions", { investment_transaction_id }, () =>
+      owner.post("/investment-transaction", { investment_transaction_id, name: "Refused" }),
+    );
+    expect([refused.status, refused.json]).toEqual([500, SERVER_ERROR]);
+    await stack.waitFor(() => alarmsFor(route).length > 0, { what: `the ${route} alarm` });
+    // Values past a column's bound.
     for (const body of [
-      { investment_transaction_id, name: "nul \u0000" },
       { investment_transaction_id, iso_currency_code: "ELEVEN-CHAR" },
       { investment_transaction_id, security_id: "s".repeat(256) },
     ]) {
       const result = await owner.post("/investment-transaction", body);
       expect([result.status, result.json]).toEqual([500, SERVER_ERROR]);
-      await stack.waitFor(() => alarmsFor(route).length > 0, { what: `the ${route} alarm` });
     }
     expect(alarmsFor(route).map((alarm) => alarm.description)).toEqual(["**Error:** Database responded with an error."]);
     await stack.waitForLog(`Failed to update investment transaction {"investmentTransactionId":"${investment_transaction_id}"}`, { count: 6 });
@@ -524,10 +528,10 @@ describe("GET /new-investment-transaction", () => {
     expect([stored.user_id, stored.account_id, stored.amount]).toEqual([accountOwnerId, account_id, 6]);
   });
 
-  test("answers that it failed when the insert stored no row", async () => {
+  test("answers that it failed when the insert fails", async () => {
     const { client, user_id } = await freshUser("inv-mint-dropped");
     const account_id = await seedAccount(stack, user_id, { type: "investment" });
-    await withInsertsDropped(stack, "investment_transactions", async () => {
+    await stack.db.refuseWrites("investment_transactions", { user_id }, async () => {
       expect((await mint(client, { account_id })).json).toEqual(failed("Failed to create investment transaction."));
     });
     expect(await storedRows(stack, "investment_transactions", { user_id })).toEqual([]);

@@ -5,7 +5,7 @@
  * starts or restarts the server, and reads what the job stored and logged.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { createUser, startStack, type Stack } from "../harness";
+import { createUser, hours, now as databaseNow, oneOf, startStack, type Stack } from "../harness";
 import { blsAnswer, type BlsObservation } from "../harness/upstreams/bls";
 import { polygonAnswer } from "../harness/upstreams/polygon";
 import { seedSnapshot } from "../harness/seed/snapshots";
@@ -56,9 +56,19 @@ const monthsThroughLastMonth = (years: number[]): BlsObservation[] => {
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-const storedCpi = (stack: Stack) =>
-  stack.db.query<{ cpi_snapshot_id: string; snapshot_date: string; index_value: string }>(
-    "SELECT cpi_snapshot_id, to_char(snapshot_date, 'YYYY-MM-DD') AS snapshot_date, index_value::text FROM cpi_snapshots ORDER BY snapshot_date",
+/** The stored CPI months by date: each date as `YYYY-MM-DD`, each index as its decimal text. */
+const storedCpi = async (stack: Stack) =>
+  (await stack.db.rows<{ cpi_snapshot_id: string; snapshot_date: Date; index_value: string }>("cpi_snapshots", {}, "snapshot_date")).map(
+    ({ cpi_snapshot_id, snapshot_date, index_value }) => ({ cpi_snapshot_id, snapshot_date: snapshot_date.toISOString().slice(0, 10), index_value }),
+  );
+
+/** The latest stored CPI month's date. */
+const latestCpiDate = async (stack: Stack): Promise<Date> => (await stack.db.one<{ snapshot_date: Date }>("cpi_snapshots", {}, "snapshot_date DESC"))!.snapshot_date;
+
+/** A security's price snapshots by date: each id and close, the close as its decimal text. */
+const securitySnapshots = async (stack: Stack, security_id: string) =>
+  (await stack.db.rows<{ snapshot_id: string; close_price: string }>("snapshots", { security_id, snapshot_type: "security" }, "snapshot_date")).map(
+    ({ snapshot_id, close_price }) => ({ snapshot_id, close_price }),
   );
 
 describe("the CPI refresh", () => {
@@ -133,17 +143,15 @@ describe("the CPI refresh", () => {
       beforeStart: (s) => s.upstream.bls.setSeries(SERIES, monthsThroughLastMonth(range(firstYear, currentYear))),
     });
     // Drop the newest stored month: the series is now behind.
-    await stack.db.query("DELETE FROM cpi_snapshots WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM cpi_snapshots)");
+    await stack.db.remove("cpi_snapshots", { snapshot_date: await latestCpiDate(stack) });
 
     stack.upstream.hub.clearSeen();
     await stack.restart();
     expect(stack.upstream.bls.seen()).toEqual([]);
     expect(stack.loggedContext("Refreshed CPI snapshots")).toMatchObject({ requests: 0, fresh: false, gated: true });
 
-    await stack.db.query("UPDATE cpi_snapshots SET updated = now() - interval '23 hours'");
-    const latestYear = Number(
-      (await stack.db.one<{ y: string }>("SELECT to_char(MAX(snapshot_date), 'YYYY') AS y FROM cpi_snapshots"))!.y,
-    );
+    await stack.db.update("cpi_snapshots", {}, { updated: databaseNow().sub(hours(23)) });
+    const latestYear = (await latestCpiDate(stack)).getUTCFullYear();
     stack.upstream.hub.clearSeen();
     await stack.restart();
     expect(stack.upstream.bls.seen().map((r) => r.json)).toEqual([
@@ -208,11 +216,14 @@ describe("the security price refresh", () => {
         s.upstream.polygon.setTicker("VOO", { detail: { name: "Vanguard S&P 500 ETF" }, bars: recentBars(60, 500) });
       },
     });
-    const security = await stack.db.one("SELECT security_id, ticker_symbol, name, type FROM securities WHERE security_id = 'benchmark-VOO'");
-    expect(security).toEqual({ security_id: "benchmark-VOO", ticker_symbol: "VOO", name: "Vanguard S&P 500 ETF", type: "etf" });
-    const snapshots = await stack.db.query<{ snapshot_id: string }>(
-      "SELECT snapshot_id FROM snapshots WHERE security_id = 'benchmark-VOO' AND snapshot_type = 'security' ORDER BY snapshot_id",
-    );
+    const security = await stack.db.one("securities", { security_id: "benchmark-VOO" });
+    expect(security && { security_id: security.security_id, ticker_symbol: security.ticker_symbol, name: security.name, type: security.type }).toEqual({
+      security_id: "benchmark-VOO",
+      ticker_symbol: "VOO",
+      name: "Vanguard S&P 500 ETF",
+      type: "etf",
+    });
+    const snapshots = await stack.db.rows<{ snapshot_id: string }>("snapshots", { security_id: "benchmark-VOO", snapshot_type: "security" }, "snapshot_id");
     expect(snapshots.length).toBeGreaterThan(0);
     for (const { snapshot_id } of snapshots) expect(snapshot_id).toMatch(/^benchmark-VOO-\d{8}$/);
     expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
@@ -260,12 +271,11 @@ describe("the security price refresh", () => {
     await s.restart();
 
     expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 2, empty: 1, errors: 1, anomalous: 0 });
-    const priced = await stack.db.query<{ security_id: string; close_price: string }>(
-      `SELECT DISTINCT ON (security_id) security_id, close_price::text FROM snapshots
-       WHERE snapshot_type = 'security' AND security_id IN ('sec-aapl', 'sec-fund', 'sec-gone', 'sec-down', 'sec-sold')
-       ORDER BY security_id, snapshot_date DESC`,
-    );
-    expect(priced.map((row) => row.security_id).sort()).toEqual(["sec-aapl", "sec-fund"]);
+    const priced = await stack.db.rows<{ security_id: string }>("snapshots", {
+      snapshot_type: "security",
+      security_id: oneOf(["sec-aapl", "sec-fund", "sec-gone", "sec-down", "sec-sold"]),
+    });
+    expect([...new Set(priced.map((row) => row.security_id))].sort()).toEqual(["sec-aapl", "sec-fund"]);
     // A held equity is asked for only its latest close; nothing is asked for cash, tickerless or sold securities.
     for (const ticker of ["CASHX", "CUR:USD", "SOLD"]) expect(stack.upstream.polygon.about(ticker)).toEqual([]);
     // DOWN's server error was retried before it counted as an error.
@@ -309,11 +319,7 @@ describe("the security price refresh", () => {
     await s.restart();
 
     expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 2 });
-    const snapshotsOf = (security_id: string) =>
-      stack.db.query<{ snapshot_id: string; close_price: string }>(
-        "SELECT snapshot_id, close_price::text FROM snapshots WHERE security_id = $1 AND snapshot_type = 'security' ORDER BY snapshot_date",
-        [security_id],
-      );
+    const snapshotsOf = (security_id: string) => securitySnapshots(stack, security_id);
     // Rejected closes write nothing.
     expect(await snapshotsOf("sec-jump")).toEqual([{ snapshot_id: "sec-jump-stored", close_price: "10.000000" }]);
     expect(await snapshotsOf("sec-zero")).toEqual([]);
@@ -348,9 +354,7 @@ describe("the security price refresh", () => {
     await stack.restart();
 
     expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
-    const closes = await stack.db.query<{ close_price: string }>(
-      "SELECT close_price::text FROM snapshots WHERE security_id = 'benchmark-VOO' AND snapshot_type = 'security' ORDER BY snapshot_date",
-    );
+    const closes = await securitySnapshots(stack, "benchmark-VOO");
     expect(closes.map((row) => Number(row.close_price))).toEqual([1, 15, 300]);
   });
 
@@ -370,9 +374,7 @@ describe("the security price refresh", () => {
     await stack.restart();
 
     expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
-    const closes = await stack.db.query<{ close_price: string }>(
-      "SELECT close_price::text FROM snapshots WHERE security_id = 'benchmark-VOO' AND snapshot_type = 'security' ORDER BY snapshot_date",
-    );
+    const closes = await securitySnapshots(stack, "benchmark-VOO");
     expect(closes.map((row) => Number(row.close_price))).toEqual([1, 400, 401, 402, 403, 404, 405, 406]);
   });
 });

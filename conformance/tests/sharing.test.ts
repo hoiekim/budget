@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createUser, startStack, type ApiClient, type SeededUser, type Stack } from "../harness";
+import { createUser, oneOf, startStack, type ApiClient, type SeededUser, type Stack } from "../harness";
 
 let stack: Stack;
 beforeAll(async () => {
@@ -46,8 +46,7 @@ const group = async (...members: Person[]): Promise<void> => {
 const members = async (person: Person) =>
   (await person.client.get<{ members: unknown[]; invitations: unknown[] }>("/sharing")).body;
 
-const groupRows = () =>
-  stack.db.query<{ user_id: string; group_id: string }>("SELECT user_id::text, group_id::text FROM sharing_members ORDER BY user_id");
+const groupRows = () => stack.db.pick<{ user_id: string; group_id: string }>("sharing_members", ["user_id", "group_id"], {}, "user_id");
 
 describe("the sharing routes refuse anonymous callers", () => {
   test("every one of them", async () => {
@@ -125,10 +124,7 @@ describe("POST /sharing/invitation", () => {
       status: "success",
       body: { invitation: { invitation_id: expect.stringMatching(UUID), inviter: alice.masked, invitee: bob.masked } },
     });
-    const rows = await stack.db.query(
-      "SELECT invitation_id::text, inviter_user_id::text, invitee_user_id::text FROM sharing_invitations WHERE inviter_user_id = $1",
-      [alice.user.user_id],
-    );
+    const rows = await stack.db.pick("sharing_invitations", ["invitation_id", "inviter_user_id", "invitee_user_id"], { inviter_user_id: alice.user.user_id });
     expect(rows).toEqual([
       {
         invitation_id: (result.body as { invitation: { invitation_id: string } }).invitation.invitation_id,
@@ -143,12 +139,12 @@ describe("POST /sharing/invitation", () => {
     const first = await invite(alice, bob);
     const again = await alice.client.post<{ invitation: { invitation_id: string } }>("/sharing/invitation", { username: bob.masked.username });
     expect(again.body.invitation.invitation_id).toBe(first);
-    expect(await stack.db.query("SELECT 1 FROM sharing_invitations WHERE inviter_user_id = $1", [alice.user.user_id])).toHaveLength(1);
+    expect(await stack.db.rows("sharing_invitations", { inviter_user_id: alice.user.user_id })).toHaveLength(1);
   });
 
   test("refuses the demo account, unknown and deleted users, oneself, current members and crossing invitations", async () => {
     const [alice, bob, carol, gone] = [await person("alice"), await person("bob"), await person("carol"), await person("gone")];
-    await stack.db.query("UPDATE users SET is_deleted = TRUE WHERE user_id = $1", [gone.user.user_id]);
+    await stack.db.update("users", { user_id: gone.user.user_id }, { is_deleted: true });
     const demo = await stack.login("demo");
     await group(alice, bob);
     const crossingId = await invite(carol, alice);
@@ -168,7 +164,7 @@ describe("POST /sharing/invitation", () => {
       expect([username, result.status, result.json]).toEqual([username, 200, { status: "failed", message }]);
     }
     // The crossing invitation is untouched, and nothing new was stored.
-    expect(await stack.db.query("SELECT invitation_id::text FROM sharing_invitations WHERE inviter_user_id = $1", [carol.user.user_id])).toEqual([
+    expect(await stack.db.pick("sharing_invitations", ["invitation_id"], { inviter_user_id: carol.user.user_id })).toEqual([
       { invitation_id: crossingId },
     ]);
   });
@@ -204,7 +200,7 @@ describe("DELETE /sharing/invitation", () => {
     const withdrawn = await invite(alice, dave);
     expect((await carol.client.delete("/sharing/invitation", { query: { id: declined } })).json).toEqual({ status: "success" });
     expect((await bob.client.delete("/sharing/invitation", { query: { id: withdrawn } })).json).toEqual({ status: "success" });
-    expect(await stack.db.query("SELECT 1 FROM sharing_invitations WHERE invitation_id = ANY($1::uuid[])", [[declined, withdrawn]])).toEqual([]);
+    expect(await stack.db.rows("sharing_invitations", { invitation_id: oneOf([declined, withdrawn]) })).toEqual([]);
     const third = await invite(carol, dave);
     expect((await carol.client.delete("/sharing/invitation", { query: { id: third } })).json).toEqual({ status: "success" });
   });
@@ -215,7 +211,7 @@ describe("DELETE /sharing/invitation", () => {
     const notOpen = { status: "failed", message: "That invitation is no longer open." };
     expect((await eve.client.delete("/sharing/invitation", { query: { id: invitation_id } })).json).toEqual(notOpen);
     expect((await alice.client.delete("/sharing/invitation", { query: { id: MISSING_UUID } })).json).toEqual(notOpen);
-    expect(await stack.db.query("SELECT 1 FROM sharing_invitations WHERE invitation_id = $1", [invitation_id])).toHaveLength(1);
+    expect(await stack.db.rows("sharing_invitations", { invitation_id: invitation_id })).toHaveLength(1);
     expect((await bob.client.delete("/sharing/invitation", { query: { id: invitation_id } })).json).toEqual({ status: "success" });
     expect((await bob.client.delete("/sharing/invitation", { query: { id: invitation_id } })).json).toEqual(notOpen);
   });
@@ -255,7 +251,7 @@ describe("POST /sharing/member", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0].group_id).toMatch(UUID);
     expect(rows[1].group_id).toBe(rows[0].group_id);
-    expect(await stack.db.query("SELECT 1 FROM sharing_invitations WHERE invitation_id = $1", [invitation_id])).toEqual([]);
+    expect(await stack.db.rows("sharing_invitations", { invitation_id: invitation_id })).toEqual([]);
     expect(await members(alice)).toEqual({ members: [alice.masked, bob.masked], invitations: [] });
   });
 
@@ -271,7 +267,7 @@ describe("POST /sharing/member", () => {
     const rows = (await groupRows()).filter((row) => ids.includes(row.user_id));
     expect(new Set(rows.map((row) => row.group_id)).size).toBe(1);
     expect(rows).toHaveLength(3);
-    expect(await stack.db.query("SELECT 1 FROM sharing_invitations WHERE invitee_user_id = $1", [carol.user.user_id])).toEqual([]);
+    expect(await stack.db.rows("sharing_invitations", { invitee_user_id: carol.user.user_id })).toEqual([]);
   });
 
   test("refuses an invitation that is not the caller's, is gone, or comes while the caller is in a group", async () => {
@@ -289,7 +285,7 @@ describe("POST /sharing/member", () => {
       message: "Stop sharing with your current group before joining another.",
     });
     // The refused invitation stays open.
-    expect(await stack.db.query("SELECT 1 FROM sharing_invitations WHERE invitation_id = $1", [toDave])).toHaveLength(1);
+    expect(await stack.db.rows("sharing_invitations", { invitation_id: toDave })).toHaveLength(1);
   });
 });
 
@@ -357,10 +353,9 @@ describe("DELETE /sharing/member", () => {
 
     expect((await bob.client.delete("/sharing/member", { query: { user_id: carol.user.user_id } })).json).toEqual({ status: "success" });
 
-    const state = await stack.db.query<{ pair_id: string; is_deleted: boolean }>(
-      "SELECT pair_id::text, is_deleted FROM transaction_pairs WHERE pair_id = ANY($1::uuid[])",
-      [[spanning, spanningOtherOwner, withinStayers, withinLeaver]],
-    );
+    const state = await stack.db.pick<{ pair_id: string; is_deleted: boolean }>("transaction_pairs", ["pair_id", "is_deleted"], {
+      pair_id: oneOf([spanning, spanningOtherOwner, withinStayers, withinLeaver]),
+    });
     const deleted = Object.fromEntries(state.map((row) => [row.pair_id, row.is_deleted]));
     expect(deleted).toEqual({ [spanning]: true, [spanningOtherOwner]: true, [withinStayers]: false, [withinLeaver]: false });
   });
@@ -377,25 +372,26 @@ describe("what a sharing group shares", () => {
     expect((await eve.client.get<{ budgets: unknown[] }>("/budgets")).body.budgets).toEqual([]);
 
     expect((await bob.client.post("/budget", { budget_id: budget.budget_id, name: "Renamed by Bob" })).json).toEqual({ status: "success" });
-    const stored = await stack.db.one("SELECT name, user_id::text FROM budgets WHERE budget_id = $1", [budget.budget_id]);
+    const [stored] = await stack.db.pick("budgets", ["name", "user_id"], { budget_id: budget.budget_id });
     expect(stored).toEqual({ name: "Renamed by Bob", user_id: alice.user.user_id });
 
     // A section and category Bob creates under Alice's budget belong to Alice.
     const section = (await bob.client.get<{ section: { section_id: string } }>("/new-section", { query: { parent: budget.budget_id } })).body.section;
     const category = (await bob.client.get<{ category: { category_id: string } }>("/new-category", { query: { parent: section.section_id } })).body.category;
-    expect(await stack.db.one("SELECT user_id::text FROM sections WHERE section_id = $1", [section.section_id])).toEqual({ user_id: alice.user.user_id });
-    expect(await stack.db.one("SELECT user_id::text FROM categories WHERE category_id = $1", [category.category_id])).toEqual({ user_id: alice.user.user_id });
+    expect(await stack.db.pick("sections", ["user_id"], { section_id: section.section_id })).toEqual([{ user_id: alice.user.user_id }]);
+    expect(await stack.db.pick("categories", ["user_id"], { category_id: category.category_id })).toEqual([{ user_id: alice.user.user_id }]);
 
     // A stranger can do none of it.
     expect((await eve.client.get("/new-section", { query: { parent: budget.budget_id } })).json.status).toBe("failed");
     expect((await eve.client.post("/budget", { budget_id: budget.budget_id, name: "Eve" })).json).toEqual({ status: "success" });
-    expect(await stack.db.one("SELECT name FROM budgets WHERE budget_id = $1", [budget.budget_id])).toEqual({ name: "Renamed by Bob" });
+    expect(await stack.db.pick("budgets", ["name"], { budget_id: budget.budget_id })).toEqual([{ name: "Renamed by Bob" }]);
 
     expect((await bob.client.delete("/budget", { query: { id: budget.budget_id } })).json).toEqual({ status: "success" });
-    const deleted = await stack.db.query<{ is_deleted: boolean }>(
-      "SELECT is_deleted FROM budgets WHERE budget_id = $1 UNION ALL SELECT is_deleted FROM sections WHERE section_id = $2 UNION ALL SELECT is_deleted FROM categories WHERE category_id = $3",
-      [budget.budget_id, section.section_id, category.category_id],
-    );
+    const deleted = [
+      ...(await stack.db.pick<{ is_deleted: boolean }>("budgets", ["is_deleted"], { budget_id: budget.budget_id })),
+      ...(await stack.db.pick<{ is_deleted: boolean }>("sections", ["is_deleted"], { section_id: section.section_id })),
+      ...(await stack.db.pick<{ is_deleted: boolean }>("categories", ["is_deleted"], { category_id: category.category_id })),
+    ];
     expect(deleted.map((row) => row.is_deleted)).toEqual([true, true, true]);
   });
 
@@ -405,12 +401,14 @@ describe("what a sharing group shares", () => {
     const chart = (await alice.client.get<{ chart_id: string }>("/new-chart")).body;
     expect((await bob.client.get<{ chart_id: string }[]>("/charts")).body.map((c) => c.chart_id)).toContain(chart.chart_id);
     expect((await bob.client.post("/chart", { chart_id: chart.chart_id, name: "Bob's view" })).json).toEqual({ status: "success" });
-    expect(await stack.db.one("SELECT name, user_id::text FROM charts WHERE chart_id = $1", [chart.chart_id])).toEqual({
-      name: "Bob's view",
-      user_id: alice.user.user_id,
-    });
+    expect(await stack.db.pick("charts", ["name", "user_id"], { chart_id: chart.chart_id })).toEqual([
+      {
+        name: "Bob's view",
+        user_id: alice.user.user_id,
+      },
+    ]);
     expect((await bob.client.delete("/chart", { query: { id: chart.chart_id } })).json).toEqual({ status: "success" });
-    expect(await stack.db.one("SELECT is_deleted FROM charts WHERE chart_id = $1", [chart.chart_id])).toEqual({ is_deleted: true });
+    expect(await stack.db.pick("charts", ["is_deleted"], { chart_id: chart.chart_id })).toEqual([{ is_deleted: true }]);
   });
 
   test("stops at the moment someone leaves: each keeps their own rows and loses sight of the others'", async () => {
@@ -425,6 +423,6 @@ describe("what a sharing group shares", () => {
     expect(await ids(alice)).toEqual([aliceBudget]);
     expect(await ids(bob)).toEqual([bobBudget]);
     expect((await bob.client.post("/budget", { budget_id: aliceBudget, name: "too late" })).json).toEqual({ status: "success" });
-    expect(await stack.db.one("SELECT name FROM budgets WHERE budget_id = $1", [aliceBudget])).toEqual({ name: "New Budget" });
+    expect(await stack.db.pick("budgets", ["name"], { budget_id: aliceBudget })).toEqual([{ name: "New Budget" }]);
   });
 });

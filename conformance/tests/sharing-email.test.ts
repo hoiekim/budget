@@ -12,7 +12,7 @@
  * through single sign-on or otherwise, finds the invitation waiting.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { ApiClient, createUser, startStack, type ApiResult, type SeededUser, type Stack } from "../harness";
+import { ApiClient, Timestamp, createUser, startStack, type ApiResult, type SeededUser, type Stack } from "../harness";
 import { openEventStream, type EventStream } from "../harness/sse";
 import { ssoSignIn } from "../harness/sso";
 
@@ -134,33 +134,44 @@ interface StoredInvitation {
   updated: string | null;
 }
 
-/** The invitations to addresses `inviter` sent, as stored, by address. */
-const stored = async (inviter: Person): Promise<StoredInvitation[]> =>
-  stack.db.query<StoredInvitation & Record<string, unknown>>(
-    `SELECT invitation_id::text, inviter_user_id::text, invitee_email,
-            to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at,
-            to_char(updated AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated
-     FROM sharing_email_invitations WHERE inviter_user_id = $1 ORDER BY invitee_email, invitation_id`,
-    [inviter.user.user_id],
+/**
+ * The invitations to addresses `inviter` sent, as stored, by address: when it
+ * lapses to the millisecond, when it last changed to the microsecond.
+ */
+const stored = async (inviter: Person): Promise<StoredInvitation[]> => {
+  const result = await stack.db.client.query(
+    await stack.db.from("sharing_email_invitations", { inviter_user_id: inviter.user.user_id }, "invitee_email, invitation_id"),
   );
+  return result.rows.map((row) => {
+    const { invitation_id, inviter_user_id, invitee_email, expires_at, updated } = row.toObject();
+    return {
+      invitation_id: String(invitation_id),
+      inviter_user_id: String(inviter_user_id),
+      invitee_email: invitee_email as string,
+      expires_at: (expires_at as Timestamp).toDate().toISOString(),
+      updated: updated === null ? null : (updated as Timestamp).toISOString(),
+    };
+  });
+};
 
-const storedById = (invitation_id: string) =>
-  stack.db.query("SELECT 1 FROM sharing_email_invitations WHERE invitation_id = $1", [invitation_id]);
+const storedById = (invitation_id: string) => stack.db.rows("sharing_email_invitations", { invitation_id });
 
 /** Makes an invitation lapse a minute ago (to the millisecond, as the server writes it), and its last change a day ago. */
-const lapse = (invitation_id: string) =>
-  stack.db.query(
-    `UPDATE sharing_email_invitations
-     SET expires_at = date_trunc('milliseconds', now() - interval '1 minute'), updated = now() - interval '1 day'
-     WHERE invitation_id = $1`,
-    [invitation_id],
+const lapse = async (invitation_id: string) => {
+  const { micros } = await stack.db.client.now();
+  const minuteAgo = micros - 60_000_000n;
+  await stack.db.update(
+    "sharing_email_invitations",
+    { invitation_id },
+    { expires_at: new Timestamp(minuteAgo - (minuteAgo % 1000n)), updated: new Timestamp(micros - 86_400_000_000n) },
   );
+};
 
 const setEmail = (who: Person | string, email: string | null) =>
-  stack.db.query("UPDATE users SET email = $2 WHERE user_id = $1", [typeof who === "string" ? who : who.user.user_id, email]);
+  stack.db.update("users", { user_id: typeof who === "string" ? who : who.user.user_id }, { email });
 
 const groupOf = async (who: Person): Promise<string | undefined> =>
-  (await stack.db.one<{ group_id: string }>("SELECT group_id::text FROM sharing_members WHERE user_id = $1", [who.user.user_id]))?.group_id;
+  (await stack.db.one<{ group_id: string }>("sharing_members", { user_id: who.user.user_id }))?.group_id;
 
 type Tab = { stream: EventStream; id: string };
 
@@ -220,7 +231,7 @@ describe("POST /sharing/invitation { email }", () => {
       expect([body, result.status, result.json]).toEqual([body, 200, { status: "failed", message }]);
     }
     expect(await stored(alice)).toEqual([]);
-    expect(await stack.db.query("SELECT 1 FROM sharing_invitations WHERE inviter_user_id = $1", [alice.user.user_id])).toEqual([]);
+    expect(await stack.db.rows("sharing_invitations", { inviter_user_id: alice.user.user_id })).toEqual([]);
   });
 
   test("refuses text that is not one @ with something on each side and no white space in it", async () => {
@@ -328,7 +339,7 @@ describe("POST /sharing/invitation { email }", () => {
 
   test("answers an address someone has exactly as one nobody has, and names nobody", async () => {
     const [alice, bob] = [await person("alice"), await person("bob", `Bob.${unique("b")}@Example.TEST`)];
-    const bobs = (await stack.db.one<{ email: string }>("SELECT email FROM users WHERE user_id = $1", [bob.user.user_id]))!.email;
+    const bobs = (await stack.db.one<{ email: string }>("users", { user_id: bob.user.user_id }))!.email;
     const before = Date.now();
     const result = await inviteEmail(alice, { email: bobs.toLowerCase() });
     const after = Date.now();
@@ -358,8 +369,8 @@ describe("POST /sharing/invitation { email }", () => {
 
   test("invites the address of a deleted account as one nobody has", async () => {
     const [alice, gone] = [await person("alice"), await person("gone", address("gone"))];
-    const email = (await stack.db.one<{ email: string }>("SELECT email FROM users WHERE user_id = $1", [gone.user.user_id]))!.email;
-    await stack.db.query("UPDATE users SET is_deleted = TRUE WHERE user_id = $1", [gone.user.user_id]);
+    const email = (await stack.db.one<{ email: string }>("users", { user_id: gone.user.user_id }))!.email;
+    await stack.db.update("users", { user_id: gone.user.user_id }, { is_deleted: true });
     expect((await sendTo(alice, email)).invitee).toEqual({ email });
   });
 
@@ -367,7 +378,8 @@ describe("POST /sharing/invitation { email }", () => {
     const demo = await stack.login("demo");
     expect((await inviteEmail(demo, { email: "not an address" })).json).toEqual({ status: "failed", message: NOT_AN_ADDRESS });
     expect((await inviteEmail(demo, { email: address() })).json).toEqual({ status: "failed", message: "The demo account can't share data." });
-    expect(await stack.db.query("SELECT 1 FROM sharing_email_invitations e JOIN users u ON u.user_id = e.inviter_user_id WHERE u.username = 'demo'")).toEqual([]);
+    const demoId = (await stack.db.one<{ user_id: string }>("users", { username: "demo" }))!.user_id;
+    expect(await stack.db.rows("sharing_email_invitations", { inviter_user_id: demoId })).toEqual([]);
   });
 
   // Pinned: an invitation to a username refuses the demo account as its invitee, but one to an
@@ -426,7 +438,7 @@ describe("POST /sharing/invitation { email }", () => {
   test("sends an invitation to the address of someone who already invited the caller by username", async () => {
     const [alice, bob] = [await person("alice"), await person("bob", address("crossing"))];
     const byBob = await inviteUser(bob, alice);
-    const bobs = (await stack.db.one<{ email: string }>("SELECT email FROM users WHERE user_id = $1", [bob.user.user_id]))!.email;
+    const bobs = (await stack.db.one<{ email: string }>("users", { user_id: bob.user.user_id }))!.email;
     const byAlice = await sendTo(alice, bobs);
     expect(await sharing(bob)).toEqual({
       members: [],
@@ -543,7 +555,7 @@ describe("GET /sharing with invitations to addresses", () => {
     const client = stack.anonymous();
     const claims = { sub: `usr_${tag}`, username: `sso-${tag}`, sid: `ses_${tag}` };
     await ssoSignIn(stack, client, { claims, idClaims: { email: `SSO.${tag}@Example.Test` } });
-    const row = await stack.db.one<{ user_id: string; email: string }>("SELECT user_id::text, email FROM users WHERE auth_sub = $1", [claims.sub]);
+    const row = await stack.db.one<{ user_id: string; email: string }>("users", { auth_sub: claims.sub });
     expect(row?.email).toBe(`SSO.${tag}@Example.Test`);
     const newcomer = { user_id: row!.user_id, username: claims.username };
 
@@ -617,7 +629,7 @@ describe("POST /sharing/member for an invitation to an address", () => {
     expect(await accept(carol, byAlice.invitation_id)).toEqual({ status: "success" });
     expect(await storedById(byAlice.invitation_id)).toEqual([]);
     expect(await storedById(byBob.invitation_id)).toEqual([]);
-    expect(await stack.db.query("SELECT 1 FROM sharing_invitations WHERE invitation_id = $1", [byBobToName])).toEqual([]);
+    expect(await stack.db.rows("sharing_invitations", { invitation_id: byBobToName })).toEqual([]);
     // Dave's is still open to carol, who has to leave the group to take it.
     expect((await sharing(carol)).invitations).toEqual([received(byDave, carol)]);
     expect(await accept(carol, byDave.invitation_id)).toEqual({

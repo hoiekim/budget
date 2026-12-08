@@ -367,7 +367,7 @@ describe("TRANSACTIONS, HOLDINGS and INVESTMENTS_TRANSACTIONS", () => {
       what: "the route alarm",
     });
     const alarm = stack.upstream.discord.alarms().find((a) => a.title === "🚨 Budget Server Error: Route Error: POST /plaid-hook");
-    expect(alarm?.description).toBe("**Error:** operator does not exist: character varying = integer");
+    expect(alarm?.description).toBe("**Error:** expected text, got int");
   });
 });
 
@@ -538,7 +538,7 @@ describe("when the key fetches are over their cap", () => {
     // An item whose stored row cannot be read: the lookup fails, which counts as no item.
     const broken = "capped-unreadable-item";
     await seedItem(capped, owner, "plaid", { item_id: broken, access_token: `access-production-${broken}` });
-    await capped.db.query(`UPDATE items SET raw = '"not an object"'::jsonb WHERE item_id = $1`, [broken]);
+    await capped.db.update("items", { item_id: broken }, { raw: '"not an object"' });
     const result = await hook(undefined, signedBy(capped, ack(broken), "capped-shape-key"));
     expect(result.status).toBe(503);
     await capped.waitForLog("[Plaid Webhook] Item lookup for key priority failed");

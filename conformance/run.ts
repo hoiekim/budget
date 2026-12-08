@@ -7,9 +7,9 @@
  *   bun conformance/run.ts --release            # the optimized build
  *   bun conformance/run.ts --update-schema      # also write fixtures/schema.json from this run
  *
- * Needs a reachable Postgres whose user may create databases
- * (CONFORMANCE_PG_HOST / _PORT / _USER / _PASSWORD; default
- * postgres:postgres@127.0.0.1:5432) and the `openssl` command.
+ * Needs a reachable hoie-database server, named by an administrator's URL
+ * (CONFORMANCE_DATABASE_URL; default database://:admin@127.0.0.1:5454), and
+ * the `openssl` command.
  */
 import path from "node:path";
 import { ensureCerts } from "./harness/certs";

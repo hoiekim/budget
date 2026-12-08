@@ -53,7 +53,7 @@ const signedIn = async (who?: { sub: string; username: string; email?: string },
   const claims = { sub: who?.sub ?? `usr_event_${n}`, username: who?.username ?? `event-${n}`, sid: sid ?? `ses_event_${n}` };
   const client = stack.anonymous();
   await ssoSignIn(stack, client, { claims, idClaims: who?.email ? { email: who.email } : {} });
-  const user = await stack.db.one<{ user_id: string }>("SELECT user_id FROM users WHERE auth_sub = $1", [claims.sub]);
+  const user = await stack.db.one<{ user_id: string }>("users", { auth_sub: claims.sub });
   return { ...claims, client, user_id: (user as { user_id: string }).user_id };
 };
 
@@ -73,9 +73,9 @@ const tab = async (client: ApiClient): Promise<EventStream> => {
 
 /** A snapshot of everything an event could touch, to show one touched nothing. */
 const everything = async () => ({
-  sessions: await stack.db.query("SELECT session_id, auth_sid FROM sessions ORDER BY session_id"),
-  keys: await stack.db.query("SELECT key_id, revoked_at FROM api_keys ORDER BY key_id"),
-  users: await stack.db.query("SELECT user_id, auth_sub, is_deleted FROM users ORDER BY user_id"),
+  sessions: await stack.db.pick("sessions", ["session_id", "auth_sid"], {}, "session_id"),
+  keys: await stack.db.pick("api_keys", ["key_id", "revoked_at"], {}, "key_id"),
+  users: await stack.db.pick("users", ["user_id", "auth_sub", "is_deleted"], {}, "user_id"),
 });
 
 describe("a token that does not verify", () => {
@@ -326,7 +326,7 @@ describe("the end of a person's access", () => {
       ];
       const revokedBefore = (await password.post<{ key_id: string }>("/api-keys", { name: "old", scopes: [SCOPE] })).body.key_id;
       const longAgo = new Date(Date.UTC(2020, 0, 1));
-      await stack.db.query("UPDATE api_keys SET revoked_at = $2 WHERE key_id = $1", [revokedBefore, longAgo]);
+      await stack.db.update("api_keys", { key_id: revokedBefore }, { revoked_at: longAgo });
 
       const other = await signedIn();
       const otherKey = (await other.client.post<{ key_id: string }>("/api-keys", { name: "theirs", scopes: [SCOPE] })).body.key_id;
@@ -343,10 +343,7 @@ describe("the end of a person's access", () => {
       expect(await sessionsOf(local.user_id)).toEqual([]);
       for (const client of [password, laptop.client, phone.client]) expect(await isSignedIn(client)).toBe(false);
 
-      const revoked = await stack.db.query<{ key_id: string; revoked_at: Date }>(
-        "SELECT key_id, revoked_at FROM api_keys WHERE user_id = $1 ORDER BY created_at",
-        [local.user_id],
-      );
+      const revoked = await stack.db.pick<{ key_id: string; revoked_at: Date }>("api_keys", ["key_id", "revoked_at"], { user_id: local.user_id }, "created_at");
       expect(revoked.map((row) => row.key_id)).toEqual([...keys, revokedBefore]);
       for (const row of revoked.slice(0, 2)) {
         expect(row.revoked_at.getTime()).toBeGreaterThanOrEqual(before - 1000);
@@ -356,7 +353,7 @@ describe("the end of a person's access", () => {
       expect(revoked[2].revoked_at.getTime()).toBe(longAgo.getTime());
 
       // The account itself is kept, link, password, email and all: only its access ended.
-      expect(await stack.db.one("SELECT username, auth_sub, email, is_deleted FROM users WHERE user_id = $1", [local.user_id])).toEqual({
+      expect((await stack.db.pick("users", ["username", "auth_sub", "email", "is_deleted"], { user_id: local.user_id }))[0]).toEqual({
         username: local.username,
         auth_sub: who.sub,
         email: `${slug}@example.test`,
@@ -370,10 +367,7 @@ describe("the end of a person's access", () => {
 
       // Delivered again: acknowledged, and the revocation times stand.
       expectAccepted(await deliver(eventOf(who.sub)));
-      const again = await stack.db.query<{ revoked_at: Date }>(
-        "SELECT revoked_at FROM api_keys WHERE user_id = $1 ORDER BY created_at",
-        [local.user_id],
-      );
+      const again = await stack.db.pick<{ revoked_at: Date }>("api_keys", ["revoked_at"], { user_id: local.user_id }, "created_at");
       expect(again.map((row) => row.revoked_at.getTime())).toEqual(revoked.map((row) => row.revoked_at.getTime()));
 
       // Access given back at the provider signs them in again; the keys stay revoked.
@@ -413,7 +407,7 @@ describe("a session that ends with no event delivered here to say so", () => {
     const [endedTab, keptTab] = [await tab(ended.client), await tab(kept.client)];
     const opened = Date.now();
     // Deleted behind the server's back, as another copy of the app would on an event delivered to it.
-    await stack.db.query("DELETE FROM sessions WHERE session_id = $1", [ended.client.cookies.get("session_id")]);
+    await stack.db.remove("sessions", { session_id: ended.client.cookies.get("session_id") ?? null });
 
     await endedTab.waitForEnd({ timeoutMs: 75_000 });
     expect(endedTab.endedByServer).toBe(true);

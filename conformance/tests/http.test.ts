@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { ADMIN_PASSWORD, CLIENT_DIR, startStack, type ApiClient, type Stack } from "../harness";
+import { ADMIN_PASSWORD, CLIENT_DIR, hours, now, seconds, startStack, type ApiClient, type Stack } from "../harness";
 import { assertFetchedHeaderPolicy, assertRawHeaderPolicy } from "../harness/headers";
 
 let stack: Stack;
@@ -165,10 +165,10 @@ describe("the session cookie", () => {
   test("is refreshed on every routed response and slides the stored expiry", async () => {
     const client = await stack.login();
     const sid = client.cookies.get("session_id")!;
-    await stack.db.query("UPDATE sessions SET cookie_expires = now() + interval '1 hour' WHERE session_id = $1", [sid]);
+    await stack.db.update("sessions", { session_id: sid }, { cookie_expires: now().add(hours(1)) });
     const result = await client.get("/login");
     expect(result.setCookies).toEqual([`session_id=${sid}; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict; Secure`]);
-    const row = await stack.db.one<{ cookie_expires: Date }>("SELECT cookie_expires FROM sessions WHERE session_id = $1", [sid]);
+    const row = await stack.db.one<{ cookie_expires: Date }>("sessions", { session_id: sid });
     expect(Math.abs(row!.cookie_expires.getTime() - (Date.now() + 604_800_000))).toBeLessThan(60_000);
   });
 
@@ -181,7 +181,7 @@ describe("the session cookie", () => {
     }
     const client = await stack.login();
     const sid = client.cookies.get("session_id")!;
-    await stack.db.query("UPDATE sessions SET cookie_expires = now() - interval '1 second' WHERE session_id = $1", [sid]);
+    await stack.db.update("sessions", { session_id: sid }, { cookie_expires: now().sub(seconds(1)) });
     expect((await client.get("/login")).json.message).toBe("Not logged in.");
     expect(await stack.db.rows("sessions", { session_id: sid })).toHaveLength(0);
   });
@@ -189,7 +189,7 @@ describe("the session cookie", () => {
   test("a stored session with no recorded expiry still signs in", async () => {
     const client = await stack.login();
     const sid = client.cookies.get("session_id")!;
-    await stack.db.query("UPDATE sessions SET cookie_expires = NULL WHERE session_id = $1", [sid]);
+    await stack.db.update("sessions", { session_id: sid }, { cookie_expires: null });
     const result = await client.get<{ user: { username: string } }>("/login");
     expect(result.body.user.username).toBe("admin");
   });
@@ -210,7 +210,7 @@ describe("the session cookie", () => {
   test("a session row that fails the model's checks is treated as no session", async () => {
     const client = await stack.login();
     const sid = client.cookies.get("session_id")!;
-    await stack.db.query("UPDATE sessions SET cookie_same_site = 'sideways' WHERE session_id = $1", [sid]);
+    await stack.db.update("sessions", { session_id: sid }, { cookie_same_site: "sideways" });
     expect((await client.get("/login")).json.message).toBe("Not logged in.");
   });
 
@@ -233,10 +233,10 @@ describe("the session cookie", () => {
   test("the session still names its user after the user row changes", async () => {
     const client = await stack.login("demo");
     const userId = await stack.userId("demo");
-    await stack.db.query("UPDATE users SET username = 'demo-renamed' WHERE user_id = $1", [userId]);
+    await stack.db.update("users", { user_id: userId }, { username: "demo-renamed" });
     const result = await client.get<{ user: { username: string; user_id: string } }>("/login");
     expect(result.body.user).toEqual({ user_id: userId, username: "demo" });
-    await stack.db.query("UPDATE users SET username = 'demo' WHERE user_id = $1", [userId]);
+    await stack.db.update("users", { user_id: userId }, { username: "demo" });
   });
 });
 
@@ -444,7 +444,7 @@ describe("transport security", () => {
     const result = await client.post("/login", { username: "admin", password: ADMIN_PASSWORD });
     expect(result.setCookies).toHaveLength(1);
     expect(result.setCookies[0]).toMatch(/^session_id=[0-9a-f-]{36}; Max-Age=604800; Path=\/; HttpOnly; SameSite=Strict; Secure$/);
-    const row = await stack.db.one("SELECT cookie_secure FROM sessions WHERE session_id = $1", [client.cookies.get("session_id")]);
+    const row = await stack.db.one("sessions", { session_id: client.cookies.get("session_id") ?? null });
     expect(row?.cookie_secure).toBe(true);
     const out = await client.delete("/login");
     expect(out.setCookies).toEqual(["session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; Secure"]);

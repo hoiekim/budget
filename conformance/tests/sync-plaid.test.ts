@@ -19,11 +19,12 @@ import {
   plaidInvestmentTransaction,
   plaidSecurity,
   plaidTransaction,
+  WRITE_REFUSED,
   startStack,
   type FakePlaidItem,
   type Stack,
 } from "../harness";
-import type { Row } from "../harness/postgres";
+import type { Row } from "../harness/database";
 import {
   rowOf,
   rowsOf,
@@ -36,7 +37,6 @@ import {
   seedTransaction,
   seedTransactionPair,
 } from "../harness/seed/accounts";
-import { withWritesBroken } from "../harness/seed/snapshots";
 import { seedCategoryTree, seedRejection, storedRejections } from "../harness/seed/transactions";
 
 // Every test restarts the server at least once: give each the suite's 30 seconds.
@@ -56,8 +56,8 @@ afterAll(() => stack.stop());
 
 // Each start syncs every stored item and prices every held security: retire this test's.
 afterEach(async () => {
-  await stack.db.query("UPDATE items SET is_deleted = TRUE");
-  await stack.db.query("UPDATE holdings SET is_deleted = TRUE");
+  await stack.db.update("items", {}, { is_deleted: true });
+  await stack.db.update("holdings", {}, { is_deleted: true });
 });
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -465,7 +465,7 @@ describe("Plaid's errors during the scheduled sync", () => {
     await stack.restart();
     expect(stack.entries.some(({ text }) => text.includes("Failed to get holdings data") && text.includes(quiet.item_id))).toBe(false);
     expect(await rowOf(stack, "items", quiet.item_id)).toMatchObject({ status: "ok", available_products: ["investments"] });
-    await stack.db.query("UPDATE items SET is_deleted = TRUE");
+    await stack.db.update("items", {}, { is_deleted: true });
 
     // Investment transactions Plaid doesn't support: the item drops the product.
     const { item_id, access_token } = await plaidItem(
@@ -539,8 +539,8 @@ describe("a scheduled sync that fails", () => {
     const alarms = alarmsTitled("Scheduled Sync Error: Plaid accounts failed").length;
     const from = stack.upstream.plaid.seen().length;
     // Deleting the holding Plaid no longer reports fails.
-    await withWritesBroken(stack, "holdings", { event: "UPDATE", when: "NEW.is_deleted = TRUE", mode: "raise" }, () => stack.restart());
-    const message = "conformance: refused";
+    await stack.db.refuseWrites("holdings", { is_deleted: true }, () => stack.restart());
+    const message = WRITE_REFUSED;
     expectPhases(
       callsSince(from).map(([, path]) => [path]),
       [[["/accounts/get"], ["/investments/holdings/get"]]],
@@ -571,7 +571,7 @@ describe("a scheduled sync that fails", () => {
 
   test("to read the items is logged and alarmed, and the sync still completes", async () => {
     const { item_id } = await plaidItem(adminId, "sync-unreadable");
-    await stack.db.query(`UPDATE items SET raw = '"not an object"'::jsonb WHERE item_id = $1`, [item_id]);
+    await stack.db.update("items", { item_id }, { raw: '"not an object"' });
     const from = stack.upstream.plaid.seen().length;
     const failures = stack.logCount("Error occurred during scheduled sync");
     await stack.restart();

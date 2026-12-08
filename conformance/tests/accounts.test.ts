@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createUserClient, startStack, type ApiClient, type Stack } from "../harness";
 import { NO_SUCH_ID } from "../harness/query-cases";
-import { seedApiKey, seedBudget, withInsertsDropped } from "../harness/seed/budgets";
+import { seedApiKey, seedBudget } from "../harness/seed/budgets";
 import {
   deletedFlags,
   rowOf,
@@ -445,9 +445,9 @@ describe("GET /new-account", () => {
     expect(await rowsOf(stack, "accounts")).toEqual(before);
   });
 
-  test("answers a failure when the insert stores nothing", async () => {
+  test("answers a failure when the insert fails", async () => {
     const item_id = await seedItem(stack, adminId, "manual", { item_id: "mint-dropped" });
-    const result = await withInsertsDropped(stack, "accounts", () => mint(`?item_id=${item_id}`));
+    const result = await stack.db.refuseWrites("accounts", { item_id }, () => mint(`?item_id=${item_id}`));
     expect(result.status).toBe(200);
     expect(result.json).toEqual(failed("Failed to create account."));
     expect(await rowsOf(stack, "accounts", { item_id })).toEqual([]);
@@ -706,7 +706,7 @@ describe("POST /account", () => {
       expect((await post({ account_id, label: { budget_id } })).json).toEqual({ status: "success", body: { account_id } });
       expect((await stored(account_id)).label_budget_id).toBe(budget_id);
     }
-    // Upper case is the same UUID, stored the way Postgres writes it.
+    // Upper case is the same UUID, stored the way the database writes it.
     expect((await post({ account_id, label: { budget_id: own.toUpperCase() } })).json.status).toBe("success");
     expect((await stored(account_id)).label_budget_id).toBe(own);
     expect((await listed(admin)).accounts.find((account) => account.account_id === account_id)?.label).toEqual({ budget_id: own });
@@ -796,13 +796,13 @@ describe("POST /account", () => {
     expect(await stored(own)).toEqual(ownBefore);
   });
 
-  test("fails as a server error, changing nothing, on text Postgres will not store", async () => {
-    const account_id = await freshAccount({ account_id: "post-nul" });
+  test("fails as a server error, changing nothing, when the database refuses the update", async () => {
+    const account_id = await freshAccount({ account_id: "post-refused" });
     const before = await stored(account_id);
     const route = "POST /account";
     expect(alarmsFor(route)).toHaveLength(0);
 
-    const result = await post({ account_id, custom_name: "nul\u0000byte", hide: true });
+    const result = await stack.db.refuseWrites("accounts", { account_id }, () => post({ account_id, custom_name: "Refused", hide: true }));
     expect(result.status).toBe(500);
     expect(result.json).toEqual(SERVER_ERROR);
     await stack.waitFor(() => alarmsFor(route).length > 0, { what: `the ${route} alarm` });

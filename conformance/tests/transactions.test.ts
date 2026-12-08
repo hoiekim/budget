@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createUserClient, startStack, type ApiClient, type Stack } from "../harness";
+import { createUserClient, oneOf, startStack, type ApiClient, type Row, type Stack } from "../harness";
 import { assertFetchedHeaderPolicy } from "../harness/headers";
-import { seedApiKey, softDelete, storedRows, updatedLater, withInsertsDropped, type StoredRow } from "../harness/seed/budgets";
+import { seedApiKey, softDelete, storedRows, updatedLater } from "../harness/seed/budgets";
 import {
   localDay,
   seedAccount,
@@ -56,17 +56,10 @@ const freshUser = async (name: string): Promise<{ client: ApiClient; user_id: st
 const listedOf = async (
   table: "transactions" | "investment_transactions",
   user_ids: string[],
-  where = "TRUE",
-  values: unknown[] = [],
+  where: Row = {},
 ): Promise<Record<string, unknown>[]> => {
-  const key = table === "transactions" ? "transaction_id" : "investment_transaction_id";
-  const owners = user_ids.map((_, i) => `$${i + 1}`).join(", ");
-  const shift = (sql: string) => sql.replace(/\$(\d+)/g, (_, n) => `$${Number(n) + user_ids.length}`);
-  const rows = await stack.db.query<{ row: StoredRow }>(
-    `SELECT to_jsonb(t) AS row FROM ${table} t WHERE t.user_id IN (${owners}) AND ${shift(where)} ORDER BY t.${key}`,
-    [...user_ids, ...values],
-  );
-  return rows.map(({ row }) => (table === "transactions" ? transactionJson(row) : investmentJson(row)));
+  const rows = await stack.db.stored(table, { user_id: oneOf(user_ids), ...where });
+  return rows.map((row) => (table === "transactions" ? transactionJson(row) : investmentJson(row)));
 };
 
 interface Listed {
@@ -286,8 +279,8 @@ describe("GET /transactions", () => {
       expect(result.json).toEqual({
         status: "success",
         body: {
-          transactions: await listedOf("transactions", [listerId, memberId], "t.account_id = $1", [account_id]),
-          investmentTransactions: await listedOf("investment_transactions", [listerId, memberId], "t.account_id = $1", [account_id]),
+          transactions: await listedOf("transactions", [listerId, memberId], { account_id }),
+          investmentTransactions: await listedOf("investment_transactions", [listerId, memberId], { account_id }),
         },
       });
     }
@@ -353,17 +346,32 @@ describe("GET /transactions", () => {
 
   test("streams a history larger than one batch whole, in primary-key order", async () => {
     const { client, user_id } = await freshUser("tx-streamer");
-    await stack.db.query(
-      `INSERT INTO transactions (transaction_id, user_id, account_id, name, merchant_name, amount, date, label_memo)
-       SELECT 'bulk-' || lpad(g::text, 5, '0'), $1, 'acc-bulk', 'Bulk ' || g, 'Merchant ' || (g % 7), g / 100.0, DATE '2026-01-01' + (g % 300), 'memo ' || g
-       FROM generate_series(1, 1203) g`,
-      [user_id],
+    const series = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+    const padded = (g: number) => String(g).padStart(5, "0");
+    await stack.db.insertMany(
+      "transactions",
+      series(1203).map((g) => ({
+        transaction_id: `bulk-${padded(g)}`,
+        user_id,
+        account_id: "acc-bulk",
+        name: `Bulk ${g}`,
+        merchant_name: `Merchant ${g % 7}`,
+        amount: (g / 100).toFixed(2),
+        date: new Date(Date.UTC(2026, 0, 1 + (g % 300))).toISOString().slice(0, 10),
+        label_memo: `memo ${g}`,
+      })),
     );
-    await stack.db.query(
-      `INSERT INTO investment_transactions (investment_transaction_id, user_id, account_id, date, quantity, price, amount)
-       SELECT 'bulk-inv-' || lpad(g::text, 5, '0'), $1, 'acc-bulk', DATE '2026-01-01', g, 1.5, g * 1.5
-       FROM generate_series(1, 501) g`,
-      [user_id],
+    await stack.db.insertMany(
+      "investment_transactions",
+      series(501).map((g) => ({
+        investment_transaction_id: `bulk-inv-${padded(g)}`,
+        user_id,
+        account_id: "acc-bulk",
+        date: "2026-01-01",
+        quantity: g,
+        price: "1.5",
+        amount: (g * 1.5).toFixed(2),
+      })),
     );
     const result = await client.get<Listed>("/transactions");
     expect(result.status).toBe(200);
@@ -384,7 +392,7 @@ describe("GET /transactions", () => {
     const { client, user_id } = await freshUser("tx-stream-broken");
     await seedTransaction(stack, user_id, { transaction_id: "broken-1-fine" });
     await seedTransaction(stack, user_id, { transaction_id: "broken-2-raw" });
-    await stack.db.query(`UPDATE transactions SET raw = '"text"'::jsonb WHERE transaction_id = 'broken-2-raw'`);
+    await stack.db.update("transactions", { transaction_id: "broken-2-raw" }, { raw: '"text"' });
     expect(alarmsFor(route)).toHaveLength(0);
     // Read with `fetch`, as the client reads every body whole: this one is cut off.
     const [url, headers] = [client.url("/transactions"), { Cookie: client.cookieHeader() }];
@@ -748,19 +756,11 @@ describe("POST /transaction", () => {
 
     test("a rejection that cannot be stored is logged, and the label update still succeeds", async () => {
       const transaction_id = await target({ label_category_id: own.category_id, label_category_confidence: 0.6 });
-      await stack.db.query(
-        "CREATE OR REPLACE FUNCTION conformance_refuse_row() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by test'; END $$",
-      );
-      await stack.db.query(
-        "CREATE TRIGGER conformance_refuse_rejection BEFORE INSERT ON rejected_categories FOR EACH ROW EXECUTE FUNCTION conformance_refuse_row()",
-      );
-      try {
+      await stack.db.refuseWrites("rejected_categories", { transaction_id }, async () => {
         const result = await owner.post("/transaction", { transaction_id, label: { category_id: other.category_id } });
         expect(result.json).toEqual({ status: "success", body: { transaction_id } });
         await stack.waitForLog(`Failed to mirror category change into rejected_categories {"transactionId":"${transaction_id}"}`);
-      } finally {
-        await stack.db.query("DROP TRIGGER conformance_refuse_rejection ON rejected_categories");
-      }
+      });
       expect(await storedRejections(stack, transaction_id)).toEqual([]);
       const stored = await storedTransaction(stack, transaction_id);
       expect([stored.label_category_id, stored.label_category_confidence]).toEqual([other.category_id, 1]);
@@ -772,13 +772,15 @@ describe("POST /transaction", () => {
     const transaction_id = await target({ name: "Kept" });
     const before = await storedTransaction(stack, transaction_id);
     expect(alarmsFor(route)).toHaveLength(0);
+    // A write the database is made to refuse, a date it cannot read, and text longer than the column holds.
     const cases: Record<string, unknown>[] = [
-      { transaction_id, name: "nul \u0000 byte" },
+      { transaction_id, name: "refused" },
       { transaction_id, authorized_date: "not a date" },
       { transaction_id, iso_currency_code: "ELEVEN-CHAR" },
     ];
-    for (const body of cases) {
-      const result = await owner.post("/transaction", body);
+    for (const [i, body] of cases.entries()) {
+      const send = () => owner.post("/transaction", body);
+      const result = i === 0 ? await stack.db.refuseWrites("transactions", { transaction_id }, send) : await send();
       expect([body, result.status, result.json]).toEqual([body, 500, SERVER_ERROR]);
       await stack.waitFor(() => alarmsFor(route).length > 0, { what: `the ${route} alarm` });
     }
@@ -850,9 +852,11 @@ describe("DELETE /transaction", () => {
       expect((await storedSplit(stack, liveSplit)).is_deleted).toBe(true);
       expect((await storedSplit(stack, otherSplit)).is_deleted).toBe(false);
       expect((await storedTransaction(stack, counterpart)).is_deleted).toBe(false);
-      const pairs = await stack.db.query<{ pair_id: string; is_deleted: boolean }>(
-        "SELECT pair_id, is_deleted FROM transaction_pairs WHERE pair_id IN ($1, $2) ORDER BY created_at, pair_id",
-        [pairA, pairB],
+      const pairs = await stack.db.pick<{ pair_id: string; is_deleted: boolean }>(
+        "transaction_pairs",
+        ["pair_id", "is_deleted"],
+        { pair_id: oneOf([pairA, pairB]) },
+        "created_at, pair_id",
       );
       expect(pairs.map((pair) => pair.is_deleted)).toEqual([true, true]);
 
@@ -993,10 +997,10 @@ describe("GET /new-transaction", () => {
     expect(deleted.json).toEqual({ status: "success", body: { transaction_id: result.body.transaction_id } });
   });
 
-  test("answers that it failed when the insert stored no row", async () => {
+  test("answers that it failed when the insert fails", async () => {
     const { client, user_id } = await freshUser("tx-mint-dropped");
     const account_id = await seedAccount(stack, user_id);
-    await withInsertsDropped(stack, "transactions", async () => {
+    await stack.db.refuseWrites("transactions", { user_id }, async () => {
       expect((await client.get("/new-transaction", { query: { account_id } })).json).toEqual(failed("Failed to create transaction."));
     });
     expect(await storedRows(stack, "transactions", { user_id })).toEqual([]);

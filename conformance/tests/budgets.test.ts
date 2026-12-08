@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createUserClient, startStack, type ApiClient, type Stack } from "../harness";
+import { WRITE_REFUSED, createUserClient, startStack, type ApiClient, type Stack } from "../harness";
 import { NO_SUCH_ID, uuidQueryCases } from "../harness/query-cases";
 import {
   seedApiKey,
@@ -7,13 +7,12 @@ import {
   seedCategory,
   seedLabeledRows,
   seedSection,
-  setJsonb,
+  setJson,
   softDelete,
   storedLabels,
   storedRow,
   storedRows,
   updatedLater,
-  withInsertsDropped,
   type StoredRow,
 } from "../harness/seed/budgets";
 
@@ -238,13 +237,14 @@ describe("GET /new-budget", () => {
     expect(again.body.budget.budget_id).not.toBe(first.body.budget.budget_id);
   });
 
-  test("answers that it failed when the insert stored no row", async () => {
+  test("fails as a server error, storing nothing, when the insert fails", async () => {
     const { client, user_id } = await freshUser("no-budget-stored");
-    await withInsertsDropped(stack, "budgets", async () => {
+    await stack.db.refuseWrites("budgets", { user_id }, async () => {
       const result = await client.get("/new-budget");
-      expect(result.status).toBe(200);
-      expect(result.json).toEqual(failed("Failed to create budget."));
+      expect(result.status).toBe(500);
+      expect(result.json).toEqual(SERVER_ERROR);
     });
+    await stack.waitForLog('Route handler error {"method":"GET","path":"/new-budget"}');
     expect(await storedRows(stack, "budgets", { user_id })).toEqual([]);
   });
 });
@@ -328,13 +328,14 @@ for (const [entity, parent, defaultName] of [
       expect((await second.get(path, { query: { parent: others } })).json.status).toBe("success");
     });
 
-    test("answers that it failed when the insert stored no row", async () => {
+    test("fails as a server error, storing nothing, when the insert fails", async () => {
       const parentId = await parent.create(admin);
-      await withInsertsDropped(stack, entity.table, async () => {
+      await stack.db.refuseWrites(entity.table, { [parentField]: parentId }, async () => {
         const result = await admin.get(path, { query: { parent: parentId } });
-        expect(result.status).toBe(200);
-        expect(result.json).toEqual(failed(failure));
+        expect(result.status).toBe(500);
+        expect(result.json).toEqual(SERVER_ERROR);
       });
+      await stack.waitForLog(`Route handler error {"method":"GET","path":"${path}"}`);
       expect(await storedRows(stack, entity.table, { [parentField]: parentId })).toEqual([]);
     });
   });
@@ -723,24 +724,26 @@ for (const entity of ENTITIES) {
       expect(await stored(entity, deleted)).toEqual(deletedBefore);
     });
 
-    test("fails as a server error, and changes nothing, on text Postgres will not store", async () => {
+    test("fails as a server error, and changes nothing, when the database refuses the update", async () => {
       const target = await entity.create(admin);
       const before = await stored(entity, target);
       const route = `POST ${path}`;
       expect(alarmsFor(route)).toHaveLength(0);
 
-      const nulName = await post({ [idField]: target, name: "nul\u0000byte", roll_over: true });
-      expect(nulName.status).toBe(500);
-      expect(nulName.json).toEqual(SERVER_ERROR);
-      await stack.waitFor(() => alarmsFor(route).length > 0, { what: `the ${route} alarm` });
-      expect(alarmsFor(route)[0].description).toBe('**Error:** invalid byte sequence for encoding "UTF8": 0x00');
-      await stack.waitForLog(`Failed to update ${entity.noun} {"${entity.idLogKey}":"${target}"}`);
-      await stack.waitForLog(`Route handler error {"method":"POST","path":"${path}"}`);
+      await stack.db.refuseWrites(entity.table, { [idField]: target }, async () => {
+        const refusedName = await post({ [idField]: target, name: "Refused", roll_over: true });
+        expect(refusedName.status).toBe(500);
+        expect(refusedName.json).toEqual(SERVER_ERROR);
+        await stack.waitFor(() => alarmsFor(route).length > 0, { what: `the ${route} alarm` });
+        expect(alarmsFor(route)[0].description).toBe(`**Error:** ${WRITE_REFUSED}`);
+        await stack.waitForLog(`Failed to update ${entity.noun} {"${entity.idLogKey}":"${target}"}`);
+        await stack.waitForLog(`Route handler error {"method":"POST","path":"${path}"}`);
 
-      // JSONB holds no NUL either, however it is written.
-      const nulCapacity = await post({ [idField]: target, name: "Fine", capacities: [{ capacity_id: "c\u0000" }] });
-      expect(nulCapacity.status).toBe(500);
-      expect(nulCapacity.json).toEqual(SERVER_ERROR);
+        // A change to the json column fails the same way.
+        const refusedCapacity = await post({ [idField]: target, name: "Fine", capacities: [{ capacity_id: "c" }] });
+        expect(refusedCapacity.status).toBe(500);
+        expect(refusedCapacity.json).toEqual(SERVER_ERROR);
+      });
 
       expect(await stored(entity, target)).toEqual(before);
       // One alarm a minute per route.
@@ -1082,7 +1085,7 @@ describe("GET /budgets", () => {
 
   test("writes every object's keys in one order", async () => {
     const { client, user_id } = await freshUser("orders-keys");
-    // JSONB keeps an object's keys by length, then by byte; JavaScript lists whole-number keys first.
+    // The json column keeps an object's keys by length, then by byte; JavaScript lists whole-number keys first.
     const capacities = [
       { capacity_id: "cap-1", month: 100.25, active_from: "2026-01-01", is_synced: false },
       { b: 1, "10": 2, a: { z: 1, "2": 2 } },
@@ -1120,7 +1123,7 @@ describe("GET /budgets", () => {
       ["budgets", budget, "true"],
     ];
     for (const [table, id, json] of broken) {
-      await setJsonb(stack, table, id, "capacities", json);
+      await setJson(stack, table, id, "capacities", json);
       const result = await client.get("/budgets");
       expect([table, json, result.status, result.json]).toEqual([table, json, 500, SERVER_ERROR]);
       if (table === "budgets" && json === '{"a":1}') {
@@ -1130,7 +1133,7 @@ describe("GET /budgets", () => {
       }
       // Everyone else's list is unaffected.
       expect((await admin.get("/budgets")).status).toBe(200);
-      await setJsonb(stack, table, id, "capacities", "[]");
+      await setJson(stack, table, id, "capacities", "[]");
     }
 
     const mended = await client.get<BudgetsBody>("/budgets");

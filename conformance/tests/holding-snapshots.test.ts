@@ -4,7 +4,7 @@
  * price backfill it starts, and update) and `DELETE /snapshots/holding`.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createUserClient, startStack, urlsOf, type ApiClient, type RequestOptions, type Stack } from "../harness";
+import { WRITE_REFUSED, createUserClient, startStack, urlsOf, type ApiClient, type RequestOptions, type Stack } from "../harness";
 import { polygonAnswer } from "../harness/upstreams/polygon";
 import { yahooAnswer } from "../harness/upstreams/yahoo";
 import { seedApiKey } from "../harness/seed/budgets";
@@ -20,7 +20,6 @@ import {
   storedRow,
   storedRows,
   storedSecuritySnapshots,
-  withWritesBroken,
   withoutStamps,
   type StoredRow,
 } from "../harness/seed/snapshots";
@@ -486,12 +485,12 @@ describe("POST /snapshots/holding creates", () => {
     const holding_id = `${owner.account_id}-${security_id}`;
     const body = { account_id: owner.account_id, security_id, quantity: 1, snapshot_date: "2026-02-04" };
     const snapshot_id = `holding-${owner.account_id}-${security_id}-20260204`;
-    await withWritesBroken(stack, "holdings", { event: "INSERT", mode: "raise" }, async () => {
+    await stack.db.refuseWrites("holdings", {}, async () => {
       expect((await post(owner.client, body)).json).toEqual(created(snapshot_id, security_id));
     });
     expect(await storedHolding(holding_id)).toBeUndefined();
     expect(await storedSnapshot(snapshot_id)).toMatchObject({ quantity: 1 });
-    await withWritesBroken(stack, "snapshots", { event: "INSERT", mode: "raise" }, async () => {
+    await stack.db.refuseWrites("snapshots", {}, async () => {
       expect((await post(owner.client, { ...body, quantity: 2 })).json).toEqual(created(snapshot_id, security_id));
     });
     expect(await storedSnapshot(snapshot_id)).toMatchObject({ quantity: 1 });
@@ -964,17 +963,11 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
     expect(await storedHolding(`${owner.account_id}-${security_id}`)).toBeUndefined();
   });
 
-  test("syncs the holding from the snapshot as stored when the update touches no row, and fails as a server error when it fails", async () => {
+  test("fails as a server error when the update fails", async () => {
     const owner = await person("hupbroken");
     const { security_id } = await cashSecurity();
     const snapshot_id = await seedHoldingSnapshot(owner, security_id);
-    const when = `NEW.snapshot_id = '${snapshot_id}'`;
-    await withWritesBroken(stack, "snapshots", { event: "UPDATE", when, mode: "skip" }, async () => {
-      expect((await post(owner.client, { snapshot_id, quantity: 77 })).json).toEqual({ status: "success", body: { snapshot_id, security_id, institution_price: 12, institution_value: 924 } });
-    });
-    expect(await storedSnapshot(snapshot_id)).toMatchObject({ quantity: 10 });
-    expect(await storedHolding(`${owner.account_id}-${security_id}`)).toMatchObject({ quantity: 10, institution_value: 120 });
-    await withWritesBroken(stack, "snapshots", { event: "UPDATE", when, mode: "raise" }, async () => {
+    await stack.db.refuseWrites("snapshots", { snapshot_id }, async () => {
       const result = await post(owner.client, { snapshot_id, quantity: 78 });
       expect(result.status).toBe(500);
       expect(result.json).toEqual(SERVER_ERROR);
@@ -983,7 +976,7 @@ describe("POST /snapshots/holding with a snapshot id updates", () => {
   });
 
   test("fails as a server error on a numeric snapshot id", async () => {
-    // The id goes to the varchar column as a number, which Postgres cannot compare.
+    // The id goes to the text column as a number, which the database will not compare with text.
     const owner = await person("hupnumber");
     const result = await post(owner.client, { snapshot_id: 5, quantity: 1 });
     expect(result.status).toBe(500);
@@ -999,7 +992,7 @@ describe("DELETE /snapshots/holding", () => {
   const seedOne = async (owner: { user_id: string; account_id: string }, row: Record<string, unknown> = {}) => {
     const snapshot_id = `hdel-${++counter}`;
     await seedSnapshot(stack, { snapshot_id, user_id: owner.user_id, snapshot_type: "holding", snapshot_date: "2026-02-10T00:00:00Z", holding_account_id: owner.account_id, holding_security_id: "sec-x", quantity: 1, ...row });
-    await stack.db.query("UPDATE snapshots SET updated = '2026-01-01T00:00:00Z' WHERE snapshot_id = $1", [snapshot_id]);
+    await stack.db.update("snapshots", { snapshot_id }, { updated: "2026-01-01T00:00:00Z" });
     return snapshot_id;
   };
 
@@ -1030,14 +1023,10 @@ describe("DELETE /snapshots/holding", () => {
     for (const snapshot_id of [theirs, balance, price]) expect((await storedRow(stack, "snapshots", snapshot_id))?.is_deleted).toBe(false);
   });
 
-  test("answers that it found nothing when the row goes before the delete, and fails as a server error when the delete fails", async () => {
+  test("fails as a server error when the delete fails", async () => {
     const owner = await person("hdel-broken");
     const snapshot_id = await seedOne(owner);
-    const when = `NEW.snapshot_id = '${snapshot_id}'`;
-    await withWritesBroken(stack, "snapshots", { event: "UPDATE", when, mode: "skip" }, async () => {
-      expect((await owner.client.delete(`/snapshots/holding?id=${snapshot_id}`)).json).toEqual(NOT_FOUND);
-    });
-    await withWritesBroken(stack, "snapshots", { event: "UPDATE", when, mode: "raise" }, async () => {
+    await stack.db.refuseWrites("snapshots", { snapshot_id }, async () => {
       const result = await owner.client.delete(`/snapshots/holding?id=${snapshot_id}`);
       expect(result.status).toBe(500);
       expect(result.json).toEqual(SERVER_ERROR);
@@ -1045,7 +1034,7 @@ describe("DELETE /snapshots/holding", () => {
     const { discord } = stack.upstream;
     const title = "🚨 Budget Server Error: Route Error: DELETE /snapshots/holding";
     await stack.waitFor(() => discord.alarms().some((alarm) => alarm.title === title), { what: "the route error alarm" });
-    expect(discord.alarms().find((alarm) => alarm.title === title)?.description).toBe("**Error:** conformance: refused");
+    expect(discord.alarms().find((alarm) => alarm.title === title)?.description).toBe(`**Error:** ${WRITE_REFUSED}`);
     expect((await storedRow(stack, "snapshots", snapshot_id))?.is_deleted).toBe(false);
   });
 

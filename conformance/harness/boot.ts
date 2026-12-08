@@ -4,7 +4,8 @@
  * same command with the given environment, waits for the process to exit,
  * and hands back its exit code and everything it printed.
  */
-import { POSTGRES, REPO_ROOT, VERBOSE, serverCommand } from "./config";
+import { REPO_ROOT, VERBOSE, serverCommand } from "./config";
+import { databaseUrl } from "./database";
 import { parseLogLine } from "./log";
 import { serverPort } from "./ports";
 
@@ -21,8 +22,9 @@ export interface FailedStart {
  * resolves once it has exited. Throws if it is still running after
  * `timeoutMs`: it started after all, or hung.
  *
- * The database named is one that does not exist, so a server that wrongly
- * gets past its settings cannot touch anything.
+ * The database named is one that does not exist, on the run's database
+ * server, with a password nothing has: a server that wrongly gets past its
+ * settings cannot touch anything.
  */
 export const startExpectingFailure = async (
   env: Record<string, string | undefined>,
@@ -33,11 +35,7 @@ export const startExpectingFailure = async (
     HOME: process.env.HOME,
     TZ: process.env.TZ ?? "UTC",
     PORT: String(await serverPort()),
-    POSTGRES_HOST: POSTGRES.host,
-    POSTGRES_PORT: String(POSTGRES.port),
-    POSTGRES_USER: POSTGRES.user,
-    POSTGRES_PASSWORD: POSTGRES.password,
-    POSTGRES_DATABASE: "conformance_never_created",
+    DATABASE_URL: databaseUrl("conformance_never_created", "conformance-no-such-password"),
     LOG_LEVEL: "info",
     ...env,
   };

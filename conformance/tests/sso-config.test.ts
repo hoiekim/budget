@@ -138,7 +138,7 @@ describe("turning single sign-on on and off again", () => {
     const back = await stack.anonymous().post("/login", { username: local.username, password: local.password });
     expect(back.json).toEqual({ status: "success", body: { user_id: local.user_id, username: local.username } });
     // The link itself is kept for when it is turned on again.
-    expect((await stack.db.one("SELECT auth_sub FROM users WHERE user_id = $1", [local.user_id]))?.auth_sub).toBe("usr_migrating");
+    expect((await stack.db.one("users", { user_id: local.user_id }))?.auth_sub).toBe("usr_migrating");
   });
 
   test("AUTH_LOCAL_LOGIN is read as a yes or a no, in any letter case", async () => {
@@ -243,7 +243,7 @@ describe("a configuration with no back channel, a derived redirect URI and an au
     const claims = { sub: "usr_direct", username: "direct", sid: "ses_direct", aud: AUDIENCE };
     await ssoSignIn(stack, client, { claims, refreshToken: "rt-direct" });
     const due = () =>
-      stack.db.query("UPDATE sessions SET auth_recheck_at = $2 WHERE session_id = $1", [client.cookies.get("session_id"), new Date(Date.now() - 30_000)]);
+      stack.db.update("sessions", { session_id: client.cookies.get("session_id") ?? null }, { auth_recheck_at: new Date(Date.now() - 30_000) });
     const refreshes = () => issuer().seen("/oauth/token").filter((request) => request.form.get("grant_type") === "refresh_token");
 
     await due();

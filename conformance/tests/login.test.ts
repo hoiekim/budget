@@ -14,20 +14,8 @@ const SESSION_CLEARED = "session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Stri
 const alarmsFor = (route: string) =>
   stack.upstream.discord.alarms().filter((alarm) => alarm.title === `🚨 Budget Server Error: Route Error: ${route}`);
 
-/** Runs `body` while the database refuses to delete any session row. */
-const whileSessionsCannotBeDeleted = async (body: () => Promise<void>): Promise<void> => {
-  await stack.db.query(
-    "CREATE OR REPLACE FUNCTION conformance_refuse_row() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by test'; END $$",
-  );
-  await stack.db.query(
-    "CREATE TRIGGER conformance_refuse_session_delete BEFORE DELETE ON sessions FOR EACH ROW EXECUTE FUNCTION conformance_refuse_row()",
-  );
-  try {
-    await body();
-  } finally {
-    await stack.db.query("DROP TRIGGER conformance_refuse_session_delete ON sessions");
-  }
-};
+/** Runs `body` while the database refuses to delete the session `sid`. */
+const whileSessionCannotBeDeleted = (sid: string, body: () => Promise<void>): Promise<void> => stack.db.refuseDeletes("sessions", [sid], body);
 
 /** A client whose requests all come from `ip`, so its login rate limit is its own. */
 const from = (ip: string): ApiClient => {
@@ -178,9 +166,9 @@ describe("POST /login", () => {
   test("refuses a user who has no password and a deleted user", async () => {
     await createUser(stack, "sso-only", { password: null });
     const emptied = await createUser(stack, "emptied");
-    await stack.db.query("UPDATE users SET password = '' WHERE user_id = $1", [emptied.user_id]);
+    await stack.db.update("users", { user_id: emptied.user_id }, { password: "" });
     const deleted = await createUser(stack, "gone");
-    await stack.db.query("UPDATE users SET is_deleted = TRUE WHERE user_id = $1", [deleted.user_id]);
+    await stack.db.update("users", { user_id: deleted.user_id }, { is_deleted: true });
     const client = from("10.1.2.5");
     for (const [username, password] of [["sso-only", ""], ["sso-only", "x"], ["emptied", ""], ["gone", deleted.password]]) {
       const result = await client.post("/login", { username, password });
@@ -196,7 +184,7 @@ describe("POST /login", () => {
     ];
     for (const [username, hash] of stored) {
       const user = await createUser(stack, `unreadable-${username}`);
-      await stack.db.query("UPDATE users SET password = $2 WHERE user_id = $1", [user.user_id, hash]);
+      await stack.db.update("users", { user_id: user.user_id }, { password: hash });
       const result = await from(`10.1.2.5${stored.findIndex(([u]) => u === username)}`).post("/login", {
         username: user.username,
         password: "pw",
@@ -225,7 +213,7 @@ describe("POST /login", () => {
     const client = from("10.1.2.7");
     for (const [name, hash] of formats) {
       const user = await createUser(stack, `format-${name}`);
-      await stack.db.query("UPDATE users SET password = $2 WHERE user_id = $1", [user.user_id, hash]);
+      await stack.db.update("users", { user_id: user.user_id }, { password: hash });
       expect((await client.post("/login", { username: user.username, password: `pw-${name}` })).json.status).toBe("success");
       expect((await client.post("/login", { username: user.username, password: `pw-${name}x` })).json.status).toBe("failed");
     }
@@ -362,7 +350,7 @@ describe("DELETE /login", () => {
   test("answers 500 and raises an alarm when the session row cannot be deleted, clearing the cookie all the same", async () => {
     const client = await from("10.3.0.2").login("admin", ADMIN_PASSWORD);
     const sid = client.cookies.get("session_id")!;
-    await whileSessionsCannotBeDeleted(async () => {
+    await whileSessionCannotBeDeleted(sid, async () => {
       const result = await client.delete("/login");
       expect(result.status).toBe(500);
       expect(result.json).toEqual(SERVER_ERROR);
@@ -378,7 +366,7 @@ describe("POST /login, replacing a session", () => {
   test("answers 500 and raises an alarm when the session it replaces cannot be deleted, and signs nobody in", async () => {
     const client = await from("10.3.1.1").login("admin", ADMIN_PASSWORD);
     const sid = client.cookies.get("session_id")!;
-    await whileSessionsCannotBeDeleted(async () => {
+    await whileSessionCannotBeDeleted(sid, async () => {
       const result = await client.post("/login", { username: "admin", password: ADMIN_PASSWORD });
       expect(result.status).toBe(500);
       expect(result.json).toEqual(SERVER_ERROR);

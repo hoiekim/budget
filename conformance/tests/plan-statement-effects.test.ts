@@ -7,7 +7,7 @@
  * `plan-statement.test.ts`.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { startStack, urlsOf, type Stack } from "../harness";
+import { WRITE_REFUSED, startStack, urlsOf, type Stack } from "../harness";
 import { polygonAnswer } from "../harness/upstreams/polygon";
 import { yahooAnswer } from "../harness/upstreams/yahoo";
 import { rowOf, rowsOf, seedHolding, seedHoldingSnapshot, seedInvestmentTransaction, shareData, softDeleteRow, uniqueId, type StoredRow } from "../harness/seed/accounts";
@@ -26,7 +26,7 @@ import {
   withoutStamps,
   type ImportBody,
 } from "../harness/seed/plan-statement";
-import { localDay, squashedDay, storedSecuritySnapshots, withWritesBroken } from "../harness/seed/snapshots";
+import { localDay, squashedDay, storedSecuritySnapshots } from "../harness/seed/snapshots";
 import { openEventStream, type EventStream } from "../harness/sse";
 
 let stack: Stack;
@@ -68,10 +68,11 @@ describe("the fund mappings", () => {
     const owner = await person("mappings");
     const [one, two, three] = [await cashSecurity(stack), await cashSecurity(stack), await cashSecurity(stack)];
     // What a saved mapping holds besides its security and restatement is not kept, and a missing part stays missing.
-    await stack.db.query("UPDATE accounts SET plan_fund_mappings = $1 WHERE account_id = $2", [
-      { "Old Fund": { security_id: one, restated: true, extra: 1 }, Bare: { security_id: two }, Kept: { security_id: three, restated: false } },
-      owner.account_id,
-    ]);
+    await stack.db.update(
+      "accounts",
+      { account_id: owner.account_id },
+      { plan_fund_mappings: { "Old Fund": { security_id: one, restated: true, extra: 1 }, Bare: { security_id: two }, Kept: { security_id: three, restated: false } } },
+    );
     const body = importBody(owner.account_id, [], {
       mappings: [
         { investment: "Old Fund", security_id: two, restated: false, extra: 2 },
@@ -410,7 +411,7 @@ describe("a write that fails", () => {
   const scene = async (name: string) => {
     const owner = await person(name);
     const security_id = await cashSecurity(stack);
-    await stack.db.query("UPDATE accounts SET plan_fund_mappings = $1 WHERE account_id = $2", [{ Saved: { security_id, restated: false } }, owner.account_id]);
+    await stack.db.update("accounts", { account_id: owner.account_id }, { plan_fund_mappings: { Saved: { security_id, restated: false } } });
     const entered = await seedHoldingSnapshot(stack, owner.user_id, owner.account_id, security_id);
     await seedHolding(stack, owner.user_id, owner.account_id, security_id);
     const share = shareLeg(owner.account_id, security_id);
@@ -433,23 +434,24 @@ describe("a write that fails", () => {
   // The cases run back to back: the route's alarm goes out for the first failure, and the
   // ones after it fall within its one-minute cooldown.
   test("rolls the whole import back and answers a server error, alarming once", async () => {
-    const broken: [string, string, "UPDATE" | "INSERT"][] = [
-      ["fail-rows", "investment_transactions", "INSERT"],
-      ["fail-mappings", "accounts", "UPDATE"],
-      ["fail-retire", "snapshots", "UPDATE"],
-      ["fail-holding", "holdings", "INSERT"],
+    // Every write of the table fails: the rows inserted, the mappings saved, the snapshot retired, the holding written.
+    const broken: [string, string][] = [
+      ["fail-rows", "investment_transactions"],
+      ["fail-mappings", "accounts"],
+      ["fail-retire", "snapshots"],
+      ["fail-holding", "holdings"],
     ];
-    for (const [name, table, event] of broken) {
+    for (const [name, table] of broken) {
       const { owner, body, state, before } = await scene(name);
       expect(before.mappings).toEqual({ Saved: expect.any(Object) });
       const errors = routeErrors();
-      const result = await withWritesBroken(stack, table, { event, mode: "raise" }, () => post(owner.client, body));
+      const result = await stack.db.refuseWrites(table, {}, () => post(owner.client, body));
       expect([name, result.status, result.json]).toEqual([name, 500, SERVER_ERROR]);
       await stack.waitFor(() => routeErrors() > errors, { what: "the route error log" });
       expect([name, await state()]).toEqual([name, before]);
       if (name === "fail-rows") {
         await stack.waitFor(() => alarmsFor(ROUTE).length > 0, { what: "the route error alarm" });
-        expect(alarmsFor(ROUTE).map((alarm) => alarm.description)).toEqual(["**Error:** conformance: refused"]);
+        expect(alarmsFor(ROUTE).map((alarm) => alarm.description)).toEqual([`**Error:** ${WRITE_REFUSED}`]);
       }
     }
 
@@ -471,14 +473,4 @@ describe("a write that fails", () => {
     expect(alarmsFor(ROUTE)).toHaveLength(1);
   });
 
-  test("but touches no row is not noticed: the mappings stay as they were and the rest is stored", async () => {
-    const { owner, body, state, before } = await scene("skip-mappings");
-    const result = await withWritesBroken(stack, "accounts", { event: "UPDATE", mode: "skip" }, () => post(owner.client, body));
-    expect(result.json).toEqual(success({ written: 2, alreadyImported: 0 }));
-    const after = await state();
-    expect(after.mappings).toEqual(before.mappings);
-    expect(after.rows).toHaveLength(2);
-    expect(after.snapshot).toBe(true);
-    expect(after.holding).toMatchObject({ quantity: 20, cost_basis: 1000, institution_price: 50, institution_value: 1000 });
-  });
 });

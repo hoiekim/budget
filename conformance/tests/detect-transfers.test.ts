@@ -6,7 +6,7 @@
  * find, restarts the server and reads what the job stored and logged.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { createUser, startStack, type ApiClient, type Stack } from "../harness";
+import { createUser, distinctFrom, startStack, type ApiClient, type Stack } from "../harness";
 import {
   loggedContexts,
   localDay,
@@ -15,7 +15,6 @@ import {
   seedTransaction,
   shareData,
   stored,
-  withWritesFailing,
   type SeedTransaction,
 } from "../harness/seed/transfers";
 
@@ -34,8 +33,7 @@ const start = async (): Promise<Stack> => {
 };
 
 /** How many users a run covers: every live one, the boot-time `admin` and `demo` included. */
-const liveUsers = async (stack: Stack): Promise<number> =>
-  Number((await stack.db.one<{ n: string }>("SELECT count(*)::text AS n FROM users WHERE is_deleted IS NOT TRUE"))!.n);
+const liveUsers = async (stack: Stack): Promise<number> => stack.db.count("users", { is_deleted: distinctFrom(true) });
 
 /** Restarts the server and answers where the log entries its run wrote start. */
 const runDetection = async (stack: Stack): Promise<number> => {
@@ -194,7 +192,7 @@ describe("transfer detection", () => {
     // A live pair whose transaction was deleted is cleaned up first, freeing the other side.
     const [m, n, o] = [await t("m", "chk", 50, -50), await t("n", "sav", -50, -50), await t("o", "sav2", -50, -51)];
     await seedPair(stack, alice.id, m, n);
-    await stack.db.query("UPDATE transactions SET is_deleted = TRUE WHERE transaction_id = $1", [n]);
+    await stack.db.update("transactions", { transaction_id: n }, { is_deleted: true });
     // Someone else's row for the same pair blocks nothing in the query, so the insert fails on the unique pair.
     const [p, q] = [await t("p", "chk", 60, -60), await t("q", "sav", -60, -60)];
     await seedPair(stack, stranger.id, p, q, { status: "rejected" });
@@ -272,24 +270,26 @@ describe("transfer detection", () => {
     const capped = await owner(stack, "capped", ["chk", "sav"]);
     const under = await owner(stack, "under", ["chk", "sav"]);
     // 20 credits by 25 debits on one day: exactly 500 candidates. 1 by 499: one short.
-    await stack.db.query(
-      `INSERT INTO transactions (transaction_id, user_id, account_id, amount, date, name)
-       SELECT 'capped-c' || lpad(i::text, 3, '0'), $1::uuid, 'capped-sav', -75, $2::date, 'credit' FROM generate_series(1, 20) i
-       UNION ALL
-       SELECT 'capped-d' || lpad(i::text, 3, '0'), $1::uuid, 'capped-chk', 75, $2::date, 'debit' FROM generate_series(1, 25) i
-       UNION ALL
-       SELECT 'under-c001', $3::uuid, 'under-sav', -75, $2::date, 'credit'
-       UNION ALL
-       SELECT 'under-d' || lpad(i::text, 3, '0'), $3::uuid, 'under-chk', 75, $2::date, 'debit' FROM generate_series(1, 499) i`,
-      [capped.id, localDay(-3), under.id],
-    );
+    const date = localDay(-3);
+    const many = (n: number, user_id: string, prefix: string, account_id: string, amount: number, name: string) =>
+      Array.from({ length: n }, (_, i) => ({ transaction_id: `${prefix}${String(i + 1).padStart(3, "0")}`, user_id, account_id, amount, date, name }));
+    await stack.db.insertMany("transactions", [
+      ...many(20, capped.id, "capped-c", "capped-sav", -75, "credit"),
+      ...many(25, capped.id, "capped-d", "capped-chk", 75, "debit"),
+      ...many(1, under.id, "under-c", "under-sav", -75, "credit"),
+      ...many(499, under.id, "under-d", "under-chk", 75, "debit"),
+    ]);
 
     const from = await runDetection(stack);
     expect(loggedContexts(stack, "Transfer-detection candidate cap reached", from)).toEqual([{ userId: capped.id, members: 1, limit: 500 }]);
-    expect(loggedContexts(stack, "Suggested transfer pairs for user", from)).toEqual([
-      { userId: capped.id, members: 1, suggested: 20, candidatesConsidered: 500 },
-      { userId: under.id, members: 1, suggested: 1, candidatesConsidered: 499 },
-    ]);
+    // The job takes the users in the order the database lists them, which is not the order they were made in.
+    const byUser = (a: Record<string, unknown>, b: Record<string, unknown>) => String(a.userId).localeCompare(String(b.userId));
+    expect(loggedContexts(stack, "Suggested transfer pairs for user", from).sort(byUser)).toEqual(
+      [
+        { userId: capped.id, members: 1, suggested: 20, candidatesConsidered: 500 },
+        { userId: under.id, members: 1, suggested: 1, candidatesConsidered: 499 },
+      ].sort(byUser),
+    );
     const pairs = await pairsAmong(stack, "capped-");
     expect(pairs).toHaveLength(20);
     expect(new Set(pairs.flatMap((pair) => [pair.transaction_id_a, pair.transaction_id_b])).size).toBe(40);
@@ -304,16 +304,16 @@ describe("transfer detection", () => {
     // The victim's stale pair makes the run's first write, the cleanup, fail.
     const [a, b] = [await victim.tx("a", "chk", 10, -10), await victim.tx("b", "sav", -10, -10)];
     await seedPair(stack, victim.id, a, b);
-    await stack.db.query("UPDATE transactions SET is_deleted = TRUE WHERE transaction_id = $1", [b]);
+    await stack.db.update("transactions", { transaction_id: b }, { is_deleted: true });
     await victim.tx("c", "chk", 20, -20);
     await victim.tx("d", "sav", -20, -20);
     const [e, f] = [await fine.tx("e", "chk", 30, -30), await fine.tx("f", "sav", -30, -30)];
     // A deleted user is not run at all.
     await deleted.tx("g", "chk", 40, -40);
     await deleted.tx("h", "sav", -40, -40);
-    await stack.db.query("UPDATE users SET is_deleted = TRUE WHERE user_id = $1", [deleted.id]);
+    await stack.db.update("users", { user_id: deleted.id }, { is_deleted: true });
 
-    const from = await withWritesFailing(stack, "transaction_pairs", "UPDATE", `OLD.user_id = '${victim.id}'`, () => runDetection(stack));
+    const from = await stack.db.refuseWrites("transaction_pairs", { user_id: victim.id }, () => runDetection(stack));
     expect(loggedContexts(stack, "Transfer detection failed for user", from)).toEqual([{ userId: victim.id }]);
     expect(await pairsAmong(stack, "victim-")).toEqual([suggested(victim.id, a, b)]);
     expect(await pairsAmong(stack, "fine-")).toEqual([suggested(fine.id, e, f)]);
