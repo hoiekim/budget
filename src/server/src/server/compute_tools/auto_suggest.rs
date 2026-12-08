@@ -422,23 +422,31 @@ enum Target<'a> {
 }
 
 async fn process_user_suggestions(user_id: &str) -> anyhow::Result<u64> {
+    let transactions = fetch_unlabeled(user_id).await?;
+    let splits = fetch_unlabeled_splits(user_id).await?;
+    if transactions.is_empty() && splits.is_empty() {
+        return Ok(0);
+    }
+    // Read once for all the targets: a suggestion's confidence stays under 1,
+    // so the labels this run applies never join the confirmed history.
+    let history = pool().query(confirmed_history(user_id)?).await?.rows;
     let mut suggested: u64 = 0;
 
-    // One signal query per unlabeled target. The signal depends on the whole
+    // One signal per unlabeled target. The signal depends on the whole
     // feature set (two unlabeled transactions with the same merchant but
     // different amounts or channels get different signals), so a
     // per-merchant cache would predict wrongly. The 7-day window bounds the pool.
 
     // Pass 1: top-level transactions.
-    for target in fetch_unlabeled(user_id).await? {
-        if try_suggest(user_id, &target.features, Target::Transaction(&target.id)).await? {
+    for target in transactions {
+        if try_suggest(user_id, &history, &target.features, Target::Transaction(&target.id)).await? {
             suggested += 1;
         }
     }
 
     // Pass 2: split transactions.
-    for target in fetch_unlabeled_splits(user_id).await? {
-        if try_suggest(user_id, &target.features, Target::Split(&target.id)).await? {
+    for target in splits {
+        if try_suggest(user_id, &history, &target.features, Target::Split(&target.id)).await? {
             suggested += 1;
         }
     }
@@ -456,9 +464,9 @@ async fn process_user_suggestions(user_id: &str) -> anyhow::Result<u64> {
 /// The fallback runs whenever the identity tier yields no applicable
 /// suggestion (no signal, or a signal that fails a gate), so anything the
 /// standard tier suggests on its own, the engine still suggests.
-async fn try_suggest(user_id: &str, features: &TargetFeatures, target: Target<'_>) -> anyhow::Result<bool> {
+async fn try_suggest(user_id: &str, history: &[Obj], features: &TargetFeatures, target: Target<'_>) -> anyhow::Result<bool> {
     for threshold in [IDENTITY_SCORE_THRESHOLD, ROW_SCORE_THRESHOLD] {
-        let Some(signal) = get_feature_signal(user_id, features, threshold).await? else { continue };
+        let Some(signal) = get_feature_signal(user_id, history, features, threshold).await? else { continue };
         let Some(capped_confidence) = evaluate_signal(&signal) else { continue };
         match target {
             Target::Transaction(id) => apply_label(id, user_id, &signal, capped_confidence).await?,
@@ -837,18 +845,18 @@ fn winning_category<'a>(
 /// from one formula.
 ///
 /// Postgres answered this as one statement over two CTEs. Without
-/// `similarity()` in the database, it is three reads, each depending on the
-/// one before (the history, the winner's budget, the winner's rejections),
-/// and the scores are computed on what they read. The reads are three
-/// moments rather than one.
+/// `similarity()` in the database, the scores are computed here: on
+/// `history`, the user's `confirmed_history`, which the caller reads once
+/// for all its targets, then on the winner's rejections, read after its
+/// budget. The reads are moments apart rather than one.
 async fn get_feature_signal(
     user_id: &str,
+    history: &[Obj],
     f: &TargetFeatures,
     row_score_threshold: i64,
 ) -> anyhow::Result<Option<FeatureSignal>> {
     let mut scorer = Scorer::new(f)?;
-    let history = pool().query(confirmed_history(user_id)?).await?.rows;
-    let Some(winner) = winning_category(&history, &mut scorer, row_score_threshold) else {
+    let Some(winner) = winning_category(history, &mut scorer, row_score_threshold) else {
         return Ok(None);
     };
     // Confirmed rows without a category join no category.
@@ -894,6 +902,12 @@ mod tests {
     /// `Math.round(value * 100) / 100`, to compare confidences.
     fn cents(value: f64) -> f64 {
         math_round(value * 100.0) / 100.0
+    }
+
+    /// `get_feature_signal` on the user's history as `process_user_suggestions` reads it.
+    async fn signal_of(user_id: &str, f: &TargetFeatures, row_score_threshold: i64) -> Option<FeatureSignal> {
+        let history = pool().query(confirmed_history(user_id).unwrap()).await.unwrap().rows;
+        get_feature_signal(user_id, &history, f, row_score_threshold).await.unwrap()
     }
 
     /// The default target of these tests: merchant "Coffee Shop",
@@ -1457,34 +1471,30 @@ mod tests {
                 })
             };
             assert_eq!(
-                get_feature_signal(&ann.user_id, &target, 19).await.unwrap(),
+                signal_of(&ann.user_id, &target, 19).await,
                 expected("coffee", 328.0, 2.0, 105.0)
             );
             assert_eq!(
-                get_feature_signal(&ann.user_id, &target, 15).await.unwrap(),
+                signal_of(&ann.user_id, &target, 15).await,
                 expected("coffee", 328.0, 2.0, 105.0)
             );
             // No rejection scores over 165.
             assert_eq!(
-                get_feature_signal(&ann.user_id, &target, 165)
-                    .await
-                    .unwrap(),
+                signal_of(&ann.user_id, &target, 165).await,
                 expected("coffee", 168.0, 1.0, 0.0)
             );
             assert_eq!(
-                get_feature_signal(&ann.user_id, &target, 400)
-                    .await
-                    .unwrap(),
+                signal_of(&ann.user_id, &target, 400).await,
                 None
             );
             // Each user's history is their own, and so are their rejections:
             // Bob's one confirmed row decides for Bob. Cy has no history.
             assert_eq!(
-                get_feature_signal(&bob.user_id, &target, 19).await.unwrap(),
+                signal_of(&bob.user_id, &target, 19).await,
                 expected("treats", 168.0, 1.0, 0.0)
             );
             assert_eq!(
-                get_feature_signal(&cy.user_id, &target, 19).await.unwrap(),
+                signal_of(&cy.user_id, &target, 19).await,
                 None
             );
 
@@ -1514,7 +1524,7 @@ mod tests {
                 (Some(categories["fuel"].as_str()), 101)
             );
             assert_eq!(
-                get_feature_signal(&ann.user_id, &petrol, 19).await.unwrap(),
+                signal_of(&ann.user_id, &petrol, 19).await,
                 None
             );
         })

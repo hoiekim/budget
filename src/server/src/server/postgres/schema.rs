@@ -563,7 +563,7 @@ mod tests {
     /// A database of its own, made by an older schema: `users` without
     /// `token`, without its lower-case email index, holding two addresses
     /// that differ only in case.
-    async fn older_database() -> Option<hoie::Client> {
+    async fn older_database() -> Option<(String, hoie::Client)> {
         let url = test_database::new_database_url().await?;
         let db = hoie::Client::connect_url(&url).await.unwrap();
         let mut users = table_def(&user::TABLE);
@@ -584,13 +584,13 @@ mod tests {
             .await
             .unwrap();
         }
-        Some(db)
+        Some((url, db))
     }
 
     #[test]
     fn rows_sharing_a_key_stop_the_migration_until_they_are_changed() {
         test_database::run(async {
-            let Some(db) = older_database().await else {
+            let Some((url, db)) = older_database().await else {
                 return;
             };
             let error = migrate_on(&db).await.unwrap_err().to_string();
@@ -618,6 +618,7 @@ mod tests {
             assert_eq!(migration.added.len(), 2 + tables().len() - 1);
             assert_eq!(migration.warnings, ["Check users_token_length is not in the database: one cannot be added to an existing table"]);
             assert!(migrate_on(&db).await.unwrap().added.is_empty());
+            test_database::drop_database(&url).await;
         })
     }
 
@@ -654,6 +655,7 @@ mod tests {
                 migration.warnings,
                 ["Extra column in database: users.legacy (not in schema)"]
             );
+            test_database::drop_database(&url).await;
         })
     }
 

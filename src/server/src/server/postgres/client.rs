@@ -746,10 +746,18 @@ pub(crate) mod test_database {
 
     use std::future::Future;
     use std::sync::LazyLock;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use tokio::sync::OnceCell;
 
     static READY: OnceCell<bool> = OnceCell::const_new();
+
+    /// The test databases' names: the prefix, then the second they were made.
+    const PREFIX: &str = "budget_test_";
+
+    /// A run can't drop the database its pool holds until the process ends,
+    /// so a later run drops the test databases older than this.
+    const LEFT_BEHIND_AFTER: Duration = Duration::from_secs(60 * 60);
 
     /// The pool's connections run on the runtime that opened them: every
     /// database test runs on this one, `#[test] fn t() { run(async { … }) }`,
@@ -775,11 +783,8 @@ pub(crate) mod test_database {
         let admin = hoie_database_client::Client::connect_url(&admin_url)
             .await
             .expect("TEST_DATABASE_URL connects");
-        let name = format!(
-            "budget_test_{}_{}",
-            std::process::id(),
-            uuid::Uuid::new_v4().simple()
-        );
+        drop_left_behind(&admin).await;
+        let name = format!("{PREFIX}{}_{}", now().as_secs(), uuid::Uuid::new_v4().simple());
         admin
             .admin()
             .create_database(&name, "test")
@@ -791,6 +796,30 @@ pub(crate) mod test_database {
             .unwrap_or(&admin_url);
         let base = base.split('?').next().unwrap_or(base);
         Some(format!("database://{name}:test@{base}?pool=8"))
+    }
+
+    /// Drops a database [`new_database_url`] made, when its test is done with it.
+    pub async fn drop_database(url: &str) {
+        let admin_url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL made the database");
+        let admin = hoie_database_client::Client::connect_url(&admin_url).await.expect("TEST_DATABASE_URL connects");
+        let name = url.trim_start_matches("database://").split(':').next().unwrap_or_default();
+        admin.admin().drop_database_if_exists(name).await.expect("drops the test database");
+    }
+
+    fn now() -> Duration {
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
+    }
+
+    /// Drops the test databases earlier runs left behind.
+    async fn drop_left_behind(admin: &hoie_database_client::Client) {
+        let names = admin.admin().list_databases().await.expect("lists the test server's databases");
+        let cutoff = now().saturating_sub(LEFT_BEHIND_AFTER).as_secs();
+        for name in names {
+            let made = name.strip_prefix(PREFIX).and_then(|rest| rest.split('_').next()).and_then(|secs| secs.parse::<u64>().ok());
+            if made.is_some_and(|made| made < cutoff) {
+                let _ = admin.admin().drop_database_if_exists(&name).await;
+            }
+        }
     }
 
     /// Whether the pool points at a fresh database whose schema is up to date.

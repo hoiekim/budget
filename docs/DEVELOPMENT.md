@@ -46,8 +46,12 @@ bun run test:conformance       # the HTTP suite against it (needs hoie-database)
 The tests that need a database read `TEST_DATABASE_URL`, and the
 conformance suite `CONFORMANCE_DATABASE_URL`: the administrator's URL of a
 hoie-database server they may make databases in (CI uses
-`database://:admin@localhost:5454`). Each makes databases of its own and
-drops them. Without `TEST_DATABASE_URL`, `cargo test` skips those tests.
+`database://:admin@localhost:5454`). Each makes databases of its own. The
+conformance suite and the copy test drop theirs when they finish. `cargo
+test` drops a database a test made for itself, but not the one its tests
+share, which its pool holds until the process ends: a later run drops those
+once they're an hour old (they're named `budget_test_<seconds>_…`). Without
+`TEST_DATABASE_URL`, `cargo test` skips those tests.
 
 See `src/server/README.md` for its conventions and `conformance/README.md`
 for the suite.
