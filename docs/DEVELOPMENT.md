@@ -67,6 +67,23 @@ bun run build-client   # Client only (Vite, outputs to build/client/)
    body of each answer; give each upstream call it makes its service's rules
    in that service's fake (`conformance/harness/upstreams/`)
 
+### Adding or Updating a Dependency
+
+`bun.lock` pins every JavaScript package to an exact version, and CI and the
+Docker build install from it with `bun install --frozen-lockfile`. Change a
+dependency through Bun, which updates both files, then commit `package.json`
+and `bun.lock` together:
+
+```bash
+bun add --dev <package>@<range>   # add one, or change its range
+bun update <package>              # move it to the newest version its range allows
+bun remove <package>
+```
+
+Every package is a dev dependency. The server is Rust, and Vite bundles what
+the client uses into `build/client`, so nothing installs or loads these
+packages at run time.
+
 ### Adding a New Component
 
 1. Create folder in `src/client/components/`
