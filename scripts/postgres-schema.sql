@@ -3,6 +3,9 @@
 -- Delete with the script, once every deployment has moved to hoie-database.
 
 
+-- The function below reads a table made after it, as pg_dump orders them.
+SET check_function_bodies = false;
+
 CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
 
 COMMENT ON EXTENSION pg_trgm IS 'text similarity measurement and index searching based on trigrams';
