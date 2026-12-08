@@ -172,22 +172,29 @@ jobs:
             sleep 1
           done
           echo "The image is not healthy: $status"
-          # The output of the health check's last runs.
-          docker inspect --format '{{json .State.Health}}' budget
-          docker logs budget
           exit 1
       # From the runner, through the published port.
       - name: Fetch the health route
         run: curl --fail --silent --show-error --max-time 10 http://127.0.0.1:3005/api/health
-      # `docker stop` sends SIGTERM, then SIGKILL after --time seconds. The
+      # `docker stop` sends SIGTERM, then SIGKILL after --timeout seconds. The
       # server waits up to 10 seconds for requests still running
       # (src/server/src/start.rs), so 30 leaves it room to exit 0 on its own.
       - name: Stop the image
         run: |
-          docker stop --time 30 budget
+          docker stop --timeout 30 budget
           code=$(docker inspect --format '{{.State.ExitCode}}' budget)
           if [ "$code" != 0 ]; then
             echo "The server exited $code on SIGTERM"
-            docker logs budget
             exit 1
           fi
+      # Whichever step failed: the container's state, which holds its health
+      # check's last runs and its exit code, then its log.
+      - name: Show the container's state and log
+        if: failure()
+        run: |
+          if ! docker container inspect budget > /dev/null 2>&1; then
+            echo "No container was started."
+            exit 0
+          fi
+          docker container inspect --format '{{json .State}}' budget
+          docker logs budget
