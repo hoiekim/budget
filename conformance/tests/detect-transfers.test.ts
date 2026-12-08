@@ -253,8 +253,10 @@ describe("transfer detection", () => {
     ]);
     expect(await pairsAmong(stack, "x-")).toEqual([suggested(bob.id, emoji.transaction_id, fullwidth.transaction_id)]);
     expect(await pairsAmong(stack, "carol-in2")).toEqual([]);
+    // The job goes through users in key order: the group runs under whichever member comes first.
+    const [first] = [alice.id, bob.id].sort();
     expect(loggedContexts(stack, "Suggested transfer pairs for user", from)).toEqual([
-      { userId: alice.id, members: 2, suggested: 3, candidatesConsidered: 3 },
+      { userId: first, members: 2, suggested: 3, candidatesConsidered: 3 },
     ]);
     for (const member of [alice, bob]) {
       const listed = await (await member.login()).get<unknown[]>("/transfers");
