@@ -27,32 +27,17 @@ async fn get_link_token(ctx: &mut Ctx) -> HandlerResult {
         let Some(item) = get_item(&user, &item_id).await? else {
             return Ok(ApiResponse::failed("Item not found.").into());
         };
-        access_token = item
-            .get("access_token")
-            .and_then(|token| token.as_str())
-            .map(str::to_string);
+        access_token = item.get("access_token").and_then(|token| token.as_str()).map(str::to_string);
     }
 
     if !plaid::is_plaid_configured() {
-        return Ok(
-            ApiResponse::failed("Plaid integration is not configured on this server.").into(),
-        );
+        return Ok(ApiResponse::failed("Plaid integration is not configured on this server.").into());
     }
 
-    let response = match plaid::get_link_token(
-        &user,
-        access_token.as_deref(),
-        Some(plaid::PLAID_FOREGROUND_WAIT_MS),
-    )
-    .await
-    {
+    let response = match plaid::get_link_token(&user, access_token.as_deref(), Some(plaid::PLAID_FOREGROUND_WAIT_MS)).await {
         Ok(response) => response,
         Err(error) if plaid::is_queue_wait_timeout(&error) => {
-            logger::warn(
-                "Plaid link token request shed by the shared gate",
-                Some(&crate::ctx! { "userId": user.user_id }),
-                None,
-            );
+            logger::warn("Plaid link token request shed by the shared gate", Some(&crate::ctx! { "userId": user.user_id }), None);
             ctx.status = 503;
             return Ok(ApiResponse::failed(plaid::PLAID_BUSY_MESSAGE).into());
         }

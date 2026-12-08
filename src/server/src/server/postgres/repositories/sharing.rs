@@ -12,13 +12,11 @@ use serde_json::json;
 
 use crate::common::constants::DEMO_USERNAME;
 use crate::filters;
-use crate::js::{truthy_opt, JsDate, Json, Obj};
+use crate::js::{truthy_opt, Json, JsDate, Obj};
 use crate::server::postgres::client::{or_pool, pool, with_transaction, Executor};
 use crate::server::postgres::database::{live_in, shared_with_expr, sharing_ids, SearchFilters};
 use crate::server::postgres::models::base::{str_of, value_of};
-use crate::server::postgres::models::sharing::{
-    EMAIL_INVITATIONS_TABLE, INVITATIONS_TABLE, MEMBERS_TABLE,
-};
+use crate::server::postgres::models::sharing::{EMAIL_INVITATIONS_TABLE, INVITATIONS_TABLE, MEMBERS_TABLE};
 use crate::server::postgres::models::user::{self, MaskedUser};
 use crate::server::postgres::models::{transaction, transaction_pair, Table};
 use crate::server::validation::js_trim;
@@ -64,7 +62,8 @@ pub struct SharingInvitation {
 
 impl SharingInvitation {
     pub fn to_json(&self) -> Json {
-        let mut invitation = json!({ "invitation_id": self.invitation_id, "inviter": self.inviter.to_json(), "invitee": self.invitee.to_json() });
+        let mut invitation =
+            json!({ "invitation_id": self.invitation_id, "inviter": self.inviter.to_json(), "invitee": self.invitee.to_json() });
         if let (Some(expires_at), Json::Object(fields)) = (&self.expires_at, &mut invitation) {
             fields.insert("expires_at".into(), expires_at.clone());
         }
@@ -75,10 +74,7 @@ impl SharingInvitation {
 const DEMO_REFUSAL: &str = "The demo account can't share data.";
 
 fn masked(row: &Obj, user_id: &str, username: &str) -> MaskedUser {
-    MaskedUser {
-        user_id: str_of(row, user_id).to_string(),
-        username: str_of(row, username).to_string(),
-    }
+    MaskedUser { user_id: str_of(row, user_id).to_string(), username: str_of(row, username).to_string() }
 }
 
 fn to_invitation(row: &Obj) -> SharingInvitation {
@@ -334,17 +330,8 @@ pub async fn get_sharing(user: &MaskedUser) -> anyhow::Result<Json> {
 
 /// What [`get_sharing`] answers, from its three reads: invitations to users
 /// first, then invitations to addresses.
-fn to_sharing(
-    reader: &MaskedUser,
-    members: &[Obj],
-    invitations: &[Obj],
-    email_invitations: &[Obj],
-) -> Json {
-    let invitations = invitations.iter().map(to_invitation).chain(
-        email_invitations
-            .iter()
-            .map(|row| to_email_invitation(reader, row)),
-    );
+fn to_sharing(reader: &MaskedUser, members: &[Obj], invitations: &[Obj], email_invitations: &[Obj]) -> Json {
+    let invitations = invitations.iter().map(to_invitation).chain(email_invitations.iter().map(|row| to_email_invitation(reader, row)));
     json!({
         "members": members.iter().map(|row| masked(row, "user_id", "username").to_json()).collect::<Vec<_>>(),
         "invitations": invitations.map(|invitation| invitation.to_json()).collect::<Vec<_>>(),
@@ -381,18 +368,12 @@ pub async fn get_row_owner(
 
 /// Invites the user `username` names to share data. Inviting someone twice
 /// answers with the invitation that is already open.
-pub async fn invite_to_share(
-    user: &MaskedUser,
-    username: &str,
-) -> anyhow::Result<SharingOutcome<SharingInvitation>> {
+pub async fn invite_to_share(user: &MaskedUser, username: &str) -> anyhow::Result<SharingOutcome<SharingInvitation>> {
     let refuse = |message: String| Ok(SharingOutcome::Refused(message));
     if user.username == DEMO_USERNAME || username == DEMO_USERNAME {
         return refuse(DEMO_REFUSAL.to_string());
     }
-    let Some(invitee) = user::TABLE
-        .query_one(filters! { "username" => username })
-        .await?
-    else {
+    let Some(invitee) = user::TABLE.query_one(filters! { "username" => username }).await? else {
         return refuse("No user has that username.".to_string());
     };
     let invitee = user::to_masked_user(&invitee);
@@ -409,18 +390,13 @@ pub async fn invite_to_share(
         .query_one(filters! { "inviter_user_id" => invitee.user_id.as_str(), "invitee_user_id" => user.user_id.as_str() })
         .await?;
     if crossing.is_some() {
-        return refuse(format!(
-            "{} already invited you. Accept that invitation.",
-            invitee.username
-        ));
+        return refuse(format!("{} already invited you. Accept that invitation.", invitee.username));
     }
 
     let mut data = Obj::new();
     data.insert("inviter_user_id".into(), json!(user.user_id));
     data.insert("invitee_user_id".into(), json!(invitee.user_id));
-    INVITATIONS_TABLE
-        .insert(&data, Some(&["invitation_id"]), true)
-        .await?;
+    INVITATIONS_TABLE.insert(&data, Some(&["invitation_id"]), true).await?;
     let invitations = INVITATIONS_TABLE
         .query(
             filters! { "inviter_user_id" => user.user_id.as_str(), "invitee_user_id" => invitee.user_id.as_str() },
@@ -458,10 +434,7 @@ pub struct EmailInvitationSent {
 /// answers alike whether anyone has the address yet, in what it says and in
 /// the statements it runs, so it can't be used to learn who has an account.
 /// Inviting an address again keeps the invitation and restarts its time.
-pub async fn invite_by_email(
-    user: &MaskedUser,
-    email: &str,
-) -> anyhow::Result<SharingOutcome<EmailInvitationSent>> {
+pub async fn invite_by_email(user: &MaskedUser, email: &str) -> anyhow::Result<SharingOutcome<EmailInvitationSent>> {
     if user.username == DEMO_USERNAME {
         return Ok(SharingOutcome::Refused(DEMO_REFUSAL.to_string()));
     }
@@ -472,31 +445,22 @@ pub async fn invite_by_email(
         limit: Some(1),
         ..Default::default()
     };
-    let (holders, group_ids) = futures::join!(
-        user::TABLE.query(Vec::new(), holder_lookup, None),
-        get_sharing_user_ids(&user.user_id, None)
-    );
+    let (holders, group_ids) =
+        futures::join!(user::TABLE.query(Vec::new(), holder_lookup, None), get_sharing_user_ids(&user.user_id, None));
     let (holders, group_ids) = (holders?, group_ids?);
     let holder = holders.first().map(user::to_masked_user);
     if let Some(holder) = &holder {
         if holder.user_id == user.user_id {
-            return Ok(SharingOutcome::Refused(
-                "You can't invite yourself.".to_string(),
-            ));
+            return Ok(SharingOutcome::Refused("You can't invite yourself.".to_string()));
         }
         if group_ids.contains(&holder.user_id) {
-            return Ok(SharingOutcome::Refused(format!(
-                "You already share data with {}.",
-                holder.username
-            )));
+            return Ok(SharingOutcome::Refused(format!("You already share data with {}.", holder.username)));
         }
     }
 
     let (user, invitee_user_id) = (user.clone(), holder.map(|holder| holder.user_id));
     with_transaction(move |client| {
-        Box::pin(async move {
-            send_email_invitation(client, &user, &invitee_email, invitee_user_id).await
-        })
+        Box::pin(async move { send_email_invitation(client, &user, &invitee_email, invitee_user_id).await })
     })
     .await
 }
@@ -512,16 +476,9 @@ async fn send_email_invitation(
     invitee_user_id: Option<String>,
 ) -> anyhow::Result<SharingOutcome<EmailInvitationSent>> {
     let sent = EMAIL_INVITATIONS_TABLE
-        .query(
-            filters! { "inviter_user_id" => user.user_id.as_str() },
-            SearchFilters::default(),
-            Some(client),
-        )
+        .query(filters! { "inviter_user_id" => user.user_id.as_str() }, SearchFilters::default(), Some(client))
         .await?;
-    let others = sent
-        .iter()
-        .filter(|invitation| value_of(invitation, "invitee_email") != json!(invitee_email))
-        .count();
+    let others = sent.iter().filter(|invitation| value_of(invitation, "invitee_email") != json!(invitee_email)).count();
     if others >= EMAIL_INVITATIONS_PER_USER {
         return Ok(SharingOutcome::Refused(format!(
             "You have {EMAIL_INVITATIONS_PER_USER} invitations sent to email addresses. Withdraw one before sending another."
@@ -534,12 +491,7 @@ async fn send_email_invitation(
     data.insert("invitee_email".into(), json!(invitee_email));
     data.insert("expires_at".into(), expires_at);
     let row = EMAIL_INVITATIONS_TABLE
-        .upsert(
-            &data,
-            Some(&["expires_at"]),
-            Some(client),
-            Some(&["inviter_user_id", "invitee_email"]),
-        )
+        .upsert(&data, Some(&["expires_at"]), Some(client), Some(&["inviter_user_id", "invitee_email"]))
         .await?;
     // A conflict updates the row, so the statement always answers one.
     let invitation = EMAIL_INVITATIONS_TABLE.validate(row.unwrap_or_default())?;
@@ -678,10 +630,7 @@ fn settled_email_invitations(members: &[Json]) -> anyhow::Result<Delete> {
 /// inviter's sharing group, which is created when the inviter shared with
 /// nobody yet. From then on every member reads and writes every other
 /// member's data. Answers who the change reaches: everyone now in the group.
-pub async fn accept_sharing_invitation(
-    user: &MaskedUser,
-    invitation_id: &str,
-) -> anyhow::Result<SharingOutcome<Vec<String>>> {
+pub async fn accept_sharing_invitation(user: &MaskedUser, invitation_id: &str) -> anyhow::Result<SharingOutcome<Vec<String>>> {
     if user.username == DEMO_USERNAME {
         return Ok(SharingOutcome::Refused(DEMO_REFUSAL.to_string()));
     }
@@ -702,10 +651,7 @@ pub async fn accept_sharing_invitation(
                 .query(
                     Vec::new(),
                     SearchFilters {
-                        in_filters: vec![(
-                            "user_id".to_string(),
-                            vec![json!(user.user_id), json!(inviter_user_id)],
-                        )],
+                        in_filters: vec![("user_id".to_string(), vec![json!(user.user_id), json!(inviter_user_id)])],
                         ..Default::default()
                     },
                     Some(client),
@@ -713,36 +659,20 @@ pub async fn accept_sharing_invitation(
                 .await?;
             let group_of: HashMap<String, String> = memberships
                 .iter()
-                .map(|member| {
-                    (
-                        str_of(member, "user_id").to_string(),
-                        str_of(member, "group_id").to_string(),
-                    )
-                })
+                .map(|member| (str_of(member, "user_id").to_string(), str_of(member, "group_id").to_string()))
                 .collect();
             if group_of.contains_key(&user.user_id) {
-                return Ok(SharingOutcome::Refused(
-                    "Stop sharing with your current group before joining another.".to_string(),
-                ));
+                return Ok(SharingOutcome::Refused("Stop sharing with your current group before joining another.".to_string()));
             }
 
-            let group_id = group_of
-                .get(&inviter_user_id)
-                .cloned()
-                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+            let group_id = group_of.get(&inviter_user_id).cloned().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
             let member = |user_id: &str| -> Obj {
                 let mut row = Obj::new();
                 row.insert("user_id".into(), json!(user_id));
                 row.insert("group_id".into(), json!(group_id));
                 row
             };
-            MEMBERS_TABLE
-                .upsert_many(
-                    &[member(&inviter_user_id), member(&user.user_id)],
-                    Some(&[]),
-                    Some(client),
-                )
-                .await?;
+            MEMBERS_TABLE.upsert_many(&[member(&inviter_user_id), member(&user.user_id)], Some(&[]), Some(client)).await?;
 
             // The group as the transaction sees it, the two just added included.
             let members = sharing_ids(client, &user.user_id).await?;
@@ -768,10 +698,7 @@ pub async fn accept_sharing_invitation(
 /// on each side of the split is deleted the way a pair is when one of its
 /// transactions is, since neither side could see or replace it any more.
 /// Answers who the change reaches: everyone who was in the group.
-pub async fn remove_sharing_member(
-    user: &MaskedUser,
-    member_user_id: &str,
-) -> anyhow::Result<SharingOutcome<Vec<String>>> {
+pub async fn remove_sharing_member(user: &MaskedUser, member_user_id: &str) -> anyhow::Result<SharingOutcome<Vec<String>>> {
     let (user, member_user_id) = (user.clone(), member_user_id.to_string());
     with_transaction(move |client| {
         Box::pin(async move {
@@ -779,9 +706,7 @@ pub async fn remove_sharing_member(
             // No lock on the memberships: the transaction is the only writer.
             let former = get_sharing_user_ids(&user.user_id, Some(client)).await?;
             if former.len() < 2 || !former.contains(&member_user_id) {
-                return Ok(SharingOutcome::Refused(
-                    "You don't share data with that user.".to_string(),
-                ));
+                return Ok(SharingOutcome::Refused("You don't share data with that user.".to_string()));
             }
 
             let former_ids: Vec<Json> = former.iter().map(|id| json!(id)).collect();
@@ -848,10 +773,7 @@ mod tests {
     use crate::server::postgres::models::{account, UpdateArgs};
 
     fn person(name: &str) -> MaskedUser {
-        MaskedUser {
-            user_id: format!("u-{name}"),
-            username: name.to_string(),
-        }
+        MaskedUser { user_id: format!("u-{name}"), username: name.to_string() }
     }
 
     // "getSharing", what it makes of its reads.
@@ -868,14 +790,10 @@ mod tests {
     }
 
     #[test]
-    fn names_the_address_of_an_email_invitation_the_group_sent_and_the_user_reading_one_sent_to_their_address(
-    ) {
+    fn names_the_address_of_an_email_invitation_the_group_sent_and_the_user_reading_one_sent_to_their_address() {
         let (alice, bob, dave) = (person("alice"), person("bob"), person("dave"));
         let members = [obj(alice.to_json()), obj(bob.to_json())];
-        let emails = [
-            email_row("inv-sent", &bob, true),
-            email_row("inv-received", &dave, false),
-        ];
+        let emails = [email_row("inv-sent", &bob, true), email_row("inv-received", &dave, false)];
         assert_eq!(
             to_sharing(&alice, &members, &[], &emails),
             json!({
@@ -899,8 +817,7 @@ mod tests {
     }
 
     #[test]
-    fn lists_invitations_to_users_before_invitations_to_addresses_and_gives_only_these_a_lapse_time(
-    ) {
+    fn lists_invitations_to_users_before_invitations_to_addresses_and_gives_only_these_a_lapse_time() {
         let alice = person("alice");
         let to_user = obj(json!({
             "invitation_id": "inv-user",
@@ -909,17 +826,9 @@ mod tests {
             "invitee_user_id": "u-carol",
             "invitee_username": "carol",
         }));
-        let sharing = to_sharing(
-            &alice,
-            &[],
-            &[to_user],
-            &[email_row("inv-email", &alice, true)],
-        );
+        let sharing = to_sharing(&alice, &[], &[to_user], &[email_row("inv-email", &alice, true)]);
         let invitations = sharing["invitations"].as_array().unwrap();
-        assert_eq!(
-            invitations[0],
-            json!({ "invitation_id": "inv-user", "inviter": alice.to_json(), "invitee": person("carol").to_json() })
-        );
+        assert_eq!(invitations[0], json!({ "invitation_id": "inv-user", "inviter": alice.to_json(), "invitee": person("carol").to_json() }));
         assert_eq!(invitations[1]["invitation_id"], json!("inv-email"));
         // The keys keep their order, which is what the response shows.
         let keys: Vec<&String> = invitations[1].as_object().unwrap().keys().collect();
@@ -928,10 +837,7 @@ mod tests {
 
     #[test]
     fn answers_empty_lists_for_a_user_who_shares_with_nobody_and_has_no_invitation() {
-        assert_eq!(
-            to_sharing(&person("alice"), &[], &[], &[]),
-            json!({ "members": [], "invitations": [] })
-        );
+        assert_eq!(to_sharing(&person("alice"), &[], &[], &[]), json!({ "members": [], "invitations": [] }));
     }
 
     #[test]

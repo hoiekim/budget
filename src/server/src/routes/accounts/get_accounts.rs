@@ -5,9 +5,7 @@ use serde_json::json;
 use crate::js::Json;
 use crate::server::postgres::repositories::accounts::{search_accounts, SearchAccountsOptions};
 use crate::server::postgres::repositories::holdings::get_holdings;
-use crate::server::postgres::repositories::items::{
-    search_items, to_client_item, SearchItemsOptions,
-};
+use crate::server::postgres::repositories::items::{search_items, to_client_item, SearchItemsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 
 /// The connections, accounts and holdings the user can see: their own and
@@ -26,10 +24,7 @@ async fn get_accounts(ctx: &mut Ctx) -> HandlerResult {
     // the credential-free projection.
     let items: Vec<Json> = items.iter().map(to_client_item).collect();
 
-    Ok(ApiResponse::success_with(
-        json!({ "items": items, "accounts": accounts, "holdings": holdings }),
-    )
-    .into())
+    Ok(ApiResponse::success_with(json!({ "items": items, "accounts": accounts, "holdings": holdings })).into())
 }
 
 pub fn routes() -> Vec<Route> {

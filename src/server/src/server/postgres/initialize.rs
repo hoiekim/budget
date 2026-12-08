@@ -49,31 +49,16 @@ pub async fn initialize_database() -> anyhow::Result<()> {
     }
     logger::info("Schema migration check complete", None);
 
-    let password_of = |name: &str| {
-        std::env::var(name)
-            .ok()
-            .filter(|p| !p.is_empty())
-            .unwrap_or_else(|| "budget".to_string())
-    };
+    let password_of = |name: &str| std::env::var(name).ok().filter(|p| !p.is_empty()).unwrap_or_else(|| "budget".to_string());
 
     let existing_admin = search_user(None, Some("admin")).await?;
-    let created = write_user(
-        existing_admin.as_ref().map(|u| u.user_id.as_str()),
-        "admin",
-        &password_of("ADMIN_PASSWORD"),
-    )
-    .await?;
+    let created = write_user(existing_admin.as_ref().map(|u| u.user_id.as_str()), "admin", &password_of("ADMIN_PASSWORD")).await?;
     if created.is_none() {
         anyhow::bail!("Failed to create admin user");
     }
 
     let existing_demo = search_user(None, Some("demo")).await?;
-    write_user(
-        existing_demo.as_ref().map(|u| u.user_id.as_str()),
-        "demo",
-        &password_of("DEMO_PASSWORD"),
-    )
-    .await?;
+    write_user(existing_demo.as_ref().map(|u| u.user_id.as_str()), "demo", &password_of("DEMO_PASSWORD")).await?;
 
     logger::info(
         "Successfully initialized the database and set up default users",

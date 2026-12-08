@@ -26,11 +26,7 @@ pub static TABLE: Table = Table {
         Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
-    indexes: &[
-        IndexDefinition::column("user_id"),
-        IndexDefinition::column("account_id"),
-        IndexDefinition::column("security_id"),
-    ],
+    indexes: &[IndexDefinition::column("user_id"), IndexDefinition::column("account_id"), IndexDefinition::column("security_id")],
     model: "HoldingModel",
     checks: &[
         ("holding_id", Check::String),
@@ -62,10 +58,7 @@ pub fn to_json(row: &Row) -> Json {
         .opt("account_id", row.get("account_id"))
         .opt("security_id", row.get("security_id"))
         .opt("institution_price", row.get("institution_price"))
-        .opt(
-            "institution_price_as_of",
-            row.get("institution_price_as_of"),
-        )
+        .opt("institution_price_as_of", row.get("institution_price_as_of"))
         .opt("institution_value", row.get("institution_value"))
         .opt("cost_basis", row.get("cost_basis"))
         .opt("quantity", row.get("quantity"))
@@ -80,11 +73,7 @@ pub fn to_json(row: &Row) -> Json {
 pub fn from_json(h: &Obj, user_id: &str) -> QueryData {
     let holding_id = match truthy_only(h.get("holding_id")) {
         Some(holding_id) => holding_id.clone(),
-        None => Json::String(format!(
-            "{}-{}",
-            interpolate(h.get("account_id")),
-            interpolate(h.get("security_id"))
-        )),
+        None => Json::String(format!("{}-{}", interpolate(h.get("account_id")), interpolate(h.get("security_id")))),
     };
     Literal::new()
         .set("user_id", user_id)
@@ -202,9 +191,6 @@ mod tests {
             json!({ "user_id": "user-1", "holding_id": "acc-1-undefined", "account_id": "acc-1", "raw": { "holding_id": "", "account_id": "acc-1" } }),
         );
         let null_security = obj(json!({ "account_id": "acc-1", "security_id": null }));
-        assert_eq!(
-            from_json(&null_security, "user-1")["holding_id"],
-            json!("acc-1-null")
-        );
+        assert_eq!(from_json(&null_security, "user-1")["holding_id"], json!("acc-1-null"));
     }
 }

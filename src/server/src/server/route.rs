@@ -26,35 +26,19 @@ pub struct ApiResponse {
 
 impl ApiResponse {
     pub fn success() -> Self {
-        ApiResponse {
-            status: "success",
-            body: None,
-            message: None,
-        }
+        ApiResponse { status: "success", body: None, message: None }
     }
 
     pub fn success_with(body: Json) -> Self {
-        ApiResponse {
-            status: "success",
-            body: Some(body),
-            message: None,
-        }
+        ApiResponse { status: "success", body: Some(body), message: None }
     }
 
     pub fn failed(message: impl Into<String>) -> Self {
-        ApiResponse {
-            status: "failed",
-            body: None,
-            message: Some(message.into()),
-        }
+        ApiResponse { status: "failed", body: None, message: Some(message.into()) }
     }
 
     pub fn error(message: impl Into<String>) -> Self {
-        ApiResponse {
-            status: "error",
-            body: None,
-            message: Some(message.into()),
-        }
+        ApiResponse { status: "error", body: None, message: Some(message.into()) }
     }
 
     pub fn with_body(mut self, body: Json) -> Self {
@@ -117,29 +101,16 @@ impl JsonStream {
     pub fn into_chunks(self) -> BoxStream<'static, anyhow::Result<Bytes>> {
         fn chunks(node: StreamNode) -> BoxStream<'static, anyhow::Result<Bytes>> {
             match node {
-                StreamNode::Value(value) => {
-                    futures::stream::once(async move { Ok(Bytes::from(json_stringify(&value))) })
-                        .boxed()
-                }
+                StreamNode::Value(value) => futures::stream::once(async move { Ok(Bytes::from(json_stringify(&value))) }).boxed(),
                 StreamNode::Object(members) => {
                     let mut parts: Vec<BoxStream<'static, anyhow::Result<Bytes>>> = Vec::new();
-                    parts.push(
-                        futures::stream::once(async { Ok(Bytes::from_static(b"{")) }).boxed(),
-                    );
+                    parts.push(futures::stream::once(async { Ok(Bytes::from_static(b"{")) }).boxed());
                     for (index, (key, member)) in members.into_iter().enumerate() {
-                        let prefix = format!(
-                            "{}{}:",
-                            if index == 0 { "" } else { "," },
-                            json_stringify(&json!(key))
-                        );
-                        parts.push(
-                            futures::stream::once(async move { Ok(Bytes::from(prefix)) }).boxed(),
-                        );
+                        let prefix = format!("{}{}:", if index == 0 { "" } else { "," }, json_stringify(&json!(key)));
+                        parts.push(futures::stream::once(async move { Ok(Bytes::from(prefix)) }).boxed());
                         parts.push(chunks(member));
                     }
-                    parts.push(
-                        futures::stream::once(async { Ok(Bytes::from_static(b"}")) }).boxed(),
-                    );
+                    parts.push(futures::stream::once(async { Ok(Bytes::from_static(b"}")) }).boxed());
                     futures::stream::iter(parts).flatten().boxed()
                 }
                 StreamNode::Batches(batches) => {
@@ -249,10 +220,7 @@ pub struct Request {
 impl Request {
     /// The query as a JSON object, a repeated name's values as an array.
     pub fn query_json(&self) -> Obj {
-        self.query
-            .iter()
-            .map(|(key, value)| (key.clone(), value.to_json()))
-            .collect()
+        self.query.iter().map(|(key, value)| (key.clone(), value.to_json())).collect()
     }
 }
 
@@ -278,18 +246,14 @@ impl Session {
         self.user = None;
         self.auth = None;
         self.stored = false;
-        crate::server::session::session_store()
-            .destroy(&old_id)
-            .await
+        crate::server::session::session_store().destroy(&old_id).await
     }
 
     /// Ends the session: its cookie is cleared, and its row deleted. Fails
     /// when the row could not be deleted; the cookie is cleared either way.
     pub async fn destroy(&mut self) -> anyhow::Result<()> {
         self.destroyed = true;
-        crate::server::session::session_store()
-            .destroy(&self.id)
-            .await
+        crate::server::session::session_store().destroy(&self.id).await
     }
 }
 

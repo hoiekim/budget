@@ -7,7 +7,7 @@ use serde_json::json;
 
 use crate::common::constants::{BENCHMARK_HISTORY_THROUGH, BENCHMARK_TICKER};
 use crate::common::date::{get_date_string, get_squashed_date_string};
-use crate::js::{truthy, JsDate, Json, Obj};
+use crate::js::{truthy, Json, JsDate, Obj};
 use crate::server::logger;
 use crate::server::market_data::get_latest_close_price_on_or_before_with_fallback;
 use crate::server::polygon::{self, Close, LookupOptions, PolygonErrorKind, PolygonResult};
@@ -67,21 +67,14 @@ fn text<'a>(security: &'a Json, key: &str) -> Option<&'a str> {
 }
 
 fn is_cash(security: &Json) -> bool {
-    text(security, "type") == Some("cash")
-        || text(security, "ticker_symbol")
-            .map(|t| t.starts_with("CUR:"))
-            .unwrap_or(false)
+    text(security, "type") == Some("cash") || text(security, "ticker_symbol").map(|t| t.starts_with("CUR:")).unwrap_or(false)
 }
 
 /// The benchmark's security row: the latest one with its ticker, or one
 /// written for it when there is none, so its prices sync to every user
 /// whether or not anyone holds it.
 async fn get_benchmark_security_id() -> anyhow::Result<Option<String>> {
-    let existing = search_securities(SearchSecuritiesOptions {
-        ticker_symbol: Some(BENCHMARK_TICKER.to_string()),
-        ..Default::default()
-    })
-    .await?;
+    let existing = search_securities(SearchSecuritiesOptions { ticker_symbol: Some(BENCHMARK_TICKER.to_string()), ..Default::default() }).await?;
     if let Some(security) = existing.iter().find(|security| !is_cash(security)) {
         return Ok(text(security, "security_id").map(str::to_string));
     }
@@ -121,8 +114,7 @@ fn noon_utc(trading_date: &str) -> JsDate {
 }
 
 fn iso(date: JsDate) -> anyhow::Result<String> {
-    date.to_iso_string()
-        .ok_or_else(|| anyhow::anyhow!("Invalid Date"))
+    date.to_iso_string().ok_or_else(|| anyhow::anyhow!("Invalid Date"))
 }
 
 fn security_snapshot_of(security: &Json, close: &Close) -> anyhow::Result<Obj> {
@@ -250,19 +242,12 @@ async fn get_recent_stored_close(security_id: &str, since: &str) -> anyhow::Resu
 /// the newest one dated no more than `MAX_SEED_AGE_DAYS` before `today`, or
 /// `None` when there is none.
 pub async fn get_seed_close(security_id: &str, today: JsDate) -> anyhow::Result<Option<f64>> {
-    get_recent_stored_close(
-        security_id,
-        &shift_day(&get_date_string(today), -MAX_SEED_AGE_DAYS)?,
-    )
-    .await
+    get_recent_stored_close(security_id, &shift_day(&get_date_string(today), -MAX_SEED_AGE_DAYS)?).await
 }
 
 /// [`get_seed_close`] for many securities in one query: each id that has a
 /// seed, mapped to it.
-pub async fn get_seed_closes(
-    security_ids: &[String],
-    today: JsDate,
-) -> anyhow::Result<std::collections::HashMap<String, f64>> {
+pub async fn get_seed_closes(security_ids: &[String], today: JsDate) -> anyhow::Result<std::collections::HashMap<String, f64>> {
     let mut seeds = std::collections::HashMap::new();
     if security_ids.is_empty() {
         return Ok(seeds);
@@ -346,28 +331,18 @@ async fn get_recently_refreshed(security_ids: &[Json]) -> anyhow::Result<HashSet
 /// empty, or Polygon refuses it for the plan, only the latest close is
 /// written. A failure that may pass writes nothing, so the next pass asks for
 /// the whole range again.
-async fn get_closes_to_write(
-    security: &Json,
-    benchmark: Option<&str>,
-    today: JsDate,
-) -> anyhow::Result<PolygonResult<Vec<Close>>> {
+async fn get_closes_to_write(security: &Json, benchmark: Option<&str>, today: JsDate) -> anyhow::Result<PolygonResult<Vec<Close>>> {
     let ticker = text(security, "ticker_symbol").unwrap_or("");
-    let options = LookupOptions {
-        security_type: text(security, "type").map(str::to_string),
-        ..Default::default()
-    };
+    let options = LookupOptions { security_type: text(security, "type").map(str::to_string), ..Default::default() };
     let latest = || async {
-        let fetched =
-            get_latest_close_price_on_or_before_with_fallback(ticker, today, &options).await?;
+        let fetched = get_latest_close_price_on_or_before_with_fallback(ticker, today, &options).await?;
         anyhow::Ok(fetched.map(|close| vec![close]))
     };
     let security_id = text(security, "security_id");
     if security_id != benchmark || security_id.is_none() {
         return latest().await;
     }
-    let since = get_latest_snapshot_date(security_id.unwrap_or(""))
-        .await?
-        .unwrap_or_else(|| BENCHMARK_HISTORY_THROUGH.to_string());
+    let since = get_latest_snapshot_date(security_id.unwrap_or("")).await?.unwrap_or_else(|| BENCHMARK_HISTORY_THROUGH.to_string());
     let from = shift_day(&since, 1)?;
     let to = shift_day(&get_date_string(today), -1)?;
     if from > to {
@@ -376,10 +351,7 @@ async fn get_closes_to_write(
     let range = polygon::get_daily_closes(ticker, &from, &to, &options).await;
     let settled = match &range {
         Ok(_) => true,
-        Err(failure) => matches!(
-            failure.error,
-            PolygonErrorKind::NoData | PolygonErrorKind::PlanLimit
-        ),
+        Err(failure) => matches!(failure.error, PolygonErrorKind::NoData | PolygonErrorKind::PlanLimit),
     };
     if range.is_ok() || !settled {
         return Ok(range);
@@ -401,9 +373,7 @@ async fn get_closes_to_write(
 /// a ticker that keeps pricing at zero or less is asked every hour for as
 /// long as it is held.
 /// Cash-equivalents (`type = 'cash'` or a `CUR:` ticker) are skipped.
-pub async fn refresh_active_security_snapshots_at(
-    now: JsDate,
-) -> anyhow::Result<RefreshSecuritySnapshotsResult> {
+pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result<RefreshSecuritySnapshotsResult> {
     let mut result = RefreshSecuritySnapshotsResult::default();
 
     let held = get_held_security_ids().await?;
@@ -429,22 +399,14 @@ pub async fn refresh_active_security_snapshots_at(
     // loop would gate: cash and tickerless rows are skipped before it.
     let gate_ids: Vec<Json> = securities
         .iter()
-        .filter(|s| {
-            text(s, "ticker_symbol")
-                .map(|t| !t.is_empty())
-                .unwrap_or(false)
-                && !is_cash(s)
-        })
+        .filter(|s| text(s, "ticker_symbol").map(|t| !t.is_empty()).unwrap_or(false) && !is_cash(s))
         .map(|s| s.get("security_id").cloned().unwrap_or(Json::Null))
         .collect();
     let fresh = get_recently_refreshed(&gate_ids).await?;
 
     for security in &securities {
         let security_id = text(security, "security_id").unwrap_or("").to_string();
-        if !text(security, "ticker_symbol")
-            .map(|t| !t.is_empty())
-            .unwrap_or(false)
-        {
+        if !text(security, "ticker_symbol").map(|t| !t.is_empty()).unwrap_or(false) {
             continue;
         }
         if is_cash(security) {
@@ -470,11 +432,7 @@ pub async fn refresh_active_security_snapshots_at(
             }
         };
 
-        let mut previous = match closes
-            .first()
-            .map(|close| close.trading_date.as_str())
-            .filter(|date| !date.is_empty())
-        {
+        let mut previous = match closes.first().map(|close| close.trading_date.as_str()).filter(|date| !date.is_empty()) {
             Some(_) => get_seed_close(&security_id, today).await?,
             None => None,
         };
@@ -505,16 +463,9 @@ pub async fn refresh_active_security_snapshots_at(
 
         // `upsert_snapshots` reports each row's status instead of failing;
         // a 4xx / 5xx status means the row didn't land.
-        let snapshots: Vec<Obj> = kept
-            .iter()
-            .map(|close| security_snapshot_of(security, close))
-            .collect::<anyhow::Result<_>>()?;
+        let snapshots: Vec<Obj> = kept.iter().map(|close| security_snapshot_of(security, close)).collect::<anyhow::Result<_>>()?;
         let upserted = upsert_snapshots(&snapshots).await;
-        let failed: Vec<u16> = upserted
-            .iter()
-            .filter(|r| r.status >= 400)
-            .map(|r| r.status)
-            .collect();
+        let failed: Vec<u16> = upserted.iter().filter(|r| r.status >= 400).map(|r| r.status).collect();
         if !failed.is_empty() || upserted.is_empty() {
             logger::error(
                 "refreshActiveSecuritySnapshots: upsert failed",
@@ -536,9 +487,7 @@ pub async fn refresh_active_security_snapshots_at(
 
 /// The scheduler's entry point: a run as of now, as the counts it logs.
 pub async fn refresh_active_security_snapshots() -> anyhow::Result<Obj> {
-    Ok(refresh_active_security_snapshots_at(JsDate::now())
-        .await?
-        .to_obj())
+    Ok(refresh_active_security_snapshots_at(JsDate::now()).await?.to_obj())
 }
 
 #[cfg(test)]
@@ -552,9 +501,7 @@ mod tests {
     #[test]
     fn cash_is_a_cash_type_or_a_currency_ticker() {
         assert!(is_cash(&json!({ "type": "cash", "ticker_symbol": "X" })));
-        assert!(is_cash(
-            &json!({ "type": "equity", "ticker_symbol": "CUR:USD" })
-        ));
+        assert!(is_cash(&json!({ "type": "equity", "ticker_symbol": "CUR:USD" })));
         assert!(!is_cash(&json!({ "type": "etf", "ticker_symbol": "VOO" })));
         assert!(!is_cash(&json!({ "type": null, "ticker_symbol": null })));
     }

@@ -6,10 +6,10 @@ use serde_json::json;
 
 use super::securities::search_securities_by_id;
 use crate::filters;
+use crate::server::postgres::database::shared_with;
 use crate::js::{to_js_string, truthy_opt, Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::Executor;
-use crate::server::postgres::database::shared_with;
 use crate::server::postgres::database::{
     error_result, success_result, DateRange, Filter, Filters, QueryData, SearchFilters,
     UpsertResult,
@@ -55,19 +55,13 @@ fn given(value: &Option<String>) -> bool {
 
 /// `start || end ? { column, start, end } : undefined`.
 fn date_range(column: &str, start: &Option<String>, end: &Option<String>) -> Option<DateRange> {
-    (given(start) || given(end)).then(|| DateRange {
-        column: column.to_string(),
-        start: start.clone(),
-        end: end.clone(),
-    })
+    (given(start) || given(end)).then(|| DateRange { column: column.to_string(), start: start.clone(), end: end.clone() })
 }
 
 /// The ids as an `IN` filter on `column`; no filter for an absent or empty list.
 fn in_filter(column: &str, ids: &Option<Vec<String>>) -> Vec<(String, Vec<Json>)> {
     match ids {
-        Some(ids) if !ids.is_empty() => {
-            vec![(column.to_string(), ids.iter().map(|id| json!(id)).collect())]
-        }
+        Some(ids) if !ids.is_empty() => vec![(column.to_string(), ids.iter().map(|id| json!(id)).collect())],
         _ => Vec::new(),
     }
 }
@@ -95,10 +89,7 @@ fn snapshot_reads(user: Option<&MaskedUser>, options: &SearchSnapshotsOptions) -
     let date_range = date_range("updated", &options.start_date, &options.end_date);
     let exclude_deleted = Some(!options.include_deleted);
     let user_id = user.map(shared_with);
-    let has_account_ids = options
-        .account_ids
-        .as_ref()
-        .is_some_and(|ids| !ids.is_empty());
+    let has_account_ids = options.account_ids.as_ref().is_some_and(|ids| !ids.is_empty());
 
     let mut filters = Filters::new();
     if let Some(snapshot_type) = options.snapshot_type {
@@ -131,9 +122,8 @@ fn snapshot_reads(user: Option<&MaskedUser>, options: &SearchSnapshotsOptions) -
     // per account, month-sliced), which silently breaks Holdings Composition,
     // Investment Performance's snapshot anchor, and the holding-snapshot
     // balance fallback.
-    let wants_holding_by_account =
-        matches!(options.snapshot_type, None | Some(SnapshotType::Holding))
-            && (given(&options.account_id) || has_account_ids);
+    let wants_holding_by_account = matches!(options.snapshot_type, None | Some(SnapshotType::Holding))
+        && (given(&options.account_id) || has_account_ids);
     let holdings_by_account = wants_holding_by_account.then(|| {
         let mut filters = filters! { "snapshot_type" => SnapshotType::Holding.as_str() };
         if let Some(account_id) = &options.account_id {
@@ -168,21 +158,10 @@ fn snapshot_reads(user: Option<&MaskedUser>, options: &SearchSnapshotsOptions) -
         if let Some(security_id) = &options.security_id {
             filters.extend(filters! { "security_id" => security_id.as_str() });
         }
-        (
-            filters,
-            SearchFilters {
-                date_range: date_range.clone(),
-                exclude_deleted,
-                ..Default::default()
-            },
-        )
+        (filters, SearchFilters { date_range: date_range.clone(), exclude_deleted, ..Default::default() })
     });
 
-    SnapshotReads {
-        owned,
-        holdings_by_account,
-        securities,
-    }
+    SnapshotReads { owned, holdings_by_account, securities }
 }
 
 fn read_in_batches((filters, options): Read) -> RowBatches {
@@ -191,18 +170,14 @@ fn read_in_batches((filters, options): Read) -> RowBatches {
 
 /// Every batch of snapshot rows as their JSON.
 fn to_json_batches(batches: RowBatches) -> SnapshotBatches {
-    Box::pin(
-        batches.map(|batch| batch.map(|models| models.iter().map(snapshot::to_json).collect())),
-    )
+    Box::pin(batches.map(|batch| batch.map(|models| models.iter().map(snapshot::to_json).collect())))
 }
 
 /// The securities of `models` that `known` lacks, each once, in the order met.
 fn missing_security_ids(models: &[Row], known: &HashMap<String, Obj>) -> Vec<String> {
     let mut missing: Vec<String> = Vec::new();
     for model in models {
-        let Some(id) = model.get("security_id").and_then(|id| id.as_str()) else {
-            continue;
-        };
+        let Some(id) = model.get("security_id").and_then(|id| id.as_str()) else { continue };
         if !id.is_empty() && !known.contains_key(id) && !missing.iter().any(|seen| seen == id) {
             missing.push(id.to_string());
         }
@@ -214,16 +189,8 @@ fn missing_security_ids(models: &[Row], known: &HashMap<String, Obj>) -> Vec<Str
 /// has it. The snapshot keeps its own historical `close_price` (per
 /// `snapshot_date`): the securities table only holds the latest price.
 fn with_security(mut snap: Json, known: &HashMap<String, Obj>) -> Json {
-    let Some(security) = snap.get_mut("security") else {
-        return snap;
-    };
-    let Some(record) = security
-        .get("security_id")
-        .and_then(|id| id.as_str())
-        .and_then(|id| known.get(id))
-    else {
-        return snap;
-    };
+    let Some(security) = snap.get_mut("security") else { return snap };
+    let Some(record) = security.get("security_id").and_then(|id| id.as_str()).and_then(|id| known.get(id)) else { return snap };
     let mut enriched = record.clone();
     match security.get("close_price") {
         Some(close_price) => enriched.insert("close_price".to_string(), close_price.clone()),
@@ -243,59 +210,39 @@ fn with_securities(batches: RowBatches) -> SnapshotBatches {
         batches: RowBatches,
         securities: HashMap<String, Obj>,
     }
-    Box::pin(stream::unfold(
-        State {
-            batches,
-            securities: HashMap::new(),
-        },
-        |mut state| async move {
-            let models = match state.batches.next().await? {
-                Ok(models) => models,
-                Err(error) => return Some((Err(error), state)),
-            };
-            let missing_ids = missing_security_ids(&models, &state.securities);
-            if !missing_ids.is_empty() {
-                match search_securities_by_id(&missing_ids).await {
-                    Ok(found) => {
-                        for security in found {
-                            let Json::Object(security) = security else {
-                                continue;
-                            };
-                            let Some(id) = security
-                                .get("security_id")
-                                .and_then(|id| id.as_str())
-                                .map(str::to_string)
-                            else {
-                                continue;
-                            };
-                            state.securities.insert(id, security);
-                        }
+    Box::pin(stream::unfold(State { batches, securities: HashMap::new() }, |mut state| async move {
+        let models = match state.batches.next().await? {
+            Ok(models) => models,
+            Err(error) => return Some((Err(error), state)),
+        };
+        let missing_ids = missing_security_ids(&models, &state.securities);
+        if !missing_ids.is_empty() {
+            match search_securities_by_id(&missing_ids).await {
+                Ok(found) => {
+                    for security in found {
+                        let Json::Object(security) = security else { continue };
+                        let Some(id) = security.get("security_id").and_then(|id| id.as_str()).map(str::to_string) else { continue };
+                        state.securities.insert(id, security);
                     }
-                    Err(error) => return Some((Err(error), state)),
                 }
+                Err(error) => return Some((Err(error), state)),
             }
-            let batch = models
-                .iter()
-                .map(|model| with_security(snapshot::to_json(model), &state.securities))
-                .collect();
-            Some((Ok(batch), state))
-        },
-    ))
+        }
+        let batch = models.iter().map(|model| with_security(snapshot::to_json(model), &state.securities)).collect();
+        Some((Ok(batch), state))
+    }))
 }
 
 /// Ends `batches` at its first error, the way a generator that throws yields nothing more.
 fn until_error(batches: SnapshotBatches) -> SnapshotBatches {
-    Box::pin(stream::unfold(
-        (batches, false),
-        |(mut batches, failed)| async move {
-            if failed {
-                return None;
-            }
-            let batch = batches.next().await?;
-            let failed = batch.is_err();
-            Some((batch, (batches, failed)))
-        },
-    ))
+    Box::pin(stream::unfold((batches, false), |(mut batches, failed)| async move {
+        if failed {
+            return None;
+        }
+        let batch = batches.next().await?;
+        let failed = batch.is_err();
+        Some((batch, (batches, failed)))
+    }))
 }
 
 /// The snapshots `options` ask for, one batch of `JSONSnapshotData` at a
@@ -311,10 +258,7 @@ fn until_error(batches: SnapshotBatches) -> SnapshotBatches {
 /// single `user_id`, so it can't express the `user_id = $1 OR user_id IS NULL`
 /// union that surfacing shared security rows alongside the user's own
 /// requires. The scoped reads are yielded one after the other.
-pub fn search_snapshots(
-    user: Option<&MaskedUser>,
-    options: SearchSnapshotsOptions,
-) -> SnapshotBatches {
+pub fn search_snapshots(user: Option<&MaskedUser>, options: SearchSnapshotsOptions) -> SnapshotBatches {
     let reads = snapshot_reads(user, &options);
     let mut batches = to_json_batches(read_in_batches(reads.owned));
     if let Some(read) = reads.holdings_by_account {
@@ -348,9 +292,7 @@ fn copy(object: &mut Obj, row: &Row, column: &str) {
     }
 }
 
-pub async fn get_security_snapshots(
-    options: SecuritySnapshotsOptions,
-) -> anyhow::Result<Vec<SecuritySnapshot>> {
+pub async fn get_security_snapshots(options: SecuritySnapshotsOptions) -> anyhow::Result<Vec<SecuritySnapshot>> {
     let mut filters = filters! { "snapshot_type" => SnapshotType::Security.as_str() };
     if let Some(security_id) = &options.security_id {
         filters.extend(filters! { "security_id" => security_id.as_str() });
@@ -381,10 +323,7 @@ pub async fn get_security_snapshots(
 }
 
 /// The security's latest close on or before `date`, from its price snapshots.
-pub async fn get_latest_security_close_price(
-    security_id: &str,
-    date: &str,
-) -> anyhow::Result<Option<f64>> {
+pub async fn get_latest_security_close_price(security_id: &str, date: &str) -> anyhow::Result<Option<f64>> {
     let latest = snapshot::TABLE
         .query(
             filters! { "snapshot_type" => SnapshotType::Security.as_str(), "security_id" => security_id },
@@ -397,10 +336,7 @@ pub async fn get_latest_security_close_price(
             None,
         )
         .await?;
-    Ok(latest
-        .first()
-        .and_then(|row| row.get("close_price"))
-        .and_then(Json::as_f64))
+    Ok(latest.first().and_then(|row| row.get("close_price")).and_then(Json::as_f64))
 }
 
 /// Row to `HoldingSnapshot`, the field conversions every holding-snapshot
@@ -428,23 +364,12 @@ pub struct HoldingSnapshotsOptions {
     pub end_date: Option<String>,
 }
 
-pub async fn get_holding_snapshots(
-    user: &MaskedUser,
-    options: HoldingSnapshotsOptions,
-) -> anyhow::Result<Vec<HoldingSnapshot>> {
+pub async fn get_holding_snapshots(user: &MaskedUser, options: HoldingSnapshotsOptions) -> anyhow::Result<Vec<HoldingSnapshot>> {
     let mut filters = filters! { "snapshot_type" => SnapshotType::Holding.as_str() };
-    if let Some(account_id) = options
-        .account_id
-        .as_deref()
-        .filter(|account_id| !account_id.is_empty())
-    {
+    if let Some(account_id) = options.account_id.as_deref().filter(|account_id| !account_id.is_empty()) {
         filters.extend(filters! { "holding_account_id" => account_id });
     }
-    if let Some(security_id) = options
-        .security_id
-        .as_deref()
-        .filter(|security_id| !security_id.is_empty())
-    {
+    if let Some(security_id) = options.security_id.as_deref().filter(|security_id| !security_id.is_empty()) {
         filters.extend(filters! { "holding_security_id" => security_id });
     }
 
@@ -533,22 +458,13 @@ fn holding_snapshot_row(user: &MaskedUser, snapshot: &HoldingSnapshot) -> QueryD
 
 /// Writes each holding snapshot as the user's, reporting one result per
 /// snapshot: a failed write is logged and answers 500 for that snapshot alone.
-pub async fn upsert_holding_snapshots(
-    user: &MaskedUser,
-    snapshots: &[HoldingSnapshot],
-) -> Vec<UpsertResult> {
+pub async fn upsert_holding_snapshots(user: &MaskedUser, snapshots: &[HoldingSnapshot]) -> Vec<UpsertResult> {
     let mut results = Vec::new();
 
     for snapshot in snapshots {
-        let snapshot_id = snapshot
-            .get("snapshot_id")
-            .map(to_js_string)
-            .unwrap_or_default();
+        let snapshot_id = snapshot.get("snapshot_id").map(to_js_string).unwrap_or_default();
         let row = holding_snapshot_row(user, snapshot);
-        match snapshot::TABLE
-            .upsert(&row, Some(HOLDING_SNAPSHOT_UPDATE_COLUMNS), None, None)
-            .await
-        {
+        match snapshot::TABLE.upsert(&row, Some(HOLDING_SNAPSHOT_UPDATE_COLUMNS), None, None).await {
             Ok(_) => results.push(success_result(&snapshot_id, Some(1))),
             Err(error) => {
                 logger::error(
@@ -604,13 +520,8 @@ pub async fn soft_delete_holding_snapshots(
     if snapshot_ids.is_empty() {
         return Ok(());
     }
-    let ids: Vec<Json> = snapshot_ids
-        .iter()
-        .map(|snapshot_id| json!(snapshot_id))
-        .collect();
-    snapshot::TABLE
-        .bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client)
-        .await?;
+    let ids: Vec<Json> = snapshot_ids.iter().map(|snapshot_id| json!(snapshot_id)).collect();
+    snapshot::TABLE.bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client).await?;
     Ok(())
 }
 
@@ -636,9 +547,7 @@ fn prop<'a>(object: Option<&'a Json>, key: &str) -> Option<&'a Json> {
 /// property of `null` is in JavaScript.
 fn part<'a>(d: &'a Obj, key: &str, first_read: &str) -> anyhow::Result<Option<&'a Json>> {
     match d.get(key) {
-        Some(Json::Null) => {
-            anyhow::bail!("null is not an object (evaluating '{key}.{first_read}')")
-        }
+        Some(Json::Null) => anyhow::bail!("null is not an object (evaluating '{key}.{first_read}')"),
         part => Ok(part),
     }
 }
@@ -669,10 +578,7 @@ fn snapshot_write(d: &Obj) -> anyhow::Result<Option<SnapshotWrite>> {
             .opt("balances_available", prop(balances, "available"))
             .opt("balances_current", prop(balances, "current"))
             .opt("balances_limit", prop(balances, "limit"))
-            .opt(
-                "balances_iso_currency_code",
-                prop(balances, "iso_currency_code"),
-            );
+            .opt("balances_iso_currency_code", prop(balances, "iso_currency_code"));
         Ok(Some((row.0, Some(ACCOUNT_SNAPSHOT_UPDATE_COLUMNS))))
     } else if snapshot::is_security_snapshot(d) {
         let security = part(d, "security", "security_id")?;
@@ -717,20 +623,14 @@ pub async fn upsert_snapshots(snapshots: &[Obj]) -> Vec<UpsertResult> {
 
         let written = async {
             if let Some((row, update_columns)) = snapshot_write(snapshot_data)? {
-                snapshot::TABLE
-                    .upsert(&row, update_columns, None, None)
-                    .await?;
+                snapshot::TABLE.upsert(&row, update_columns, None, None).await?;
             }
             anyhow::Ok(())
         };
         match written.await {
             Ok(()) => results.push(success_result(&snapshot_id, Some(1))),
             Err(error) => {
-                logger::error(
-                    "Failed to upsert snapshot",
-                    Some(&crate::ctx! { "snapshotId": id }),
-                    Some(&error),
-                );
+                logger::error("Failed to upsert snapshot", Some(&crate::ctx! { "snapshotId": id }), Some(&error));
                 results.push(error_result(&snapshot_id));
             }
         }
@@ -739,9 +639,7 @@ pub async fn upsert_snapshots(snapshots: &[Obj]) -> Vec<UpsertResult> {
 }
 
 pub async fn delete_snapshot_by_id(user: &MaskedUser, snapshot_id: &str) -> anyhow::Result<bool> {
-    snapshot::TABLE
-        .soft_delete(&json!(snapshot_id), Some(shared_with(user)))
-        .await
+    snapshot::TABLE.soft_delete(&json!(snapshot_id), Some(shared_with(user))).await
 }
 
 #[cfg(test)]
@@ -843,10 +741,7 @@ mod tests {
 
     #[test]
     fn the_unfiltered_fetch_reads_the_users_rows_and_then_the_shared_security_rows() {
-        let reads = reads(SearchSnapshotsOptions {
-            start_date: text("2026-01-01"),
-            ..Default::default()
-        });
+        let reads = reads(SearchSnapshotsOptions { start_date: text("2026-01-01"), ..Default::default() });
         assert!(reads.holdings_by_account.is_none());
         assert_eq!(
             conditions(&reads.owned),
@@ -861,10 +756,7 @@ mod tests {
 
     #[test]
     fn narrowing_to_an_account_skips_the_security_read_and_adds_the_holding_account_read() {
-        let reads = reads(SearchSnapshotsOptions {
-            account_id: text("acc-7"),
-            ..Default::default()
-        });
+        let reads = reads(SearchSnapshotsOptions { account_id: text("acc-7"), ..Default::default() });
         assert!(reads.securities.is_none());
         assert_eq!(
             conditions(&reads.owned),
@@ -878,10 +770,7 @@ mod tests {
 
     #[test]
     fn asking_for_holding_snapshots_alone_makes_one_read() {
-        let reads = reads(SearchSnapshotsOptions {
-            snapshot_type: Some(SnapshotType::Holding),
-            ..Default::default()
-        });
+        let reads = reads(SearchSnapshotsOptions { snapshot_type: Some(SnapshotType::Holding), ..Default::default() });
         assert!(reads.holdings_by_account.is_none());
         assert!(reads.securities.is_none());
         assert_eq!(
@@ -922,10 +811,7 @@ mod tests {
 
     #[test]
     fn an_empty_list_of_accounts_narrows_nothing() {
-        let reads = reads(SearchSnapshotsOptions {
-            account_ids: Some(Vec::new()),
-            ..Default::default()
-        });
+        let reads = reads(SearchSnapshotsOptions { account_ids: Some(Vec::new()), ..Default::default() });
         assert!(reads.holdings_by_account.is_none());
         assert!(reads.securities.is_some());
         assert_eq!(
@@ -936,21 +822,14 @@ mod tests {
 
     #[test]
     fn asking_for_security_snapshots_reads_them_too() {
-        let reads = reads(SearchSnapshotsOptions {
-            snapshot_type: Some(SnapshotType::Security),
-            ..Default::default()
-        });
+        let reads = reads(SearchSnapshotsOptions { snapshot_type: Some(SnapshotType::Security), ..Default::default() });
         assert!(reads.holdings_by_account.is_none());
         assert!(reads.securities.is_some());
     }
 
     #[test]
     fn the_date_range_reaches_every_read() {
-        let options = SearchSnapshotsOptions {
-            start_date: text("2026-01-01"),
-            end_date: text("2026-06-30"),
-            ..Default::default()
-        };
+        let options = SearchSnapshotsOptions { start_date: text("2026-01-01"), end_date: text("2026-06-30"), ..Default::default() };
         let all = reads(options.clone());
         let narrowed = reads(SearchSnapshotsOptions {
             account_id: text("acc-x"),
@@ -1091,18 +970,8 @@ mod tests {
     }
 
     fn known(securities: Json) -> HashMap<String, Obj> {
-        let Json::Array(securities) = securities else {
-            panic!("not a list")
-        };
-        securities
-            .into_iter()
-            .map(|security| {
-                (
-                    security["security_id"].as_str().unwrap().to_string(),
-                    obj(security),
-                )
-            })
-            .collect()
+        let Json::Array(securities) = securities else { panic!("not a list") };
+        securities.into_iter().map(|security| (security["security_id"].as_str().unwrap().to_string(), obj(security))).collect()
     }
 
     #[test]
@@ -1115,10 +984,7 @@ mod tests {
             "close_price": 200,
             "close_price_as_of": "2026-05-13",
         }]));
-        let snap = with_security(
-            snapshot::to_json(&security_row("snap-sec-1", json!("sec-aapl"))),
-            &securities,
-        );
+        let snap = with_security(snapshot::to_json(&security_row("snap-sec-1", json!("sec-aapl"))), &securities);
         assert_eq!(
             crate::js::json_stringify(&snap),
             concat!(
@@ -1131,14 +997,8 @@ mod tests {
 
     #[test]
     fn a_security_snapshot_with_no_matching_security_is_left_as_it_is() {
-        let snap = with_security(
-            snapshot::to_json(&security_row("snap-sec-1", json!("sec-orphan"))),
-            &HashMap::new(),
-        );
-        assert_eq!(
-            snap["security"],
-            json!({ "security_id": "sec-orphan", "close_price": 195.5 })
-        );
+        let snap = with_security(snapshot::to_json(&security_row("snap-sec-1", json!("sec-orphan"))), &HashMap::new());
+        assert_eq!(snap["security"], json!({ "security_id": "sec-orphan", "close_price": 195.5 }));
     }
 
     #[test]
@@ -1149,10 +1009,7 @@ mod tests {
             security_row("snap-3", json!("sec-msft")),
             security_row("snap-4", Json::Null),
         ];
-        assert_eq!(
-            missing_security_ids(&batch, &HashMap::new()),
-            ["sec-aapl", "sec-msft"]
-        );
+        assert_eq!(missing_security_ids(&batch, &HashMap::new()), ["sec-aapl", "sec-msft"]);
 
         // A later batch asks only for what the earlier ones did not find.
         let found = known(json!([{ "security_id": "sec-aapl" }]));
@@ -1175,9 +1032,7 @@ mod tests {
 
     #[test]
     fn a_holding_snapshot_writes_null_where_given_and_nothing_where_absent() {
-        let snapshot = obj(
-            json!({ "snapshot_id": "s-1", "snapshot_date": "2026-07-01", "cost_basis": null, "quantity": 0 }),
-        );
+        let snapshot = obj(json!({ "snapshot_id": "s-1", "snapshot_date": "2026-07-01", "cost_basis": null, "quantity": 0 }));
         let row = holding_snapshot_row(&test_user(), &snapshot);
         assert_eq!(
             crate::js::json_stringify(&Json::Object(row)),
@@ -1197,8 +1052,7 @@ mod tests {
         );
 
         // An account that is not an object has no properties: the row has no account.
-        let odd_account =
-            obj(json!({ "snapshot": { "snapshot_id": "s-1" }, "account": "acct-A", "user": null }));
+        let odd_account = obj(json!({ "snapshot": { "snapshot_id": "s-1" }, "account": "acct-A", "user": null }));
         let (row, _) = snapshot_write(&odd_account).unwrap().unwrap();
         let columns: Vec<&str> = row.keys().map(|column| column.as_str()).collect();
         assert_eq!(columns, ["snapshot_id", "snapshot_type", "is_deleted"]);
@@ -1239,10 +1093,7 @@ mod tests {
         assert!(upsert_snapshots(&[]).await.is_empty());
         assert!(upsert_holding_snapshots(&user, &[]).await.is_empty());
         // Data with no snapshot id is skipped without a write or a result.
-        let skipped = [
-            obj(json!({ "account": { "account_id": "a" } })),
-            obj(json!({ "snapshot": { "snapshot_id": "" }, "account": {} })),
-        ];
+        let skipped = [obj(json!({ "account": { "account_id": "a" } })), obj(json!({ "snapshot": { "snapshot_id": "" }, "account": {} }))];
         assert!(upsert_snapshots(&skipped).await.is_empty());
 
         let client = Counting::default();

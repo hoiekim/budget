@@ -8,13 +8,8 @@ use crate::server::postgres::models::cpi_snapshot;
 /// (the refresh keeps a bounded window), so a full read is cheaper than any
 /// incremental bookkeeping would be.
 pub async fn get_cpi_snapshots(series_id: &str) -> anyhow::Result<Vec<Json>> {
-    let options = SearchFilters {
-        order_by: Some("snapshot_date ASC".to_string()),
-        ..Default::default()
-    };
-    let models = cpi_snapshot::TABLE
-        .query(filters! { "series_id" => series_id }, options, None)
-        .await?;
+    let options = SearchFilters { order_by: Some("snapshot_date ASC".to_string()), ..Default::default() };
+    let models = cpi_snapshot::TABLE.query(filters! { "series_id" => series_id }, options, None).await?;
     Ok(models.iter().map(cpi_snapshot::to_json).collect())
 }
 
@@ -27,10 +22,7 @@ pub async fn upsert_cpi_snapshots(snapshots: &[Obj]) -> anyhow::Result<usize> {
     if snapshots.is_empty() {
         return Ok(0);
     }
-    let rows: Vec<QueryData> = snapshots
-        .iter()
-        .map(cpi_snapshot::from_json)
-        .collect::<anyhow::Result<_>>()?;
+    let rows: Vec<QueryData> = snapshots.iter().map(cpi_snapshot::from_json).collect::<anyhow::Result<_>>()?;
     let written = cpi_snapshot::TABLE.upsert_many(&rows, None, None).await?;
     Ok(written.len())
 }

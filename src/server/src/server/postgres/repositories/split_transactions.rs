@@ -3,10 +3,10 @@ use serde_json::json;
 
 use super::transactions::{date_range, id_context, id_of, utc_today, Deleted};
 use crate::filters;
+use crate::server::postgres::database::shared_with;
 use crate::js::{Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::{pool, Executor};
-use crate::server::postgres::database::shared_with;
 use crate::server::postgres::database::{
     error_result, live, no_change_result, success_result, Filters, QueryData, SearchFilters,
     UpsertResult,
@@ -28,10 +28,7 @@ pub struct SearchSplitTransactionsOptions {
 /// A (partial) `JSONSplitTransaction` that names its `split_transaction_id`.
 pub type PartialSplitTransaction = Obj;
 
-async fn get_split_transactions_by_transaction(
-    user: &MaskedUser,
-    transaction_id: &str,
-) -> anyhow::Result<Vec<Json>> {
+async fn get_split_transactions_by_transaction(user: &MaskedUser, transaction_id: &str) -> anyhow::Result<Vec<Json>> {
     let models = split_transaction::TABLE
         .query(
             filters! { "user_id" => shared_with(user), "transaction_id" => transaction_id },
@@ -44,11 +41,7 @@ async fn get_split_transactions_by_transaction(
 
 fn search_filters(user: &MaskedUser, options: &SearchSplitTransactionsOptions) -> Filters {
     let mut filters = filters! { "user_id" => shared_with(user) };
-    if let Some(transaction_id) = options
-        .transaction_id
-        .as_deref()
-        .filter(|id| !id.is_empty())
-    {
+    if let Some(transaction_id) = options.transaction_id.as_deref().filter(|id| !id.is_empty()) {
         filters.extend(filters! { "transaction_id" => transaction_id });
     }
     if let Some(account_id) = options.account_id.as_deref().filter(|id| !id.is_empty()) {
@@ -57,10 +50,7 @@ fn search_filters(user: &MaskedUser, options: &SearchSplitTransactionsOptions) -
     filters
 }
 
-pub async fn search_split_transactions(
-    user: &MaskedUser,
-    options: &SearchSplitTransactionsOptions,
-) -> anyhow::Result<Vec<Json>> {
+pub async fn search_split_transactions(user: &MaskedUser, options: &SearchSplitTransactionsOptions) -> anyhow::Result<Vec<Json>> {
     search_split_transactions_on(pool(), user, options).await
 }
 
@@ -73,11 +63,7 @@ async fn search_split_transactions_on(
         .query(
             search_filters(user, options),
             SearchFilters {
-                date_range: date_range(
-                    "updated",
-                    options.start_date.as_deref(),
-                    options.end_date.as_deref(),
-                ),
+                date_range: date_range("updated", options.start_date.as_deref(), options.end_date.as_deref()),
                 order_by: Some("date DESC".to_string()),
                 exclude_deleted: Some(!options.include_deleted),
                 ..Default::default()
@@ -97,10 +83,7 @@ fn update_row(tx: &PartialSplitTransaction, user_id: &str) -> QueryData {
 }
 
 /// Never fails: a split that cannot be written is logged and reported with status 500.
-pub async fn update_split_transactions(
-    user: &MaskedUser,
-    transactions: &[PartialSplitTransaction],
-) -> Vec<UpsertResult> {
+pub async fn update_split_transactions(user: &MaskedUser, transactions: &[PartialSplitTransaction]) -> Vec<UpsertResult> {
     let mut results = Vec::new();
 
     for tx in transactions {
@@ -116,11 +99,7 @@ pub async fn update_split_transactions(
             .update(
                 tx.get("split_transaction_id").unwrap_or(&Json::Null),
                 &row,
-                UpdateArgs {
-                    user_id: Some(shared_with(user)),
-                    exclude_deleted: Some(true),
-                    ..Default::default()
-                },
+                UpdateArgs { user_id: Some(shared_with(user)), exclude_deleted: Some(true), ..Default::default() },
             )
             .await;
         match updated {
@@ -129,11 +108,7 @@ pub async fn update_split_transactions(
             Err(error) => {
                 logger::error(
                     "Failed to update split transaction",
-                    Some(&id_context(
-                        "splitTransactionId",
-                        tx,
-                        "split_transaction_id",
-                    )),
+                    Some(&id_context("splitTransactionId", tx, "split_transaction_id")),
                     Some(&error),
                 );
                 results.push(error_result(&id));
@@ -152,9 +127,7 @@ pub async fn delete_split_transactions(
         return Ok(Deleted { deleted: 0 });
     }
     let ids: Vec<Json> = split_transaction_ids.iter().map(|id| json!(id)).collect();
-    let deleted = split_transaction::TABLE
-        .bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client)
-        .await?;
+    let deleted = split_transaction::TABLE.bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client).await?;
     Ok(Deleted { deleted })
 }
 
@@ -171,12 +144,7 @@ pub async fn delete_split_transactions_by_transaction(
     }
     let ids: Vec<String> = txs
         .iter()
-        .map(|tx| {
-            tx.get("split_transaction_id")
-                .and_then(|id| id.as_str())
-                .unwrap_or_default()
-                .to_string()
-        })
+        .map(|tx| tx.get("split_transaction_id").and_then(|id| id.as_str()).unwrap_or_default().to_string())
         .collect();
     delete_split_transactions(user, &ids, client).await
 }
@@ -246,9 +214,7 @@ async fn repoint_split_transactions_on(
     if posted_live.row_count.unwrap_or(0) > 0 {
         logger::warn(
             "Skipping split re-point: posted transaction already has live splits",
-            Some(
-                &crate::ctx! { "pending": pending_transaction_id, "posted": posted_transaction_id },
-            ),
+            Some(&crate::ctx! { "pending": pending_transaction_id, "posted": posted_transaction_id }),
             None,
         );
         return Ok(0);
@@ -269,11 +235,7 @@ pub struct CreateSplitTransactionInput {
     pub account_id: String,
 }
 
-fn new_split_transaction_row(
-    user_id: &str,
-    input: &CreateSplitTransactionInput,
-    date: &str,
-) -> QueryData {
+fn new_split_transaction_row(user_id: &str, input: &CreateSplitTransactionInput, date: &str) -> QueryData {
     let mut tx = Obj::new();
     tx.insert("transaction_id".into(), json!(input.transaction_id));
     tx.insert("account_id".into(), json!(input.account_id));
@@ -283,16 +245,10 @@ fn new_split_transaction_row(
     split_transaction::from_json(&tx, user_id)
 }
 
-pub async fn create_split_transaction(
-    user: &MaskedUser,
-    input: &CreateSplitTransactionInput,
-) -> anyhow::Result<Json> {
+pub async fn create_split_transaction(user: &MaskedUser, input: &CreateSplitTransactionInput) -> anyhow::Result<Json> {
     let row = new_split_transaction_row(&user.user_id, input, &utc_today());
 
-    let Some(result) = split_transaction::TABLE
-        .insert(&row, Some(&["*"]), false)
-        .await?
-    else {
+    let Some(result) = split_transaction::TABLE.insert(&row, Some(&["*"]), false).await? else {
         anyhow::bail!("Failed to create split transaction");
     };
     let model = split_transaction::TABLE.validate(result)?;
@@ -564,12 +520,7 @@ mod tests {
     #[tokio::test]
     async fn repoint_is_a_no_op_without_issuing_a_query_when_pending_and_posted_ids_match() {
         let executor = FakeExecutor::new();
-        assert_eq!(
-            repoint_split_transactions_on(&executor, &user("usr-1"), "tx-same", "tx-same")
-                .await
-                .unwrap(),
-            0
-        );
+        assert_eq!(repoint_split_transactions_on(&executor, &user("usr-1"), "tx-same", "tx-same").await.unwrap(), 0);
         assert!(executor.calls().is_empty());
     }
 
@@ -658,9 +609,7 @@ mod tests {
 
     #[tokio::test]
     async fn update_returns_empty_array_for_empty_input() {
-        assert!(update_split_transactions(&user("usr-1"), &[])
-            .await
-            .is_empty());
+        assert!(update_split_transactions(&user("usr-1"), &[]).await.is_empty());
     }
 
     #[test]
@@ -699,27 +648,15 @@ mod tests {
     #[tokio::test]
     async fn delete_with_no_ids_issues_no_statement() {
         let executor = FakeExecutor::new();
-        assert_eq!(
-            delete_split_transactions(&user("usr-1"), &[], Some(&executor))
-                .await
-                .unwrap(),
-            Deleted { deleted: 0 }
-        );
+        assert_eq!(delete_split_transactions(&user("usr-1"), &[], Some(&executor)).await.unwrap(), Deleted { deleted: 0 });
         assert!(executor.calls().is_empty());
     }
 
     #[test]
     fn a_new_split_starts_as_an_unnamed_zero_amount_row() {
-        let input = CreateSplitTransactionInput {
-            transaction_id: "tx-1".into(),
-            account_id: "acc-1".into(),
-        };
+        let input = CreateSplitTransactionInput { transaction_id: "tx-1".into(), account_id: "acc-1".into() };
         assert_eq!(
-            json_stringify(&Json::Object(new_split_transaction_row(
-                "usr-1",
-                &input,
-                "2026-11-21"
-            ))),
+            json_stringify(&Json::Object(new_split_transaction_row("usr-1", &input, "2026-11-21"))),
             r#"{"user_id":"usr-1","transaction_id":"tx-1","account_id":"acc-1","amount":0,"date":"2026-11-21","custom_name":""}"#
         );
     }

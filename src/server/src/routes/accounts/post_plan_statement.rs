@@ -67,8 +67,7 @@ fn parse_body(body: &Obj) -> Result<Obj, String> {
     for m in entries {
         let m = fields_of(m);
         let field = |key: &str| m.and_then(|m| m.get(key));
-        let (investment, security_id, restated) =
-            (field("investment"), field("security_id"), field("restated"));
+        let (investment, security_id, restated) = (field("investment"), field("security_id"), field("restated"));
         if !is_non_empty_string(investment) {
             return Err("each mapping needs an investment".to_string());
         }
@@ -80,10 +79,7 @@ fn parse_body(body: &Obj) -> Result<Obj, String> {
         };
         let mut mapping = Obj::new();
         mapping.insert("investment".into(), investment.cloned().unwrap_or_default());
-        mapping.insert(
-            "security_id".into(),
-            security_id.cloned().unwrap_or_default(),
-        );
+        mapping.insert("security_id".into(), security_id.cloned().unwrap_or_default());
         mapping.insert("restated".into(), Json::Bool(*restated));
         mappings.push(Json::Object(mapping));
     }
@@ -101,13 +97,8 @@ fn parse_body(body: &Obj) -> Result<Obj, String> {
     for h in entries {
         let h = fields_of(h);
         let field = |key: &str| h.and_then(|h| h.get(key));
-        let (security_id, date, quantity, cost_basis, price) = (
-            field("security_id"),
-            field("date"),
-            field("quantity"),
-            field("cost_basis"),
-            field("price"),
-        );
+        let (security_id, date, quantity, cost_basis, price) =
+            (field("security_id"), field("date"), field("quantity"), field("cost_basis"), field("price"));
         if !is_non_empty_string(security_id) {
             return Err("each holding needs a security_id".to_string());
         }
@@ -118,18 +109,10 @@ fn parse_body(body: &Obj) -> Result<Obj, String> {
             || !is_finite_number(price)
             || (cost_basis != Some(&Json::Null) && !is_finite_number(cost_basis))
         {
-            return Err(
-                "each holding needs a quantity, a price and a cost basis or null".to_string(),
-            );
+            return Err("each holding needs a quantity, a price and a cost basis or null".to_string());
         }
         let mut holding = Obj::new();
-        for (key, value) in [
-            ("security_id", security_id),
-            ("date", date),
-            ("quantity", quantity),
-            ("cost_basis", cost_basis),
-            ("price", price),
-        ] {
+        for (key, value) in [("security_id", security_id), ("date", date), ("quantity", quantity), ("cost_basis", cost_basis), ("price", price)] {
             holding.insert(key.into(), value.cloned().unwrap_or_default());
         }
         holdings.push(Json::Object(holding));
@@ -167,11 +150,7 @@ async fn post_plan_statement_import(ctx: &mut Ctx) -> HandlerResult {
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!(
-        "POST",
-        "/plan-statement/import",
-        post_plan_statement_import
-    )]
+    vec![crate::route!("POST", "/plan-statement/import", post_plan_statement_import)]
 }
 
 #[cfg(test)]
@@ -193,14 +172,8 @@ mod tests {
     #[test]
     fn rejects_a_malformed_body() {
         for (body, message) in [
-            (
-                json!({ "account_id": "acct-1" }),
-                "transactions must be an array",
-            ),
-            (
-                json!({ "account_id": "acct-1", "transactions": "x", "mappings": [], "holdings": [] }),
-                "transactions must be an array",
-            ),
+            (json!({ "account_id": "acct-1" }), "transactions must be an array"),
+            (json!({ "account_id": "acct-1", "transactions": "x", "mappings": [], "holdings": [] }), "transactions must be an array"),
             (
                 json!({ "account_id": "acct-1", "transactions": [], "mappings": [{ "investment": "", "security_id": "s", "restated": false }], "holdings": [] }),
                 "each mapping needs an investment",
@@ -209,18 +182,9 @@ mod tests {
                 json!({ "account_id": "acct-1", "transactions": [], "mappings": [], "holdings": [{ "security_id": "s", "date": "2026-03-02", "quantity": 1 }] }),
                 "each holding needs a quantity, a price and a cost basis or null",
             ),
-            (
-                json!({ "account_id": "acct-1", "transactions": [], "mappings": [], "holdings": [], "replace": [1] }),
-                "replace must be an array of security ids",
-            ),
-            (
-                json!({ "transactions": [] }),
-                "Missing required field: account_id",
-            ),
-            (
-                json!({ "account_id": "a", "transactions": [{ "transaction": { "investment_transaction_id": "x", "date": "2026-03-02" }, "restated_from": null }] }),
-                "restated_from must be an object",
-            ),
+            (json!({ "account_id": "acct-1", "transactions": [], "mappings": [], "holdings": [], "replace": [1] }), "replace must be an array of security ids"),
+            (json!({ "transactions": [] }), "Missing required field: account_id"),
+            (json!({ "account_id": "a", "transactions": [{ "transaction": { "investment_transaction_id": "x", "date": "2026-03-02" }, "restated_from": null }] }), "restated_from must be an object"),
         ] {
             assert_eq!(parse(body).unwrap_err(), message);
         }
@@ -232,10 +196,7 @@ mod tests {
             let mut h = holding();
             h["date"] = json!(date);
             let body = json!({ "account_id": "acct-1", "transactions": [], "mappings": [], "holdings": [h] });
-            assert_eq!(
-                parse(body).unwrap_err(),
-                "each holding needs a YYYY-MM-DD date"
-            );
+            assert_eq!(parse(body).unwrap_err(), "each holding needs a YYYY-MM-DD date");
         }
     }
 

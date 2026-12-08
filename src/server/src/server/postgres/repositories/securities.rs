@@ -46,9 +46,7 @@ pub async fn get_securities_for_user(user: &MaskedUser) -> anyhow::Result<Vec<Js
 }
 
 pub async fn get_security(security_id: &str) -> anyhow::Result<Option<Json>> {
-    let model = security::TABLE
-        .query_one(filters! { "security_id" => security_id })
-        .await?;
+    let model = security::TABLE.query_one(filters! { "security_id" => security_id }).await?;
     Ok(model.map(|model| security::to_json(&model)))
 }
 
@@ -63,16 +61,10 @@ pub struct SearchSecuritiesOptions {
 /// The filters `search_securities` applies for `options`.
 fn security_filters(options: SearchSecuritiesOptions) -> Filters {
     let mut filters = Filters::new();
-    if let Some(security_id) = options
-        .security_id
-        .filter(|security_id| !security_id.is_empty())
-    {
+    if let Some(security_id) = options.security_id.filter(|security_id| !security_id.is_empty()) {
         filters.extend(filters! { "security_id" => security_id });
     }
-    if let Some(ticker_symbol) = options
-        .ticker_symbol
-        .filter(|ticker_symbol| !ticker_symbol.is_empty())
-    {
+    if let Some(ticker_symbol) = options.ticker_symbol.filter(|ticker_symbol| !ticker_symbol.is_empty()) {
         filters.extend(filters! { "ticker_symbol" => ticker_symbol });
     }
     if let Some(name) = options.name.filter(|name| !name.is_empty()) {
@@ -86,14 +78,7 @@ pub async fn search_securities(options: SearchSecuritiesOptions) -> anyhow::Resu
     // (`security_id` is the identity, not the ticker): a caller that takes
     // the first reliably gets the most recently touched row.
     let models = security::TABLE
-        .query(
-            security_filters(options),
-            SearchFilters {
-                order_by: Some("updated DESC".to_string()),
-                ..Default::default()
-            },
-            None,
-        )
+        .query(security_filters(options), SearchFilters { order_by: Some("updated DESC".to_string()), ..Default::default() }, None)
         .await?;
     Ok(models.iter().map(security::to_json).collect())
 }
@@ -115,19 +100,12 @@ pub async fn upsert_securities(securities: &[Obj]) -> Vec<UpsertResult> {
     let mut results = Vec::new();
 
     for security in securities {
-        let security_id = security
-            .get("security_id")
-            .map(to_js_string)
-            .unwrap_or_default();
+        let security_id = security.get("security_id").map(to_js_string).unwrap_or_default();
         let row = security::from_json(security);
         match security::TABLE.upsert(&row, None, None, None).await {
             Ok(_) => results.push(success_result(&security_id, Some(1))),
             Err(error) => {
-                logger::error(
-                    "Failed to upsert security",
-                    Some(&crate::ctx! { "securityId": security.get("security_id") }),
-                    Some(&error),
-                );
+                logger::error("Failed to upsert security", Some(&crate::ctx! { "securityId": security.get("security_id") }), Some(&error));
                 results.push(error_result(&security_id));
             }
         }

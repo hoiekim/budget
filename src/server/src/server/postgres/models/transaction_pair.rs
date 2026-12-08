@@ -85,15 +85,9 @@ pub struct PairIds<'a> {
 /// the Basic Multilingual Plane against one from U+E000 up.
 pub fn canonicalize_pair_ids<'a>(id1: &'a str, id2: &'a str) -> PairIds<'a> {
     if id1.encode_utf16().lt(id2.encode_utf16()) {
-        PairIds {
-            transaction_id_a: id1,
-            transaction_id_b: id2,
-        }
+        PairIds { transaction_id_a: id1, transaction_id_b: id2 }
     } else {
-        PairIds {
-            transaction_id_a: id2,
-            transaction_id_b: id1,
-        }
+        PairIds { transaction_id_a: id2, transaction_id_b: id1 }
     }
 }
 
@@ -141,41 +135,17 @@ mod tests {
 
     #[test]
     fn the_smaller_id_is_always_a() {
-        assert_eq!(
-            canonicalize_pair_ids("z", "a"),
-            PairIds {
-                transaction_id_a: "a",
-                transaction_id_b: "z"
-            }
-        );
-        assert_eq!(
-            canonicalize_pair_ids("a", "z"),
-            PairIds {
-                transaction_id_a: "a",
-                transaction_id_b: "z"
-            }
-        );
+        assert_eq!(canonicalize_pair_ids("z", "a"), PairIds { transaction_id_a: "a", transaction_id_b: "z" });
+        assert_eq!(canonicalize_pair_ids("a", "z"), PairIds { transaction_id_a: "a", transaction_id_b: "z" });
     }
 
     #[test]
     fn ids_compare_the_way_javascript_strings_do() {
         // A prefix sorts first; equal ids stay as given.
-        assert_eq!(
-            canonicalize_pair_ids("tx-10", "tx-1").transaction_id_a,
-            "tx-1"
-        );
-        assert_eq!(
-            canonicalize_pair_ids("tx", "tx"),
-            PairIds {
-                transaction_id_a: "tx",
-                transaction_id_b: "tx"
-            }
-        );
+        assert_eq!(canonicalize_pair_ids("tx-10", "tx-1").transaction_id_a, "tx-1");
+        assert_eq!(canonicalize_pair_ids("tx", "tx"), PairIds { transaction_id_a: "tx", transaction_id_b: "tx" });
         // U+1F600 is the surrogate pair D83D DE00 in UTF-16, below U+FF5E; by code point it is above.
         assert!("\u{1F600}" > "\u{FF5E}");
-        assert_eq!(
-            canonicalize_pair_ids("\u{FF5E}", "\u{1F600}").transaction_id_a,
-            "\u{1F600}"
-        );
+        assert_eq!(canonicalize_pair_ids("\u{FF5E}", "\u{1F600}").transaction_id_a, "\u{1F600}");
     }
 }

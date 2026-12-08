@@ -51,11 +51,7 @@ pub fn to_json(row: &Row) -> Json {
 /// `fromJSON()`: the columns a (partial) `JSONInstitution` sets; `raw` keeps
 /// the whole of what was given.
 pub fn from_json(i: &Obj) -> QueryData {
-    Literal::new()
-        .opt("institution_id", i.get("institution_id"))
-        .opt("name", i.get("name"))
-        .set("raw", i.clone())
-        .into_obj()
+    Literal::new().opt("institution_id", i.get("institution_id")).opt("name", i.get("name")).set("raw", i.clone()).into_obj()
 }
 
 #[cfg(test)]
@@ -128,10 +124,7 @@ mod tests {
 
     #[test]
     fn from_json_writes_null_but_not_undefined() {
-        assert_row(
-            &from_json(&obj(json!({ "name": null }))),
-            json!({ "name": null, "raw": { "name": null } }),
-        );
+        assert_row(&from_json(&obj(json!({ "name": null }))), json!({ "name": null, "raw": { "name": null } }));
         assert_row(&from_json(&Obj::new()), json!({ "raw": {} }));
     }
 }

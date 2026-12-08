@@ -14,9 +14,7 @@ use crate::server::validation::{js_trim, FieldSpec, FieldType};
 const BUDGET_BODY_SPEC: &[FieldSpec] = &[
     FieldSpec::new("budget_id", FieldType::Uuid),
     FieldSpec::new("name", FieldType::String).max_length(255),
-    FieldSpec::new("iso_currency_code", FieldType::String)
-        .nullable()
-        .max_length(10),
+    FieldSpec::new("iso_currency_code", FieldType::String).nullable().max_length(10),
     FieldSpec::new("roll_over", FieldType::Boolean).nullable(),
     FieldSpec::new("roll_over_start_date", FieldType::Date).nullable(),
     FieldSpec::new("capacities", FieldType::Array),
@@ -26,9 +24,7 @@ const BUDGET_BODY_SPEC: &[FieldSpec] = &[
 /// message), so it stays an extra check instead of a shared rule.
 fn extra_checks(data: &Obj) -> Option<ApiResponse> {
     match data.get("name") {
-        Some(Json::String(name)) if js_trim(name).is_empty() => {
-            Some(ApiResponse::failed(BUDGET_NAME_REQUIRED_MESSAGE))
-        }
+        Some(Json::String(name)) if js_trim(name).is_empty() => Some(ApiResponse::failed(BUDGET_NAME_REQUIRED_MESSAGE)),
         _ => None,
     }
 }

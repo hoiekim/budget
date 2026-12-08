@@ -92,9 +92,7 @@ pub fn to_json(row: &Row) -> Json {
         .opt("transaction_ids", row.get("transaction_ids"))
         .set(
             "label",
-            Literal::new()
-                .opt("budget_id", row.get("label_budget_id"))
-                .opt("category_id", row.get("label_category_id")),
+            Literal::new().opt("budget_id", row.get("label_budget_id")).opt("category_id", row.get("label_category_id")),
         )
         .opt("splits", row.get("splits"))
         .opt("updated", row.get("updated"))
@@ -156,10 +154,7 @@ mod tests {
         row.insert("splits".into(), json!([]));
         let json = to_json(&row);
         assert_eq!(json.get("updated"), Some(&Json::Null));
-        assert_json(
-            &json["label"],
-            json!({ "budget_id": null, "category_id": null }),
-        );
+        assert_json(&json["label"], json!({ "budget_id": null, "category_id": null }));
         assert_eq!(json["splits"], json!([]));
     }
 

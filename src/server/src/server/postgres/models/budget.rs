@@ -52,10 +52,7 @@ pub fn to_json(row: &Row) -> Json {
         .opt("name", row.get("name"))
         .opt("iso_currency_code", row.get("iso_currency_code"))
         .opt("roll_over", row.get("roll_over"))
-        .opt(
-            "roll_over_start_date",
-            truthy_only(row.get("roll_over_start_date")),
-        )
+        .opt("roll_over_start_date", truthy_only(row.get("roll_over_start_date")))
         .opt("capacities", row.get("capacities"))
         .into()
 }
@@ -156,13 +153,7 @@ mod tests {
     #[test]
     fn from_json_writes_null_but_not_undefined() {
         let partial = obj(json!({ "name": "Renamed", "roll_over_start_date": null }));
-        assert_row(
-            &from_json(&partial, "user-1"),
-            json!({ "user_id": "user-1", "name": "Renamed", "roll_over_start_date": null }),
-        );
-        assert_row(
-            &from_json(&Obj::new(), "user-1"),
-            json!({ "user_id": "user-1" }),
-        );
+        assert_row(&from_json(&partial, "user-1"), json!({ "user_id": "user-1", "name": "Renamed", "roll_over_start_date": null }));
+        assert_row(&from_json(&Obj::new(), "user-1"), json!({ "user_id": "user-1" }));
     }
 }

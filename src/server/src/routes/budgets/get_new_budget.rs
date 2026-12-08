@@ -8,10 +8,6 @@ pub fn routes() -> Vec<Route> {
     vec![make_get_new_entity_route(
         "/new-budget",
         |user, data| Box::pin(create_budget(user, data)),
-        GetNewEntityOptions {
-            parent_field: None,
-            body_key: "budget",
-            failure_message: "Failed to create budget.",
-        },
+        GetNewEntityOptions { parent_field: None, body_key: "budget", failure_message: "Failed to create budget." },
     )]
 }

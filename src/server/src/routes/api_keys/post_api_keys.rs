@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::js::{js_length, truthy, JsDate, Json};
+use crate::js::{js_length, truthy, Json, JsDate};
 use crate::server::logger;
 use crate::server::postgres::repositories::api_keys::create_api_key;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
@@ -24,28 +24,19 @@ async fn post_api_keys(ctx: &mut Ctx) -> HandlerResult {
     // Anything but an object has none of the fields.
     let field = |name: &str| body.as_object().and_then(|body| body.get(name));
 
-    let Some(name) = field("name")
-        .and_then(Json::as_str)
-        .filter(|name| !js_trim(name).is_empty())
-    else {
+    let Some(name) = field("name").and_then(Json::as_str).filter(|name| !js_trim(name).is_empty()) else {
         return failed("name is required and must be a non-empty string.");
     };
     if js_length(name) > 255 {
         return failed("name must be 255 characters or fewer.");
     }
-    let scopes: Option<Vec<String>> = field("scopes").and_then(Json::as_array).and_then(|scopes| {
-        scopes
-            .iter()
-            .map(|scope| scope.as_str().map(str::to_string))
-            .collect()
-    });
+    let scopes: Option<Vec<String>> = field("scopes")
+        .and_then(Json::as_array)
+        .and_then(|scopes| scopes.iter().map(|scope| scope.as_str().map(str::to_string)).collect());
     let Some(scopes) = scopes.filter(|scopes| !scopes.is_empty()) else {
         return failed("scopes must be a non-empty string array.");
     };
-    if let Some(unknown) = scopes
-        .iter()
-        .find(|scope| !ALLOWED_SCOPES.contains(&scope.as_str()))
-    {
+    if let Some(unknown) = scopes.iter().find(|scope| !ALLOWED_SCOPES.contains(&scope.as_str())) {
         return failed(&format!("Unknown scope: {unknown}"));
     }
     let expires_at = match field("expires_at") {
@@ -66,10 +57,7 @@ async fn post_api_keys(ctx: &mut Ctx) -> HandlerResult {
     let created = async {
         let expires_at = match expires_at {
             // A date too far off to print is one the database refuses as well.
-            Some(date) => Some(
-                date.to_iso_string()
-                    .ok_or_else(|| anyhow::anyhow!("timestamp out of range"))?,
-            ),
+            Some(date) => Some(date.to_iso_string().ok_or_else(|| anyhow::anyhow!("timestamp out of range"))?),
             None => None,
         };
         create_api_key(&user.user_id, js_trim(name), &scopes, expires_at.as_deref()).await
@@ -82,11 +70,7 @@ async fn post_api_keys(ctx: &mut Ctx) -> HandlerResult {
         }))
         .into()),
         Err(error) => {
-            logger::error(
-                "Failed to create API key",
-                Some(&crate::ctx! { "userId": user.user_id }),
-                Some(&error),
-            );
+            logger::error("Failed to create API key", Some(&crate::ctx! { "userId": user.user_id }), Some(&error));
             Err(error)
         }
     }

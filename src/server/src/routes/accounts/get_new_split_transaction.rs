@@ -4,9 +4,7 @@ use serde_json::json;
 
 use crate::server::postgres::models::transaction;
 use crate::server::postgres::repositories::sharing::get_row_owner;
-use crate::server::postgres::repositories::split_transactions::{
-    create_split_transaction, CreateSplitTransactionInput,
-};
+use crate::server::postgres::repositories::split_transactions::{create_split_transaction, CreateSplitTransactionInput};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 
@@ -29,25 +27,11 @@ async fn get_new_split_transaction(ctx: &mut Ctx) -> HandlerResult {
         return Ok(ApiResponse::failed("Transaction not found.").into());
     };
 
-    let created = create_split_transaction(
-        &owner,
-        &CreateSplitTransactionInput {
-            transaction_id,
-            account_id,
-        },
-    )
-    .await?;
+    let created = create_split_transaction(&owner, &CreateSplitTransactionInput { transaction_id, account_id }).await?;
 
-    Ok(ApiResponse::success_with(
-        json!({ "split_transaction_id": created.get("split_transaction_id") }),
-    )
-    .into())
+    Ok(ApiResponse::success_with(json!({ "split_transaction_id": created.get("split_transaction_id") })).into())
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!(
-        "GET",
-        "/new-split-transaction",
-        get_new_split_transaction
-    )]
+    vec![crate::route!("GET", "/new-split-transaction", get_new_split_transaction)]
 }

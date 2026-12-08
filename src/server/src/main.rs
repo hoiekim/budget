@@ -9,9 +9,7 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 fn main() {
     // Errors capture where they were raised, for the `stack` the log writes,
     // unless the environment already decides. Set before any other thread starts.
-    if std::env::var_os("RUST_BACKTRACE").is_none()
-        && std::env::var_os("RUST_LIB_BACKTRACE").is_none()
-    {
+    if std::env::var_os("RUST_BACKTRACE").is_none() && std::env::var_os("RUST_LIB_BACKTRACE").is_none() {
         std::env::set_var("RUST_LIB_BACKTRACE", "1");
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()

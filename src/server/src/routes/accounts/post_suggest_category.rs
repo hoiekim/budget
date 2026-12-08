@@ -39,12 +39,8 @@ impl Outcome {
     fn to_json(&self) -> Json {
         match self {
             Outcome::Updated(id) => json!({ "transaction_id": id, "status": "updated" }),
-            Outcome::Skipped(id, reason) => {
-                json!({ "transaction_id": id, "status": "skipped", "reason": reason })
-            }
-            Outcome::Error(id, reason) => {
-                json!({ "transaction_id": id, "status": "error", "reason": reason })
-            }
+            Outcome::Skipped(id, reason) => json!({ "transaction_id": id, "status": "skipped", "reason": reason }),
+            Outcome::Error(id, reason) => json!({ "transaction_id": id, "status": "error", "reason": reason }),
         }
     }
 }
@@ -76,24 +72,13 @@ fn as_suggestion(raw: &Json) -> Option<Suggestion> {
     }
     let label_category_id = o.get("label_category_id").cloned();
     let label_budget_id = o.get("label_budget_id").cloned();
-    if label_category_id
-        .as_ref()
-        .is_some_and(|id| !is_nullable_string(id))
-    {
+    if label_category_id.as_ref().is_some_and(|id| !is_nullable_string(id)) {
         return None;
     }
-    if label_budget_id
-        .as_ref()
-        .is_some_and(|id| !is_nullable_string(id))
-    {
+    if label_budget_id.as_ref().is_some_and(|id| !is_nullable_string(id)) {
         return None;
     }
-    Some(Suggestion {
-        transaction_id,
-        label_category_id,
-        label_budget_id,
-        confidence,
-    })
+    Some(Suggestion { transaction_id, label_category_id, label_budget_id, confidence })
 }
 
 /// How the JavaScript engine names a value that was called but is not a function.
@@ -121,11 +106,7 @@ fn element_to_string(value: &Json) -> anyhow::Result<String> {
 
 /// `Array.prototype.toString`.
 fn join(items: &[Json]) -> anyhow::Result<String> {
-    Ok(items
-        .iter()
-        .map(element_to_string)
-        .collect::<anyhow::Result<Vec<_>>>()?
-        .join(","))
+    Ok(items.iter().map(element_to_string).collect::<anyhow::Result<Vec<_>>>()?.join(","))
 }
 
 /// `raw?.transaction_id?.toString?.() ?? "<invalid>"`: the id an outcome of
@@ -133,9 +114,7 @@ fn join(items: &[Json]) -> anyhow::Result<String> {
 /// own calls that value, which fails unless it is null.
 fn outcome_id(raw: &Json) -> anyhow::Result<String> {
     const INVALID: &str = "<invalid>";
-    let Some(id) = raw.as_object().and_then(|o| o.get("transaction_id")) else {
-        return Ok(INVALID.to_string());
-    };
+    let Some(id) = raw.as_object().and_then(|o| o.get("transaction_id")) else { return Ok(INVALID.to_string()) };
     match id {
         Json::Null => Ok(INVALID.to_string()),
         Json::Array(items) => join(items),
@@ -174,18 +153,12 @@ fn summarize(outcomes: &[Outcome]) -> Json {
 /// "Unknown label_*" answer could report it.
 fn distinct_uuids<'a>(ids: impl Iterator<Item = Option<&'a Json>>) -> Vec<Json> {
     let mut seen = HashSet::new();
-    ids.flatten()
-        .filter(|id| is_uuid(id))
-        .filter(|id| seen.insert(id.as_str().unwrap_or_default().to_string()))
-        .cloned()
-        .collect()
+    ids.flatten().filter(|id| is_uuid(id)).filter(|id| seen.insert(id.as_str().unwrap_or_default().to_string())).cloned().collect()
 }
 
 /// The primary keys of rows read by id.
 fn ids_of(rows: &[Row], primary_key: &str) -> HashSet<String> {
-    rows.iter()
-        .map(|row| str_of(row, primary_key).to_string())
-        .collect()
+    rows.iter().map(|row| str_of(row, primary_key).to_string()).collect()
 }
 
 /// A suggestion that passed every check, with the columns it writes.
@@ -198,27 +171,13 @@ struct Pending {
 async fn apply(user: &MaskedUser, pending: &Pending) -> (usize, Outcome) {
     let id = pending.transaction_id.clone();
     let updated = transaction::TABLE
-        .update(
-            &json!(id),
-            &pending.updates,
-            UpdateArgs {
-                user_id: Some(shared_with(user)),
-                ..Default::default()
-            },
-        )
+        .update(&json!(id), &pending.updates, UpdateArgs { user_id: Some(shared_with(user)), ..Default::default() })
         .await;
     let outcome = match updated {
         Ok(Some(_)) => Outcome::Updated(id),
-        Ok(None) => Outcome::Skipped(
-            id,
-            "Update produced no row change (concurrent modification?).".into(),
-        ),
+        Ok(None) => Outcome::Skipped(id, "Update produced no row change (concurrent modification?).".into()),
         Err(error) => {
-            logger::error(
-                "suggest-category update failed",
-                Some(&crate::ctx! { "transactionId": id }),
-                Some(&error),
-            );
+            logger::error("suggest-category update failed", Some(&crate::ctx! { "transactionId": id }), Some(&error));
             Outcome::Error(id, "Internal error during update.".into())
         }
     };
@@ -230,29 +189,15 @@ async fn post_suggest_category(ctx: &mut Ctx) -> HandlerResult {
         return Ok(ApiResponse::failed("Request user is not authenticated.").into());
     };
 
-    let Some(Json::Array(suggestions)) = ctx
-        .req
-        .body
-        .as_ref()
-        .and_then(|body| body.as_object())
-        .and_then(|body| body.get("suggestions"))
+    let Some(Json::Array(suggestions)) = ctx.req.body.as_ref().and_then(|body| body.as_object()).and_then(|body| body.get("suggestions"))
     else {
-        return Ok(ApiResponse::failed(
-            "Body must be { suggestions: [{ transaction_id, confidence, ... }] }",
-        )
-        .into());
+        return Ok(ApiResponse::failed("Body must be { suggestions: [{ transaction_id, confidence, ... }] }").into());
     };
     if suggestions.is_empty() {
-        return Ok(ApiResponse::success_with(
-            json!({ "outcomes": [], "updated": 0, "skipped": 0, "errored": 0 }),
-        )
-        .into());
+        return Ok(ApiResponse::success_with(json!({ "outcomes": [], "updated": 0, "skipped": 0, "errored": 0 })).into());
     }
     if suggestions.len() > MAX_SUGGESTIONS {
-        return Ok(ApiResponse::failed(
-            "suggestions array must contain at most 500 entries per request",
-        )
-        .into());
+        return Ok(ApiResponse::failed("suggestions array must contain at most 500 entries per request").into());
     }
 
     let mut valid: Vec<Suggestion> = Vec::new();
@@ -274,38 +219,20 @@ async fn post_suggest_category(ctx: &mut Ctx) -> HandlerResult {
     // (within the group too). The repository reads apply the soft-delete
     // predicate and the owner scope.
     let mut seen = HashSet::new();
-    let tx_ids: Vec<Json> = valid
-        .iter()
-        .filter(|s| seen.insert(s.transaction_id.clone()))
-        .map(|s| json!(s.transaction_id))
-        .collect();
+    let tx_ids: Vec<Json> =
+        valid.iter().filter(|s| seen.insert(s.transaction_id.clone())).map(|s| json!(s.transaction_id)).collect();
     let category_ids = distinct_uuids(valid.iter().map(|s| s.label_category_id.as_ref()));
     let budget_ids = distinct_uuids(valid.iter().map(|s| s.label_budget_id.as_ref()));
 
     let owner = [("user_id", shared_with(&user))];
     let (existing_txs, category_rows, budget_rows) = futures::try_join!(
         transaction::TABLE.query_by_ids(&tx_ids, &owner),
-        async {
-            if category_ids.is_empty() {
-                Ok(Vec::new())
-            } else {
-                category::TABLE.query_by_ids(&category_ids, &owner).await
-            }
-        },
-        async {
-            if budget_ids.is_empty() {
-                Ok(Vec::new())
-            } else {
-                budget::TABLE.query_by_ids(&budget_ids, &owner).await
-            }
-        },
+        async { if category_ids.is_empty() { Ok(Vec::new()) } else { category::TABLE.query_by_ids(&category_ids, &owner).await } },
+        async { if budget_ids.is_empty() { Ok(Vec::new()) } else { budget::TABLE.query_by_ids(&budget_ids, &owner).await } },
     )?;
     let valid_category_ids = ids_of(&category_rows, "category_id");
     let valid_budget_ids = ids_of(&budget_rows, "budget_id");
-    let tx_by_id: HashMap<String, &Row> = existing_txs
-        .iter()
-        .map(|row| (str_of(row, "transaction_id").to_string(), row))
-        .collect();
+    let tx_by_id: HashMap<String, &Row> = existing_txs.iter().map(|row| (str_of(row, "transaction_id").to_string(), row)).collect();
 
     // Check every suggestion against the pre-fetched rows first, then apply
     // the survivors in bounded-concurrency chunks. Outcomes stay in input
@@ -315,72 +242,42 @@ async fn post_suggest_category(ctx: &mut Ctx) -> HandlerResult {
     for (index, s) in valid.iter().enumerate() {
         let id = s.transaction_id.clone();
         let Some(existing) = tx_by_id.get(&s.transaction_id) else {
-            results[index] = Some(Outcome::Skipped(
-                id,
-                "Transaction not found or not owned by this user.".into(),
-            ));
+            results[index] = Some(Outcome::Skipped(id, "Transaction not found or not owned by this user.".into()));
             continue;
         };
-        if existing
-            .get("label_category_confidence")
-            .and_then(Json::as_f64)
-            == Some(1.0)
-        {
-            results[index] = Some(Outcome::Skipped(
-                id,
-                "Refusing to overwrite user-confirmed label (confidence = 1.0).".into(),
-            ));
+        if existing.get("label_category_confidence").and_then(Json::as_f64) == Some(1.0) {
+            results[index] = Some(Outcome::Skipped(id, "Refusing to overwrite user-confirmed label (confidence = 1.0).".into()));
             continue;
         }
         let unknown = |label: &Option<Json>, known: &HashSet<String>| match label {
-            Some(Json::String(label)) if !label.is_empty() && !known.contains(label) => {
-                Some(label.clone())
-            }
+            Some(Json::String(label)) if !label.is_empty() && !known.contains(label) => Some(label.clone()),
             _ => None,
         };
         if let Some(category_id) = unknown(&s.label_category_id, &valid_category_ids) {
-            results[index] = Some(Outcome::Error(
-                id,
-                format!("Unknown label_category_id: {category_id}"),
-            ));
+            results[index] = Some(Outcome::Error(id, format!("Unknown label_category_id: {category_id}")));
             continue;
         }
         if let Some(budget_id) = unknown(&s.label_budget_id, &valid_budget_ids) {
-            results[index] = Some(Outcome::Error(
-                id,
-                format!("Unknown label_budget_id: {budget_id}"),
-            ));
+            results[index] = Some(Outcome::Error(id, format!("Unknown label_budget_id: {budget_id}")));
             continue;
         }
         if s.label_category_id.is_none() && s.label_budget_id.is_none() {
-            results[index] = Some(Outcome::Error(
-                id,
-                "At least one of label_category_id / label_budget_id is required.".into(),
-            ));
+            results[index] = Some(Outcome::Error(id, "At least one of label_category_id / label_budget_id is required.".into()));
             continue;
         }
         let mut updates = Obj::new();
-        updates.insert(
-            "label_category_confidence".into(),
-            crate::js::num(s.confidence),
-        );
+        updates.insert("label_category_confidence".into(), crate::js::num(s.confidence));
         if let Some(category_id) = &s.label_category_id {
             updates.insert("label_category_id".into(), category_id.clone());
         }
         if let Some(budget_id) = &s.label_budget_id {
             updates.insert("label_budget_id".into(), budget_id.clone());
         }
-        pending.push(Pending {
-            index,
-            transaction_id: id,
-            updates,
-        });
+        pending.push(Pending { index, transaction_id: id, updates });
     }
 
     for chunk in pending.chunks(SUGGEST_UPDATE_CONCURRENCY) {
-        for (index, outcome) in
-            futures::future::join_all(chunk.iter().map(|p| apply(&user, p))).await
-        {
+        for (index, outcome) in futures::future::join_all(chunk.iter().map(|p| apply(&user, p))).await {
             results[index] = Some(outcome);
         }
     }
@@ -391,12 +288,7 @@ async fn post_suggest_category(ctx: &mut Ctx) -> HandlerResult {
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!(
-        "POST",
-        "/suggest-category",
-        post_suggest_category,
-        scope = "transactions:suggest"
-    )]
+    vec![crate::route!("POST", "/suggest-category", post_suggest_category, scope = "transactions:suggest")]
 }
 
 #[cfg(test)]
@@ -407,9 +299,7 @@ mod tests {
     fn a_suggestion_needs_an_id_and_a_confidence_strictly_between_zero_and_one() {
         let valid = |raw: Json| as_suggestion(&raw).is_some();
         assert!(valid(json!({ "transaction_id": "t", "confidence": 0.5 })));
-        assert!(valid(
-            json!({ "transaction_id": "t", "confidence": 0.5, "label_category_id": null, "label_budget_id": "b" })
-        ));
+        assert!(valid(json!({ "transaction_id": "t", "confidence": 0.5, "label_category_id": null, "label_budget_id": "b" })));
         for raw in [
             json!(null),
             json!([]),
@@ -439,48 +329,21 @@ mod tests {
         assert_eq!(id(json!({ "transaction_id": "t" })), "t");
         assert_eq!(id(json!({ "transaction_id": 1.5 })), "1.5");
         assert_eq!(id(json!({ "transaction_id": false })), "false");
-        assert_eq!(
-            id(json!({ "transaction_id": { "a": 1 } })),
-            "[object Object]"
-        );
-        assert_eq!(
-            id(json!({ "transaction_id": { "toString": null } })),
-            "<invalid>"
-        );
-        assert_eq!(
-            id(json!({ "transaction_id": [[1, null], { "a": 1 }, true] })),
-            "1,,[object Object],true"
-        );
+        assert_eq!(id(json!({ "transaction_id": { "a": 1 } })), "[object Object]");
+        assert_eq!(id(json!({ "transaction_id": { "toString": null } })), "<invalid>");
+        assert_eq!(id(json!({ "transaction_id": [[1, null], { "a": 1 }, true] })), "1,,[object Object],true");
     }
 
     #[test]
     fn an_id_whose_to_string_is_not_a_function_fails_as_javascript_does() {
         let message = |raw: Json| outcome_id(&raw).unwrap_err().to_string();
         let prefix = "raw?.transaction_id?.toString is not a function. (In 'raw?.transaction_id?.toString?.()', 'raw?.transaction_id?.toString' is ";
-        assert_eq!(
-            message(json!({ "transaction_id": { "toString": 5 } })),
-            format!("{prefix}5)")
-        );
-        assert_eq!(
-            message(json!({ "transaction_id": { "toString": "x" } })),
-            format!("{prefix}\"x\")")
-        );
-        assert_eq!(
-            message(json!({ "transaction_id": { "toString": true } })),
-            format!("{prefix}true)")
-        );
-        assert_eq!(
-            message(json!({ "transaction_id": { "toString": {} } })),
-            format!("{prefix}an instance of Object)")
-        );
-        assert_eq!(
-            message(json!({ "transaction_id": { "toString": [1] } })),
-            format!("{prefix}an instance of Array)")
-        );
-        assert_eq!(
-            message(json!({ "transaction_id": [{ "toString": 1 }] })),
-            "No default value"
-        );
+        assert_eq!(message(json!({ "transaction_id": { "toString": 5 } })), format!("{prefix}5)"));
+        assert_eq!(message(json!({ "transaction_id": { "toString": "x" } })), format!("{prefix}\"x\")"));
+        assert_eq!(message(json!({ "transaction_id": { "toString": true } })), format!("{prefix}true)"));
+        assert_eq!(message(json!({ "transaction_id": { "toString": {} } })), format!("{prefix}an instance of Object)"));
+        assert_eq!(message(json!({ "transaction_id": { "toString": [1] } })), format!("{prefix}an instance of Array)"));
+        assert_eq!(message(json!({ "transaction_id": [{ "toString": 1 }] })), "No default value");
     }
 
     #[test]
@@ -492,30 +355,14 @@ mod tests {
             Outcome::Error("d".into(), "r".into()),
         ];
         let summary = summarize(&outcomes);
-        assert_eq!(
-            (
-                summary["updated"].clone(),
-                summary["skipped"].clone(),
-                summary["errored"].clone()
-            ),
-            (json!(1), json!(1), json!(2))
-        );
-        assert_eq!(
-            summary["outcomes"][0],
-            json!({ "transaction_id": "a", "status": "updated" })
-        );
+        assert_eq!((summary["updated"].clone(), summary["skipped"].clone(), summary["errored"].clone()), (json!(1), json!(1), json!(2)));
+        assert_eq!(summary["outcomes"][0], json!({ "transaction_id": "a", "status": "updated" }));
     }
 
     #[test]
     fn only_well_formed_label_ids_are_looked_up_each_once() {
         let a = json!("3f2504e0-4f89-41d3-9a0c-0305e82c3301");
-        let labels = [
-            Some(a.clone()),
-            Some(json!("not-a-uuid")),
-            None,
-            Some(Json::Null),
-            Some(a.clone()),
-        ];
+        let labels = [Some(a.clone()), Some(json!("not-a-uuid")), None, Some(Json::Null), Some(a.clone())];
         assert_eq!(distinct_uuids(labels.iter().map(Option::as_ref)), vec![a]);
     }
 }

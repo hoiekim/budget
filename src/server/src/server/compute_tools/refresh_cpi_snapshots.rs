@@ -4,13 +4,11 @@ use std::collections::BTreeSet;
 
 use serde_json::json;
 
-use crate::js::{to_number, JsDate, Json, Obj};
+use crate::js::{to_number, Json, JsDate, Obj};
 use crate::server::bls::{self, BlsErrorKind};
 use crate::server::inflation::{to_month_index, INFLATION_AVERAGE_YEARS};
 use crate::server::logger;
-use crate::server::postgres::repositories::cpi_snapshots::{
-    get_cpi_snapshots, upsert_cpi_snapshots,
-};
+use crate::server::postgres::repositories::cpi_snapshots::{get_cpi_snapshots, upsert_cpi_snapshots};
 
 /// What one run did, in the order the scheduler logs it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -58,10 +56,7 @@ pub struct CpiFetchPlan {
 }
 
 fn text_of<'a>(snapshot: &'a Json, key: &str) -> &'a str {
-    snapshot
-        .get(key)
-        .and_then(|value| value.as_str())
-        .unwrap_or("")
+    snapshot.get(key).and_then(|value| value.as_str()).unwrap_or("")
 }
 
 /// Decides which years to request, without touching the network.
@@ -83,10 +78,8 @@ pub fn plan_cpi_fetch(snapshots: &[Json], now: JsDate, max_years_per_request: i6
     let mut years: BTreeSet<i64> = BTreeSet::new();
 
     // `Number(date.slice(0, 4))`: a year that is not a number matches no year.
-    let stored_years: Vec<f64> = snapshots
-        .iter()
-        .map(|s| to_number(&text_of(s, "date").chars().take(4).collect::<String>()))
-        .collect();
+    let stored_years: Vec<f64> =
+        snapshots.iter().map(|s| to_number(&text_of(s, "date").chars().take(4).collect::<String>())).collect();
     for year in first_year..current_year {
         if !stored_years.contains(&(year as f64)) {
             years.insert(year);
@@ -111,9 +104,7 @@ pub fn plan_cpi_fetch(snapshots: &[Json], now: JsDate, max_years_per_request: i6
     }
 
     let newest_publishable = (current_year * 12 + now.get_month() - 1) as f64;
-    let fresh = latest_stored
-        .map(|latest| latest >= newest_publishable)
-        .unwrap_or(false);
+    let fresh = latest_stored.map(|latest| latest >= newest_publishable).unwrap_or(false);
     let window_ms = CPI_REFRESH_SKIP_WINDOW_HOURS * 60.0 * 60.0 * 1000.0;
     let gated = !fresh && last_write > 0.0 && now.get_time() - last_write < window_ms;
 
@@ -134,18 +125,12 @@ pub fn plan_cpi_fetch(snapshots: &[Json], now: JsDate, max_years_per_request: i6
     let mut requests: Vec<(i64, i64)> = Vec::new();
     for year in years {
         match requests.last_mut() {
-            Some(last) if last.1 == year - 1 && year - last.0 < max_years_per_request => {
-                last.1 = year
-            }
+            Some(last) if last.1 == year - 1 && year - last.0 < max_years_per_request => last.1 = year,
             _ => requests.push((year, year)),
         }
     }
 
-    CpiFetchPlan {
-        requests,
-        fresh,
-        gated,
-    }
+    CpiFetchPlan { requests, fresh, gated }
 }
 
 /// Keeps the stored CPI-U series current and backfilled, riding the hourly
@@ -159,11 +144,7 @@ pub async fn refresh_cpi_snapshots_at(now: JsDate) -> anyhow::Result<RefreshCpiS
     let snapshots = get_cpi_snapshots(series_id).await?;
     let plan = plan_cpi_fetch(&snapshots, now, tier.max_years_per_request);
 
-    let mut result = RefreshCpiSnapshotsResult {
-        fresh: plan.fresh,
-        gated: plan.gated,
-        ..Default::default()
-    };
+    let mut result = RefreshCpiSnapshotsResult { fresh: plan.fresh, gated: plan.gated, ..Default::default() };
     let now_index = now.get_full_year() * 12 + now.get_month();
     let planned = plan.requests.len() as i64;
 
@@ -175,16 +156,11 @@ pub async fn refresh_cpi_snapshots_at(now: JsDate) -> anyhow::Result<RefreshCpiS
                 if failure.error != BlsErrorKind::BudgetExhausted {
                     result.requests += 1;
                 }
-                if matches!(
-                    failure.error,
-                    BlsErrorKind::BudgetExhausted | BlsErrorKind::RateLimited
-                ) {
+                if matches!(failure.error, BlsErrorKind::BudgetExhausted | BlsErrorKind::RateLimited) {
                     result.deferred += planned - i;
                     logger::warn(
                         "refreshCpiSnapshots: daily BLS budget reached, deferring",
-                        Some(
-                            &crate::ctx! { "startYear": start_year, "endYear": end_year, "message": failure.message },
-                        ),
+                        Some(&crate::ctx! { "startYear": start_year, "endYear": end_year, "message": failure.message }),
                         None,
                     );
                     break;
@@ -217,10 +193,7 @@ pub async fn refresh_cpi_snapshots_at(now: JsDate) -> anyhow::Result<RefreshCpiS
             .map(|o| {
                 let mut row = Obj::new();
                 row.insert("series_id".into(), json!(series_id));
-                row.insert(
-                    "date".into(),
-                    json!(format!("{}-{:02}-01", o.year, o.month)),
-                );
+                row.insert("date".into(), json!(format!("{}-{:02}-01", o.year, o.month)));
                 row.insert("value".into(), crate::js::num(o.value));
                 row
             })
@@ -262,70 +235,29 @@ mod tests {
     #[test]
     fn an_empty_table_backfills_the_whole_window_split_at_the_tier_cap() {
         let plan = plan_cpi_fetch(&[], at(2026, 11, 22), 10);
-        assert_eq!(
-            plan,
-            CpiFetchPlan {
-                requests: vec![(2010, 2019), (2020, 2026)],
-                fresh: false,
-                gated: false
-            }
-        );
+        assert_eq!(plan, CpiFetchPlan { requests: vec![(2010, 2019), (2020, 2026)], fresh: false, gated: false });
         let keyed = plan_cpi_fetch(&[], at(2026, 11, 22), 20);
         assert_eq!(keyed.requests, vec![(2010, 2026)]);
     }
 
     #[test]
     fn a_current_series_asks_only_for_missing_years() {
-        let mut snapshots: Vec<Json> = (2010..=2026)
-            .map(|year| snapshot(&format!("{year}-01-01"), None))
-            .collect();
+        let mut snapshots: Vec<Json> = (2010..=2026).map(|year| snapshot(&format!("{year}-01-01"), None)).collect();
         snapshots.push(snapshot("2026-10-01", None));
         let plan = plan_cpi_fetch(&snapshots, at(2026, 11, 22), 10);
-        assert_eq!(
-            plan,
-            CpiFetchPlan {
-                requests: vec![],
-                fresh: true,
-                gated: false
-            }
-        );
+        assert_eq!(plan, CpiFetchPlan { requests: vec![], fresh: true, gated: false });
         snapshots.retain(|s| text_of(s, "date") != "2015-01-01");
-        assert_eq!(
-            plan_cpi_fetch(&snapshots, at(2026, 11, 22), 10).requests,
-            vec![(2015, 2015)]
-        );
+        assert_eq!(plan_cpi_fetch(&snapshots, at(2026, 11, 22), 10).requests, vec![(2015, 2015)]);
     }
 
     #[test]
     fn a_recent_write_gates_the_refresh_of_the_newest_months() {
         let now = at(2026, 11, 22);
-        let recent = JsDate::from_ms(now.get_time() - 3_600_000.0)
-            .to_iso_string()
-            .unwrap();
-        let old = JsDate::from_ms(now.get_time() - 23.0 * 3_600_000.0)
-            .to_iso_string()
-            .unwrap();
-        let behind: Vec<Json> = (2010..=2026)
-            .map(|year| snapshot(&format!("{year}-01-01"), Some(&recent)))
-            .collect();
-        assert_eq!(
-            plan_cpi_fetch(&behind, now, 10),
-            CpiFetchPlan {
-                requests: vec![],
-                fresh: false,
-                gated: true
-            }
-        );
-        let stale: Vec<Json> = (2010..=2026)
-            .map(|year| snapshot(&format!("{year}-01-01"), Some(&old)))
-            .collect();
-        assert_eq!(
-            plan_cpi_fetch(&stale, now, 10),
-            CpiFetchPlan {
-                requests: vec![(2026, 2026)],
-                fresh: false,
-                gated: false
-            }
-        );
+        let recent = JsDate::from_ms(now.get_time() - 3_600_000.0).to_iso_string().unwrap();
+        let old = JsDate::from_ms(now.get_time() - 23.0 * 3_600_000.0).to_iso_string().unwrap();
+        let behind: Vec<Json> = (2010..=2026).map(|year| snapshot(&format!("{year}-01-01"), Some(&recent))).collect();
+        assert_eq!(plan_cpi_fetch(&behind, now, 10), CpiFetchPlan { requests: vec![], fresh: false, gated: true });
+        let stale: Vec<Json> = (2010..=2026).map(|year| snapshot(&format!("{year}-01-01"), Some(&old))).collect();
+        assert_eq!(plan_cpi_fetch(&stale, now, 10), CpiFetchPlan { requests: vec![(2026, 2026)], fresh: false, gated: false });
     }
 }

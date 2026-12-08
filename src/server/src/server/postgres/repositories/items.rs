@@ -3,10 +3,10 @@ use serde_json::json;
 
 use super::transactions::soft_delete_transaction_pairs_by_accounts;
 use crate::filters;
-use crate::js::{to_js_string, JsDate, Json, Obj};
+use crate::server::postgres::database::shared_with;
+use crate::js::{to_js_string, Json, JsDate, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::{pool, to_value_as_given, with_transaction, Executor};
-use crate::server::postgres::database::shared_with;
 use crate::server::postgres::database::{
     error_result, live_in, success_result, SearchFilters, UpsertResult,
 };
@@ -20,16 +20,12 @@ use crate::server::postgres::models::{
 pub type PartialItem = Obj;
 
 pub async fn get_item(user: &MaskedUser, item_id: &str) -> anyhow::Result<Option<Json>> {
-    let model = item::TABLE
-        .query_one(filters! { "user_id" => shared_with(user), "item_id" => item_id })
-        .await?;
+    let model = item::TABLE.query_one(filters! { "user_id" => shared_with(user), "item_id" => item_id }).await?;
     Ok(model.map(|model| item::to_json(&model)))
 }
 
 pub async fn get_all_items() -> anyhow::Result<Vec<Json>> {
-    let models = item::TABLE
-        .query(Vec::new(), SearchFilters::default(), None)
-        .await?;
+    let models = item::TABLE.query(Vec::new(), SearchFilters::default(), None).await?;
     Ok(models.iter().map(item::to_json).collect())
 }
 
@@ -42,27 +38,19 @@ pub struct SearchItemsOptions {
     pub provider: Option<String>,
 }
 
-pub async fn search_items(
-    user: &MaskedUser,
-    options: SearchItemsOptions,
-) -> anyhow::Result<Vec<Json>> {
+pub async fn search_items(user: &MaskedUser, options: SearchItemsOptions) -> anyhow::Result<Vec<Json>> {
     let mut filters = filters! { "user_id" => shared_with(user) };
     if let Some(item_id) = options.item_id.filter(|item_id| !item_id.is_empty()) {
         filters.extend(filters! { "item_id" => item_id });
     }
-    if let Some(institution_id) = options
-        .institution_id
-        .filter(|institution_id| !institution_id.is_empty())
-    {
+    if let Some(institution_id) = options.institution_id.filter(|institution_id| !institution_id.is_empty()) {
         filters.extend(filters! { "institution_id" => institution_id });
     }
     if let Some(provider) = options.provider.filter(|provider| !provider.is_empty()) {
         filters.extend(filters! { "provider" => provider });
     }
 
-    let models = item::TABLE
-        .query(filters, SearchFilters::default(), None)
-        .await?;
+    let models = item::TABLE.query(filters, SearchFilters::default(), None).await?;
     Ok(models.iter().map(item::to_json).collect())
 }
 
@@ -70,11 +58,7 @@ pub async fn search_items(
 /// credential (`access_token`) never crosses to the client.
 pub fn to_client_item(item: &Json) -> Json {
     let rest: Obj = match item {
-        Json::Object(item) => item
-            .iter()
-            .filter(|(key, _)| *key != "access_token")
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect(),
+        Json::Object(item) => item.iter().filter(|(key, _)| *key != "access_token").map(|(key, value)| (key.clone(), value.clone())).collect(),
         _ => Obj::new(),
     };
     Json::Object(rest)
@@ -143,27 +127,16 @@ const ITEM_UPDATE_COLUMNS: &[&str] = &[
 
 /// Writes each item, reporting one result per item: a failed write is logged
 /// and answers 500 for that item alone.
-pub async fn upsert_items(
-    user: &MaskedUser,
-    items: &[PartialItem],
-    client: Option<&dyn Executor>,
-) -> Vec<UpsertResult> {
+pub async fn upsert_items(user: &MaskedUser, items: &[PartialItem], client: Option<&dyn Executor>) -> Vec<UpsertResult> {
     let mut results = Vec::new();
 
     for item in items {
         let item_id = item.get("item_id").map(to_js_string).unwrap_or_default();
         let row = item::from_json(item, &user.user_id);
-        match item::TABLE
-            .upsert(&row, Some(ITEM_UPDATE_COLUMNS), client, None)
-            .await
-        {
+        match item::TABLE.upsert(&row, Some(ITEM_UPDATE_COLUMNS), client, None).await {
             Ok(_) => results.push(success_result(&item_id, Some(1))),
             Err(error) => {
-                logger::error(
-                    "Failed to upsert item",
-                    Some(&crate::ctx! { "itemId": item.get("item_id") }),
-                    Some(&error),
-                );
+                logger::error("Failed to upsert item", Some(&crate::ctx! { "itemId": item.get("item_id") }), Some(&error));
                 results.push(error_result(&item_id));
             }
         }
@@ -180,16 +153,8 @@ pub async fn update_item_status(
     let mut data = Obj::new();
     data.insert("status".into(), json!(status));
     data.insert("status_reason".into(), json!(status_reason));
-    let updated = item::TABLE
-        .update(
-            &json!(item_id),
-            &data,
-            UpdateArgs {
-                user_id: Some(shared_with(user)),
-                ..Default::default()
-            },
-        )
-        .await?;
+    let updated =
+        item::TABLE.update(&json!(item_id), &data, UpdateArgs { user_id: Some(shared_with(user)), ..Default::default() }).await?;
     Ok(updated.is_some())
 }
 
@@ -202,15 +167,10 @@ pub struct SyncResult {
 
 pub async fn update_item_sync_status(item_id: &str, result: &SyncResult) -> anyhow::Result<bool> {
     let mut data = Obj::new();
-    data.insert(
-        "last_sync_status".into(),
-        json!(if result.success { "success" } else { "failed" }),
-    );
+    data.insert("last_sync_status".into(), json!(if result.success { "success" } else { "failed" }));
     data.insert("last_sync_at".into(), JsDate::now().to_json());
     data.insert("last_sync_error".into(), json!(result.error));
-    let updated = item::TABLE
-        .update(&json!(item_id), &data, UpdateArgs::default())
-        .await?;
+    let updated = item::TABLE.update(&json!(item_id), &data, UpdateArgs::default()).await?;
     Ok(updated.is_some())
 }
 
@@ -218,22 +178,12 @@ pub async fn update_item_sync_status(item_id: &str, result: &SyncResult) -> anyh
 /// in one transaction. `false` when there was no such item to delete.
 pub async fn delete_item(user: &MaskedUser, item_id: &str) -> anyhow::Result<bool> {
     let accounts = account::TABLE
-        .query(
-            filters! { "item_id" => item_id, "user_id" => shared_with(user) },
-            SearchFilters::default(),
-            None,
-        )
+        .query(filters! { "item_id" => item_id, "user_id" => shared_with(user) }, SearchFilters::default(), None)
         .await?;
-    let account_ids: Vec<String> = accounts
-        .iter()
-        .map(|account| str_of(account, "account_id").to_string())
-        .collect();
+    let account_ids: Vec<String> = accounts.iter().map(|account| str_of(account, "account_id").to_string()).collect();
 
     let (user, item_id) = (user.clone(), item_id.to_string());
-    with_transaction(|client| {
-        Box::pin(async move { soft_delete_item(&user, &item_id, &account_ids, client).await })
-    })
-    .await
+    with_transaction(|client| Box::pin(async move { soft_delete_item(&user, &item_id, &account_ids, client).await })).await
 }
 
 /// The statements of `delete_item`, on the transaction's `client`.
@@ -244,10 +194,7 @@ async fn soft_delete_item(
     client: &dyn Executor,
 ) -> anyhow::Result<bool> {
     let owner = [("user_id", shared_with(user))];
-    let ids: Vec<Json> = account_ids
-        .iter()
-        .map(|account_id| json!(account_id))
-        .collect();
+    let ids: Vec<Json> = account_ids.iter().map(|account_id| json!(account_id)).collect();
     let accounts = Json::Array(ids.clone());
 
     // Each cascade covers all of the item's accounts in one statement
@@ -281,40 +228,15 @@ async fn soft_delete_item(
     // Account-balance snapshots store the account in `account_id`; holding
     // snapshots store it in `holding_account_id` (their `account_id` is NULL).
     // Soft-delete both so removing an item leaves no orphaned holding history.
-    snapshot::TABLE
-        .bulk_soft_delete_by_column(
-            "account_id",
-            &accounts,
-            Some(shared_with(user)),
-            Some(client),
-        )
-        .await?;
-    snapshot::TABLE
-        .bulk_soft_delete_by_column(
-            "holding_account_id",
-            &accounts,
-            Some(shared_with(user)),
-            Some(client),
-        )
-        .await?;
-    holding::TABLE
-        .bulk_soft_delete_by_column(
-            "account_id",
-            &accounts,
-            Some(shared_with(user)),
-            Some(client),
-        )
-        .await?;
+    snapshot::TABLE.bulk_soft_delete_by_column("account_id", &accounts, Some(shared_with(user)), Some(client)).await?;
+    snapshot::TABLE.bulk_soft_delete_by_column("holding_account_id", &accounts, Some(shared_with(user)), Some(client)).await?;
+    holding::TABLE.bulk_soft_delete_by_column("account_id", &accounts, Some(shared_with(user)), Some(client)).await?;
 
     if !ids.is_empty() {
-        account::TABLE
-            .bulk_soft_delete(&ids, &owner, Some(client))
-            .await?;
+        account::TABLE.bulk_soft_delete(&ids, &owner, Some(client)).await?;
     }
 
-    let deleted = item::TABLE
-        .bulk_soft_delete(&[json!(item_id)], &owner, Some(client))
-        .await?;
+    let deleted = item::TABLE.bulk_soft_delete(&[json!(item_id)], &owner, Some(client)).await?;
     Ok(deleted > 0)
 }
 
@@ -334,10 +256,7 @@ pub(super) mod testing {
     /// that writes or matches a uuid owner column refuses it (22P02) before
     /// anything is sent: use [`uuid_user`] for those.
     pub fn test_user() -> MaskedUser {
-        MaskedUser {
-            user_id: "usr-1".to_string(),
-            username: "hoie".to_string(),
-        }
+        MaskedUser { user_id: "usr-1".to_string(), username: "hoie".to_string() }
     }
 
     /// A user whose id is a uuid, in no database: for statements a fake executor answers.
@@ -366,10 +285,7 @@ pub(super) mod testing {
 
     impl FakeExecutor {
         pub fn failing() -> Self {
-            FakeExecutor {
-                failing: true,
-                ..Default::default()
-            }
+            FakeExecutor { failing: true, ..Default::default() }
         }
 
         /// Every statement run so far.
@@ -392,10 +308,7 @@ pub(super) mod testing {
                 }
                 .into());
             }
-            Ok(QueryResult {
-                rows: Vec::new(),
-                row_count: Some(1),
-            })
+            Ok(QueryResult { rows: Vec::new(), row_count: Some(1) })
         }
     }
 

@@ -7,8 +7,7 @@ use crate::server::logger;
 use crate::server::postgres::repositories::split_transactions::update_split_transactions;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
-    require_body_object, require_string_field, validate_fields, validation_error, FieldSpec,
-    FieldType, DECIMAL_15_2_MAX,
+    require_body_object, require_string_field, validate_fields, validation_error, FieldSpec, FieldType, DECIMAL_15_2_MAX,
 };
 
 /// Typed fields `split_transaction::from_json` copies into a row
@@ -57,20 +56,12 @@ async fn post_split_transaction(ctx: &mut Ctx) -> HandlerResult {
     match updated.await {
         Ok(body) => Ok(ApiResponse::success_with(body).into()),
         Err(error) => {
-            logger::error(
-                "Failed to update split transaction",
-                Some(&crate::ctx! { "splitTransactionId": id }),
-                Some(&error),
-            );
+            logger::error("Failed to update split transaction", Some(&crate::ctx! { "splitTransactionId": id }), Some(&error));
             Err(error)
         }
     }
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!(
-        "POST",
-        "/split-transaction",
-        post_split_transaction
-    )]
+    vec![crate::route!("POST", "/split-transaction", post_split_transaction)]
 }

@@ -21,11 +21,7 @@ pub static MEMBERS_TABLE: Table = Table {
     constraints: &[],
     indexes: &[IndexDefinition::column("group_id")],
     model: "SharingMemberModel",
-    checks: &[
-        ("user_id", Check::String),
-        ("group_id", Check::String),
-        ("updated", Check::NullableString),
-    ],
+    checks: &[("user_id", Check::String), ("group_id", Check::String), ("updated", Check::NullableString)],
     supports_soft_delete: false,
 };
 
@@ -136,14 +132,8 @@ mod tests {
 
     #[test]
     fn rows_answer_their_public_fields() {
-        let row: Obj = json!({ "user_id": "u", "group_id": "g", "updated": null })
-            .as_object()
-            .cloned()
-            .unwrap();
-        assert_eq!(
-            member_to_json(&MEMBERS_TABLE.validate(row).unwrap()),
-            json!({ "user_id": "u", "group_id": "g" })
-        );
+        let row: Obj = json!({ "user_id": "u", "group_id": "g", "updated": null }).as_object().cloned().unwrap();
+        assert_eq!(member_to_json(&MEMBERS_TABLE.validate(row).unwrap()), json!({ "user_id": "u", "group_id": "g" }));
         let row: Obj = json!({ "invitation_id": "i", "inviter_user_id": "a", "invitee_user_id": "b", "updated": "2026-01-01T00:00:00.000Z" })
             .as_object()
             .cloned()
@@ -171,8 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn the_email_invitations_table_is_keyed_on_a_generated_id_and_holds_one_invitation_per_inviter_and_address(
-    ) {
+    fn the_email_invitations_table_is_keyed_on_a_generated_id_and_holds_one_invitation_per_inviter_and_address() {
         let table = &EMAIL_INVITATIONS_TABLE;
         assert_eq!(table.name, "sharing_email_invitations");
         assert_eq!(table.primary_key, "invitation_id");
@@ -217,15 +206,9 @@ mod tests {
     }
 
     #[test]
-    fn the_email_invitations_table_indexes_the_address_since_the_unique_constraint_serves_lookups_by_inviter(
-    ) {
-        let [index] = EMAIL_INVITATIONS_TABLE.indexes else {
-            panic!("expected one index")
-        };
-        assert!(matches!(
-            index.key,
-            super::super::IndexKey::Column("invitee_email")
-        ));
+    fn the_email_invitations_table_indexes_the_address_since_the_unique_constraint_serves_lookups_by_inviter() {
+        let [index] = EMAIL_INVITATIONS_TABLE.indexes else { panic!("expected one index") };
+        assert!(matches!(index.key, super::super::IndexKey::Column("invitee_email")));
         assert!(!index.unique && index.predicate.is_none());
     }
 
@@ -309,11 +292,8 @@ mod tests {
     }
 
     #[test]
-    fn an_email_invitation_answers_the_id_the_inviter_the_address_and_the_lapse_time_and_drops_the_timestamp(
-    ) {
-        let invitation = EMAIL_INVITATIONS_TABLE
-            .validate(email_invitation_row(json!({})))
-            .unwrap();
+    fn an_email_invitation_answers_the_id_the_inviter_the_address_and_the_lapse_time_and_drops_the_timestamp() {
+        let invitation = EMAIL_INVITATIONS_TABLE.validate(email_invitation_row(json!({}))).unwrap();
         assert_eq!(
             email_invitation_to_json(&invitation),
             json!({
@@ -323,23 +303,13 @@ mod tests {
                 "expires_at": "2026-12-22T00:00:00.000Z",
             })
         );
-        assert_eq!(
-            invitation.get("updated"),
-            Some(&json!("2026-11-22T00:00:00.000Z"))
-        );
+        assert_eq!(invitation.get("updated"), Some(&json!("2026-11-22T00:00:00.000Z")));
     }
 
     #[test]
     fn an_email_invitation_row_with_a_malformed_column_is_refused_naming_each_one() {
-        let error = EMAIL_INVITATIONS_TABLE
-            .validate(email_invitation_row(
-                json!({ "invitee_email": null, "expires_at": 3 }),
-            ))
-            .unwrap_err();
+        let error = EMAIL_INVITATIONS_TABLE.validate(email_invitation_row(json!({ "invitee_email": null, "expires_at": 3 }))).unwrap_err();
         let error = error.downcast_ref::<ModelValidationError>().unwrap();
-        assert_eq!(
-            error.errors,
-            ["invitee_email: null (object)", "expires_at: 3 (number)"]
-        );
+        assert_eq!(error.errors, ["invitee_email: null (object)", "expires_at: 3 (number)"]);
     }
 }

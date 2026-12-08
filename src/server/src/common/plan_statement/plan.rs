@@ -25,8 +25,7 @@ use regex::Regex;
 
 use crate::common::constants::PLAN_STATEMENT_ID_PREFIX;
 use crate::common::holding_positions::value::{
-    gt, is_number, join_text, math_max, math_min, nullish, text, to_number, to_text, Key, Literal,
-    Num,
+    gt, is_number, join_text, math_max, math_min, nullish, text, to_number, to_text, Key, Literal, Num,
 };
 use crate::common::holding_positions::Movement;
 use crate::common::utils::hash128;
@@ -62,10 +61,7 @@ impl ImportKind {
     }
 
     pub fn parse(text: &str) -> Option<ImportKind> {
-        KIND_SPECS
-            .iter()
-            .map(|(kind, _)| *kind)
-            .find(|kind| kind.as_str() == text)
+        KIND_SPECS.iter().map(|(kind, _)| *kind).find(|kind| kind.as_str() == text)
     }
 
     /// `KIND_SPECS[kind]`.
@@ -140,11 +136,7 @@ pub const KIND_SPECS: [(ImportKind, KindSpec); 6] = [
             shares_arrive: true,
             subtype: "contribution",
             name: "Buy (contribution)",
-            cash: Some(CashSpec {
-                subtype: "contribution",
-                name: "Contribution",
-                money_arrives: true,
-            }),
+            cash: Some(CashSpec { subtype: "contribution", name: "Contribution", money_arrives: true }),
         },
     ),
     (
@@ -153,11 +145,7 @@ pub const KIND_SPECS: [(ImportKind, KindSpec); 6] = [
             shares_arrive: true,
             subtype: "dividend reinvestment",
             name: "Buy (dividend reinvestment)",
-            cash: Some(CashSpec {
-                subtype: "dividend",
-                name: "Dividend",
-                money_arrives: true,
-            }),
+            cash: Some(CashSpec { subtype: "dividend", name: "Dividend", money_arrives: true }),
         },
     ),
     (
@@ -166,11 +154,7 @@ pub const KIND_SPECS: [(ImportKind, KindSpec); 6] = [
             shares_arrive: false,
             subtype: "management fee",
             name: "Sell (fee)",
-            cash: Some(CashSpec {
-                subtype: "management fee",
-                name: "Fee",
-                money_arrives: false,
-            }),
+            cash: Some(CashSpec { subtype: "management fee", name: "Fee", money_arrives: false }),
         },
     ),
     (
@@ -179,33 +163,17 @@ pub const KIND_SPECS: [(ImportKind, KindSpec); 6] = [
             shares_arrive: false,
             subtype: "sell",
             name: "Sell (withdrawal)",
-            cash: Some(CashSpec {
-                subtype: "withdrawal",
-                name: "Withdrawal",
-                money_arrives: false,
-            }),
+            cash: Some(CashSpec { subtype: "withdrawal", name: "Withdrawal", money_arrives: false }),
         },
     ),
-    (
-        ImportKind::WithdrawalKept,
-        KindSpec {
-            shares_arrive: false,
-            subtype: "sell",
-            name: "Sell (withdrawal)",
-            cash: None,
-        },
-    ),
+    (ImportKind::WithdrawalKept, KindSpec { shares_arrive: false, subtype: "sell", name: "Sell (withdrawal)", cash: None }),
     (
         ImportKind::RolloverIn,
         KindSpec {
             shares_arrive: true,
             subtype: "buy",
             name: "Buy (rollover in)",
-            cash: Some(CashSpec {
-                subtype: "transfer",
-                name: "Rollover in",
-                money_arrives: true,
-            }),
+            cash: Some(CashSpec { subtype: "transfer", name: "Rollover in", money_arrives: true }),
         },
     ),
 ];
@@ -246,24 +214,18 @@ impl Classification {
         let literal = Literal::new().set("status", self.status());
         match self {
             Classification::Write { kind } => literal.set("kind", kind.as_str()),
-            Classification::Skip { reason } | Classification::Decide { reason } => {
-                literal.set("reason", reason.as_str())
-            }
+            Classification::Skip { reason } | Classification::Decide { reason } => literal.set("reason", reason.as_str()),
         }
         .into()
     }
 }
 
 fn skip(reason: &str) -> Classification {
-    Classification::Skip {
-        reason: reason.to_string(),
-    }
+    Classification::Skip { reason: reason.to_string() }
 }
 
 fn decide(reason: &str) -> Classification {
-    Classification::Decide {
-        reason: reason.to_string(),
-    }
+    Classification::Decide { reason: reason.to_string() }
 }
 
 /// `\s+` as JavaScript reads it.
@@ -273,10 +235,8 @@ static WHITESPACE: LazyLock<Regex> = LazyLock::new(|| {
 static CONTRIBUTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^contributions?$").unwrap());
 static DIVIDEND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^dividends?$").unwrap());
 // `\b` is between an ASCII word character and anything else, as it is in a JavaScript regex without the `u` flag.
-static ADVISOR_FEE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?-u:\b)(advisor|advisory|consultant|consulting)(?-u:\b).*(?-u:\b)fees?(?-u:\b)")
-        .unwrap()
-});
+static ADVISOR_FEE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?-u:\b)(advisor|advisory|consultant|consulting)(?-u:\b).*(?-u:\b)fees?(?-u:\b)").unwrap());
 static WITHDRAWAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^withdrawals?$").unwrap());
 static TRANSFER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^transfers?$").unwrap());
 
@@ -319,10 +279,7 @@ pub fn classify_row(row: &Json) -> anyhow::Result<Classification> {
         return Ok(decide("The row is missing its amount or its shares"));
     }
     if !fits_kind(kind, row) {
-        return Ok(decide(&format!(
-            "The figures point the other way from a {}",
-            kind.label()
-        )));
+        return Ok(decide(&format!("The figures point the other way from a {}", kind.label())));
     }
     Ok(Classification::Write { kind })
 }
@@ -342,10 +299,7 @@ pub fn fits_kind(kind: ImportKind, row: &Json) -> bool {
 
 /// The choices a decision row offers: the kinds its figures fit, and skipping it.
 pub fn allowed_decisions(row: &Json) -> Vec<Decision> {
-    let kinds = KIND_SPECS
-        .iter()
-        .map(|(kind, _)| *kind)
-        .filter(|kind| fits_kind(*kind, row));
+    let kinds = KIND_SPECS.iter().map(|(kind, _)| *kind).filter(|kind| fits_kind(*kind, row));
     kinds.map(Decision::Kind).chain([Decision::Skip]).collect()
 }
 
@@ -376,10 +330,7 @@ pub fn get_row_ids(account_id: &str, rows: &[Json]) -> anyhow::Result<Vec<String
         ]
         .join("\0");
         let occurrence = seen.entry(fingerprint.clone()).or_insert(0);
-        ids.push(format!(
-            "{PLAN_STATEMENT_ID_PREFIX}{}",
-            hash128(&format!("{fingerprint}\0{occurrence}"))
-        ));
+        ids.push(format!("{PLAN_STATEMENT_ID_PREFIX}{}", hash128(&format!("{fingerprint}\0{occurrence}"))));
         *occurrence += 1;
     }
     Ok(ids)
@@ -430,46 +381,26 @@ const MIN_MEASURED_ROWS: usize = 2;
 
 fn restatement(rows: &[&Json], bars: &[Json], ticker: &str) -> Json {
     let refused = |message: String| -> Json {
-        Literal::new()
-            .set("ok", false)
-            .set("spread", Json::Null)
-            .set("message", message)
-            .into()
+        Literal::new().set("ok", false).set("spread", Json::Null).set("message", message).into()
     };
     let mut highest_low = 0.0;
     let mut lowest_high = f64::INFINITY;
     let mut measured = 0;
     for row in rows {
         let Some(bar) = close_before(bars, row.get("date")) else {
-            return refused(format!(
-                "No {ticker} close on or just before {}",
-                to_text(row.get("date"))
-            ));
+            return refused(format!("No {ticker} close on or just before {}", to_text(row.get("date"))));
         };
         let units = to_number(row.get("shares")).abs();
         let dollars = to_number(row.get("amount")).abs();
         let share_rounding = row.get("shareRounding");
-        let rounding = if nullish(share_rounding) {
-            DEFAULT_SHARE_ROUNDING
-        } else {
-            to_number(share_rounding)
-        };
+        let rounding = if nullish(share_rounding) { DEFAULT_SHARE_ROUNDING } else { to_number(share_rounding) };
         let unmeasurable = |figure: f64| figure == 0.0 || figure.is_nan();
-        if unmeasurable(units)
-            || unmeasurable(dollars)
-            || rounding / units + AMOUNT_ROUNDING / dollars > MAX_ROW_ALLOWANCE
-        {
+        if unmeasurable(units) || unmeasurable(dollars) || rounding / units + AMOUNT_ROUNDING / dollars > MAX_ROW_ALLOWANCE {
             continue;
         }
         let adjusted_close = to_number(bar.get("adjustedClose"));
-        highest_low = math_max(
-            highest_low,
-            (dollars - AMOUNT_ROUNDING) / (units + rounding) / adjusted_close,
-        );
-        lowest_high = math_min(
-            lowest_high,
-            (dollars + AMOUNT_ROUNDING) / (units - rounding) / adjusted_close,
-        );
+        highest_low = math_max(highest_low, (dollars - AMOUNT_ROUNDING) / (units + rounding) / adjusted_close);
+        lowest_high = math_min(lowest_high, (dollars + AMOUNT_ROUNDING) / (units - rounding) / adjusted_close);
         measured += 1;
     }
     if measured < MIN_MEASURED_ROWS {
@@ -583,10 +514,7 @@ pub(crate) struct Leg<'a> {
 impl Leg<'_> {
     pub(crate) fn planned(self) -> Planned {
         let transaction = Literal::new()
-            .opt(
-                "investment_transaction_id",
-                self.investment_transaction_id.clone(),
-            )
+            .opt("investment_transaction_id", self.investment_transaction_id.clone())
             .set("account_id", self.account_id)
             .opt("security_id", self.security_id.clone())
             .opt("date", self.date.clone())
@@ -665,20 +593,12 @@ fn round2(n: f64) -> f64 {
 
 /// A `Map<string, …>`'s entry for a fund name as a row holds it: none unless the name is a string.
 fn by_fund<V: Copy>(map: &IndexMap<&str, V>, investment: Option<&Json>) -> Option<V> {
-    investment
-        .and_then(Json::as_str)
-        .and_then(|name| map.get(name))
-        .copied()
+    investment.and_then(Json::as_str).and_then(|name| map.get(name)).copied()
 }
 
 pub(crate) fn plan_import(input: &PlanSource) -> anyhow::Result<Plan> {
-    let (account_id, iso_currency_code, rows) =
-        (input.account_id, input.iso_currency_code, input.rows);
-    let mappings: IndexMap<&str, &Json> = input
-        .mappings
-        .iter()
-        .map(|(name, mapping)| (name.as_str(), mapping))
-        .collect();
+    let (account_id, iso_currency_code, rows) = (input.account_id, input.iso_currency_code, input.rows);
+    let mappings: IndexMap<&str, &Json> = input.mappings.iter().map(|(name, mapping)| (name.as_str(), mapping)).collect();
     let ids = get_row_ids(account_id, rows)?;
 
     // Each planned row, with the status and kind it was given.
@@ -690,131 +610,66 @@ pub(crate) fn plan_import(input: &PlanSource) -> anyhow::Result<Plan> {
         let classification = classify_row(row)?;
         let needs_decision = matches!(classification, Classification::Decide { .. });
         writes.push(matches!(classification, Classification::Write { .. }));
-        let (status, kind, row): (RowStatus, Option<ImportKind>, Literal) =
-            if input.existing_ids.contains(id) {
-                (
-                    RowStatus::Imported,
-                    None,
-                    base.set("status", RowStatus::Imported.as_str())
-                        .set("needsDecision", needs_decision),
-                )
-            } else {
-                match classification {
-                    Classification::Write { kind } => (
-                        RowStatus::New,
-                        Some(kind),
-                        base.set("status", RowStatus::New.as_str())
-                            .set("kind", kind.as_str()),
-                    ),
-                    Classification::Skip { reason } => (
-                        RowStatus::Skip,
-                        None,
-                        base.set("status", RowStatus::Skip.as_str())
-                            .set("reason", reason),
-                    ),
-                    Classification::Decide { reason } => {
-                        let allowed = allowed_decisions(row);
-                        let choices: Vec<Json> = allowed
-                            .iter()
-                            .map(|decision| Json::from(decision.as_str()))
-                            .collect();
-                        let decided = base
-                            .set("needsDecision", needs_decision)
-                            .set("allowedDecisions", choices);
-                        let decision = input
-                            .decisions
-                            .get(id.as_str())
-                            .and_then(Json::as_str)
-                            .and_then(Decision::parse);
-                        match decision.filter(|decision| allowed.contains(decision)) {
-                            Some(Decision::Skip) => (
-                                RowStatus::Skip,
-                                None,
-                                decided
-                                    .set("status", RowStatus::Skip.as_str())
-                                    .set("reason", "Skipped by you"),
-                            ),
-                            Some(Decision::Kind(kind)) => (
-                                RowStatus::New,
-                                Some(kind),
-                                decided
-                                    .set("status", RowStatus::New.as_str())
-                                    .set("kind", kind.as_str()),
-                            ),
-                            None => (
-                                RowStatus::Decide,
-                                None,
-                                decided
-                                    .set("status", RowStatus::Decide.as_str())
-                                    .set("reason", reason),
-                            ),
+        let (status, kind, row): (RowStatus, Option<ImportKind>, Literal) = if input.existing_ids.contains(id) {
+            (RowStatus::Imported, None, base.set("status", RowStatus::Imported.as_str()).set("needsDecision", needs_decision))
+        } else {
+            match classification {
+                Classification::Write { kind } => {
+                    (RowStatus::New, Some(kind), base.set("status", RowStatus::New.as_str()).set("kind", kind.as_str()))
+                }
+                Classification::Skip { reason } => (RowStatus::Skip, None, base.set("status", RowStatus::Skip.as_str()).set("reason", reason)),
+                Classification::Decide { reason } => {
+                    let allowed = allowed_decisions(row);
+                    let choices: Vec<Json> = allowed.iter().map(|decision| Json::from(decision.as_str())).collect();
+                    let decided = base.set("needsDecision", needs_decision).set("allowedDecisions", choices);
+                    let decision = input.decisions.get(id.as_str()).and_then(Json::as_str).and_then(Decision::parse);
+                    match decision.filter(|decision| allowed.contains(decision)) {
+                        Some(Decision::Skip) => {
+                            (RowStatus::Skip, None, decided.set("status", RowStatus::Skip.as_str()).set("reason", "Skipped by you"))
                         }
+                        Some(Decision::Kind(kind)) => {
+                            (RowStatus::New, Some(kind), decided.set("status", RowStatus::New.as_str()).set("kind", kind.as_str()))
+                        }
+                        None => (RowStatus::Decide, None, decided.set("status", RowStatus::Decide.as_str()).set("reason", reason)),
                     }
                 }
-            };
+            }
+        };
         planned.push(row.into());
         states.push((status, kind));
     }
 
     let mut blockers: Vec<String> = Vec::new();
-    let undecided = states
-        .iter()
-        .filter(|(status, _)| *status == RowStatus::Decide)
-        .count();
+    let undecided = states.iter().filter(|(status, _)| *status == RowStatus::Decide).count();
     if undecided > 0 {
-        blockers.push(if undecided == 1 {
-            "1 row needs a decision".to_string()
-        } else {
-            format!("{undecided} rows need a decision")
-        });
+        blockers.push(if undecided == 1 { "1 row needs a decision".to_string() } else { format!("{undecided} rows need a decision") });
     }
 
-    let row_funds: Vec<Key> = rows
-        .iter()
-        .map(|row| Key::of(row.get("investment")))
-        .collect();
+    let row_funds: Vec<Key> = rows.iter().map(|row| Key::of(row.get("investment"))).collect();
     let fund_names: IndexSet<&Key> = row_funds.iter().collect();
     let mut funds: Vec<Json> = Vec::with_capacity(fund_names.len());
     for fund in fund_names {
         let investment = fund.value();
         let mapping = by_fund(&mappings, investment.as_ref()).filter(|mapping| !mapping.is_null());
         let of_fund = |status: &dyn Fn(usize) -> bool| -> Vec<&Json> {
-            rows.iter()
-                .enumerate()
-                .filter(|(i, _)| row_funds[*i] == *fund && status(*i))
-                .map(|(_, row)| row)
-                .collect()
+            rows.iter().enumerate().filter(|(i, _)| row_funds[*i] == *fund && status(*i)).map(|(_, row)| row).collect()
         };
         let to_write = of_fund(&|i| states[i].0 == RowStatus::New);
         // The rows written now, and the ones this statement already wrote.
-        let measured = of_fund(&|i| {
-            states[i].0 == RowStatus::New || (states[i].0 == RowStatus::Imported && writes[i])
-        });
+        let measured = of_fund(&|i| states[i].0 == RowStatus::New || (states[i].0 == RowStatus::Imported && writes[i]));
         let mut summary = Literal::new()
             .opt("investment", investment.clone())
             .set("mapping", mapping.cloned().unwrap_or(Json::Null))
             .set("newRows", to_write.len());
         let mut blocker: Option<String> = None;
         if !to_write.is_empty() && mapping.is_none_or(|mapping| !js::truthy(mapping)) {
-            blocker = Some(format!(
-                "Map {} to a security",
-                to_text(investment.as_ref())
-            ));
+            blocker = Some(format!("Map {} to a security", to_text(investment.as_ref())));
         }
-        if let Some(mapping) = mapping
-            .filter(|mapping| js::truthy_opt(mapping.get("restated")) && !to_write.is_empty())
-        {
-            let ticker = mapping
-                .get("ticker_symbol")
-                .filter(|ticker| !ticker.is_null());
-            let ticker_text = ticker
-                .map(|ticker| to_text(Some(ticker)))
-                .unwrap_or_default();
+        if let Some(mapping) = mapping.filter(|mapping| js::truthy_opt(mapping.get("restated")) && !to_write.is_empty()) {
+            let ticker = mapping.get("ticker_symbol").filter(|ticker| !ticker.is_null());
+            let ticker_text = ticker.map(|ticker| to_text(Some(ticker))).unwrap_or_default();
             let bars = by_fund(&input.closes, investment.as_ref());
-            let close_error = investment
-                .as_ref()
-                .and_then(Json::as_str)
-                .and_then(|name| input.close_errors?.get(name));
+            let close_error = investment.as_ref().and_then(Json::as_str).and_then(|name| input.close_errors?.get(name));
             let restatement: Json = if !js::truthy_opt(ticker) {
                 Literal::new()
                     .set("ok", false)
@@ -824,34 +679,20 @@ pub(crate) fn plan_import(input: &PlanSource) -> anyhow::Result<Plan> {
             } else if let Some(bars) = bars.filter(|bars| !bars.is_empty()) {
                 restatement(&measured, bars, &ticker_text)
             } else {
-                let message = close_error
-                    .and_then(|error| error.get("message"))
-                    .filter(|message| !message.is_null());
+                let message = close_error.and_then(|error| error.get("message")).filter(|message| !message.is_null());
                 Literal::new()
                     .set("ok", false)
                     .set("spread", Json::Null)
                     .set(
                         "message",
-                        message.cloned().unwrap_or_else(|| {
-                            Json::String(format!(
-                                "No {ticker_text} closes for the statement's dates"
-                            ))
-                        }),
+                        message.cloned().unwrap_or_else(|| Json::String(format!("No {ticker_text} closes for the statement's dates"))),
                     )
-                    .opt(
-                        "retryable",
-                        close_error
-                            .and_then(|error| error.get("retryable"))
-                            .cloned(),
-                    )
+                    .opt("retryable", close_error.and_then(|error| error.get("retryable")).cloned())
                     .into()
             };
             if blocker.is_none() && !js::truthy_opt(restatement.get("ok")) {
-                blocker = Some(format!(
-                    "{} can't be restated: {}",
-                    to_text(investment.as_ref()),
-                    to_text(restatement.get("message"))
-                ));
+                blocker =
+                    Some(format!("{} can't be restated: {}", to_text(investment.as_ref()), to_text(restatement.get("message"))));
             }
             summary = summary.set("restatement", restatement);
         }
@@ -862,13 +703,10 @@ pub(crate) fn plan_import(input: &PlanSource) -> anyhow::Result<Plan> {
     let mut transactions: Vec<Planned> = Vec::new();
     if blockers.is_empty() {
         for (row, (status, kind)) in planned.iter().zip(&states) {
-            let Some(kind) = kind.filter(|_| *status == RowStatus::New) else {
-                continue;
-            };
+            let Some(kind) = kind.filter(|_| *status == RowStatus::New) else { continue };
             let (investment, date, id) = (row.get("investment"), row.get("date"), row.get("id"));
             // A row is only new once its fund is mapped and, if restated, has a close for each of its rows.
-            let mapping = by_fund(&mappings, investment)
-                .ok_or_else(|| anyhow!("{} has no mapping", to_text(investment)))?;
+            let mapping = by_fund(&mappings, investment).ok_or_else(|| anyhow!("{} has no mapping", to_text(investment)))?;
             let spec = kind.spec();
             let dollars = to_number(row.get("amount")).abs();
             let units = to_number(row.get("shares")).abs();
@@ -877,9 +715,7 @@ pub(crate) fn plan_import(input: &PlanSource) -> anyhow::Result<Plan> {
             let (price, restated_from) = if restated {
                 let bar = by_fund(&input.closes, investment)
                     .and_then(|bars| close_before(bars, date))
-                    .ok_or_else(|| {
-                        anyhow!("{} has no close on {}", to_text(investment), to_text(date))
-                    })?;
+                    .ok_or_else(|| anyhow!("{} has no close on {}", to_text(investment), to_text(date)))?;
                 let restated_from: Json = Literal::new()
                     .opt("investment", investment.cloned())
                     .opt("units", row.get("shares").cloned())
@@ -890,12 +726,7 @@ pub(crate) fn plan_import(input: &PlanSource) -> anyhow::Result<Plan> {
                 (Num::Value(dollars / units), None)
             };
             let direction = if spec.shares_arrive { 1.0 } else { -1.0 };
-            let quantity = direction
-                * if restated {
-                    dollars / price.value()
-                } else {
-                    units
-                };
+            let quantity = direction * if restated { dollars / price.value() } else { units };
 
             transactions.push(
                 Leg {
@@ -904,11 +735,7 @@ pub(crate) fn plan_import(input: &PlanSource) -> anyhow::Result<Plan> {
                     security_id: mapping.get("security_id").cloned(),
                     date: date.cloned(),
                     name: spec.name,
-                    amount: if spec.shares_arrive {
-                        round2(dollars)
-                    } else {
-                        -round2(dollars)
-                    },
+                    amount: if spec.shares_arrive { round2(dollars) } else { -round2(dollars) },
                     quantity,
                     price,
                     iso_currency_code,
@@ -923,19 +750,13 @@ pub(crate) fn plan_import(input: &PlanSource) -> anyhow::Result<Plan> {
             if let Some(cash) = spec.cash {
                 transactions.push(
                     Leg {
-                        investment_transaction_id: Some(Json::String(get_cash_leg_id(&to_text(
-                            id,
-                        )))),
+                        investment_transaction_id: Some(Json::String(get_cash_leg_id(&to_text(id)))),
                         account_id,
                         security_id: Some(Json::Null),
                         date: date.cloned(),
                         name: cash.name,
                         // Positive when money leaves the account.
-                        amount: if cash.money_arrives {
-                            -round2(dollars)
-                        } else {
-                            round2(dollars)
-                        },
+                        amount: if cash.money_arrives { -round2(dollars) } else { round2(dollars) },
                         quantity: 0.0,
                         price: Num::Value(0.0),
                         iso_currency_code,
@@ -950,12 +771,7 @@ pub(crate) fn plan_import(input: &PlanSource) -> anyhow::Result<Plan> {
         }
     }
 
-    Ok(Plan {
-        rows: planned,
-        funds,
-        transactions,
-        blockers,
-    })
+    Ok(Plan { rows: planned, funds, transactions, blockers })
 }
 
 /// The plan for a statement's rows: what each row is, what each fund needs,
@@ -968,22 +784,14 @@ pub fn build_import_plan(input: &PlanInput) -> anyhow::Result<ImportPlan> {
         rows: input.rows,
         mappings: input.mappings,
         decisions: input.decisions,
-        closes: input
-            .closes
-            .iter()
-            .map(|(name, bars)| (name.as_str(), bars.as_slice()))
-            .collect(),
+        closes: input.closes.iter().map(|(name, bars)| (name.as_str(), bars.as_slice())).collect(),
         close_errors: input.close_errors,
         existing_ids: input.existing_ids,
     })?;
     Ok(ImportPlan {
         rows: plan.rows,
         funds: plan.funds,
-        transactions: plan
-            .transactions
-            .into_iter()
-            .map(|planned| planned.json)
-            .collect(),
+        transactions: plan.transactions.into_iter().map(|planned| planned.json).collect(),
         blockers: plan.blockers,
     })
 }
@@ -1067,17 +875,11 @@ mod tests {
     }
 
     fn statuses(plan: &ImportPlan) -> Vec<&str> {
-        plan.rows
-            .iter()
-            .map(|row| row["status"].as_str().unwrap())
-            .collect()
+        plan.rows.iter().map(|row| row["status"].as_str().unwrap()).collect()
     }
 
     fn of_type<'a>(plan: &'a ImportPlan, kind: &str) -> Vec<&'a Json> {
-        plan.transactions
-            .iter()
-            .filter(|t| t["transaction"]["type"] == kind)
-            .collect()
+        plan.transactions.iter().filter(|t| t["transaction"]["type"] == kind).collect()
     }
 
     #[test]
@@ -1087,13 +889,7 @@ mod tests {
             ("Dividend", 3.0, 0.05, "write", Some("dividend")),
             ("Advisor Fee", -4.0, -0.08, "write", Some("fee")),
             ("Consultant Fees", -4.0, -0.08, "write", Some("fee")),
-            (
-                "Conversion Balance",
-                5000.0,
-                100.0,
-                "write",
-                Some("rollover_in"),
-            ),
+            ("Conversion Balance", 5000.0, 100.0, "write", Some("rollover_in")),
             ("Transfers", 0.0, 0.0, "skip", None),
             ("Change in Market Value", 25.0, 0.0, "skip", None),
             ("Change in Market Value", 25.0, 0.5, "decide", None),
@@ -1108,21 +904,11 @@ mod tests {
             ("Dividend", -3.0, -0.05, "decide", None),
         ];
         for (label, amount, shares, status, kind) in cases {
-            let row =
-                json!({ "label": label, "amount": js::num(amount), "shares": js::num(shares) });
+            let row = json!({ "label": label, "amount": js::num(amount), "shares": js::num(shares) });
             let classification = classify_row(&row).unwrap();
-            assert_eq!(
-                classification.status(),
-                status,
-                "{label} {amount} / {shares} shares"
-            );
+            assert_eq!(classification.status(), status, "{label} {amount} / {shares} shares");
             if let Some(kind) = kind {
-                assert_eq!(
-                    classification,
-                    Classification::Write {
-                        kind: ImportKind::parse(kind).unwrap()
-                    }
-                );
+                assert_eq!(classification, Classification::Write { kind: ImportKind::parse(kind).unwrap() });
             }
         }
     }
@@ -1130,26 +916,15 @@ mod tests {
     #[test]
     fn every_classification_names_its_reason_as_the_typescript_words_it() {
         let reason = |label: &str, amount: i64, shares: i64| {
-            classify_row(&json!({ "label": label, "amount": amount, "shares": shares }))
-                .unwrap()
-                .to_json()
+            classify_row(&json!({ "label": label, "amount": amount, "shares": shares })).unwrap().to_json()
         };
-        assert_json(
-            &reason("anything", 0, 0),
-            json!({ "status": "skip", "reason": "No amount or shares" }),
-        );
-        assert_json(
-            &reason("Contribution", 1, 1),
-            json!({ "status": "write", "kind": "contribution" }),
-        );
+        assert_json(&reason("anything", 0, 0), json!({ "status": "skip", "reason": "No amount or shares" }));
+        assert_json(&reason("Contribution", 1, 1), json!({ "status": "write", "kind": "contribution" }));
         assert_json(
             &reason("Withdrawal", -1, -1),
             json!({ "status": "decide", "reason": "Does this money leave the account or stay as cash?" }),
         );
-        assert_json(
-            &reason("Transfer", 1, 1),
-            json!({ "status": "decide", "reason": "A transfer that moves money or shares" }),
-        );
+        assert_json(&reason("Transfer", 1, 1), json!({ "status": "decide", "reason": "A transfer that moves money or shares" }));
         assert_json(
             &reason("Change in Market Value", 1, 0),
             json!({ "status": "skip", "reason": "Market value change, no shares moved" }),
@@ -1158,10 +933,7 @@ mod tests {
             &reason("Change in Market Value", 1, 1),
             json!({ "status": "decide", "reason": "A market value change that moves shares" }),
         );
-        assert_json(
-            &reason("Loan", 1, 1),
-            json!({ "status": "decide", "reason": "This transaction type isn't recognized" }),
-        );
+        assert_json(&reason("Loan", 1, 1), json!({ "status": "decide", "reason": "This transaction type isn't recognized" }));
         assert_json(
             &reason("Dividends", 1, 0),
             json!({ "status": "decide", "reason": "The row is missing its amount or its shares" }),
@@ -1178,19 +950,12 @@ mod tests {
 
     #[test]
     fn a_label_is_read_in_any_case_and_spacing_and_the_fee_rule_goes_by_whole_words() {
-        let kind = |label: &str| match classify_row(
-            &json!({ "label": label, "amount": -1, "shares": -1 }),
-        )
-        .unwrap()
-        {
+        let kind = |label: &str| match classify_row(&json!({ "label": label, "amount": -1, "shares": -1 })).unwrap() {
             Classification::Write { kind } => Some(kind),
             _ => None,
         };
         assert_eq!(kind("  ADVISOR \t\u{a0} fee  "), Some(ImportKind::Fee));
-        assert_eq!(
-            kind("Plan consulting services - fees"),
-            Some(ImportKind::Fee)
-        );
+        assert_eq!(kind("Plan consulting services - fees"), Some(ImportKind::Fee));
         assert_eq!(kind("advisors fee"), None);
         assert_eq!(kind("advisor feed"), None);
         assert_eq!(kind("subadvisor fee"), None);
@@ -1199,11 +964,7 @@ mod tests {
         assert_eq!(kind("\u{e9}advisor fee"), Some(ImportKind::Fee));
         // U+0085 is not whitespace to JavaScript, so it stays in the label.
         assert_eq!(kind("advisor fee\u{85}"), Some(ImportKind::Fee));
-        let contribution = |label: &str| {
-            classify_row(&json!({ "label": label, "amount": 1, "shares": 1 }))
-                .unwrap()
-                .status()
-        };
+        let contribution = |label: &str| classify_row(&json!({ "label": label, "amount": 1, "shares": 1 })).unwrap().status();
         assert_eq!(contribution(" Contributions\u{feff}"), "write");
         assert_eq!(contribution("Contributions\u{85}"), "decide");
         assert!(classify_row(&json!({ "amount": 1, "shares": 1 })).is_err());
@@ -1213,50 +974,25 @@ mod tests {
     #[test]
     fn lowercasing_follows_javascript() {
         // `["İ", "ΑΣ", "ǅ", "ẞ", "ΑΣ Β", "Σ", "AΣ.", "A­Σ"].map((s) => s.toLowerCase())` in JavaScript.
-        let lowered: Vec<String> = ["İ", "ΑΣ", "ǅ", "ẞ", "ΑΣ Β", "Σ", "AΣ.", "A\u{ad}Σ"]
-            .iter()
-            .map(|text| text.to_lowercase())
-            .collect();
-        assert_eq!(
-            lowered,
-            ["i\u{307}", "ας", "ǆ", "ß", "ας β", "σ", "aς.", "a\u{ad}ς"]
-        );
+        let lowered: Vec<String> =
+            ["İ", "ΑΣ", "ǅ", "ẞ", "ΑΣ Β", "Σ", "AΣ.", "A\u{ad}Σ"].iter().map(|text| text.to_lowercase()).collect();
+        assert_eq!(lowered, ["i\u{307}", "ας", "ǆ", "ß", "ας β", "σ", "aς.", "a\u{ad}ς"]);
     }
 
     #[test]
     fn the_decisions_a_row_allows_are_the_kinds_its_figures_fit() {
         let allowed = |amount: i64, shares: i64| -> Vec<&str> {
-            allowed_decisions(&json!({ "amount": amount, "shares": shares }))
-                .into_iter()
-                .map(Decision::as_str)
-                .collect()
+            allowed_decisions(&json!({ "amount": amount, "shares": shares })).into_iter().map(Decision::as_str).collect()
         };
-        assert_eq!(
-            allowed(1, 1),
-            ["contribution", "dividend", "rollover_in", "skip"]
-        );
-        assert_eq!(
-            allowed(-1, -1),
-            ["fee", "withdrawal_out", "withdrawal_kept", "skip"]
-        );
+        assert_eq!(allowed(1, 1), ["contribution", "dividend", "rollover_in", "skip"]);
+        assert_eq!(allowed(-1, -1), ["fee", "withdrawal_out", "withdrawal_kept", "skip"]);
         assert_eq!(allowed(1, -1), ["skip"]);
         assert_eq!(allowed(0, 0), ["skip"]);
         assert_eq!(
             DECISIONS.map(Decision::as_str),
-            [
-                "contribution",
-                "dividend",
-                "fee",
-                "withdrawal_out",
-                "withdrawal_kept",
-                "rollover_in",
-                "skip"
-            ]
+            ["contribution", "dividend", "fee", "withdrawal_out", "withdrawal_kept", "rollover_in", "skip"]
         );
-        assert_eq!(
-            DECISIONS.map(|decision| Decision::parse(decision.as_str())),
-            DECISIONS.map(Some)
-        );
+        assert_eq!(DECISIONS.map(|decision| Decision::parse(decision.as_str())), DECISIONS.map(Some));
         for (kind, spec) in KIND_SPECS {
             assert_eq!(kind.spec(), &spec);
             assert_eq!(ImportKind::parse(kind.as_str()), Some(kind));
@@ -1269,22 +1005,8 @@ mod tests {
 
     #[test]
     fn the_same_row_gets_the_same_id_in_every_statement_it_appears_in() {
-        let first = get_row_ids(
-            "acct-1",
-            &[
-                row(json!({ "line": 9 })),
-                row(json!({ "date": "2026-04-01" })),
-            ],
-        )
-        .unwrap();
-        let second = get_row_ids(
-            "acct-1",
-            &[
-                row(json!({ "date": "2026-01-01" })),
-                row(json!({ "line": 30 })),
-            ],
-        )
-        .unwrap();
+        let first = get_row_ids("acct-1", &[row(json!({ "line": 9 })), row(json!({ "date": "2026-04-01" }))]).unwrap();
+        let second = get_row_ids("acct-1", &[row(json!({ "date": "2026-01-01" })), row(json!({ "line": 30 }))]).unwrap();
         assert_eq!(first[0], second[1]);
     }
 
@@ -1314,11 +1036,7 @@ mod tests {
     fn row_ids_are_the_typescripts() {
         // `getRowIds("acct-1", [row, row, { ...row, amount: -0.001, shares: -0.0000004 }])` in the client;
         // the last row's figures print as "-0.00" and "-0.000000".
-        let rows = [
-            row(json!({})),
-            row(json!({})),
-            row(json!({ "amount": -0.001, "shares": -0.0000004 })),
-        ];
+        let rows = [row(json!({})), row(json!({})), row(json!({ "amount": -0.001, "shares": -0.0000004 }))];
         assert_eq!(
             get_row_ids("acct-1", &rows).unwrap(),
             [
@@ -1336,21 +1054,10 @@ mod tests {
     fn planned_ids_match_the_pattern() {
         let hash = "0123456789abcdef".repeat(2);
         let id = format!("plan-{hash}");
-        for accepted in [
-            id.clone(),
-            format!("{id}-cash"),
-            format!("plan-dividend-{hash}"),
-            format!("plan-dividend-{hash}-cash"),
-        ] {
+        for accepted in [id.clone(), format!("{id}-cash"), format!("plan-dividend-{hash}"), format!("plan-dividend-{hash}-cash")] {
             assert!(PLAN_STATEMENT_ID_PATTERN.is_match(&accepted), "{accepted}");
         }
-        for refused in [
-            format!("{id}\n"),
-            format!("x{id}"),
-            id.to_uppercase(),
-            format!("{id}-cash-cash"),
-            "plan-".to_string(),
-        ] {
+        for refused in [format!("{id}\n"), format!("x{id}"), id.to_uppercase(), format!("{id}-cash-cash"), "plan-".to_string()] {
             assert!(!PLAN_STATEMENT_ID_PATTERN.is_match(&refused), "{refused}");
         }
     }
@@ -1364,20 +1071,14 @@ mod tests {
 
     #[test]
     fn a_weekend_date_takes_the_prior_trading_day() {
-        assert_eq!(
-            close_on_or_before(&two_bars(), "2026-03-08").unwrap()["date"],
-            "2026-03-06"
-        );
+        assert_eq!(close_on_or_before(&two_bars(), "2026-03-08").unwrap()["date"], "2026-03-06");
     }
 
     #[test]
     fn nothing_within_a_week_before_the_date_is_no_close() {
         assert!(close_on_or_before(&two_bars(), "2026-03-01").is_none());
         assert!(close_on_or_before(&two_bars(), "2026-03-20").is_none());
-        assert_eq!(
-            close_on_or_before(&two_bars(), "2026-03-13").unwrap()["date"],
-            "2026-03-06"
-        );
+        assert_eq!(close_on_or_before(&two_bars(), "2026-03-13").unwrap()["date"], "2026-03-06");
         assert!(close_on_or_before(&two_bars(), "2026-03-14").is_none());
         assert!(close_on_or_before(&[], "2026-03-02").is_none());
     }
@@ -1408,8 +1109,7 @@ mod tests {
     }
 
     #[test]
-    fn drift_past_one_and_a_half_percent_refuses_and_the_check_uses_the_adjusted_close_not_the_raw_one(
-    ) {
+    fn drift_past_one_and_a_half_percent_refuses_and_the_check_uses_the_adjusted_close_not_the_raw_one() {
         // 20/40 = 0.5 vs 21.5/42 = 0.5119: 2.4% apart on adjusted closes,
         // but 20/50 = 0.4 vs 21.5/52 = 0.4135 is 3.4% on raw closes.
         let rows = [
@@ -1433,38 +1133,21 @@ mod tests {
         // $2.10 at 0.041 and 0.040 units print 2.5% apart; each row's rounding is
         // over 1%, so neither is measured and the two precise rows decide.
         let rows = [
-            row(
-                json!({ "date": "2026-03-02", "amount": -2.1, "shares": -0.041, "shareRounding": 0.0005 }),
-            ),
-            row(
-                json!({ "date": "2026-03-02", "amount": -2.1, "shares": -0.04, "shareRounding": 0.0005 }),
-            ),
-            row(
-                json!({ "date": "2026-03-02", "amount": 103.7, "shares": 2, "shareRounding": 0.0005 }),
-            ),
-            row(
-                json!({ "date": "2026-03-16", "amount": 207.4, "shares": 4, "shareRounding": 0.0005 }),
-            ),
+            row(json!({ "date": "2026-03-02", "amount": -2.1, "shares": -0.041, "shareRounding": 0.0005 })),
+            row(json!({ "date": "2026-03-02", "amount": -2.1, "shares": -0.04, "shareRounding": 0.0005 })),
+            row(json!({ "date": "2026-03-02", "amount": 103.7, "shares": 2, "shareRounding": 0.0005 })),
+            row(json!({ "date": "2026-03-16", "amount": 207.4, "shares": 4, "shareRounding": 0.0005 })),
         ];
-        assert_json(
-            &check_restatement(&rows, &flat_bars(), "XPUB")["ok"],
-            json!(true),
-        );
+        assert_json(&check_restatement(&rows, &flat_bars(), "XPUB")["ok"], json!(true));
     }
 
     #[test]
     fn whole_share_figures_cant_confirm_a_restatement_even_with_12_percent_drift_hidden_in_them() {
         let coarse = |rounding: f64| {
             [
-                row(
-                    json!({ "date": "2026-03-02", "amount": 420, "shares": 10, "shareRounding": rounding }),
-                ),
-                row(
-                    json!({ "date": "2026-03-02", "amount": 453.6, "shares": 10, "shareRounding": rounding }),
-                ),
-                row(
-                    json!({ "date": "2026-03-16", "amount": 470.4, "shares": 10, "shareRounding": rounding }),
-                ),
+                row(json!({ "date": "2026-03-02", "amount": 420, "shares": 10, "shareRounding": rounding })),
+                row(json!({ "date": "2026-03-02", "amount": 453.6, "shares": 10, "shareRounding": rounding })),
+                row(json!({ "date": "2026-03-16", "amount": 470.4, "shares": 10, "shareRounding": rounding })),
             ]
         };
         assert_json(
@@ -1484,27 +1167,16 @@ mod tests {
     #[test]
     fn a_row_whose_dollar_amount_is_too_small_to_price_precisely_isnt_measured() {
         let rows = [
-            row(
-                json!({ "date": "2026-03-02", "amount": 1.5, "shares": 0.033, "shareRounding": 0.0000005 }),
-            ),
-            row(
-                json!({ "date": "2026-03-02", "amount": 103.7, "shares": 2, "shareRounding": 0.0005 }),
-            ),
-            row(
-                json!({ "date": "2026-03-16", "amount": 207.4, "shares": 4, "shareRounding": 0.0005 }),
-            ),
+            row(json!({ "date": "2026-03-02", "amount": 1.5, "shares": 0.033, "shareRounding": 0.0000005 })),
+            row(json!({ "date": "2026-03-02", "amount": 103.7, "shares": 2, "shareRounding": 0.0005 })),
+            row(json!({ "date": "2026-03-16", "amount": 207.4, "shares": 4, "shareRounding": 0.0005 })),
         ];
-        assert_json(
-            &check_restatement(&rows, &flat_bars(), "XPUB")["ok"],
-            json!(true),
-        );
+        assert_json(&check_restatement(&rows, &flat_bars(), "XPUB")["ok"], json!(true));
     }
 
     #[test]
     fn one_measurable_row_confirms_nothing() {
-        let rows = [row(
-            json!({ "date": "2026-03-02", "amount": 103.7, "shares": 2, "shareRounding": 0.0005 }),
-        )];
+        let rows = [row(json!({ "date": "2026-03-02", "amount": 103.7, "shares": 2, "shareRounding": 0.0005 }))];
         assert_json(
             &check_restatement(&rows, &flat_bars(), "XPUB"),
             json!({
@@ -1518,22 +1190,14 @@ mod tests {
     #[test]
     fn a_row_with_no_close_near_its_date_refuses() {
         assert_json(
-            &check_restatement(
-                &[row(json!({ "date": "2026-02-01" }))],
-                &drifting_bars(),
-                "XPUB",
-            ),
+            &check_restatement(&[row(json!({ "date": "2026-02-01" }))], &drifting_bars(), "XPUB"),
             json!({ "ok": false, "spread": null, "message": "No XPUB close on or just before 2026-02-01" }),
         );
     }
 
     #[test]
     fn a_contribution_writes_a_buy_and_a_cash_row_arriving_both_from_the_statements_figures() {
-        let plan = Input {
-            rows: vec![row(json!({ "amount": 1234.56, "shares": 9.876 }))],
-            ..Default::default()
-        }
-        .plan();
+        let plan = Input { rows: vec![row(json!({ "amount": 1234.56, "shares": 9.876 }))], ..Default::default() }.plan();
         assert!(plan.blockers.is_empty());
         let id = plan.rows[0]["id"].as_str().unwrap();
         assert_json(
@@ -1595,50 +1259,27 @@ mod tests {
 
     #[test]
     fn a_fee_sells_shares_and_its_cash_row_leaves_the_account() {
-        let rows = vec![row(
-            json!({ "label": "Advisor Fee", "amount": -4, "shares": -0.08 }),
-        )];
-        let plan = Input {
-            rows,
-            ..Default::default()
-        }
-        .plan();
-        let (sell, cash) = (
-            &plan.transactions[0]["transaction"],
-            &plan.transactions[1]["transaction"],
-        );
+        let rows = vec![row(json!({ "label": "Advisor Fee", "amount": -4, "shares": -0.08 }))];
+        let plan = Input { rows, ..Default::default() }.plan();
+        let (sell, cash) = (&plan.transactions[0]["transaction"], &plan.transactions[1]["transaction"]);
         assert_json(
-            &json!([
-                sell["type"],
-                sell["subtype"],
-                sell["amount"],
-                sell["quantity"]
-            ]),
+            &json!([sell["type"], sell["subtype"], sell["amount"], sell["quantity"]]),
             json!(["sell", "management fee", -4, -0.08]),
         );
         assert_close(&sell["price"], 50.0, 10);
-        assert_json(
-            &json!([cash["type"], cash["subtype"], cash["amount"]]),
-            json!(["cash", "management fee", 4]),
-        );
+        assert_json(&json!([cash["type"], cash["subtype"], cash["amount"]]), json!(["cash", "management fee", 4]));
     }
 
     #[test]
-    fn a_restated_fund_buys_the_public_funds_shares_at_its_raw_close_and_keeps_the_statements_units(
-    ) {
+    fn a_restated_fund_buys_the_public_funds_shares_at_its_raw_close_and_keeps_the_statements_units() {
         let rows = vec![
-            row(
-                json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-02", "amount": 80, "shares": 4 }),
-            ),
-            row(
-                json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-16", "amount": 84, "shares": 4 }),
-            ),
+            row(json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-02", "amount": 80, "shares": 4 })),
+            row(json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-16", "amount": 84, "shares": 4 })),
         ];
         let plan = Input::trust(rows, drifting_bars()).plan();
         assert!(plan.blockers.is_empty());
         let buys = of_type(&plan, "buy");
-        let field =
-            |key: &str| -> Json { buys.iter().map(|t| t["transaction"][key].clone()).collect() };
+        let field = |key: &str| -> Json { buys.iter().map(|t| t["transaction"][key].clone()).collect() };
         assert_json(&field("security_id"), json!(["sec-public", "sec-public"]));
         assert_json(&field("price"), json!([50, 52]));
         assert_json(&field("amount"), json!([80, 84]));
@@ -1651,20 +1292,14 @@ mod tests {
                 { "investment": "EXAMPLE TRUST", "units": 4, "unit_price": 21 },
             ]),
         );
-        assert!(of_type(&plan, "cash")
-            .iter()
-            .all(|t| t.get("restated_from").is_none()));
+        assert!(of_type(&plan, "cash").iter().all(|t| t.get("restated_from").is_none()));
     }
 
     #[test]
     fn a_restated_fund_that_drifts_from_its_public_fund_blocks_the_import_and_writes_nothing() {
         let rows = vec![
-            row(
-                json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-02", "amount": 80, "shares": 4 }),
-            ),
-            row(
-                json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-16", "amount": 90, "shares": 4 }),
-            ),
+            row(json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-02", "amount": 80, "shares": 4 })),
+            row(json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-16", "amount": 90, "shares": 4 })),
         ];
         let plan = Input::trust(rows, drifting_bars()).plan();
         assert!(plan.transactions.is_empty());
@@ -1687,19 +1322,12 @@ mod tests {
             &plan.funds[0]["restatement"],
             json!({ "ok": false, "spread": null, "message": "Market data is busy right now", "retryable": true }),
         );
-        assert_eq!(
-            plan.blockers,
-            ["EXAMPLE TRUST can't be restated: Market data is busy right now"]
-        );
+        assert_eq!(plan.blockers, ["EXAMPLE TRUST can't be restated: Market data is busy right now"]);
     }
 
     #[test]
     fn a_restated_fund_needs_a_ticker_and_closes() {
-        let no_closes = Input::trust(
-            vec![row(json!({ "investment": "EXAMPLE TRUST" }))],
-            Vec::new(),
-        )
-        .plan();
+        let no_closes = Input::trust(vec![row(json!({ "investment": "EXAMPLE TRUST" }))], Vec::new()).plan();
         assert_json(
             &no_closes.funds[0]["restatement"],
             json!({ "ok": false, "spread": null, "message": "No XPUB closes for the statement's dates" }),
@@ -1709,81 +1337,42 @@ mod tests {
                 "EXAMPLE TRUST".to_string(),
                 json!({ "security_id": "sec-public", "restated": true, "ticker_symbol": null }),
             )]),
-            ..Input::trust(
-                vec![row(json!({ "investment": "EXAMPLE TRUST" }))],
-                drifting_bars(),
-            )
+            ..Input::trust(vec![row(json!({ "investment": "EXAMPLE TRUST" }))], drifting_bars())
         }
         .plan();
-        assert_eq!(
-            no_ticker.blockers,
-            ["EXAMPLE TRUST can't be restated: A restated fund needs a security with a ticker"]
-        );
+        assert_eq!(no_ticker.blockers, ["EXAMPLE TRUST can't be restated: A restated fund needs a security with a ticker"]);
     }
 
     #[test]
     fn rows_already_in_the_account_are_listed_as_imported_and_not_written_again() {
-        let rows = vec![
-            row(json!({ "date": "2026-03-02" })),
-            row(json!({ "date": "2026-03-16" })),
-        ];
+        let rows = vec![row(json!({ "date": "2026-03-02" })), row(json!({ "date": "2026-03-16" }))];
         let first_id = get_row_ids("acct-1", &rows).unwrap().remove(0);
-        let plan = Input {
-            rows,
-            existing_ids: IndexSet::from([first_id]),
-            ..Default::default()
-        }
-        .plan();
+        let plan = Input { rows, existing_ids: IndexSet::from([first_id]), ..Default::default() }.plan();
         assert_eq!(statuses(&plan), ["imported", "new"]);
         assert_json(&plan.rows[0]["needsDecision"], json!(false));
-        let dates: Json = plan
-            .transactions
-            .iter()
-            .map(|t| t["transaction"]["date"].clone())
-            .collect();
+        let dates: Json = plan.transactions.iter().map(|t| t["transaction"]["date"].clone()).collect();
         assert_json(&dates, json!(["2026-03-16", "2026-03-16"]));
     }
 
     #[test]
     fn a_row_that_needs_a_decision_blocks_the_import_until_the_user_makes_one() {
-        let rows = vec![row(
-            json!({ "label": "Withdrawals", "amount": -500, "shares": -10 }),
-        )];
-        let undecided = Input {
-            rows: rows.clone(),
-            ..Default::default()
-        }
-        .plan();
+        let rows = vec![row(json!({ "label": "Withdrawals", "amount": -500, "shares": -10 }))];
+        let undecided = Input { rows: rows.clone(), ..Default::default() }.plan();
         assert_eq!(statuses(&undecided), ["decide"]);
         assert_eq!(undecided.blockers, ["1 row needs a decision"]);
         assert!(undecided.transactions.is_empty());
 
         let id = undecided.rows[0]["id"].as_str().unwrap();
-        let decided = |decision: &str| {
-            Input {
-                rows: rows.clone(),
-                decisions: json!({ id: decision }),
-                ..Default::default()
-            }
-            .plan()
-        };
+        let decided =
+            |decision: &str| Input { rows: rows.clone(), decisions: json!({ id: decision }), ..Default::default() }.plan();
         let leaves = decided("withdrawal_out");
         assert!(leaves.blockers.is_empty());
         let legs: Json = leaves
             .transactions
             .iter()
-            .map(|t| {
-                json!([
-                    t["transaction"]["type"],
-                    t["transaction"]["subtype"],
-                    t["transaction"]["amount"]
-                ])
-            })
+            .map(|t| json!([t["transaction"]["type"], t["transaction"]["subtype"], t["transaction"]["amount"]]))
             .collect();
-        assert_json(
-            &legs,
-            json!([["sell", "sell", -500], ["cash", "withdrawal", 500]]),
-        );
+        assert_json(&legs, json!([["sell", "sell", -500], ["cash", "withdrawal", 500]]));
 
         let stays = decided("withdrawal_kept");
         assert_eq!(stays.transactions.len(), 1);
@@ -1812,53 +1401,27 @@ mod tests {
     #[test]
     fn a_reversed_contribution_is_left_to_the_user_who_cant_book_it_as_a_contribution() {
         let rows = vec![row(json!({ "amount": -100, "shares": -2 }))];
-        let plan = Input {
-            rows: rows.clone(),
-            ..Default::default()
-        }
-        .plan();
-        assert_json(
-            &json!([plan.rows[0]["status"], plan.rows[0]["needsDecision"]]),
-            json!(["decide", true]),
-        );
-        assert_json(
-            &plan.rows[0]["allowedDecisions"],
-            json!(["fee", "withdrawal_out", "withdrawal_kept", "skip"]),
-        );
-        assert_json(
-            &plan.rows[0]["reason"],
-            json!("The figures point the other way from a contribution"),
-        );
+        let plan = Input { rows: rows.clone(), ..Default::default() }.plan();
+        assert_json(&json!([plan.rows[0]["status"], plan.rows[0]["needsDecision"]]), json!(["decide", true]));
+        assert_json(&plan.rows[0]["allowedDecisions"], json!(["fee", "withdrawal_out", "withdrawal_kept", "skip"]));
+        assert_json(&plan.rows[0]["reason"], json!("The figures point the other way from a contribution"));
 
         let id = plan.rows[0]["id"].as_str().unwrap();
-        let forced = Input {
-            rows,
-            decisions: json!({ id: "contribution" }),
-            ..Default::default()
-        }
-        .plan();
+        let forced = Input { rows, decisions: json!({ id: "contribution" }), ..Default::default() }.plan();
         assert_eq!(statuses(&forced), ["decide"]);
         assert!(forced.transactions.is_empty());
     }
 
     #[test]
     fn an_amount_and_shares_of_opposite_signs_can_only_be_skipped() {
-        let plan = Input {
-            rows: vec![row(json!({ "amount": 100, "shares": -2 }))],
-            ..Default::default()
-        }
-        .plan();
+        let plan = Input { rows: vec![row(json!({ "amount": 100, "shares": -2 }))], ..Default::default() }.plan();
         assert_json(&plan.rows[0]["allowedDecisions"], json!(["skip"]));
     }
 
     fn trust_rows_with_a_gain() -> Vec<Json> {
         vec![
-            row(
-                json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-02", "amount": 80, "shares": 4 }),
-            ),
-            row(
-                json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-16", "amount": 84, "shares": 4 }),
-            ),
+            row(json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-02", "amount": 80, "shares": 4 })),
+            row(json!({ "investment": "EXAMPLE TRUST", "date": "2026-03-16", "amount": 84, "shares": 4 })),
             row(json!({
                 "investment": "EXAMPLE TRUST",
                 "date": "2026-03-16",
@@ -1874,11 +1437,8 @@ mod tests {
         let undecided = Input::trust(trust_rows_with_a_gain(), drifting_bars()).plan();
         assert_eq!(undecided.blockers, ["1 row needs a decision"]);
         let gain_id = undecided.rows[2]["id"].as_str().unwrap();
-        let skipped = Input {
-            decisions: json!({ gain_id: "skip" }),
-            ..Input::trust(trust_rows_with_a_gain(), drifting_bars())
-        }
-        .plan();
+        let skipped =
+            Input { decisions: json!({ gain_id: "skip" }), ..Input::trust(trust_rows_with_a_gain(), drifting_bars()) }.plan();
         assert!(skipped.blockers.is_empty());
         assert_json(&skipped.funds[0]["restatement"]["ok"], json!(true));
         assert_eq!(of_type(&skipped, "buy").len(), 2);
@@ -1888,11 +1448,7 @@ mod tests {
     fn the_band_counts_the_rows_this_statement_already_wrote_so_one_new_row_can_still_be_checked() {
         let rows = trust_rows_with_a_gain()[..2].to_vec();
         let imported_id = get_row_ids("acct-1", &rows).unwrap().remove(0);
-        let plan = Input {
-            existing_ids: IndexSet::from([imported_id]),
-            ..Input::trust(rows, drifting_bars())
-        }
-        .plan();
+        let plan = Input { existing_ids: IndexSet::from([imported_id]), ..Input::trust(rows, drifting_bars()) }.plan();
         assert_eq!(statuses(&plan), ["imported", "new"]);
         assert_json(&plan.funds[0]["restatement"]["ok"], json!(true));
         assert!(plan.blockers.is_empty());
@@ -1902,23 +1458,14 @@ mod tests {
     fn a_decision_cant_override_a_row_the_rules_already_classify() {
         let rows = vec![row(json!({}))];
         let id = get_row_ids("acct-1", &rows).unwrap().remove(0);
-        let plan = Input {
-            rows,
-            decisions: json!({ id: "skip" }),
-            ..Default::default()
-        }
-        .plan();
+        let plan = Input { rows, decisions: json!({ id: "skip" }), ..Default::default() }.plan();
         assert_eq!(statuses(&plan), ["new"]);
         assert_eq!(plan.transactions.len(), 2);
     }
 
     #[test]
     fn a_fund_with_new_rows_and_no_mapping_blocks_the_import() {
-        let plan = Input {
-            rows: vec![row(json!({ "investment": "UNMAPPED FUND" }))],
-            ..Default::default()
-        }
-        .plan();
+        let plan = Input { rows: vec![row(json!({ "investment": "UNMAPPED FUND" }))], ..Default::default() }.plan();
         assert_eq!(plan.blockers, ["Map UNMAPPED FUND to a security"]);
         assert_json(
             &Json::Array(plan.funds.clone()),
@@ -1929,16 +1476,8 @@ mod tests {
 
     #[test]
     fn an_unmapped_fund_whose_rows_are_all_imported_or_skipped_doesnt_block() {
-        let rows = vec![row(
-            json!({ "investment": "UNMAPPED FUND", "label": "Transfers", "amount": 0, "shares": 0 }),
-        )];
-        assert!(Input {
-            rows,
-            ..Default::default()
-        }
-        .plan()
-        .blockers
-        .is_empty());
+        let rows = vec![row(json!({ "investment": "UNMAPPED FUND", "label": "Transfers", "amount": 0, "shares": 0 }))];
+        assert!(Input { rows, ..Default::default() }.plan().blockers.is_empty());
     }
 
     #[test]
@@ -1949,24 +1488,9 @@ mod tests {
             row(json!({ "investment": "B" })),
             row(json!({ "investment": "A" })),
         ];
-        let plan = Input {
-            rows,
-            ..Default::default()
-        }
-        .plan();
-        assert_eq!(
-            plan.blockers,
-            [
-                "2 rows need a decision",
-                "Map B to a security",
-                "Map A to a security"
-            ]
-        );
-        let funds: Json = plan
-            .funds
-            .iter()
-            .map(|fund| json!([fund["investment"], fund["newRows"]]))
-            .collect();
+        let plan = Input { rows, ..Default::default() }.plan();
+        assert_eq!(plan.blockers, ["2 rows need a decision", "Map B to a security", "Map A to a security"]);
+        let funds: Json = plan.funds.iter().map(|fund| json!([fund["investment"], fund["newRows"]])).collect();
         assert_json(&funds, json!([["B", 1], ["A", 1]]));
     }
 }

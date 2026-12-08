@@ -8,27 +8,22 @@ use serde_json::json;
 
 use super::cash_holding::infer_cash_holdings;
 use super::create_snapshots::{
-    upsert_accounts_with_snapshots, upsert_and_delete_holdings_with_snapshots,
-    upsert_securities_with_snapshots, PriceSnapshotDate,
+    upsert_accounts_with_snapshots, upsert_and_delete_holdings_with_snapshots, upsert_securities_with_snapshots, PriceSnapshotDate,
 };
 use super::sync_plaid::{build_transaction_lookup_maps, find_stored_transaction};
 use crate::common::date::{get_date_string, get_date_time_string, local_date};
-use crate::js::{to_js_string, truthy, JsDate, Json, Obj};
+use crate::js::{to_js_string, truthy, Json, JsDate, Obj};
 use crate::server::postgres::client::with_transaction;
 use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::accounts::{
-    search_accounts_by_item_id, upsert_accounts,
-};
+use crate::server::postgres::repositories::accounts::{search_accounts_by_item_id, upsert_accounts};
 use crate::server::postgres::repositories::holdings::search_holdings_by_account_id;
 use crate::server::postgres::repositories::institutions::upsert_institutions;
-use crate::server::postgres::repositories::investment_transactions::{
-    delete_investment_transactions, upsert_investment_transactions,
-};
+use crate::server::postgres::repositories::investment_transactions::{delete_investment_transactions, upsert_investment_transactions};
 use crate::server::postgres::repositories::items::{get_user_item, upsert_items, UserItem};
 use crate::server::postgres::repositories::split_transactions::delete_split_transactions_by_transaction;
 use crate::server::postgres::repositories::transactions::{
-    delete_transactions, search_transactions_by_account_id, upsert_transactions,
-    SearchTransactionsByAccountIdOptions, TransactionDateRange,
+    delete_transactions, search_transactions_by_account_id, upsert_transactions, SearchTransactionsByAccountIdOptions,
+    TransactionDateRange,
 };
 use crate::server::simple_fin::{get_data, GetSimpleFinDataOptions, SimpleFinData};
 
@@ -62,31 +57,15 @@ pub struct SyncSimpleFinResult {
 /// then, in one transaction, the transactions, the removals and the item's
 /// watermark. `None` when there is no such item.
 pub async fn sync_simple_fin_data(item_id: &str) -> anyhow::Result<Option<SyncSimpleFinResult>> {
-    let Some(UserItem { user, item }) = get_user_item(item_id).await? else {
-        return Ok(None);
-    };
+    let Some(UserItem { user, item }) = get_user_item(item_id).await? else { return Ok(None) };
 
     let start_date = get_start_date(&item);
 
-    let options = GetSimpleFinDataOptions {
-        start_date,
-        end_date: None,
-        account_id: None,
-    };
-    let (simple_fin_data, stored_data) = futures::join!(
-        get_data(&item, &options),
-        get_stored_data(&user, &item, start_date)
-    );
+    let options = GetSimpleFinDataOptions { start_date, end_date: None, account_id: None };
+    let (simple_fin_data, stored_data) = futures::join!(get_data(&item, &options), get_stored_data(&user, &item, start_date));
     let (simple_fin_data, stored_data) = (simple_fin_data?, stored_data?);
 
-    let SimpleFinData {
-        accounts,
-        institutions,
-        holdings,
-        securities,
-        transactions,
-        investment_transactions,
-    } = simple_fin_data;
+    let SimpleFinData { accounts, institutions, holdings, securities, transactions, investment_transactions } = simple_fin_data;
     let StoredData {
         transactions: stored_transactions,
         investment_transactions: stored_investment_transactions,
@@ -102,13 +81,9 @@ pub async fn sync_simple_fin_data(item_id: &str) -> anyhow::Result<Option<SyncSi
     // as their initial label.
     let modeled_transactions = preserve_stored_labels(&transactions, &stored_transactions);
 
-    let removed_transactions =
-        get_removed_transactions(&transactions, &stored_transactions, start_date);
-    let removed_investment_transactions = get_removed_investment_transactions(
-        &investment_transactions,
-        &stored_investment_transactions,
-        start_date,
-    );
+    let removed_transactions = get_removed_transactions(&transactions, &stored_transactions, start_date);
+    let removed_investment_transactions =
+        get_removed_investment_transactions(&investment_transactions, &stored_investment_transactions, start_date);
 
     // Securities first, so the client has ticker/name rows to resolve
     // against; the cash inference and the holding upsert run once the
@@ -117,40 +92,24 @@ pub async fn sync_simple_fin_data(item_id: &str) -> anyhow::Result<Option<SyncSi
     // (no ticker or no close price) are dropped, so no orphan reference is
     // stored.
     let securities: Vec<Obj> = securities.iter().map(into_obj).collect();
-    let upserted_ids =
-        upsert_securities_with_snapshots(&securities, PriceSnapshotDate::SyncTime).await?;
-    let mapped_holdings: Vec<Obj> = holdings
-        .iter()
-        .filter(|h| text_id(h, "security_id").is_some_and(|id| upserted_ids.contains(id)))
-        .map(into_obj)
-        .collect();
+    let upserted_ids = upsert_securities_with_snapshots(&securities, PriceSnapshotDate::SyncTime).await?;
+    let mapped_holdings: Vec<Obj> =
+        holdings.iter().filter(|h| text_id(h, "security_id").is_some_and(|id| upserted_ids.contains(id))).map(into_obj).collect();
 
     let mut investment_accounts: Vec<Obj> = Vec::new();
     let mut other_accounts: Vec<Obj> = Vec::new();
-    let existing_accounts_map: HashMap<&str, &Json> = stored_accounts
-        .iter()
-        .filter_map(|a| text_id(a, "account_id").map(|id| (id, a)))
-        .collect();
-    let institution_id = item
-        .get("institution_id")
-        .filter(|id| truthy(id))
-        .cloned()
-        .unwrap_or_else(|| json!("unknown"));
+    let existing_accounts_map: HashMap<&str, &Json> =
+        stored_accounts.iter().filter_map(|a| text_id(a, "account_id").map(|id| (id, a))).collect();
+    let institution_id = item.get("institution_id").filter(|id| truthy(id)).cloned().unwrap_or_else(|| json!("unknown"));
     for a in &accounts {
-        let existing = text_id(a, "account_id")
-            .and_then(|id| existing_accounts_map.get(id))
-            .copied();
-        let stored_or =
-            |key: &str, fallback: Json| match existing.and_then(|existing| existing.get(key)) {
-                Some(value) if !value.is_null() => value.clone(),
-                _ => fallback,
-            };
+        let existing = text_id(a, "account_id").and_then(|id| existing_accounts_map.get(id)).copied();
+        let stored_or = |key: &str, fallback: Json| match existing.and_then(|existing| existing.get(key)) {
+            Some(value) if !value.is_null() => value.clone(),
+            _ => fallback,
+        };
         let mut incoming_account = into_obj(a);
         incoming_account.insert("institution_id".into(), institution_id.clone());
-        incoming_account.insert(
-            "item_id".into(),
-            item.get("item_id").cloned().unwrap_or(Json::Null),
-        );
+        incoming_account.insert("item_id".into(), item.get("item_id").cloned().unwrap_or(Json::Null));
         incoming_account.insert("hide".into(), stored_or("hide", json!(false)));
         incoming_account.insert("custom_name".into(), stored_or("custom_name", json!("")));
         incoming_account.insert("label".into(), stored_or("label", json!({})));
@@ -167,8 +126,7 @@ pub async fn sync_simple_fin_data(item_id: &str) -> anyhow::Result<Option<SyncSi
 
     // Cash inference, as in the Plaid sync: every investment account ends up
     // with a cash holding, whether SimpleFin listed one or not.
-    let inferred_cash =
-        infer_cash_holdings(&investment_accounts, &mapped_holdings, &securities).await?;
+    let inferred_cash = infer_cash_holdings(&investment_accounts, &mapped_holdings, &securities).await?;
     let mut all_mapped_holdings = mapped_holdings;
     all_mapped_holdings.extend(inferred_cash);
 
@@ -183,8 +141,7 @@ pub async fn sync_simple_fin_data(item_id: &str) -> anyhow::Result<Option<SyncSi
     // name-only one, which two cards from one bank can share.
     upsert_accounts_with_snapshots(&user, &investment_accounts, &stored_account_rows).await;
     upsert_accounts(&user, &other_accounts, None).await;
-    upsert_and_delete_holdings_with_snapshots(&user, &all_mapped_holdings, &stored_holding_rows)
-        .await?;
+    upsert_and_delete_holdings_with_snapshots(&user, &all_mapped_holdings, &stored_holding_rows).await?;
     upsert_institutions(&institutions, None).await;
 
     // Phase 2: the transactions and the watermark are written atomically. If
@@ -203,19 +160,14 @@ pub async fn sync_simple_fin_data(item_id: &str) -> anyhow::Result<Option<SyncSi
                 delete_split_transactions_by_transaction(&writer, tx_id, Some(client)).await?;
             }
             upsert_investment_transactions(&writer, &investments, Some(client)).await;
-            delete_investment_transactions(&writer, &removed_investment_transactions, Some(client))
-                .await?;
+            delete_investment_transactions(&writer, &removed_investment_transactions, Some(client)).await?;
             upsert_items(&writer, &[updated_item], Some(client)).await;
             Ok(())
         })
     })
     .await?;
 
-    Ok(Some(SyncSimpleFinResult {
-        accounts,
-        transactions,
-        investment_transactions,
-    }))
+    Ok(Some(SyncSimpleFinResult { accounts, transactions, investment_transactions }))
 }
 
 /// The first moment to fetch from: two weeks before the item last synced, or
@@ -244,29 +196,12 @@ struct StoredData {
     investment_transactions: Vec<Json>,
 }
 
-async fn get_stored_data(
-    user: &MaskedUser,
-    item: &Json,
-    start_date: JsDate,
-) -> anyhow::Result<StoredData> {
-    let item_id = item
-        .get("item_id")
-        .map(|id| {
-            id.as_str()
-                .map(str::to_string)
-                .unwrap_or_else(|| to_js_string(id))
-        })
-        .unwrap_or_default();
+async fn get_stored_data(user: &MaskedUser, item: &Json, start_date: JsDate) -> anyhow::Result<StoredData> {
+    let item_id = item.get("item_id").map(|id| id.as_str().map(str::to_string).unwrap_or_else(|| to_js_string(id))).unwrap_or_default();
     let accounts = search_accounts_by_item_id(user, &item_id).await?;
-    let account_ids: Vec<String> = accounts
-        .iter()
-        .filter_map(|e| text_id(e, "account_id").map(str::to_string))
-        .collect();
+    let account_ids: Vec<String> = accounts.iter().filter_map(|e| text_id(e, "account_id").map(str::to_string)).collect();
 
-    let range = TransactionDateRange {
-        start: Some(start_date),
-        end: Some(JsDate::now()),
-    };
+    let range = TransactionDateRange { start: Some(start_date), end: Some(JsDate::now()) };
     let options = SearchTransactionsByAccountIdOptions::default();
 
     let (holdings, transactions_data) = futures::join!(
@@ -342,17 +277,8 @@ fn removed_rows(incoming: &[Json], stored: &[Json], start_date: JsDate, key: &st
 }
 
 /// The ids of the stored transactions the bridge no longer lists.
-pub fn get_removed_transactions(
-    transactions: &[Json],
-    stored_transactions: &[Json],
-    start_date: JsDate,
-) -> Vec<String> {
-    removed_rows(
-        transactions,
-        stored_transactions,
-        start_date,
-        "transaction_id",
-    )
+pub fn get_removed_transactions(transactions: &[Json], stored_transactions: &[Json], start_date: JsDate) -> Vec<String> {
+    removed_rows(transactions, stored_transactions, start_date, "transaction_id")
 }
 
 /// The ids of the stored investment transactions the bridge no longer lists.
@@ -361,12 +287,7 @@ pub fn get_removed_investment_transactions(
     stored_investment_transactions: &[Json],
     start_date: JsDate,
 ) -> Vec<String> {
-    removed_rows(
-        investment_transactions,
-        stored_investment_transactions,
-        start_date,
-        "investment_transaction_id",
-    )
+    removed_rows(investment_transactions, stored_investment_transactions, start_date, "investment_transaction_id")
 }
 
 #[cfg(test)]
@@ -399,10 +320,7 @@ mod tests {
     }
 
     fn inv(overrides: Json) -> Json {
-        with(
-            json!({ "investment_transaction_id": "inv-default", "account_id": "acc-1", "date": "2026-01-15" }),
-            overrides,
-        )
+        with(json!({ "investment_transaction_id": "inv-default", "account_id": "acc-1", "date": "2026-01-15" }), overrides)
     }
 
     fn start() -> JsDate {
@@ -419,53 +337,28 @@ mod tests {
     #[test]
     fn stored_transactions_still_listed_are_not_removed() {
         let incoming = [tx(json!({ "transaction_id": "tx-1" }))];
-        assert_eq!(
-            get_removed_transactions(
-                &incoming,
-                &[tx(json!({ "transaction_id": "tx-1" }))],
-                start()
-            ),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            get_removed_transactions(&incoming, &[], start()),
-            Vec::<String>::new()
-        );
+        assert_eq!(get_removed_transactions(&incoming, &[tx(json!({ "transaction_id": "tx-1" }))], start()), Vec::<String>::new());
+        assert_eq!(get_removed_transactions(&incoming, &[], start()), Vec::<String>::new());
     }
 
     #[test]
     fn stored_transactions_no_longer_listed_are_removed() {
         let incoming = [tx(json!({ "transaction_id": "tx-1" }))];
-        let stored = [
-            tx(json!({ "transaction_id": "tx-1" })),
-            tx(json!({ "transaction_id": "tx-2" })),
-            tx(json!({ "transaction_id": "tx-3" })),
-        ];
-        assert_eq!(
-            sorted(get_removed_transactions(&incoming, &stored, start())),
-            ["tx-2", "tx-3"]
-        );
+        let stored = [tx(json!({ "transaction_id": "tx-1" })), tx(json!({ "transaction_id": "tx-2" })), tx(json!({ "transaction_id": "tx-3" }))];
+        assert_eq!(sorted(get_removed_transactions(&incoming, &stored, start())), ["tx-2", "tx-3"]);
     }
 
     #[test]
     fn manual_rows_rows_before_the_window_and_rows_of_other_accounts_are_kept() {
-        let incoming = [tx(
-            json!({ "transaction_id": "tx-1", "account_id": "acc-1" }),
-        )];
+        let incoming = [tx(json!({ "transaction_id": "tx-1", "account_id": "acc-1" }))];
         let stored = [
             tx(json!({ "transaction_id": "tx-1" })),
             tx(json!({ "transaction_id": "manual-1", "source": "manual" })),
             tx(json!({ "transaction_id": "tx-old", "date": "2025-12-31" })),
             tx(json!({ "transaction_id": "tx-2", "account_id": "acc-2" })),
         ];
-        assert_eq!(
-            get_removed_transactions(&incoming, &stored, start()),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            get_removed_transactions(&[], &stored[2..3], start()),
-            Vec::<String>::new()
-        );
+        assert_eq!(get_removed_transactions(&incoming, &stored, start()), Vec::<String>::new());
+        assert_eq!(get_removed_transactions(&[], &stored[2..3], start()), Vec::<String>::new());
     }
 
     // getRemovedInvestmentTransactions
@@ -478,22 +371,9 @@ mod tests {
             inv(json!({ "investment_transaction_id": "inv-2" })),
             inv(json!({ "investment_transaction_id": "inv-3" })),
         ];
-        assert_eq!(
-            sorted(get_removed_investment_transactions(
-                &incoming,
-                &stored,
-                start()
-            )),
-            ["inv-2", "inv-3"]
-        );
-        assert_eq!(
-            get_removed_investment_transactions(&incoming, &stored[..1], start()),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            get_removed_investment_transactions(&incoming, &[], start()),
-            Vec::<String>::new()
-        );
+        assert_eq!(sorted(get_removed_investment_transactions(&incoming, &stored, start())), ["inv-2", "inv-3"]);
+        assert_eq!(get_removed_investment_transactions(&incoming, &stored[..1], start()), Vec::<String>::new());
+        assert_eq!(get_removed_investment_transactions(&incoming, &[], start()), Vec::<String>::new());
     }
 
     #[test]
@@ -505,64 +385,41 @@ mod tests {
             inv(json!({ "investment_transaction_id": "inv-old", "date": "2025-12-31" })),
             inv(json!({ "investment_transaction_id": "inv-2", "account_id": "acc-2" })),
         ];
-        assert_eq!(
-            get_removed_investment_transactions(&incoming, &stored, start()),
-            Vec::<String>::new()
-        );
+        assert_eq!(get_removed_investment_transactions(&incoming, &stored, start()), Vec::<String>::new());
     }
 
     // preserveStoredLabels
 
     #[test]
     fn a_re_synced_row_keeps_its_whole_stored_label_and_its_fresh_fields() {
-        let incoming = [tx(
-            json!({ "transaction_id": "tx-1", "amount": 42, "label": { "memo": "PROVIDER MEMO" } }),
-        )];
+        let incoming = [tx(json!({ "transaction_id": "tx-1", "amount": 42, "label": { "memo": "PROVIDER MEMO" } }))];
         let stored = [tx(json!({
             "transaction_id": "tx-1",
             "amount": 10,
             "label": { "memo": "mine", "category_id": "cat-9", "category_confidence": 1.0 },
         }))];
         let modeled = preserve_stored_labels(&incoming, &stored);
-        assert_eq!(
-            modeled[0]["label"],
-            json!({ "memo": "mine", "category_id": "cat-9", "category_confidence": 1.0 })
-        );
+        assert_eq!(modeled[0]["label"], json!({ "memo": "mine", "category_id": "cat-9", "category_confidence": 1.0 }));
         assert_eq!(modeled[0]["amount"], json!(42));
     }
 
     #[test]
     fn a_brand_new_row_keeps_the_provider_memo() {
-        let incoming = [tx(
-            json!({ "transaction_id": "tx-new", "label": { "memo": "PROVIDER MEMO" } }),
-        )];
-        assert_eq!(
-            preserve_stored_labels(&incoming, &[])[0]["label"],
-            json!({ "memo": "PROVIDER MEMO" })
-        );
+        let incoming = [tx(json!({ "transaction_id": "tx-new", "label": { "memo": "PROVIDER MEMO" } }))];
+        assert_eq!(preserve_stored_labels(&incoming, &[])[0]["label"], json!({ "memo": "PROVIDER MEMO" }));
     }
 
     #[test]
     fn a_posted_row_takes_the_label_of_the_stored_pending_row() {
-        let incoming = [tx(
-            json!({ "transaction_id": "POST-1", "pending_transaction_id": "P-1", "label": { "memo": "PROVIDER MEMO" } }),
-        )];
-        let stored = [tx(
-            json!({ "transaction_id": "P-1", "label": { "memo": "labeled while pending" } }),
-        )];
-        assert_eq!(
-            preserve_stored_labels(&incoming, &stored)[0]["label"],
-            json!({ "memo": "labeled while pending" })
-        );
+        let incoming = [tx(json!({ "transaction_id": "POST-1", "pending_transaction_id": "P-1", "label": { "memo": "PROVIDER MEMO" } }))];
+        let stored = [tx(json!({ "transaction_id": "P-1", "label": { "memo": "labeled while pending" } }))];
+        assert_eq!(preserve_stored_labels(&incoming, &stored)[0]["label"], json!({ "memo": "labeled while pending" }));
     }
 
     #[test]
     fn the_window_starts_two_weeks_before_the_last_sync_or_two_years_back() {
         let start = get_start_date(&json!({ "updated": "2026-01-20T12:00:00.000Z" }));
-        assert_eq!(
-            start.get_time(),
-            JsDate::parse("2026-01-06T12:00:00.000Z").get_time()
-        );
+        assert_eq!(start.get_time(), JsDate::parse("2026-01-06T12:00:00.000Z").get_time());
         let never = get_start_date(&json!({}));
         assert_eq!(never.get_full_year(), JsDate::now().get_full_year() - 2);
     }

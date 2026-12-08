@@ -28,10 +28,7 @@ pub static TABLE: Table = Table {
         Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
-    indexes: &[
-        IndexDefinition::column("user_id"),
-        IndexDefinition::column("institution_id"),
-    ],
+    indexes: &[IndexDefinition::column("user_id"), IndexDefinition::column("institution_id")],
     model: "ItemModel",
     checks: &[
         ("item_id", Check::String),
@@ -82,9 +79,7 @@ pub fn to_json(row: &Row) -> Json {
 /// whole of what was given. An empty `institution_id` is written as NULL.
 pub fn from_json(item: &Obj, user_id: &str) -> QueryData {
     // `item.institution_id || null`
-    let institution_id = item
-        .get("institution_id")
-        .map(|id| truthy_only(Some(id)).cloned().unwrap_or(Json::Null));
+    let institution_id = item.get("institution_id").map(|id| truthy_only(Some(id)).cloned().unwrap_or(Json::Null));
     Literal::new()
         .opt("item_id", item.get("item_id"))
         .set("user_id", user_id)
@@ -222,9 +217,7 @@ mod tests {
 
     #[test]
     fn from_json_nulls_an_empty_institution_and_keeps_given_nulls() {
-        let item = obj(
-            json!({ "item_id": "item-1", "institution_id": "", "cursor": null, "status_reason": "", "last_sync_error": null }),
-        );
+        let item = obj(json!({ "item_id": "item-1", "institution_id": "", "cursor": null, "status_reason": "", "last_sync_error": null }));
         assert_row(
             &from_json(&item, "user-1"),
             json!({
@@ -239,9 +232,6 @@ mod tests {
         );
 
         // Nothing given, nothing set: not even the id.
-        assert_row(
-            &from_json(&Obj::new(), "user-1"),
-            json!({ "user_id": "user-1", "raw": {} }),
-        );
+        assert_row(&from_json(&Obj::new(), "user-1"), json!({ "user_id": "user-1", "raw": {} }));
     }
 }

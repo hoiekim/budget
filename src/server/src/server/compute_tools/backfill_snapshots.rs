@@ -11,9 +11,7 @@ use crate::server::logger;
 use crate::server::market_data::get_close_price_with_fallback;
 use crate::server::polygon::{LookupOptions, PolygonErrorKind};
 use crate::server::postgres::repositories::securities::search_securities_by_id;
-use crate::server::postgres::repositories::snapshots::{
-    get_security_snapshots, upsert_snapshots, SecuritySnapshotsOptions,
-};
+use crate::server::postgres::repositories::snapshots::{get_security_snapshots, upsert_snapshots, SecuritySnapshotsOptions};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BackfillSecurityRef {
@@ -103,9 +101,7 @@ pub async fn backfill_monthly_security_snapshots_forward(
     refs: &[BackfillSecurityRef],
     options: BackfillOptions,
 ) -> anyhow::Result<BackfillResult> {
-    let cap = options
-        .max_months_per_invocation
-        .unwrap_or(MAX_MONTHS_PER_INVOCATION);
+    let cap = options.max_months_per_invocation.unwrap_or(MAX_MONTHS_PER_INVOCATION);
 
     let mut result = BackfillResult::default();
 
@@ -119,14 +115,9 @@ pub async fn backfill_monthly_security_snapshots_forward(
     let securities = search_securities_by_id(&ids).await?;
     let mut security_meta: HashMap<String, (Json, Json)> = HashMap::new();
     for security in &securities {
-        let Some(security_id) = security.get("security_id").and_then(Json::as_str) else {
-            continue;
-        };
+        let Some(security_id) = security.get("security_id").and_then(Json::as_str) else { continue };
         let field = |key: &str| security.get(key).cloned().unwrap_or(Json::Null);
-        security_meta.insert(
-            security_id.to_string(),
-            (field("ticker_symbol"), field("type")),
-        );
+        security_meta.insert(security_id.to_string(), (field("ticker_symbol"), field("type")));
     }
 
     let now_year_month = get_year_month_string(JsDate::now());
@@ -138,11 +129,7 @@ pub async fn backfill_monthly_security_snapshots_forward(
         }
 
         let Some((ticker, security_type)) = security_meta.get(security_id) else {
-            logger::warn(
-                "backfill: no security row for ref",
-                Some(&crate::ctx! { "security_id": security_id }),
-                None,
-            );
+            logger::warn("backfill: no security row for ref", Some(&crate::ctx! { "security_id": security_id }), None);
             continue;
         };
         if !js::truthy(ticker) {
@@ -162,32 +149,22 @@ pub async fn backfill_monthly_security_snapshots_forward(
         }
 
         // Existing snapshots for this security, keyed by year and month.
-        let existing = match get_security_snapshots(SecuritySnapshotsOptions {
-            security_id: Some(security_id.clone()),
-            ..Default::default()
-        })
-        .await
-        {
-            Ok(existing) => existing,
-            Err(error) => {
-                logger::error(
-                    "backfill: failed to load existing security snapshots",
-                    Some(&crate::ctx! { "security_id": security_id }),
-                    Some(&error),
-                );
-                result.errors += 1;
-                continue;
-            }
-        };
+        let existing =
+            match get_security_snapshots(SecuritySnapshotsOptions { security_id: Some(security_id.clone()), ..Default::default() }).await {
+                Ok(existing) => existing,
+                Err(error) => {
+                    logger::error(
+                        "backfill: failed to load existing security snapshots",
+                        Some(&crate::ctx! { "security_id": security_id }),
+                        Some(&error),
+                    );
+                    result.errors += 1;
+                    continue;
+                }
+            };
         let have_month: HashSet<String> = existing
             .iter()
-            .map(|s| {
-                get_year_month_string(
-                    s.get("snapshot_date")
-                        .map(JsDate::from_json)
-                        .unwrap_or(JsDate::INVALID),
-                )
-            })
+            .map(|s| get_year_month_string(s.get("snapshot_date").map(JsDate::from_json).unwrap_or(JsDate::INVALID)))
             .collect();
 
         // Every close known for the security: the stored ones, then each one
@@ -197,20 +174,13 @@ pub async fn backfill_monthly_security_snapshots_forward(
             .filter_map(|s| {
                 // `Number(close_price)`: the column reads as a number already.
                 let price = s.get("close_price").and_then(Json::as_f64)?;
-                let at = s
-                    .get("snapshot_date")
-                    .map(JsDate::from_json)
-                    .unwrap_or(JsDate::INVALID)
-                    .get_time();
+                let at = s.get("snapshot_date").map(JsDate::from_json).unwrap_or(JsDate::INVALID).get_time();
                 Some(KnownClose { at, price })
             })
             .collect();
 
         let mut new_snapshots: Vec<Obj> = Vec::new();
-        let options = LookupOptions {
-            security_type: security_type.as_str().map(str::to_string),
-            ..Default::default()
-        };
+        let options = LookupOptions { security_type: security_type.as_str().map(str::to_string), ..Default::default() };
 
         let mut cursor = from_year_month;
         let mut months_touched = 0;
@@ -228,11 +198,7 @@ pub async fn backfill_monthly_security_snapshots_forward(
             // for the current month. Today's market hasn't closed yet, so the
             // snapshot is anchored to "yesterday's close" rather than labelling
             // an in-progress price with today's date.
-            let day_in_month = if month == now_year_month {
-                get_date_string(get_yesterday())
-            } else {
-                format!("{month}-15")
-            };
+            let day_in_month = if month == now_year_month { get_date_string(get_yesterday()) } else { format!("{month}-15") };
             let day = JsDate::parse(&day_in_month);
             let fetched = get_close_price_with_fallback(&ticker_symbol, day, &options).await?;
 
@@ -267,14 +233,9 @@ pub async fn backfill_monthly_security_snapshots_forward(
                 );
                 continue;
             }
-            known.push(KnownClose {
-                at,
-                price: close_price,
-            });
+            known.push(KnownClose { at, price: close_price });
 
-            let date = day
-                .to_iso_string()
-                .ok_or_else(|| anyhow::anyhow!("Invalid Date"))?;
+            let date = day.to_iso_string().ok_or_else(|| anyhow::anyhow!("Invalid Date"))?;
             let new_snapshot = json!({
                 "snapshot": {
                     "snapshot_id": format!("{security_id}-{}", get_squashed_date_string(day)),
@@ -337,11 +298,7 @@ fn next_year_month(ym: &str) -> String {
     }
     let next_month = if m == 12.0 { 1.0 } else { m + 1.0 };
     let next_year = if m == 12.0 { y + 1.0 } else { y };
-    format!(
-        "{}-{:0>2}",
-        js::number_to_string(next_year),
-        js::number_to_string(next_month)
-    )
+    format!("{}-{:0>2}", js::number_to_string(next_year), js::number_to_string(next_month))
 }
 
 #[cfg(test)]
@@ -352,20 +309,7 @@ mod tests {
 
     #[test]
     fn a_month_is_judged_against_the_newest_close_before_it_within_45_days() {
-        let known = [
-            KnownClose {
-                at: 0.0,
-                price: 1.0,
-            },
-            KnownClose {
-                at: 30.0 * DAY,
-                price: 2.0,
-            },
-            KnownClose {
-                at: 90.0 * DAY,
-                price: 9.0,
-            },
-        ];
+        let known = [KnownClose { at: 0.0, price: 1.0 }, KnownClose { at: 30.0 * DAY, price: 2.0 }, KnownClose { at: 90.0 * DAY, price: 9.0 }];
         // The newest before it wins, whatever order the closes are in.
         assert_eq!(seed_before(&known, 60.0 * DAY), Some(2.0));
         assert_eq!(seed_before(&[known[1], known[0]], 40.0 * DAY), Some(2.0));
@@ -387,26 +331,12 @@ mod tests {
 
     #[tokio::test]
     async fn returns_zero_counts_on_empty_refs() {
-        let result = backfill_monthly_security_snapshots_forward(&[], BackfillOptions::default())
-            .await
-            .unwrap();
-        assert_eq!(
-            result,
-            BackfillResult {
-                filled: 0,
-                skipped: 0,
-                empty: 0,
-                errors: 0,
-                anomalous: 0
-            }
-        );
+        let result = backfill_monthly_security_snapshots_forward(&[], BackfillOptions::default()).await.unwrap();
+        assert_eq!(result, BackfillResult { filled: 0, skipped: 0, empty: 0, errors: 0, anomalous: 0 });
     }
 
     #[test]
     fn an_unparseable_from_date_sorts_after_every_month() {
-        assert!(
-            get_year_month_string(JsDate::parse("yesterday"))
-                > get_year_month_string(JsDate::now())
-        );
+        assert!(get_year_month_string(JsDate::parse("yesterday")) > get_year_month_string(JsDate::now()));
     }
 }

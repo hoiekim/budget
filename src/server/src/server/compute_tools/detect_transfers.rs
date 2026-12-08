@@ -60,13 +60,8 @@ pub fn score_confidence(is_plaid_transfer: bool, date_delta: f64) -> f64 {
 }
 
 async fn fetch_users() -> anyhow::Result<Vec<String>> {
-    let users = user::TABLE
-        .query(Vec::new(), SearchFilters::default(), None)
-        .await?;
-    Ok(users
-        .iter()
-        .map(|row| str_of(row, "user_id").to_string())
-        .collect())
+    let users = user::TABLE.query(Vec::new(), SearchFilters::default(), None).await?;
+    Ok(users.iter().map(|row| str_of(row, "user_id").to_string()).collect())
 }
 
 /// The ranges of `table`'s index on `(user_id, …)` that hold the rows of `user_ids`.
@@ -407,10 +402,7 @@ async fn detect_for_group(
         .row_count
         .unwrap_or(0);
     if cleaned > 0 {
-        logger::info(
-            "Cleaned stale transfer pairs",
-            Some(&ctx! { "userId": user_id, "count": cleaned }),
-        );
+        logger::info("Cleaned stale transfer pairs", Some(&ctx! { "userId": user_id, "count": cleaned }));
     }
 
     // Each member keeps the budget they had alone.
@@ -574,11 +566,7 @@ pub async fn run_transfer_detection() -> anyhow::Result<()> {
             }
         }
         Err(error) => {
-            logger::error(
-                "Transfer-detection job failed to fetch users",
-                None,
-                Some(&error),
-            );
+            logger::error("Transfer-detection job failed to fetch users", None, Some(&error));
         }
     }
 

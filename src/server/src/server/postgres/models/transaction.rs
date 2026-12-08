@@ -174,10 +174,7 @@ pub fn from_json(tx: &Obj, user_id: &str) -> QueryData {
         .opt("label_budget_id", prop(label, "budget_id"))
         .opt("label_category_id", prop(label, "category_id"))
         .opt("label_memo", prop(label, "memo"))
-        .opt(
-            "label_category_confidence",
-            prop(label, "category_confidence"),
-        )
+        .opt("label_category_confidence", prop(label, "category_confidence"))
         .opt("source", tx.get("source"))
         .set("raw", rest(tx, &["label", "source"]))
         .into_obj()
@@ -353,36 +350,19 @@ mod tests {
     #[test]
     fn from_json_takes_the_posted_date_when_none_was_authorized() {
         let date_of = |tx: Json| from_json(&obj(tx), "user-1").get("date").cloned();
-        assert_eq!(
-            date_of(json!({ "authorized_date": null, "date": "2026-05-16" })),
-            Some(json!("2026-05-16"))
-        );
-        assert_eq!(
-            date_of(json!({ "authorized_date": "", "date": "2026-05-16" })),
-            Some(json!("2026-05-16"))
-        );
-        assert_eq!(
-            date_of(json!({ "date": "2026-05-16" })),
-            Some(json!("2026-05-16"))
-        );
-        assert_eq!(
-            date_of(json!({ "authorized_date": "2026-05-15" })),
-            Some(json!("2026-05-15"))
-        );
+        assert_eq!(date_of(json!({ "authorized_date": null, "date": "2026-05-16" })), Some(json!("2026-05-16")));
+        assert_eq!(date_of(json!({ "authorized_date": "", "date": "2026-05-16" })), Some(json!("2026-05-16")));
+        assert_eq!(date_of(json!({ "date": "2026-05-16" })), Some(json!("2026-05-16")));
+        assert_eq!(date_of(json!({ "authorized_date": "2026-05-15" })), Some(json!("2026-05-15")));
         // Neither: `date` is whatever the posted date is, null when it is null and unset when it is undefined.
-        assert_eq!(
-            date_of(json!({ "authorized_date": null, "date": null })),
-            Some(Json::Null)
-        );
+        assert_eq!(date_of(json!({ "authorized_date": null, "date": null })), Some(Json::Null));
         assert_eq!(date_of(json!({ "authorized_date": null })), None);
         assert_eq!(date_of(json!({})), None);
     }
 
     #[test]
     fn from_json_leaves_columns_alone_without_their_object() {
-        let partial = obj(
-            json!({ "transaction_id": "tx-1", "merchant_name": null, "location": null, "label": { "memo": "lunch" } }),
-        );
+        let partial = obj(json!({ "transaction_id": "tx-1", "merchant_name": null, "location": null, "label": { "memo": "lunch" } }));
         assert_row(
             &from_json(&partial, "user-1"),
             json!({

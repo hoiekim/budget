@@ -4,9 +4,7 @@ use std::sync::Mutex;
 
 use serde_json::json;
 
-use super::util::{
-    error_code_of, get_client, is_ignorable_error_code, is_item_error, logged_value, plaid_error_of,
-};
+use super::util::{error_code_of, get_client, is_ignorable_error_code, is_item_error, logged_value, plaid_error_of};
 use crate::js::{number_to_string, truthy, Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
@@ -49,9 +47,7 @@ pub(super) fn template_string(value: Option<&Json>) -> String {
         Some(Json::Number(n)) => number_to_string(n.as_f64().unwrap_or(f64::NAN)),
         Some(Json::Null) => "null".to_string(),
         Some(Json::Bool(b)) => b.to_string(),
-        Some(Json::Array(_)) | Some(Json::Object(_)) => {
-            crate::js::to_js_string(value.unwrap_or(&Json::Null))
-        }
+        Some(Json::Array(_)) | Some(Json::Object(_)) => crate::js::to_js_string(value.unwrap_or(&Json::Null)),
     }
 }
 
@@ -77,13 +73,9 @@ pub(super) fn extend_flat(into: &mut Vec<Json>, value: Option<&Json>) {
 /// missing list throws.
 pub(super) fn has_investments(item: &Json) -> anyhow::Result<bool> {
     match item.get("available_products") {
-        Some(Json::Array(products)) => Ok(products
-            .iter()
-            .any(|product| product.as_str() == Some(INVESTMENTS))),
+        Some(Json::Array(products)) => Ok(products.iter().any(|product| product.as_str() == Some(INVESTMENTS))),
         Some(Json::String(text)) => Ok(text.contains(INVESTMENTS)),
-        _ => anyhow::bail!(
-            "undefined is not an object (evaluating 'item.available_products.includes')"
-        ),
+        _ => anyhow::bail!("undefined is not an object (evaluating 'item.available_products.includes')"),
     }
 }
 
@@ -103,11 +95,7 @@ fn mark_item_bad(user: &MaskedUser, item_id: &str, plaid_error: &Json) {
     let reason = status_reason_of(plaid_error.get("error_code"));
     tokio::spawn(async move {
         if let Err(error) = update_item_status(&user, &item_id, "bad", reason.as_deref()).await {
-            logger::error(
-                "Failed to update item status to BAD",
-                Some(&crate::ctx! { "itemId": item_id }),
-                Some(&error),
-            );
+            logger::error("Failed to update item status to BAD", Some(&crate::ctx! { "itemId": item_id }), Some(&error));
         }
     });
 }
@@ -119,10 +107,7 @@ fn item_id_of(item: &Json) -> Json {
 /// Fetches the accounts of each item, all at once. An item whose fetch fails
 /// comes back carrying the error (`plaidError`), and is marked `bad` when it
 /// was an item error.
-pub async fn get_accounts(
-    user: &MaskedUser,
-    items: &[Json],
-) -> anyhow::Result<PlaidAccountsResponse> {
+pub async fn get_accounts(user: &MaskedUser, items: &[Json]) -> anyhow::Result<PlaidAccountsResponse> {
     let client = get_client(Some(user))?;
 
     // Pushed as each fetch settles.
@@ -160,22 +145,12 @@ pub async fn get_accounts(
                             Some(data) => logged_value(data),
                             None => error,
                         };
-                        logger::error(
-                            "Failed to get accounts data",
-                            Some(&crate::ctx! { "itemId": item_id }),
-                            Some(&logged),
-                        );
+                        logger::error("Failed to get accounts data", Some(&crate::ctx! { "itemId": item_id }), Some(&logged));
                     }
-                    if let Some(plaid_error) = plaid_error
-                        .as_ref()
-                        .filter(|data| is_item_error(Some(data)))
-                    {
+                    if let Some(plaid_error) = plaid_error.as_ref().filter(|data| is_item_error(Some(data))) {
                         mark_item_bad(user, item_id.as_str().unwrap_or_default(), plaid_error);
                     }
-                    data.lock()
-                        .unwrap()
-                        .items
-                        .push(item_with_error(item, plaid_error.as_ref()));
+                    data.lock().unwrap().items.push(item_with_error(item, plaid_error.as_ref()));
                 }
             }
         }
@@ -192,10 +167,7 @@ pub async fn get_accounts(
 /// support holdings loses the product; any other failure but an ignorable one
 /// comes back carrying the error, and marks the item `bad` when it was an item
 /// error.
-pub async fn get_holdings(
-    user: &MaskedUser,
-    items: &[Json],
-) -> anyhow::Result<PlaidHoldingsResponse> {
+pub async fn get_holdings(user: &MaskedUser, items: &[Json]) -> anyhow::Result<PlaidHoldingsResponse> {
     let client = get_client(Some(user))?;
 
     let data = Mutex::new(PlaidHoldingsResponse::default());
@@ -308,14 +280,7 @@ mod tests {
 
     #[test]
     fn a_holding_id_joins_the_account_and_the_security_as_a_template_literal_does() {
-        assert_eq!(
-            format!(
-                "{}_{}",
-                template_string(Some(&json!("acc"))),
-                template_string(Some(&json!("sec")))
-            ),
-            "acc_sec"
-        );
+        assert_eq!(format!("{}_{}", template_string(Some(&json!("acc"))), template_string(Some(&json!("sec")))), "acc_sec");
         assert_eq!(template_string(None), "undefined");
         assert_eq!(template_string(Some(&json!(null))), "null");
         assert_eq!(template_string(Some(&json!(12.5))), "12.5");
@@ -323,10 +288,7 @@ mod tests {
 
     #[test]
     fn the_investments_product_is_read_from_the_item() {
-        assert!(
-            has_investments(&json!({ "available_products": ["transactions", "investments"] }))
-                .unwrap()
-        );
+        assert!(has_investments(&json!({ "available_products": ["transactions", "investments"] })).unwrap());
         assert!(!has_investments(&json!({ "available_products": ["transactions"] })).unwrap());
         assert!(has_investments(&json!({ "available_products": null })).is_err());
     }
@@ -335,9 +297,6 @@ mod tests {
     fn reading_a_member_of_null_fails_and_of_text_is_undefined() {
         assert!(member(&json!(null), "accounts").is_err());
         assert_eq!(member(&json!("text"), "accounts").unwrap(), None);
-        assert_eq!(
-            member(&json!({ "accounts": [] }), "accounts").unwrap(),
-            Some(&json!([]))
-        );
+        assert_eq!(member(&json!({ "accounts": [] }), "accounts").unwrap(), Some(&json!([])));
     }
 }

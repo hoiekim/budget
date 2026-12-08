@@ -3,13 +3,9 @@
 use serde_json::json;
 
 use crate::js::Obj;
-use crate::server::postgres::repositories::transactions::{
-    search_transactions, SearchTransactionsOptions,
-};
+use crate::server::postgres::repositories::transactions::{search_transactions, SearchTransactionsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, JsonStream, Reply, Route, StreamNode};
-use crate::server::validation::{
-    optional_query_string, validate_fields, validation_error, FieldSpec, FieldType,
-};
+use crate::server::validation::{optional_query_string, validate_fields, validation_error, FieldSpec, FieldType};
 
 /// The user's transactions and investment transactions, streamed one batch at
 /// a time so a large history is never held whole.
@@ -36,13 +32,9 @@ async fn get_transactions(ctx: &mut Ctx) -> HandlerResult {
     if let Some(end) = &end_date {
         dates.insert("end-date".into(), json!(end));
     }
-    if let Err(message) = validate_fields(
-        &dates,
-        &[
-            FieldSpec::new("start-date", FieldType::Date),
-            FieldSpec::new("end-date", FieldType::Date),
-        ],
-    ) {
+    if let Err(message) =
+        validate_fields(&dates, &[FieldSpec::new("start-date", FieldType::Date), FieldSpec::new("end-date", FieldType::Date)])
+    {
         return Ok(validation_error(message).into());
     }
 
@@ -66,14 +58,8 @@ async fn get_transactions(ctx: &mut Ctx) -> HandlerResult {
     let batches = search_transactions(&user, &options);
 
     Ok(Reply::Stream(JsonStream::success(vec![
-        (
-            "transactions".into(),
-            StreamNode::Batches(batches.transactions),
-        ),
-        (
-            "investmentTransactions".into(),
-            StreamNode::Batches(batches.investment_transactions),
-        ),
+        ("transactions".into(), StreamNode::Batches(batches.transactions)),
+        ("investmentTransactions".into(), StreamNode::Batches(batches.investment_transactions)),
     ])))
 }
 
@@ -108,14 +94,7 @@ mod tests {
                 disconnected: CancellationToken::new(),
                 idle_timeout: Default::default(),
             },
-            session: Session {
-                id: "session".into(),
-                user: None,
-                auth: None,
-                destroyed: false,
-                stored: false,
-                bearer: false,
-            },
+            session: Session { id: "session".into(), user: None, auth: None, destroyed: false, stored: false, bearer: false },
             status: 200,
         }
     }
@@ -144,13 +123,7 @@ mod tests {
             let mut ctx = anonymous(route.method, route.path);
             match route.execute(&mut ctx).await {
                 Reply::Api(response) => {
-                    assert_eq!(
-                        response,
-                        ApiResponse::failed("Request user is not authenticated."),
-                        "{} {}",
-                        route.method,
-                        route.path
-                    )
+                    assert_eq!(response, ApiResponse::failed("Request user is not authenticated."), "{} {}", route.method, route.path)
                 }
                 _ => panic!("{} {} answered something else", route.method, route.path),
             }
@@ -160,22 +133,15 @@ mod tests {
 
     #[test]
     fn only_suggest_category_takes_an_api_key() {
-        let scopes: Vec<(&str, Option<&str>)> = [
-            post_suggest_category::routes(),
-            post_transaction::routes(),
-            get_transactions::routes(),
-        ]
-        .into_iter()
-        .flatten()
-        .map(|route| (route.path, route.required_scope))
-        .collect();
+        let scopes: Vec<(&str, Option<&str>)> =
+            [post_suggest_category::routes(), post_transaction::routes(), get_transactions::routes()]
+                .into_iter()
+                .flatten()
+                .map(|route| (route.path, route.required_scope))
+                .collect();
         assert_eq!(
             scopes,
-            vec![
-                ("/suggest-category", Some("transactions:suggest")),
-                ("/transaction", None),
-                ("/transactions", None)
-            ]
+            vec![("/suggest-category", Some("transactions:suggest")), ("/transaction", None), ("/transactions", None)]
         );
     }
 }

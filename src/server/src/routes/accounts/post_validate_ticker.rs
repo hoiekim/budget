@@ -7,9 +7,7 @@ use crate::common::utils::get_random_id;
 use crate::js::{self, JsDate, Json, Obj};
 use crate::server::market_data::{get_close_price_with_fallback, get_ticker_detail_with_fallback};
 use crate::server::polygon::{self, LookupOptions, PolygonErrorKind};
-use crate::server::postgres::repositories::securities::{
-    search_securities, upsert_securities, SearchSecuritiesOptions,
-};
+use crate::server::postgres::repositories::securities::{search_securities, upsert_securities, SearchSecuritiesOptions};
 use crate::server::rate_limit::{POLYGON_LOOKUP_RATE_LIMITER, POLYGON_LOOKUP_SHED_MESSAGE};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_body_object, require_ticker_symbol, validation_error};
@@ -46,15 +44,9 @@ async fn post_validate_ticker(ctx: &mut Ctx) -> HandlerResult {
     };
 
     // A security already stored answers without a lookup.
-    let existing = search_securities(SearchSecuritiesOptions {
-        ticker_symbol: Some(upper_ticker.clone()),
-        ..Default::default()
-    })
-    .await?;
+    let existing = search_securities(SearchSecuritiesOptions { ticker_symbol: Some(upper_ticker.clone()), ..Default::default() }).await?;
     if let Some(security) = existing.into_iter().next() {
-        return Ok(
-            ApiResponse::success_with(json!({ "valid": true, "security": security })).into(),
-        );
+        return Ok(ApiResponse::success_with(json!({ "valid": true, "security": security })).into());
     }
 
     // Only lookups that get past the local short-circuit can reach Polygon's
@@ -70,10 +62,7 @@ async fn post_validate_ticker(ctx: &mut Ctx) -> HandlerResult {
     // first at each upstream, an order kept on purpose: the lookups run one
     // after the other, where two concurrent requests would race. The price
     // is asked for even when the detail lookup failed.
-    let options = LookupOptions {
-        max_wait_ms: Some(polygon::FOREGROUND_QUEUE_WAIT_MS),
-        ..Default::default()
-    };
+    let options = LookupOptions { max_wait_ms: Some(polygon::FOREGROUND_QUEUE_WAIT_MS), ..Default::default() };
     let detail_result = get_ticker_detail_with_fallback(&upper_ticker, &options).await;
     let price_result = get_close_price_with_fallback(&upper_ticker, JsDate::now(), &options).await;
     let (detail_result, price_result) = (detail_result?, price_result?);
@@ -94,9 +83,7 @@ async fn post_validate_ticker(ctx: &mut Ctx) -> HandlerResult {
         }
         Err(_) => {
             let message = format!("Ticker \"{upper_ticker}\" not found or invalid.");
-            return Ok(
-                ApiResponse::success_with(json!({ "valid": false, "message": message })).into(),
-            );
+            return Ok(ApiResponse::success_with(json!({ "valid": false, "message": message })).into());
         }
     };
 
@@ -107,20 +94,9 @@ async fn post_validate_ticker(ctx: &mut Ctx) -> HandlerResult {
     if let Some(name) = &detail.name {
         security.insert("name".into(), name.clone());
     }
-    security.insert(
-        "iso_currency_code".into(),
-        json!(upper_case_currency(&detail.currency_name)?),
-    );
-    security.insert(
-        "close_price".into(),
-        close_price.map(js::num).unwrap_or(Json::Null),
-    );
-    security.insert(
-        "close_price_as_of".into(),
-        close_price
-            .map(|_| json!(get_date_time_string_of(JsDate::now())))
-            .unwrap_or(Json::Null),
-    );
+    security.insert("iso_currency_code".into(), json!(upper_case_currency(&detail.currency_name)?));
+    security.insert("close_price".into(), close_price.map(js::num).unwrap_or(Json::Null));
+    security.insert("close_price_as_of".into(), close_price.map(|_| json!(get_date_time_string_of(JsDate::now()))).unwrap_or(Json::Null));
     for key in [
         "isin",
         "cusip",
@@ -151,9 +127,5 @@ async fn post_validate_ticker(ctx: &mut Ctx) -> HandlerResult {
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!(
-        "POST",
-        "/validate-ticker",
-        post_validate_ticker
-    )]
+    vec![crate::route!("POST", "/validate-ticker", post_validate_ticker)]
 }

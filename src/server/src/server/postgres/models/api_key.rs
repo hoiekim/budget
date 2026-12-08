@@ -25,10 +25,7 @@ pub static TABLE: Table = Table {
         Column::timestamp("updated").default_now(),
     ],
     constraints: &[],
-    indexes: &[
-        IndexDefinition::column("user_id"),
-        IndexDefinition::column("key_hash"),
-    ],
+    indexes: &[IndexDefinition::column("user_id"), IndexDefinition::column("key_hash")],
     model: "ApiKeyModel",
     checks: &[
         ("key_id", Check::String),

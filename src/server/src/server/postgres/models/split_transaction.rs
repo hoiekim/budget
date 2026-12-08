@@ -98,10 +98,7 @@ pub fn from_json(tx: &Obj, user_id: &str) -> QueryData {
         .opt("label_budget_id", prop(label, "budget_id"))
         .opt("label_category_id", prop(label, "category_id"))
         .opt("label_memo", prop(label, "memo"))
-        .opt(
-            "label_category_confidence",
-            prop(label, "category_confidence"),
-        )
+        .opt("label_category_confidence", prop(label, "category_confidence"))
         .into_obj()
 }
 
@@ -211,16 +208,11 @@ mod tests {
 
     #[test]
     fn from_json_sets_only_the_label_fields_that_are_given() {
-        let relabel = obj(
-            json!({ "split_transaction_id": "split-1", "label": { "category_id": null, "category_confidence": null } }),
-        );
+        let relabel = obj(json!({ "split_transaction_id": "split-1", "label": { "category_id": null, "category_confidence": null } }));
         assert_row(
             &from_json(&relabel, "user-1"),
             json!({ "user_id": "user-1", "split_transaction_id": "split-1", "label_category_id": null, "label_category_confidence": null }),
         );
-        assert_row(
-            &from_json(&obj(json!({ "amount": 3, "label": null })), "user-1"),
-            json!({ "user_id": "user-1", "amount": 3 }),
-        );
+        assert_row(&from_json(&obj(json!({ "amount": 3, "label": null })), "user-1"), json!({ "user_id": "user-1", "amount": 3 }));
     }
 }

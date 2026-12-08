@@ -2,9 +2,7 @@
 
 use serde_json::json;
 
-use crate::server::postgres::repositories::investment_transactions::{
-    delete_investment_transactions, get_investment_transaction,
-};
+use crate::server::postgres::repositories::investment_transactions::{delete_investment_transactions, get_investment_transaction};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 
@@ -29,33 +27,16 @@ async fn delete_investment_transaction(ctx: &mut Ctx) -> HandlerResult {
         return Ok(ApiResponse::failed("Investment transaction not found.").into());
     };
     if tx.get("source").and_then(|source| source.as_str()) != Some("manual") {
-        return Ok(ApiResponse::failed(
-            "Only manual investment transactions can be deleted from the detail page.",
-        )
-        .into());
+        return Ok(ApiResponse::failed("Only manual investment transactions can be deleted from the detail page.").into());
     }
 
-    let deleted = delete_investment_transactions(
-        &user,
-        std::slice::from_ref(&investment_transaction_id),
-        None,
-    )
-    .await?;
+    let deleted = delete_investment_transactions(&user, std::slice::from_ref(&investment_transaction_id), None).await?;
     if deleted.deleted == 0 {
         return Ok(ApiResponse::failed("Failed to delete investment transaction.").into());
     }
-    Ok(
-        ApiResponse::success_with(
-            json!({ "investment_transaction_id": investment_transaction_id }),
-        )
-        .into(),
-    )
+    Ok(ApiResponse::success_with(json!({ "investment_transaction_id": investment_transaction_id })).into())
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!(
-        "DELETE",
-        "/investment-transaction",
-        delete_investment_transaction
-    )]
+    vec![crate::route!("DELETE", "/investment-transaction", delete_investment_transaction)]
 }

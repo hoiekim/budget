@@ -7,17 +7,15 @@ use serde_json::json;
 
 use super::budgets::get_owned_label_ids;
 use crate::filters;
-use crate::js::{number_to_string, to_js_string, truthy, JsDate, Json, Obj};
+use crate::server::postgres::database::shared_with;
+use crate::js::{number_to_string, to_js_string, truthy, Json, JsDate, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::{pool, Executor};
-use crate::server::postgres::database::shared_with;
 use crate::server::postgres::database::{
-    error_result, no_change_result, refused_result, success_result, DateRange, Filters, QueryData,
-    SearchFilters, UpsertResult,
+    error_result, no_change_result, refused_result, success_result, DateRange, Filters, QueryData, SearchFilters, UpsertResult,
 };
 use crate::server::postgres::models::{
-    investment_transaction, split_transaction, transaction, transaction_pair, MaskedUser, Row,
-    UpdateArgs, STREAM_BATCH_SIZE,
+    investment_transaction, split_transaction, transaction, transaction_pair, MaskedUser, Row, UpdateArgs, STREAM_BATCH_SIZE,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -74,11 +72,7 @@ pub(super) fn id_context(name: &str, tx: &Obj, key: &str) -> Obj {
 }
 
 /// `start || end ? { column, start, end } : undefined`.
-pub(super) fn date_range(
-    column: &str,
-    start: Option<&str>,
-    end: Option<&str>,
-) -> Option<DateRange> {
+pub(super) fn date_range(column: &str, start: Option<&str>, end: Option<&str>) -> Option<DateRange> {
     let given = |bound: Option<&str>| bound.is_some_and(|text| !text.is_empty());
     (given(start) || given(end)).then(|| DateRange {
         column: column.to_string(),
@@ -96,25 +90,15 @@ pub(super) fn utc_today() -> String {
 /// One past the highest `Unknown_N` a `MAX(…) AS max` row reports; 1 when
 /// the row is missing or its `max` is not a finite number.
 pub(super) fn next_unknown_index(row: Option<&Obj>) -> f64 {
-    let current_max = row
-        .and_then(|row| row.get("max"))
-        .and_then(|max| max.as_f64())
-        .unwrap_or(0.0);
-    (if current_max.is_finite() {
-        current_max
-    } else {
-        0.0
-    }) + 1.0
+    let current_max = row.and_then(|row| row.get("max")).and_then(|max| max.as_f64()).unwrap_or(0.0);
+    (if current_max.is_finite() { current_max } else { 0.0 }) + 1.0
 }
 
 fn ids_of(ids: &[String]) -> Vec<Json> {
     ids.iter().map(|id| json!(id)).collect()
 }
 
-pub async fn get_transaction(
-    user: &MaskedUser,
-    transaction_id: &str,
-) -> anyhow::Result<Option<Json>> {
+pub async fn get_transaction(user: &MaskedUser, transaction_id: &str) -> anyhow::Result<Option<Json>> {
     let model = transaction::TABLE
         .query_one(filters! { "user_id" => shared_with(user), "transaction_id" => transaction_id })
         .await?;
@@ -132,28 +116,19 @@ fn to_json_batches(
     batches: BoxStream<'static, anyhow::Result<Vec<Row>>>,
     to_json: fn(&Row) -> Json,
 ) -> BoxStream<'static, anyhow::Result<Vec<Json>>> {
-    batches
-        .map(move |models| models.map(|models| models.iter().map(to_json).collect()))
-        .boxed()
+    batches.map(move |models| models.map(|models| models.iter().map(to_json).collect())).boxed()
 }
 
 fn search_query_options(options: &SearchTransactionsOptions) -> SearchFilters {
     SearchFilters {
-        date_range: date_range(
-            "updated",
-            options.start_date.as_deref(),
-            options.end_date.as_deref(),
-        ),
+        date_range: date_range("updated", options.start_date.as_deref(), options.end_date.as_deref()),
         exclude_deleted: Some(!options.include_deleted),
         ..Default::default()
     }
 }
 
 /// `{ user_id, account_id }`: what both reads of a search filter by.
-fn search_investment_transaction_filters(
-    user: &MaskedUser,
-    options: &SearchTransactionsOptions,
-) -> Filters {
+fn search_investment_transaction_filters(user: &MaskedUser, options: &SearchTransactionsOptions) -> Filters {
     let mut filters = filters! { "user_id" => shared_with(user) };
     if let Some(account_id) = &options.account_id {
         filters.extend(filters! { "account_id" => account_id.as_str() });
@@ -173,16 +148,10 @@ fn search_transaction_filters(user: &MaskedUser, options: &SearchTransactionsOpt
 /// The user's transactions and investment transactions in primary-key order,
 /// read and yielded one batch at a time. Nothing is queried until the caller
 /// starts reading a stream.
-pub fn search_transactions(
-    user: &MaskedUser,
-    options: &SearchTransactionsOptions,
-) -> TransactionBatches {
+pub fn search_transactions(user: &MaskedUser, options: &SearchTransactionsOptions) -> TransactionBatches {
     let query_options = search_query_options(options);
-    let transactions = transaction::TABLE.query_in_batches(
-        search_transaction_filters(user, options),
-        query_options.clone(),
-        STREAM_BATCH_SIZE,
-    );
+    let transactions =
+        transaction::TABLE.query_in_batches(search_transaction_filters(user, options), query_options.clone(), STREAM_BATCH_SIZE);
     let investment_transactions = investment_transaction::TABLE.query_in_batches(
         search_investment_transaction_filters(user, options),
         query_options,
@@ -190,32 +159,20 @@ pub fn search_transactions(
     );
     TransactionBatches {
         transactions: to_json_batches(transactions, transaction::to_json),
-        investment_transactions: to_json_batches(
-            investment_transactions,
-            investment_transaction::to_json,
-        ),
+        investment_transactions: to_json_batches(investment_transactions, investment_transaction::to_json),
     }
 }
 
-pub async fn search_transactions_by_id(
-    user: &MaskedUser,
-    transaction_ids: &[String],
-) -> anyhow::Result<Vec<Json>> {
+pub async fn search_transactions_by_id(user: &MaskedUser, transaction_ids: &[String]) -> anyhow::Result<Vec<Json>> {
     if transaction_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let models = transaction::TABLE
-        .query_by_ids(&ids_of(transaction_ids), &[("user_id", shared_with(user))])
-        .await?;
+    let models = transaction::TABLE.query_by_ids(&ids_of(transaction_ids), &[("user_id", shared_with(user))]).await?;
     Ok(models.iter().map(transaction::to_json).collect())
 }
 
 /// Never fails: a transaction that cannot be written is logged and reported with status 500.
-pub async fn upsert_transactions(
-    user: &MaskedUser,
-    transactions: &[Obj],
-    client: Option<&dyn Executor>,
-) -> Vec<UpsertResult> {
+pub async fn upsert_transactions(user: &MaskedUser, transactions: &[Obj], client: Option<&dyn Executor>) -> Vec<UpsertResult> {
     let mut results = Vec::new();
     for tx in transactions {
         let id = id_of(tx, "transaction_id");
@@ -223,11 +180,7 @@ pub async fn upsert_transactions(
         match transaction::TABLE.upsert(&row, None, client, None).await {
             Ok(_) => results.push(success_result(&id, Some(1))),
             Err(error) => {
-                logger::error(
-                    "Failed to upsert transaction",
-                    Some(&id_context("transactionId", tx, "transaction_id")),
-                    Some(&error),
-                );
+                logger::error("Failed to upsert transaction", Some(&id_context("transactionId", tx, "transaction_id")), Some(&error));
                 results.push(error_result(&id));
             }
         }
@@ -246,14 +199,9 @@ fn label_ids(transactions: &[PartialTransaction], key: &str) -> Vec<String> {
 }
 
 /// Whether the transaction's label names a budget or a category outside the owned ones.
-fn names_unowned_label(
-    tx: &PartialTransaction,
-    budget_ids: &HashSet<String>,
-    category_ids: &HashSet<String>,
-) -> bool {
+fn names_unowned_label(tx: &PartialTransaction, budget_ids: &HashSet<String>, category_ids: &HashSet<String>) -> bool {
     let label = tx.get("label");
-    let unowned = |key: &str, owned: &HashSet<String>| match label.and_then(|label| label.get(key))
-    {
+    let unowned = |key: &str, owned: &HashSet<String>| match label.and_then(|label| label.get(key)) {
         Some(id) if truthy(id) => !id.as_str().is_some_and(|id| owned.contains(id)),
         _ => false,
     };
@@ -269,21 +217,14 @@ fn update_row(tx: &PartialTransaction, user_id: &str) -> QueryData {
     row
 }
 
-pub async fn update_transactions(
-    user: &MaskedUser,
-    transactions: &[PartialTransaction],
-) -> anyhow::Result<Vec<UpsertResult>> {
+pub async fn update_transactions(user: &MaskedUser, transactions: &[PartialTransaction]) -> anyhow::Result<Vec<UpsertResult>> {
     if transactions.is_empty() {
         return Ok(Vec::new());
     }
     let mut results = Vec::new();
 
-    let owned = get_owned_label_ids(
-        user,
-        &label_ids(transactions, "budget_id"),
-        &label_ids(transactions, "category_id"),
-    )
-    .await?;
+    let owned =
+        get_owned_label_ids(user, &label_ids(transactions, "budget_id"), &label_ids(transactions, "category_id")).await?;
 
     for tx in transactions {
         let id = id_of(tx, "transaction_id");
@@ -300,22 +241,14 @@ pub async fn update_transactions(
             .update(
                 tx.get("transaction_id").unwrap_or(&Json::Null),
                 &row,
-                UpdateArgs {
-                    user_id: Some(shared_with(user)),
-                    exclude_deleted: Some(true),
-                    ..Default::default()
-                },
+                UpdateArgs { user_id: Some(shared_with(user)), exclude_deleted: Some(true), ..Default::default() },
             )
             .await;
         match updated {
             Ok(Some(_)) => results.push(success_result(&id, Some(1))),
             Ok(None) => results.push(no_change_result(&id)),
             Err(error) => {
-                logger::error(
-                    "Failed to update transaction",
-                    Some(&id_context("transactionId", tx, "transaction_id")),
-                    Some(&error),
-                );
+                logger::error("Failed to update transaction", Some(&id_context("transactionId", tx, "transaction_id")), Some(&error));
                 results.push(error_result(&id));
             }
         }
@@ -368,10 +301,7 @@ fn manual_transaction_row(
     let mut tx = Obj::new();
     tx.insert("transaction_id".into(), json!(transaction_id));
     tx.insert("account_id".into(), json!(input.account_id));
-    tx.insert(
-        "name".into(),
-        json!(format!("Unknown_{}", number_to_string(index))),
-    );
+    tx.insert("name".into(), json!(format!("Unknown_{}", number_to_string(index))));
     tx.insert("amount".into(), json!(0));
     tx.insert("iso_currency_code".into(), json!(input.iso_currency_code));
     tx.insert("date".into(), json!(date));
@@ -384,29 +314,20 @@ fn manual_transaction_row(
 /// detail page. Callers gate `account_id` on `items.provider === MANUAL`
 /// so we don't accidentally create a duplicate manual row against a
 /// Plaid-synced account. `None` when the row could not be written.
-pub async fn create_manual_transaction(
-    user: &MaskedUser,
-    input: &CreateManualTransactionInput,
-) -> anyhow::Result<Option<Json>> {
+pub async fn create_manual_transaction(user: &MaskedUser, input: &CreateManualTransactionInput) -> anyhow::Result<Option<Json>> {
     let transaction_id = format!("manual-{}", uuid::Uuid::new_v4());
     let index = next_unknown_tx_index(&user.user_id).await?;
     let row = manual_transaction_row(&user.user_id, input, &transaction_id, index, &utc_today());
     let created = async {
-        let Some(result) = transaction::TABLE.insert(&row, Some(&["*"]), false).await? else {
-            return Ok(None);
-        };
-        anyhow::Ok(Some(transaction::to_json(
-            &transaction::TABLE.validate(result)?,
-        )))
+        let Some(result) = transaction::TABLE.insert(&row, Some(&["*"]), false).await? else { return Ok(None) };
+        anyhow::Ok(Some(transaction::to_json(&transaction::TABLE.validate(result)?)))
     };
     match created.await {
         Ok(created) => Ok(created),
         Err(error) => {
             logger::error(
                 "Failed to create manual transaction",
-                Some(
-                    &crate::ctx! { "transaction_id": transaction_id, "account_id": input.account_id },
-                ),
+                Some(&crate::ctx! { "transaction_id": transaction_id, "account_id": input.account_id }),
                 Some(&error),
             );
             Ok(None)
@@ -451,11 +372,7 @@ pub async fn soft_delete_transaction_pairs_by_accounts(
     Ok(())
 }
 
-pub async fn delete_transactions(
-    user: &MaskedUser,
-    transaction_ids: &[String],
-    client: Option<&dyn Executor>,
-) -> anyhow::Result<Deleted> {
+pub async fn delete_transactions(user: &MaskedUser, transaction_ids: &[String], client: Option<&dyn Executor>) -> anyhow::Result<Deleted> {
     if transaction_ids.is_empty() {
         return Ok(Deleted { deleted: 0 });
     }
@@ -463,14 +380,7 @@ pub async fn delete_transactions(
     let any_of_ids = Json::Array(ids.clone());
 
     // Soft-delete splits attached to each transaction (existing cascade).
-    split_transaction::TABLE
-        .bulk_soft_delete_by_column(
-            "transaction_id",
-            &any_of_ids,
-            Some(shared_with(user)),
-            client,
-        )
-        .await?;
+    split_transaction::TABLE.bulk_soft_delete_by_column("transaction_id", &any_of_ids, Some(shared_with(user)), client).await?;
 
     // Cascade to transaction_pairs: a pair that references any soft-deleted
     // transaction must itself be soft-deleted, otherwise the surviving
@@ -478,26 +388,10 @@ pub async fn delete_transactions(
     // as already-paired and refuses to suggest a new candidate. Plaid
     // pending+settled duplicates hit this path. Two UPDATEs per cascade
     // (one per join column) instead of 2N for N transactions.
-    transaction_pair::TABLE
-        .bulk_soft_delete_by_column(
-            "transaction_id_a",
-            &any_of_ids,
-            Some(shared_with(user)),
-            client,
-        )
-        .await?;
-    transaction_pair::TABLE
-        .bulk_soft_delete_by_column(
-            "transaction_id_b",
-            &any_of_ids,
-            Some(shared_with(user)),
-            client,
-        )
-        .await?;
+    transaction_pair::TABLE.bulk_soft_delete_by_column("transaction_id_a", &any_of_ids, Some(shared_with(user)), client).await?;
+    transaction_pair::TABLE.bulk_soft_delete_by_column("transaction_id_b", &any_of_ids, Some(shared_with(user)), client).await?;
 
-    let deleted = transaction::TABLE
-        .bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client)
-        .await?;
+    let deleted = transaction::TABLE.bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client).await?;
     Ok(Deleted { deleted })
 }
 
@@ -578,24 +472,13 @@ async fn search_transactions_by_account_id_on(
     // Both reads are issued and run to their end, as under `Promise.all`,
     // whether or not the other fails.
     let (tx_models, inv_models) = futures::join!(
-        transaction::TABLE.query(
-            filters! { "user_id" => shared_with(user) },
-            query_options.clone(),
-            Some(executor)
-        ),
-        investment_transaction::TABLE.query(
-            filters! { "user_id" => shared_with(user) },
-            query_options,
-            Some(executor)
-        ),
+        transaction::TABLE.query(filters! { "user_id" => shared_with(user) }, query_options.clone(), Some(executor)),
+        investment_transaction::TABLE.query(filters! { "user_id" => shared_with(user) }, query_options, Some(executor)),
     );
 
     Ok(AccountTransactions {
         transactions: tx_models?.iter().map(transaction::to_json).collect(),
-        investment_transactions: inv_models?
-            .iter()
-            .map(investment_transaction::to_json)
-            .collect(),
+        investment_transactions: inv_models?.iter().map(investment_transaction::to_json).collect(),
     })
 }
 
@@ -617,10 +500,7 @@ pub(crate) mod testing {
     };
 
     pub fn user(user_id: &str) -> MaskedUser {
-        MaskedUser {
-            user_id: user_id.to_string(),
-            username: "hoie".to_string(),
-        }
+        MaskedUser { user_id: user_id.to_string(), username: "hoie".to_string() }
     }
 
     /// A user whose id is a uuid, in no database: for statements a fake
@@ -671,10 +551,7 @@ pub(crate) mod testing {
 
         /// The next statement resolves to no rows and this row count.
         pub fn count(self, row_count: u64) -> Self {
-            self.script(Answer::Result {
-                rows: Vec::new(),
-                row_count,
-            })
+            self.script(Answer::Result { rows: Vec::new(), row_count })
         }
 
         /// The next statement fails with this message.
@@ -693,15 +570,9 @@ pub(crate) mod testing {
         async fn run(&self, statement: Statement) -> anyhow::Result<QueryResult> {
             self.calls.lock().unwrap().push(statement);
             match self.answers.lock().unwrap().pop_front() {
-                Some(Answer::Result { rows, row_count }) => Ok(QueryResult {
-                    rows,
-                    row_count: Some(row_count),
-                }),
+                Some(Answer::Result { rows, row_count }) => Ok(QueryResult { rows, row_count: Some(row_count) }),
                 Some(Answer::Failure(message)) => Err(anyhow::anyhow!(message)),
-                None => Ok(QueryResult {
-                    rows: Vec::new(),
-                    row_count: Some(0),
-                }),
+                None => Ok(QueryResult { rows: Vec::new(), row_count: Some(0) }),
             }
         }
     }
@@ -1062,24 +933,14 @@ mod tests {
         assert!(date_range("updated", None, None).is_none());
         assert!(date_range("updated", Some(""), Some("")).is_none());
         let range = date_range("updated", Some(""), Some("2026-04-01")).unwrap();
-        assert_eq!(
-            (
-                range.column.as_str(),
-                range.start.as_deref(),
-                range.end.as_deref()
-            ),
-            ("updated", Some(""), Some("2026-04-01"))
-        );
+        assert_eq!((range.column.as_str(), range.start.as_deref(), range.end.as_deref()), ("updated", Some(""), Some("2026-04-01")));
     }
 
     // "searchTransactionsById"
 
     #[tokio::test]
     async fn search_by_id_returns_empty_array_for_empty_input() {
-        assert!(search_transactions_by_id(&user("usr-1"), &[])
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(search_transactions_by_id(&user("usr-1"), &[]).await.unwrap().is_empty());
     }
 
     // "searchTransactionsByAccountId"
@@ -1186,10 +1047,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(
-            crate::js::json_stringify(&result.to_json()),
-            r#"{"transactions":[],"investment_transactions":[]}"#
-        );
+        assert_eq!(crate::js::json_stringify(&result.to_json()), r#"{"transactions":[],"investment_transactions":[]}"#);
         assert!(executor.calls().is_empty());
     }
 
@@ -1240,9 +1098,7 @@ mod tests {
     #[tokio::test]
     async fn upsert_returns_empty_array_for_empty_input() {
         let executor = FakeExecutor::new();
-        assert!(upsert_transactions(&user("usr-1"), &[], Some(&executor))
-            .await
-            .is_empty());
+        assert!(upsert_transactions(&user("usr-1"), &[], Some(&executor)).await.is_empty());
         assert!(executor.calls().is_empty());
     }
 
@@ -1291,12 +1147,8 @@ mod tests {
     async fn upsert_returns_an_error_result_on_query_failure_and_carries_on() {
         let executor = FakeExecutor::new().failure("DB error");
         let transactions = [
-            obj(
-                json!({ "transaction_id": "tx-bad", "account_id": "acc-1", "name": "Failed", "amount": 1.0, "date": "2026-03-01", "pending": false }),
-            ),
-            obj(
-                json!({ "transaction_id": "tx-good", "account_id": "acc-1", "date": "2026-03-01" }),
-            ),
+            obj(json!({ "transaction_id": "tx-bad", "account_id": "acc-1", "name": "Failed", "amount": 1.0, "date": "2026-03-01", "pending": false })),
+            obj(json!({ "transaction_id": "tx-good", "account_id": "acc-1", "date": "2026-03-01" })),
         ];
         let result = upsert_transactions(&uuid_user(), &transactions, Some(&executor)).await;
         assert_eq!((result[0].id.as_str(), result[0].status), ("tx-bad", 500));
@@ -1312,10 +1164,7 @@ mod tests {
 
     #[tokio::test]
     async fn update_returns_empty_array_for_empty_input() {
-        assert!(update_transactions(&user("usr-1"), &[])
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(update_transactions(&user("usr-1"), &[]).await.unwrap().is_empty());
     }
 
     #[test]
@@ -1342,25 +1191,15 @@ mod tests {
     #[test]
     fn a_label_naming_a_budget_or_category_the_caller_does_not_own_is_refused() {
         let (budgets, categories) = (owned(&["bud-1"]), owned(&["cat-1", "cat-2"]));
-        let refused = |label: Json| {
-            names_unowned_label(
-                &obj(json!({ "transaction_id": "tx-3", "label": label })),
-                &budgets,
-                &categories,
-            )
-        };
+        let refused = |label: Json| names_unowned_label(&obj(json!({ "transaction_id": "tx-3", "label": label })), &budgets, &categories);
         assert!(refused(json!({ "category_id": "someone-elses-cat" })));
         assert!(refused(json!({ "budget_id": "someone-elses-budget" })));
-        assert!(refused(
-            json!({ "budget_id": "bud-1", "category_id": "no-such-cat" })
-        ));
+        assert!(refused(json!({ "budget_id": "bud-1", "category_id": "no-such-cat" })));
         // An id that is not a string is in no set of owned ids.
         assert!(refused(json!({ "budget_id": 5 })));
         assert!(refused(json!({ "category_id": ["cat-1"] })));
 
-        assert!(!refused(
-            json!({ "budget_id": "bud-1", "category_id": "cat-1" })
-        ));
+        assert!(!refused(json!({ "budget_id": "bud-1", "category_id": "cat-1" })));
         assert!(!refused(json!({ "category_id": "cat-2" })));
         // Clearing a label, or naming nothing, asks for no one's row.
         assert!(!refused(json!({ "budget_id": null, "category_id": null })));
@@ -1368,25 +1207,15 @@ mod tests {
         assert!(!refused(json!({ "memo": "lunch" })));
         assert!(!refused(Json::Null));
         assert!(!refused(json!("cat-1")));
-        assert!(!names_unowned_label(
-            &obj(json!({ "transaction_id": "tx-3" })),
-            &budgets,
-            &categories
-        ));
+        assert!(!names_unowned_label(&obj(json!({ "transaction_id": "tx-3" })), &budgets, &categories));
     }
 
     #[test]
     fn the_ownership_lookup_asks_about_the_named_ids_only() {
         let transactions = [
-            obj(
-                json!({ "transaction_id": "a", "label": { "budget_id": "bud-1", "category_id": "cat-1" } }),
-            ),
-            obj(
-                json!({ "transaction_id": "b", "label": { "budget_id": null, "category_id": "" } }),
-            ),
-            obj(
-                json!({ "transaction_id": "c", "label": { "budget_id": 7, "category_id": "cat-1" } }),
-            ),
+            obj(json!({ "transaction_id": "a", "label": { "budget_id": "bud-1", "category_id": "cat-1" } })),
+            obj(json!({ "transaction_id": "b", "label": { "budget_id": null, "category_id": "" } })),
+            obj(json!({ "transaction_id": "c", "label": { "budget_id": 7, "category_id": "cat-1" } })),
             obj(json!({ "transaction_id": "d", "label": null })),
             obj(json!({ "transaction_id": "e", "label": "bud-9" })),
             obj(json!({ "transaction_id": "f" })),
@@ -1499,24 +1328,14 @@ mod tests {
 
     #[test]
     fn a_manual_transaction_starts_as_a_named_zero_amount_shell() {
-        let input = CreateManualTransactionInput {
-            account_id: "acc-1".into(),
-            iso_currency_code: None,
-        };
+        let input = CreateManualTransactionInput { account_id: "acc-1".into(), iso_currency_code: None };
         let row = manual_transaction_row("usr-1", &input, "manual-1", 3.0, "2026-11-21");
         assert_eq!(
             crate::js::json_stringify(&Json::Object(row)),
             r#"{"user_id":"usr-1","transaction_id":"manual-1","account_id":"acc-1","name":"Unknown_3","amount":0,"iso_currency_code":null,"date":"2026-11-21","pending":false,"source":"manual","raw":{"transaction_id":"manual-1","account_id":"acc-1","name":"Unknown_3","amount":0,"iso_currency_code":null,"date":"2026-11-21","pending":false}}"#
         );
-        let input = CreateManualTransactionInput {
-            account_id: "acc-1".into(),
-            iso_currency_code: Some("KRW".into()),
-        };
-        assert_eq!(
-            manual_transaction_row("usr-1", &input, "manual-1", 1.0, "2026-11-21")
-                ["iso_currency_code"],
-            json!("KRW")
-        );
+        let input = CreateManualTransactionInput { account_id: "acc-1".into(), iso_currency_code: Some("KRW".into()) };
+        assert_eq!(manual_transaction_row("usr-1", &input, "manual-1", 1.0, "2026-11-21")["iso_currency_code"], json!("KRW"));
     }
 
     #[test]
@@ -1606,14 +1425,7 @@ mod tests {
         assert_eq!(id_of(&tx, "transaction_id"), "tx-1");
         assert_eq!(id_of(&tx, "n"), "7");
         assert_eq!(id_of(&tx, "absent"), "");
-        assert_eq!(
-            crate::js::json_stringify(&Json::Object(id_context(
-                "transactionId",
-                &tx,
-                "transaction_id"
-            ))),
-            r#"{"transactionId":"tx-1"}"#
-        );
+        assert_eq!(crate::js::json_stringify(&Json::Object(id_context("transactionId", &tx, "transaction_id"))), r#"{"transactionId":"tx-1"}"#);
         assert!(id_context("transactionId", &tx, "absent").is_empty());
     }
 
@@ -1659,12 +1471,7 @@ mod tests {
     #[tokio::test]
     async fn delete_with_no_ids_issues_no_statement() {
         let executor = FakeExecutor::new();
-        assert_eq!(
-            delete_transactions(&user("usr-1"), &[], Some(&executor))
-                .await
-                .unwrap(),
-            Deleted { deleted: 0 }
-        );
+        assert_eq!(delete_transactions(&user("usr-1"), &[], Some(&executor)).await.unwrap(), Deleted { deleted: 0 });
         assert!(executor.calls().is_empty());
     }
 

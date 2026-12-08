@@ -5,13 +5,11 @@ use serde_json::json;
 
 use super::transactions::{date_range, id_context, id_of, next_unknown_index, utc_today, Deleted};
 use crate::filters;
+use crate::server::postgres::database::shared_with;
 use crate::js::{math_round, num, number_to_string, Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::{pool, Executor};
-use crate::server::postgres::database::shared_with;
-use crate::server::postgres::database::{
-    error_result, no_change_result, success_result, QueryData, SearchFilters, UpsertResult,
-};
+use crate::server::postgres::database::{error_result, no_change_result, success_result, QueryData, SearchFilters, UpsertResult};
 use crate::server::postgres::models::{investment_transaction, MaskedUser, UpdateArgs};
 
 /// Plaid's `InvestmentTransactionType.Buy` and `InvestmentTransactionSubtype.Buy`.
@@ -31,10 +29,7 @@ pub struct SearchInvestmentTransactionsOptions {
 /// A (partial) `JSONInvestmentTransaction` that names its `investment_transaction_id`.
 pub type PartialInvestmentTransaction = Obj;
 
-pub async fn get_investment_transactions(
-    user: &MaskedUser,
-    options: &SearchInvestmentTransactionsOptions,
-) -> anyhow::Result<Vec<Json>> {
+pub async fn get_investment_transactions(user: &MaskedUser, options: &SearchInvestmentTransactionsOptions) -> anyhow::Result<Vec<Json>> {
     let mut filters = filters! { "user_id" => shared_with(user) };
     if let Some(account_id) = &options.account_id {
         filters.extend(filters! { "account_id" => account_id.as_str() });
@@ -43,11 +38,7 @@ pub async fn get_investment_transactions(
         .query(
             filters,
             SearchFilters {
-                date_range: date_range(
-                    "date",
-                    options.start_date.as_deref(),
-                    options.end_date.as_deref(),
-                ),
+                date_range: date_range("date", options.start_date.as_deref(), options.end_date.as_deref()),
                 order_by: Some("date DESC".to_string()),
                 limit: options.limit,
                 offset: options.offset,
@@ -59,10 +50,7 @@ pub async fn get_investment_transactions(
     Ok(models.iter().map(investment_transaction::to_json).collect())
 }
 
-pub async fn get_investment_transaction(
-    user: &MaskedUser,
-    investment_transaction_id: &str,
-) -> anyhow::Result<Option<Json>> {
+pub async fn get_investment_transaction(user: &MaskedUser, investment_transaction_id: &str) -> anyhow::Result<Option<Json>> {
     let model = investment_transaction::TABLE
         .query_one(filters! { "user_id" => shared_with(user), "investment_transaction_id" => investment_transaction_id })
         .await?;
@@ -70,29 +58,18 @@ pub async fn get_investment_transaction(
 }
 
 /// Never fails: a transaction that cannot be written is logged and reported with status 500.
-pub async fn upsert_investment_transactions(
-    user: &MaskedUser,
-    transactions: &[Obj],
-    client: Option<&dyn Executor>,
-) -> Vec<UpsertResult> {
+pub async fn upsert_investment_transactions(user: &MaskedUser, transactions: &[Obj], client: Option<&dyn Executor>) -> Vec<UpsertResult> {
     let mut results = Vec::new();
 
     for tx in transactions {
         let id = id_of(tx, "investment_transaction_id");
         let row = investment_transaction::from_json(tx, &user.user_id);
-        match investment_transaction::TABLE
-            .upsert(&row, None, client, None)
-            .await
-        {
+        match investment_transaction::TABLE.upsert(&row, None, client, None).await {
             Ok(_) => results.push(success_result(&id, Some(1))),
             Err(error) => {
                 logger::error(
                     "Failed to upsert investment transaction",
-                    Some(&id_context(
-                        "investmentTransactionId",
-                        tx,
-                        "investment_transaction_id",
-                    )),
+                    Some(&id_context("investmentTransactionId", tx, "investment_transaction_id")),
                     Some(&error),
                 );
                 results.push(error_result(&id));
@@ -107,19 +84,11 @@ pub async fn upsert_investment_transactions(
 /// signs a movement positive when money arrives, turning its withdrawals into
 /// deposits. The route's spec cannot express this; `validate_fields` checks the
 /// fields it names rather than rejecting the ones it does not.
-fn without_provenance(
-    patch: &PartialInvestmentTransaction,
-) -> Cow<'_, PartialInvestmentTransaction> {
+fn without_provenance(patch: &PartialInvestmentTransaction) -> Cow<'_, PartialInvestmentTransaction> {
     if !patch.contains_key("source") {
         return Cow::Borrowed(patch);
     }
-    Cow::Owned(
-        patch
-            .iter()
-            .filter(|(key, _)| key.as_str() != "source")
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect(),
-    )
+    Cow::Owned(patch.iter().filter(|(key, _)| key.as_str() != "source").map(|(key, value)| (key.clone(), value.clone())).collect())
 }
 
 /// The columns an update of `tx` sets: never its id, its owner or its origin.
@@ -131,10 +100,7 @@ fn update_row(tx: &PartialInvestmentTransaction, user_id: &str) -> QueryData {
 }
 
 /// Never fails: a transaction that cannot be written is logged and reported with status 500.
-pub async fn update_investment_transactions(
-    user: &MaskedUser,
-    transactions: &[PartialInvestmentTransaction],
-) -> Vec<UpsertResult> {
+pub async fn update_investment_transactions(user: &MaskedUser, transactions: &[PartialInvestmentTransaction]) -> Vec<UpsertResult> {
     let mut results = Vec::new();
 
     for tx in transactions {
@@ -150,11 +116,7 @@ pub async fn update_investment_transactions(
             .update(
                 tx.get("investment_transaction_id").unwrap_or(&Json::Null),
                 &row,
-                UpdateArgs {
-                    user_id: Some(shared_with(user)),
-                    exclude_deleted: Some(true),
-                    ..Default::default()
-                },
+                UpdateArgs { user_id: Some(shared_with(user)), exclude_deleted: Some(true), ..Default::default() },
             )
             .await;
         match updated {
@@ -163,11 +125,7 @@ pub async fn update_investment_transactions(
             Err(error) => {
                 logger::error(
                     "Failed to update investment transaction",
-                    Some(&id_context(
-                        "investmentTransactionId",
-                        tx,
-                        "investment_transaction_id",
-                    )),
+                    Some(&id_context("investmentTransactionId", tx, "investment_transaction_id")),
                     Some(&error),
                 );
                 results.push(error_result(&id));
@@ -230,11 +188,7 @@ pub struct CreateManualInvestmentTransactionInput {
 fn round_to_cents(value: f64) -> f64 {
     let cents = value * 100.0;
     let rounded = math_round(cents);
-    (if rounded == 0.0 && cents.is_sign_negative() {
-        -0.0
-    } else {
-        rounded
-    }) / 100.0
+    (if rounded == 0.0 && cents.is_sign_negative() { -0.0 } else { rounded }) / 100.0
 }
 
 fn manual_investment_transaction_row(
@@ -255,26 +209,17 @@ fn manual_investment_transaction_row(
     let amount = round_to_cents(quantity * price);
     let r#type = input.r#type.as_deref().unwrap_or(BUY);
     let mut tx = Obj::new();
-    tx.insert(
-        "investment_transaction_id".into(),
-        json!(investment_transaction_id),
-    );
+    tx.insert("investment_transaction_id".into(), json!(investment_transaction_id));
     tx.insert("account_id".into(), json!(input.account_id));
     tx.insert("security_id".into(), json!(input.security_id));
     tx.insert("date".into(), json!(input.date.as_deref().unwrap_or(today)));
-    tx.insert(
-        "name".into(),
-        json!(format!("Unknown_{}", number_to_string(index))),
-    );
+    tx.insert("name".into(), json!(format!("Unknown_{}", number_to_string(index))));
     tx.insert("amount".into(), num(amount));
     tx.insert("quantity".into(), num(quantity));
     tx.insert("price".into(), num(price));
     tx.insert("iso_currency_code".into(), json!(input.iso_currency_code));
     tx.insert("type".into(), json!(r#type));
-    tx.insert(
-        "subtype".into(),
-        json!(if r#type == SELL { SELL } else { BUY }),
-    );
+    tx.insert("subtype".into(), json!(if r#type == SELL { SELL } else { BUY }));
     tx.insert("source".into(), json!("manual"));
     investment_transaction::from_json(&tx, user_id)
 }
@@ -292,32 +237,17 @@ pub async fn create_manual_investment_transaction(
 ) -> anyhow::Result<Option<Json>> {
     let investment_transaction_id = format!("manual-{}", uuid::Uuid::new_v4());
     let index = next_inv_unknown_index(&user.user_id).await?;
-    let row = manual_investment_transaction_row(
-        &user.user_id,
-        input,
-        &investment_transaction_id,
-        index,
-        &utc_today(),
-    );
+    let row = manual_investment_transaction_row(&user.user_id, input, &investment_transaction_id, index, &utc_today());
     let created = async {
-        let Some(result) = investment_transaction::TABLE
-            .insert(&row, Some(&["*"]), false)
-            .await?
-        else {
-            return Ok(None);
-        };
-        anyhow::Ok(Some(investment_transaction::to_json(
-            &investment_transaction::TABLE.validate(result)?,
-        )))
+        let Some(result) = investment_transaction::TABLE.insert(&row, Some(&["*"]), false).await? else { return Ok(None) };
+        anyhow::Ok(Some(investment_transaction::to_json(&investment_transaction::TABLE.validate(result)?)))
     };
     match created.await {
         Ok(created) => Ok(created),
         Err(error) => {
             logger::error(
                 "Failed to create manual investment transaction",
-                Some(
-                    &crate::ctx! { "investment_transaction_id": investment_transaction_id, "account_id": input.account_id },
-                ),
+                Some(&crate::ctx! { "investment_transaction_id": investment_transaction_id, "account_id": input.account_id }),
                 Some(&error),
             );
             Ok(None)
@@ -334,9 +264,7 @@ pub async fn delete_investment_transactions(
         return Ok(Deleted { deleted: 0 });
     }
     let ids: Vec<Json> = transaction_ids.iter().map(|id| json!(id)).collect();
-    let deleted = investment_transaction::TABLE
-        .bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client)
-        .await?;
+    let deleted = investment_transaction::TABLE.bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client).await?;
     Ok(Deleted { deleted })
 }
 
@@ -449,12 +377,8 @@ mod tests {
 
     #[test]
     fn a_mint_with_nothing_but_an_account_is_a_zero_purchase_dated_today() {
-        let input = CreateManualInvestmentTransactionInput {
-            account_id: "acc-1".into(),
-            ..Default::default()
-        };
-        let row =
-            manual_investment_transaction_row("usr-1", &input, "manual-1", 12.0, "2026-11-21");
+        let input = CreateManualInvestmentTransactionInput { account_id: "acc-1".into(), ..Default::default() };
+        let row = manual_investment_transaction_row("usr-1", &input, "manual-1", 12.0, "2026-11-21");
         assert_eq!(
             crate::js::json_stringify(&Json::Object(row)),
             r#"{"user_id":"usr-1","investment_transaction_id":"manual-1","account_id":"acc-1","security_id":null,"date":"2026-11-21","name":"Unknown_12","amount":0,"quantity":0,"price":0,"iso_currency_code":null,"type":"buy","subtype":"buy","source":"manual","raw":{"investment_transaction_id":"manual-1","account_id":"acc-1","security_id":null,"date":"2026-11-21","name":"Unknown_12","amount":0,"quantity":0,"price":0,"iso_currency_code":null,"type":"buy","subtype":"buy"}}"#
@@ -514,9 +438,7 @@ mod tests {
 
     #[test]
     fn a_patch_naming_source_does_not_write_it() {
-        let row =
-            updated(json!({ "investment_transaction_id": ID, "source": "manual", "quantity": 3 }))
-                .unwrap();
+        let row = updated(json!({ "investment_transaction_id": ID, "source": "manual", "quantity": 3 })).unwrap();
         assert!(!row.contains_key("source"));
         assert_eq!(row["quantity"], json!(3));
     }
@@ -538,8 +460,7 @@ mod tests {
 
     #[test]
     fn a_patch_touching_none_of_the_shape_fields_leaves_every_one_of_them_alone() {
-        let row = updated(json!({ "investment_transaction_id": ID, "label": { "memo": "note" } }))
-            .unwrap();
+        let row = updated(json!({ "investment_transaction_id": ID, "label": { "memo": "note" } })).unwrap();
         for column in ["price", "amount", "quantity", "subtype", "type"] {
             assert!(!row.contains_key(column), "{column}");
         }

@@ -6,9 +6,7 @@ use crate::js::{Json, Obj};
 use crate::server::postgres::models::snapshot::SnapshotType;
 use crate::server::postgres::repositories::snapshots::{search_snapshots, SearchSnapshotsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, JsonStream, Reply, Route, StreamNode};
-use crate::server::validation::{
-    optional_query_string, validate_fields, validation_error, FieldSpec, FieldType,
-};
+use crate::server::validation::{optional_query_string, validate_fields, validation_error, FieldSpec, FieldType};
 
 const SNAPSHOT_TYPES: [&str; 3] = ["account_balance", "holding", "security"];
 
@@ -35,10 +33,7 @@ async fn get_snapshots(ctx: &mut Ctx) -> HandlerResult {
     if let Some(end_date) = &end_date {
         dates.insert("end-date".into(), json!(end_date));
     }
-    let date_specs = [
-        FieldSpec::new("start-date", FieldType::Date),
-        FieldSpec::new("end-date", FieldType::Date),
-    ];
+    let date_specs = [FieldSpec::new("start-date", FieldType::Date), FieldSpec::new("end-date", FieldType::Date)];
     if let Err(message) = validate_fields(&dates, &date_specs) {
         return Ok(validation_error(message).into());
     }
@@ -59,13 +54,7 @@ async fn get_snapshots(ctx: &mut Ctx) -> HandlerResult {
         None => None,
         Some(text) => match SnapshotType::parse(&text) {
             Some(snapshot_type) => Some(snapshot_type),
-            None => {
-                return Ok(validation_error(format!(
-                    "snapshot-type must be one of: {}",
-                    SNAPSHOT_TYPES.join(", ")
-                ))
-                .into())
-            }
+            None => return Ok(validation_error(format!("snapshot-type must be one of: {}", SNAPSHOT_TYPES.join(", "))).into()),
         },
     };
 
@@ -84,14 +73,8 @@ async fn get_snapshots(ctx: &mut Ctx) -> HandlerResult {
 
     Ok(Reply::Stream(JsonStream {
         root: StreamNode::Object(vec![
-            (
-                "status".into(),
-                StreamNode::Value(Json::String("success".into())),
-            ),
-            (
-                "body".into(),
-                StreamNode::Batches(search_snapshots(Some(&user), options)),
-            ),
+            ("status".into(), StreamNode::Value(Json::String("success".into()))),
+            ("body".into(), StreamNode::Batches(search_snapshots(Some(&user), options))),
         ]),
     }))
 }

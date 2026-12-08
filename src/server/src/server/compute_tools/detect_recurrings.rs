@@ -14,7 +14,7 @@ use serde_json::json;
 use crate::common::constants::{ACCOUNTS, RECURRINGS, TRANSACTIONS, TRANSACTION_PAIRS};
 use crate::ctx;
 use crate::filters;
-use crate::js::{math_round, truthy_opt, JsDate, Json, Obj};
+use crate::js::{math_round, truthy_opt, Json, JsDate, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::{with_transaction, Executor};
 use crate::server::postgres::database::{live_in, SearchFilters};
@@ -64,36 +64,12 @@ pub struct CadenceSpec {
 }
 
 pub static CADENCE_SPECS: [CadenceSpec; 6] = [
-    CadenceSpec {
-        cadence: "weekly",
-        days: 7.0,
-        tolerance_days: 2.0,
-    },
-    CadenceSpec {
-        cadence: "biweekly",
-        days: 14.0,
-        tolerance_days: 3.0,
-    },
-    CadenceSpec {
-        cadence: "monthly",
-        days: 30.44,
-        tolerance_days: 5.0,
-    },
-    CadenceSpec {
-        cadence: "quarterly",
-        days: 91.31,
-        tolerance_days: 10.0,
-    },
-    CadenceSpec {
-        cadence: "semiannual",
-        days: 182.62,
-        tolerance_days: 15.0,
-    },
-    CadenceSpec {
-        cadence: "annual",
-        days: 365.25,
-        tolerance_days: 30.0,
-    },
+    CadenceSpec { cadence: "weekly", days: 7.0, tolerance_days: 2.0 },
+    CadenceSpec { cadence: "biweekly", days: 14.0, tolerance_days: 3.0 },
+    CadenceSpec { cadence: "monthly", days: 30.44, tolerance_days: 5.0 },
+    CadenceSpec { cadence: "quarterly", days: 91.31, tolerance_days: 10.0 },
+    CadenceSpec { cadence: "semiannual", days: 182.62, tolerance_days: 15.0 },
+    CadenceSpec { cadence: "annual", days: 365.25, tolerance_days: 30.0 },
 ];
 
 /// Domain-suffix tokens Plaid appends to web-billed merchants ("NETFLIX.COM"
@@ -104,21 +80,16 @@ const DOMAIN_SUFFIX_TOKENS: [&str; 3] = ["com", "net", "org"];
 /// A zero-padded MM/DD or MM/DD/YY(YY) date that banks append to names. Word
 /// boundaries and digits are ASCII, as in a JavaScript pattern without `u`.
 static NAME_DATE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?-u:\b)(?:0[1-9]|1[0-2])/(?:0[1-9]|[12][0-9]|3[01])(?:/[0-9]{2}(?:[0-9]{2})?)?(?-u:\b)",
-    )
-    .unwrap()
+    Regex::new(r"(?-u:\b)(?:0[1-9]|1[0-2])/(?:0[1-9]|[12][0-9]|3[01])(?:/[0-9]{2}(?:[0-9]{2})?)?(?-u:\b)").unwrap()
 });
 
 /// What JavaScript's `\s` matches: white space, line terminators and the BOM.
 const JS_WHITE_SPACE: &str = r"\t\n\x0B\x0C\r \u{A0}\u{1680}\u{2000}-\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}";
 
 /// Anything but a letter, a digit or white space.
-static PUNCTUATION: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"[^\p{{L}}\p{{N}}{JS_WHITE_SPACE}]")).unwrap());
+static PUNCTUATION: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"[^\p{{L}}\p{{N}}{JS_WHITE_SPACE}]")).unwrap());
 
-static WHITE_SPACE_RUN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!("[{JS_WHITE_SPACE}]+")).unwrap());
+static WHITE_SPACE_RUN: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("[{JS_WHITE_SPACE}]+")).unwrap());
 
 static LONG_DIGIT_RUN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9]{5,}$").unwrap());
 
@@ -133,15 +104,9 @@ pub fn normalize_merchant_name(raw: &str) -> String {
     let without_dates = NAME_DATE_PATTERN.replace_all(raw, " ");
     let lowered = without_dates.to_lowercase();
     let cleaned = PUNCTUATION.replace_all(&lowered, " ");
-    let mut tokens: Vec<&str> = WHITE_SPACE_RUN
-        .split(&cleaned)
-        .filter(|token| !token.is_empty() && !LONG_DIGIT_RUN.is_match(token))
-        .collect();
-    while tokens.len() > 1
-        && tokens
-            .last()
-            .is_some_and(|token| DOMAIN_SUFFIX_TOKENS.contains(token))
-    {
+    let mut tokens: Vec<&str> =
+        WHITE_SPACE_RUN.split(&cleaned).filter(|token| !token.is_empty() && !LONG_DIGIT_RUN.is_match(token)).collect();
+    while tokens.len() > 1 && tokens.last().is_some_and(|token| DOMAIN_SUFFIX_TOKENS.contains(token)) {
         tokens.pop();
     }
     tokens.join(" ")
@@ -168,11 +133,7 @@ pub struct RecurringCandidate {
 impl RecurringCandidate {
     /// `merchant_name || name`: the first of them that is not empty.
     fn display_name(&self) -> Option<&str> {
-        [&self.merchant_name, &self.name]
-            .into_iter()
-            .flatten()
-            .map(String::as_str)
-            .find(|text| !text.is_empty())
+        [&self.merchant_name, &self.name].into_iter().flatten().map(String::as_str).find(|text| !text.is_empty())
     }
 
     /// The merchant group it keys into.
@@ -255,16 +216,9 @@ struct QualifyingRun<'a> {
 /// Split one merchant's occurrences into amount clusters: sorted by
 /// magnitude, a new cluster starts wherever a neighbour is more than
 /// `MAX_CLUSTER_STEP` larger.
-fn cluster_by_amount<'a>(
-    occurrences: &[&'a RecurringCandidate],
-) -> Vec<Vec<&'a RecurringCandidate>> {
+fn cluster_by_amount<'a>(occurrences: &[&'a RecurringCandidate]) -> Vec<Vec<&'a RecurringCandidate>> {
     let mut by_amount = occurrences.to_vec();
-    by_amount.sort_by(|a, b| {
-        a.amount
-            .abs()
-            .partial_cmp(&b.amount.abs())
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    by_amount.sort_by(|a, b| a.amount.abs().partial_cmp(&b.amount.abs()).unwrap_or(std::cmp::Ordering::Equal));
     let mut clusters = Vec::new();
     let mut current: Vec<&RecurringCandidate> = Vec::new();
     for o in by_amount {
@@ -289,11 +243,7 @@ fn cluster_by_amount<'a>(
 /// of `today`. Anything older than the run (a gap, a price that has since
 /// changed, a mislabelled charge) is left out rather than disqualifying the
 /// merchant.
-fn latest_qualifying_run<'a>(
-    sorted_by_date: &[&'a RecurringCandidate],
-    merchant_first_date: &str,
-    today: &str,
-) -> Option<QualifyingRun<'a>> {
+fn latest_qualifying_run<'a>(sorted_by_date: &[&'a RecurringCandidate], merchant_first_date: &str, today: &str) -> Option<QualifyingRun<'a>> {
     let len = sorted_by_date.len();
     let last = sorted_by_date.last()?;
     if len < MIN_OCCURRENCES {
@@ -306,10 +256,7 @@ fn latest_qualifying_run<'a>(
         }
         let mut start = len - 1;
         while start > 0
-            && (days_between(&sorted_by_date[start - 1].date, &sorted_by_date[start].date)
-                - spec.days)
-                .abs()
-                <= spec.tolerance_days
+            && (days_between(&sorted_by_date[start - 1].date, &sorted_by_date[start].date) - spec.days).abs() <= spec.tolerance_days
         {
             start -= 1;
         }
@@ -322,10 +269,7 @@ fn latest_qualifying_run<'a>(
         };
         let mut from = start;
         while len - from >= minimum_at(from) {
-            if best
-                .as_ref()
-                .is_some_and(|best| len - from <= best.occurrences.len())
-            {
+            if best.as_ref().is_some_and(|best| len - from <= best.occurrences.len()) {
                 break;
             }
             let occurrences = sorted_by_date[from..].to_vec();
@@ -333,15 +277,8 @@ fn latest_qualifying_run<'a>(
             let mut sorted_amounts = abs_amounts.clone();
             sorted_amounts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
             let median_amount = median_of_sorted(&sorted_amounts);
-            if abs_amounts
-                .iter()
-                .all(|a| amount_within(*a, median_amount, AMOUNT_TOLERANCE_RATIO))
-            {
-                best = Some(QualifyingRun {
-                    spec,
-                    occurrences,
-                    median_amount,
-                });
+            if abs_amounts.iter().all(|a| amount_within(*a, median_amount, AMOUNT_TOLERANCE_RATIO)) {
+                best = Some(QualifyingRun { spec, occurrences, median_amount });
                 break;
             }
             from += 1;
@@ -363,16 +300,8 @@ fn latest_qualifying_run<'a>(
 /// most one recurring.
 ///
 /// `now` decides the recency check; "today" is its UTC calendar day.
-pub fn detect_recurring_groups(
-    candidates: &[RecurringCandidate],
-    now: JsDate,
-) -> Vec<DetectedRecurringGroup> {
-    let today: String = now
-        .to_iso_string()
-        .unwrap_or_default()
-        .chars()
-        .take(10)
-        .collect();
+pub fn detect_recurring_groups(candidates: &[RecurringCandidate], now: JsDate) -> Vec<DetectedRecurringGroup> {
+    let today: String = now.to_iso_string().unwrap_or_default().chars().take(10).collect();
     let mut groups: IndexMap<String, Vec<&RecurringCandidate>> = IndexMap::new();
     for t in candidates {
         if is_zero(t.amount) {
@@ -398,23 +327,12 @@ pub fn detect_recurring_groups(
         }
 
         let merchant_first_date =
-            occurrences
-                .iter()
-                .fold(occurrences[0].date.as_str(), |first, o| {
-                    if o.date.as_str() < first {
-                        &o.date
-                    } else {
-                        first
-                    }
-                });
+            occurrences.iter().fold(occurrences[0].date.as_str(), |first, o| if o.date.as_str() < first { &o.date } else { first });
         let mut best: Option<QualifyingRun> = None;
         for mut cluster in cluster_by_amount(occurrences) {
             sort_by_date(&mut cluster);
             if let Some(run) = latest_qualifying_run(&cluster, merchant_first_date, &today) {
-                if best
-                    .as_ref()
-                    .is_none_or(|best| run.median_amount > best.median_amount)
-                {
+                if best.as_ref().is_none_or(|best| run.median_amount > best.median_amount) {
                     best = Some(run);
                 }
             }
@@ -422,21 +340,13 @@ pub fn detect_recurring_groups(
         let Some(best) = best else { continue };
 
         let first = best.occurrences[0];
-        let names: Vec<&str> = best
-            .occurrences
-            .iter()
-            .map(|o| o.display_name().unwrap_or(""))
-            .collect();
+        let names: Vec<&str> = best.occurrences.iter().map(|o| o.display_name().unwrap_or("")).collect();
         result.push(DetectedRecurringGroup {
             merchant_key: first.merchant_key(),
             merchant_name: most_common(&names),
             cadence: best.spec.cadence,
             is_income: first.amount < 0.0,
-            transaction_ids: best
-                .occurrences
-                .iter()
-                .map(|o| o.transaction_id.clone())
-                .collect(),
+            transaction_ids: best.occurrences.iter().map(|o| o.transaction_id.clone()).collect(),
         });
     }
 
@@ -460,16 +370,10 @@ pub struct ConfirmedRecurringSnapshot {
 /// A manual recurring stores a monthly default until it has two members.
 fn measured_spec(members: &[&RecurringCandidate], stored: &str) -> Option<&'static CadenceSpec> {
     if members.len() >= 2 {
-        let mut intervals: Vec<f64> = members
-            .windows(2)
-            .map(|pair| days_between(&pair[0].date, &pair[1].date))
-            .collect();
+        let mut intervals: Vec<f64> = members.windows(2).map(|pair| days_between(&pair[0].date, &pair[1].date)).collect();
         intervals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let median = median_of_sorted(&intervals);
-        if let Some(measured) = CADENCE_SPECS
-            .iter()
-            .find(|s| (median - s.days).abs() <= s.tolerance_days)
-        {
+        if let Some(measured) = CADENCE_SPECS.iter().find(|s| (median - s.days).abs() <= s.tolerance_days) {
             return Some(measured);
         }
     }
@@ -483,12 +387,7 @@ fn add_days(date: &str, days: f64) -> String {
     if !d.is_valid() {
         return "NaN-NaN-NaN".to_string();
     }
-    format!(
-        "{}-{:02}-{:02}",
-        d.get_full_year(),
-        d.get_month() + 1,
-        d.get_date()
-    )
+    format!("{}-{:02}-{:02}", d.get_full_year(), d.get_month() + 1, d.get_date())
 }
 
 /// Where a charge falls on a recurring's schedule.
@@ -546,9 +445,7 @@ pub fn select_confirmed_attachments(
     // another active recurring's stays with that one.
     let describable = key.contains(' ')
         && recurring.members.iter().any(|m| {
-            m.merchant_name
-                .as_deref()
-                .is_some_and(|name| !name.is_empty() && normalize_merchant_name(name) == key)
+            m.merchant_name.as_deref().is_some_and(|name| !name.is_empty() && normalize_merchant_name(name) == key)
         });
     let belongs = |c: &RecurringCandidate| {
         let own = c.merchant_key();
@@ -556,27 +453,14 @@ pub fn select_confirmed_attachments(
             return true;
         }
         describable
-            && c.name.as_deref().is_some_and(|name| {
-                !name.is_empty() && !active_keys.contains(&own) && description_names(name, key)
-            })
+            && c.name.as_deref().is_some_and(|name| !name.is_empty() && !active_keys.contains(&own) && description_names(name, key))
     };
-    let candidate_by_id: HashMap<&str, &RecurringCandidate> = candidates
-        .iter()
-        .map(|c| (c.transaction_id.as_str(), c))
-        .collect();
-    let member_ids: HashSet<&str> = recurring
-        .members
-        .iter()
-        .map(|m| m.transaction_id.as_str())
-        .collect();
+    let candidate_by_id: HashMap<&str, &RecurringCandidate> = candidates.iter().map(|c| (c.transaction_id.as_str(), c)).collect();
+    let member_ids: HashSet<&str> = recurring.members.iter().map(|m| m.transaction_id.as_str()).collect();
     let group_ids: &[String] = group.unwrap_or(&[]);
     let same_stream = group_ids.iter().any(|id| member_ids.contains(id.as_str()));
     let from_group: Vec<&RecurringCandidate> = if same_stream {
-        group_ids
-            .iter()
-            .filter(|id| !claimed.contains(*id))
-            .filter_map(|id| candidate_by_id.get(id.as_str()).copied())
-            .collect()
+        group_ids.iter().filter(|id| !claimed.contains(*id)).filter_map(|id| candidate_by_id.get(id.as_str()).copied()).collect()
     } else {
         Vec::new()
     };
@@ -589,9 +473,7 @@ pub fn select_confirmed_attachments(
         .filter(|m| !is_zero(m.amount) && is_valid_date(&m.date))
         .collect();
     sort_by_date(&mut members);
-    let Some(mut most_recent) = members.last().copied() else {
-        return Vec::new();
-    };
+    let Some(mut most_recent) = members.last().copied() else { return Vec::new() };
 
     let mut eligible: Vec<&RecurringCandidate> = candidates
         .iter()
@@ -609,13 +491,8 @@ pub fn select_confirmed_attachments(
     let mut attached: Vec<&RecurringCandidate> = Vec::new();
     let mut schedule = most_recent.date.clone();
     loop {
-        let known: Vec<&RecurringCandidate> =
-            members.iter().chain(attached.iter()).copied().collect();
-        let measured = if known.len() >= 2 {
-            measured_spec(&known, &recurring.cadence)
-        } else {
-            None
-        };
+        let known: Vec<&RecurringCandidate> = members.iter().chain(attached.iter()).copied().collect();
+        let measured = if known.len() >= 2 { measured_spec(&known, &recurring.cadence) } else { None };
         if known.len() >= 2 && measured.is_none() {
             break;
         }
@@ -637,25 +514,17 @@ pub fn select_confirmed_attachments(
             // of any cadence later.
             CADENCE_SPECS.iter().find_map(|spec| {
                 let offset = gap - spec.days;
-                (offset.abs() <= spec.tolerance_days).then_some(Timing {
-                    periods: 1.0,
-                    offset,
-                    spec,
-                })
+                (offset.abs() <= spec.tolerance_days).then_some(Timing { periods: 1.0, offset, spec })
             })
         };
-        let late_allowance = measured
-            .map(|measured| measured.tolerance_days.max(measured.days / 2.0))
-            .unwrap_or(0.0);
+        let late_allowance = measured.map(|measured| measured.tolerance_days.max(measured.days / 2.0)).unwrap_or(0.0);
 
         let mut best: Option<(&RecurringCandidate, Timing)> = None;
         for (i, c) in eligible.iter().enumerate() {
             if c.date <= most_recent.date {
                 continue;
             }
-            let Some(timing) = due(&schedule, &c.date, late_allowance) else {
-                continue;
-            };
+            let Some(timing) = due(&schedule, &c.date, late_allowance) else { continue };
             let on_time = timing.offset.abs() <= timing.spec.tolerance_days;
             let same_bill = amount_within(c.amount, most_recent.amount, AMOUNT_TOLERANCE_RATIO);
             let factor = c.amount.abs() / most_recent.amount.abs();
@@ -673,9 +542,7 @@ pub fn select_confirmed_attachments(
             let better = match &best {
                 None => true,
                 Some((_, held)) => {
-                    timing.periods < held.periods
-                        || (timing.periods == held.periods
-                            && timing.offset.abs() < held.offset.abs())
+                    timing.periods < held.periods || (timing.periods == held.periods && timing.offset.abs() < held.offset.abs())
                 }
             };
             if better {
@@ -696,10 +563,7 @@ pub fn select_confirmed_attachments(
 
     let mut picked: Vec<&RecurringCandidate> = from_group.into_iter().chain(attached).collect();
     sort_by_date(&mut picked);
-    picked
-        .into_iter()
-        .map(|c| c.transaction_id.clone())
-        .collect()
+    picked.into_iter().map(|c| c.transaction_id.clone()).collect()
 }
 
 /// `Number(value)` for a column value.
@@ -716,9 +580,7 @@ pub(super) fn number_of(value: Option<&Json>) -> f64 {
 
 /// A text column, `None` when null.
 fn text_of(row: &Obj, column: &str) -> Option<String> {
-    row.get(column)
-        .and_then(|value| value.as_str())
-        .map(str::to_string)
+    row.get(column).and_then(|value| value.as_str()).map(str::to_string)
 }
 
 /// `(row.date as string).slice(0, 10)`.
@@ -846,11 +708,7 @@ fn same_id_set(a: &[String], b: &[String]) -> bool {
 fn transaction_ids_of(row: &Row) -> Vec<String> {
     row.get(TRANSACTION_IDS)
         .and_then(|ids| ids.as_array())
-        .map(|ids| {
-            ids.iter()
-                .filter_map(|id| id.as_str().map(str::to_string))
-                .collect()
-        })
+        .map(|ids| ids.iter().filter_map(|id| id.as_str().map(str::to_string)).collect())
         .unwrap_or_default()
 }
 
@@ -860,10 +718,7 @@ fn reconcile_key(merchant_key: &str, is_income: bool) -> String {
 }
 
 fn row_key(row: &Row) -> String {
-    reconcile_key(
-        str_of(row, MERCHANT_KEY),
-        row.get(IS_INCOME) == Some(&Json::Bool(true)),
-    )
+    reconcile_key(str_of(row, MERCHANT_KEY), row.get(IS_INCOME) == Some(&Json::Bool(true)))
 }
 
 /// What one user's run did.
@@ -918,48 +773,24 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
         .await?;
     let cleaned = stale_cleanup.row_count.unwrap_or(0);
     if cleaned > 0 {
-        logger::info(
-            "Cleaned stale recurrings",
-            Some(&ctx! { "userId": user_id, "count": cleaned }),
-        );
+        logger::info("Cleaned stale recurrings", Some(&ctx! { "userId": user_id, "count": cleaned }));
     }
 
     let candidates = fetch_candidates(user_id, client).await?;
     let groups = detect_recurring_groups(&candidates, JsDate::now());
 
     let rows = recurring::TABLE
-        .query(
-            filters! { USER_ID => user_id },
-            SearchFilters {
-                exclude_deleted: Some(false),
-                ..Default::default()
-            },
-            Some(client),
-        )
+        .query(filters! { USER_ID => user_id }, SearchFilters { exclude_deleted: Some(false), ..Default::default() }, Some(client))
         .await?;
-    let existing: Vec<&Row> = rows
-        .iter()
-        .filter(|r| !truthy_opt(r.get(IS_DELETED)))
-        .collect();
-    let existing_by_key: HashMap<String, &Row> =
-        existing.iter().map(|r| (row_key(r), *r)).collect();
-    let deleted_by_key: HashMap<String, &Row> = rows
-        .iter()
-        .filter(|r| truthy_opt(r.get(IS_DELETED)))
-        .map(|r| (row_key(r), r))
-        .collect();
+    let existing: Vec<&Row> = rows.iter().filter(|r| !truthy_opt(r.get(IS_DELETED))).collect();
+    let existing_by_key: HashMap<String, &Row> = existing.iter().map(|r| (row_key(r), *r)).collect();
+    let deleted_by_key: HashMap<String, &Row> =
+        rows.iter().filter(|r| truthy_opt(r.get(IS_DELETED))).map(|r| (row_key(r), r)).collect();
 
     // Charges already in an active recurring, and those recurrings' keys.
-    let active: Vec<&Row> = existing
-        .iter()
-        .copied()
-        .filter(|r| str_of(r, STATUS) != "dismissed")
-        .collect();
+    let active: Vec<&Row> = existing.iter().copied().filter(|r| str_of(r, STATUS) != "dismissed").collect();
     let mut claimed: HashSet<String> = active.iter().flat_map(|r| transaction_ids_of(r)).collect();
-    let active_keys: HashSet<String> = active
-        .iter()
-        .map(|r| str_of(r, MERCHANT_KEY).to_string())
-        .collect();
+    let active_keys: HashSet<String> = active.iter().map(|r| str_of(r, MERCHANT_KEY).to_string()).collect();
 
     let mut suggested = 0;
     let mut attached = 0;
@@ -973,15 +804,8 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
             // a dismissal still holds and a confirmed recurring carries on.
             // Either way it takes only charges no active recurring holds, as
             // attaching does, and a suggestion still needs enough of them.
-            let revives_confirmed = deleted_by_key
-                .get(&key)
-                .is_some_and(|row| str_of(row, STATUS) == "confirmed");
-            let ids: Vec<String> = group
-                .transaction_ids
-                .iter()
-                .filter(|id| !claimed.contains(*id))
-                .cloned()
-                .collect();
+            let revives_confirmed = deleted_by_key.get(&key).is_some_and(|row| str_of(row, STATUS) == "confirmed");
+            let ids: Vec<String> = group.transaction_ids.iter().filter(|id| !claimed.contains(*id)).cloned().collect();
             if ids.is_empty() || (!revives_confirmed && ids.len() < MIN_OCCURRENCES) {
                 continue;
             }
@@ -1027,13 +851,7 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
                     suggested += 1;
                 }
                 if status == "confirmed" {
-                    label_confirmed_recurring(
-                        client,
-                        user_id,
-                        str_of(revived, RECURRING_ID),
-                        Some(ids.as_slice()),
-                    )
-                    .await?;
+                    label_confirmed_recurring(client, user_id, str_of(revived, RECURRING_ID), Some(ids.as_slice())).await?;
                     attached += ids.len() as i64;
                 }
             }
@@ -1053,12 +871,8 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
             // have renamed the suggestion. A charge another active recurring
             // holds stays there.
             let held = transaction_ids_of(row);
-            let ids: Vec<String> = group
-                .transaction_ids
-                .iter()
-                .filter(|id| !claimed.contains(*id) || held.contains(id))
-                .cloned()
-                .collect();
+            let ids: Vec<String> =
+                group.transaction_ids.iter().filter(|id| !claimed.contains(*id) || held.contains(id)).cloned().collect();
             if !same_id_set(&held, &ids) {
                 let table = &recurring::TABLE;
                 let refresh = Update::table(RECURRINGS)
@@ -1083,41 +897,23 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
     // price change, a stray purchase), or a manual recurring that never did,
     // keeps collecting. A row revived above isn't in `existing`; its charges
     // are already in `claimed`, and it collects from the next run on.
-    let confirmed: Vec<&Row> = existing
-        .iter()
-        .copied()
-        .filter(|r| str_of(r, STATUS) == "confirmed")
-        .collect();
+    let confirmed: Vec<&Row> = existing.iter().copied().filter(|r| str_of(r, STATUS) == "confirmed").collect();
     if !confirmed.is_empty() {
-        let all_member_ids: Vec<String> = confirmed
-            .iter()
-            .flat_map(|r| transaction_ids_of(r))
-            .collect();
+        let all_member_ids: Vec<String> = confirmed.iter().flat_map(|r| transaction_ids_of(r)).collect();
         let members = fetch_members(user_id, &all_member_ids, client).await?;
-        let member_by_id: HashMap<&str, &RecurringCandidate> = members
-            .iter()
-            .map(|m| (m.transaction_id.as_str(), m))
-            .collect();
-        let group_by_key: HashMap<String, &DetectedRecurringGroup> = groups
-            .iter()
-            .map(|g| (reconcile_key(&g.merchant_key, g.is_income), g))
-            .collect();
+        let member_by_id: HashMap<&str, &RecurringCandidate> = members.iter().map(|m| (m.transaction_id.as_str(), m)).collect();
+        let group_by_key: HashMap<String, &DetectedRecurringGroup> =
+            groups.iter().map(|g| (reconcile_key(&g.merchant_key, g.is_income), g)).collect();
         for row in confirmed {
             let is_income = row.get(IS_INCOME) == Some(&Json::Bool(true));
             let snapshot = ConfirmedRecurringSnapshot {
                 merchant_key: str_of(row, MERCHANT_KEY).to_string(),
                 is_income,
                 cadence: str_of(row, CADENCE).to_string(),
-                members: transaction_ids_of(row)
-                    .iter()
-                    .filter_map(|id| member_by_id.get(id.as_str()).map(|m| (*m).clone()))
-                    .collect(),
+                members: transaction_ids_of(row).iter().filter_map(|id| member_by_id.get(id.as_str()).map(|m| (*m).clone())).collect(),
             };
-            let group = group_by_key
-                .get(&row_key(row))
-                .map(|g| g.transaction_ids.as_slice());
-            let fresh =
-                select_confirmed_attachments(&snapshot, &candidates, &claimed, group, &active_keys);
+            let group = group_by_key.get(&row_key(row)).map(|g| g.transaction_ids.as_slice());
+            let fresh = select_confirmed_attachments(&snapshot, &candidates, &claimed, group, &active_keys);
             if fresh.is_empty() {
                 continue;
             }
@@ -1135,8 +931,7 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
                 .set(UPDATED, now());
             client.update(append).await?;
             // New charges take the recurring's default label.
-            label_confirmed_recurring(client, user_id, recurring_id, Some(fresh.as_slice()))
-                .await?;
+            label_confirmed_recurring(client, user_id, recurring_id, Some(fresh.as_slice())).await?;
             attached += fresh.len() as i64;
             claimed.extend(fresh);
         }
@@ -1175,10 +970,7 @@ pub async fn run_recurring_detection() -> anyhow::Result<()> {
     let mut total_suggested = 0i64;
     let mut total_attached = 0i64;
 
-    match user::TABLE
-        .query(Vec::new(), SearchFilters::default(), None)
-        .await
-    {
+    match user::TABLE.query(Vec::new(), SearchFilters::default(), None).await {
         Ok(users) => {
             for user in &users {
                 let user_id = str_of(user, USER_ID).to_string();
@@ -1217,11 +1009,7 @@ pub async fn run_recurring_detection() -> anyhow::Result<()> {
             }
         }
         Err(error) => {
-            logger::error(
-                "Recurring-detection job failed to fetch users",
-                None,
-                Some(&error),
-            );
+            logger::error("Recurring-detection job failed to fetch users", None, Some(&error));
         }
     }
 
@@ -1244,13 +1032,7 @@ mod tests {
         JsDate::parse("2026-10-15T12:00:00Z")
     }
 
-    fn txn(
-        id: &str,
-        date: &str,
-        amount: f64,
-        merchant: Option<&str>,
-        name: &str,
-    ) -> RecurringCandidate {
+    fn txn(id: &str, date: &str, amount: f64, merchant: Option<&str>, name: &str) -> RecurringCandidate {
         RecurringCandidate {
             transaction_id: id.to_string(),
             amount,
@@ -1270,17 +1052,8 @@ mod tests {
         (0..count)
             .map(|i| {
                 let month = 9 - i as i64;
-                let (year, month) = if month >= 1 {
-                    (2026, month)
-                } else {
-                    (2025, month + 12)
-                };
-                charge(
-                    &format!("{merchant}-{i}"),
-                    &format!("{year}-{month:02}-15"),
-                    amount,
-                    merchant,
-                )
+                let (year, month) = if month >= 1 { (2026, month) } else { (2025, month + 12) };
+                charge(&format!("{merchant}-{i}"), &format!("{year}-{month:02}-15"), amount, merchant)
             })
             .collect()
     }
@@ -1300,14 +1073,8 @@ mod tests {
         assert_eq!(normalize_merchant_name("7-Eleven"), "7 eleven");
         assert_eq!(normalize_merchant_name("Comcast"), "comcast");
         assert_eq!(normalize_merchant_name("Hulu LLC"), "hulu llc");
-        assert_eq!(
-            normalize_merchant_name("Manual DB-Bkrg 07/03"),
-            "manual db bkrg"
-        );
-        assert_eq!(
-            normalize_merchant_name("Manual DB-Bkrg 10/03"),
-            "manual db bkrg"
-        );
+        assert_eq!(normalize_merchant_name("Manual DB-Bkrg 07/03"), "manual db bkrg");
+        assert_eq!(normalize_merchant_name("Manual DB-Bkrg 10/03"), "manual db bkrg");
         assert_eq!(normalize_merchant_name("Utility 03/15/26"), "utility");
         assert_eq!(normalize_merchant_name("24/7 Fitness"), "24 7 fitness");
         assert_eq!(normalize_merchant_name("Shop 13/40"), "shop 13 40");
@@ -1322,10 +1089,7 @@ mod tests {
         // A date glued to a letter has no word boundary before it.
         assert_eq!(normalize_merchant_name("x07/03"), "x07 03");
         // The BOM and the no-break space are white space; the next-line control is not.
-        assert_eq!(
-            normalize_merchant_name("a\u{FEFF}b\u{A0}c\u{85}d"),
-            "a b c d"
-        );
+        assert_eq!(normalize_merchant_name("a\u{FEFF}b\u{A0}c\u{85}d"), "a b c d");
         assert_eq!(normalize_merchant_name("COM"), "com");
         assert_eq!(normalize_merchant_name("..."), "");
         // Lowercasing is Unicode's: a final sigma, and a dotted capital I's combining dot as punctuation.
@@ -1357,29 +1121,13 @@ mod tests {
     fn detects_income_separately_from_expenses() {
         let mut candidates: Vec<RecurringCandidate> = monthly("Employer", 4, -3000.0)
             .into_iter()
-            .map(|t| RecurringCandidate {
-                merchant_name: Some("Employer Inc".into()),
-                name: Some("Employer Inc".into()),
-                ..t
-            })
+            .map(|t| RecurringCandidate { merchant_name: Some("Employer Inc".into()), name: Some("Employer Inc".into()), ..t })
             .collect();
         candidates.extend(monthly("Netflix", 4, 15.99));
         let groups = detect_recurring_groups(&candidates, now());
         assert_eq!(groups.len(), 2);
-        assert_eq!(
-            groups
-                .iter()
-                .find(|g| g.is_income)
-                .map(|g| g.merchant_key.as_str()),
-            Some("employer inc")
-        );
-        assert_eq!(
-            groups
-                .iter()
-                .find(|g| !g.is_income)
-                .map(|g| g.merchant_key.as_str()),
-            Some("netflix")
-        );
+        assert_eq!(groups.iter().find(|g| g.is_income).map(|g| g.merchant_key.as_str()), Some("employer inc"));
+        assert_eq!(groups.iter().find(|g| !g.is_income).map(|g| g.merchant_key.as_str()), Some("netflix"));
     }
 
     #[test]
@@ -1388,14 +1136,7 @@ mod tests {
             .into_iter()
             .enumerate()
             .map(|(i, t)| RecurringCandidate {
-                merchant_name: Some(
-                    if i == 3 {
-                        "Netflix 8665795717"
-                    } else {
-                        "NETFLIX.COM"
-                    }
-                    .into(),
-                ),
+                merchant_name: Some(if i == 3 { "Netflix 8665795717" } else { "NETFLIX.COM" }.into()),
                 ..t
             })
             .collect();
@@ -1414,10 +1155,7 @@ mod tests {
         assert!(detect_recurring_groups(&candidates, now()).is_empty());
     }
 
-    fn with_amounts(
-        mut candidates: Vec<RecurringCandidate>,
-        amounts: &[f64],
-    ) -> Vec<RecurringCandidate> {
+    fn with_amounts(mut candidates: Vec<RecurringCandidate>, amounts: &[f64]) -> Vec<RecurringCandidate> {
         for (t, amount) in candidates.iter_mut().zip(amounts) {
             t.amount = *amount;
         }
@@ -1426,88 +1164,38 @@ mod tests {
 
     #[test]
     fn rejects_amounts_outside_a_quarter_of_the_median_and_tolerates_those_inside() {
-        assert!(detect_recurring_groups(
-            &with_amounts(monthly("Utility", 4, 1.0), &[50.0, 70.0, 36.0, 60.0]),
-            now()
-        )
-        .is_empty());
-        assert_eq!(
-            detect_recurring_groups(
-                &with_amounts(monthly("Utility", 4, 1.0), &[50.0, 55.0, 48.0, 60.0]),
-                now()
-            )
-            .len(),
-            1
-        );
+        assert!(detect_recurring_groups(&with_amounts(monthly("Utility", 4, 1.0), &[50.0, 70.0, 36.0, 60.0]), now()).is_empty());
+        assert_eq!(detect_recurring_groups(&with_amounts(monthly("Utility", 4, 1.0), &[50.0, 55.0, 48.0, 60.0]), now()).len(), 1);
     }
 
     #[test]
     fn leaves_a_one_off_charge_at_another_price_out_of_the_bill() {
-        let candidates = with_amounts(
-            monthly("Utility", 5, 15.99),
-            &[15.99, 15.99, 15.99, 15.99, 100.0],
-        );
+        let candidates = with_amounts(monthly("Utility", 5, 15.99), &[15.99, 15.99, 15.99, 15.99, 100.0]);
         assert_eq!(
             ids(&detect_recurring_groups(&candidates, now())),
-            vec![strings(&[
-                "Utility-3",
-                "Utility-2",
-                "Utility-1",
-                "Utility-0"
-            ])]
+            vec![strings(&["Utility-3", "Utility-2", "Utility-1", "Utility-0"])]
         );
     }
 
     #[test]
     fn an_old_gap_or_mislabelled_charge_does_not_disqualify_the_recent_run() {
-        let mut candidates: Vec<RecurringCandidate> =
-            ["2025-03-16", "2025-04-14", "2025-05-16", "2025-06-16"]
-                .iter()
-                .enumerate()
-                .map(|(i, date)| {
-                    txn(
-                        &format!("old-{i}"),
-                        date,
-                        2.99,
-                        Some("YouTube Premium"),
-                        "Netflix",
-                    )
-                })
-                .collect();
-        candidates.extend(
-            [
-                "2025-07-22",
-                "2025-08-22",
-                "2025-09-22",
-                "2025-10-22",
-                "2025-11-22",
-            ]
+        let mut candidates: Vec<RecurringCandidate> = ["2025-03-16", "2025-04-14", "2025-05-16", "2025-06-16"]
             .iter()
             .enumerate()
-            .map(|(i, date)| {
-                txn(
-                    &format!("old-premium-{i}"),
-                    date,
-                    22.99,
-                    Some("YouTube Premium"),
-                    "Netflix",
-                )
-            }),
+            .map(|(i, date)| txn(&format!("old-{i}"), date, 2.99, Some("YouTube Premium"), "Netflix"))
+            .collect();
+        candidates.extend(
+            ["2025-07-22", "2025-08-22", "2025-09-22", "2025-10-22", "2025-11-22"]
+                .iter()
+                .enumerate()
+                .map(|(i, date)| txn(&format!("old-premium-{i}"), date, 22.99, Some("YouTube Premium"), "Netflix")),
         );
         candidates.extend(monthly("YouTube Premium", 4, 22.99));
         let groups = detect_recurring_groups(&candidates, now());
-        assert_eq!(
-            groups.iter().map(|g| g.cadence).collect::<Vec<_>>(),
-            vec!["monthly"]
-        );
+        assert_eq!(groups.iter().map(|g| g.cadence).collect::<Vec<_>>(), vec!["monthly"]);
         assert_eq!(
             ids(&groups),
-            vec![strings(&[
-                "YouTube Premium-3",
-                "YouTube Premium-2",
-                "YouTube Premium-1",
-                "YouTube Premium-0"
-            ])]
+            vec![strings(&["YouTube Premium-3", "YouTube Premium-2", "YouTube Premium-1", "YouTube Premium-0"])]
         );
     }
 
@@ -1523,9 +1211,7 @@ mod tests {
             .enumerate()
             .map(|(i, date)| charge(&format!("m-{i}"), date, 20.0, "Corner Shop"))
             .collect();
-        assert!(
-            detect_recurring_groups(&[irregular.clone(), run.clone()].concat(), now()).is_empty()
-        );
+        assert!(detect_recurring_groups(&[irregular.clone(), run.clone()].concat(), now()).is_empty());
         assert_eq!(detect_recurring_groups(&run, now()).len(), 1);
         let fourth = charge("m-3", "2026-06-15", 20.0, "Corner Shop");
         let groups = detect_recurring_groups(&[irregular, vec![fourth], run].concat(), now());
@@ -1537,14 +1223,7 @@ mod tests {
         let candidates: Vec<RecurringCandidate> = ["03", "04", "05", "06", "07", "08", "09"]
             .iter()
             .enumerate()
-            .map(|(i, month)| {
-                charge(
-                    &format!("s-{month}"),
-                    &format!("2026-{month}-15"),
-                    if i < 4 { 10.0 } else { 15.0 },
-                    "Streaming",
-                )
-            })
+            .map(|(i, month)| charge(&format!("s-{month}"), &format!("2026-{month}-15"), if i < 4 { 10.0 } else { 15.0 }, "Streaming"))
             .collect();
         assert_eq!(
             ids(&detect_recurring_groups(&candidates, now())),
@@ -1557,82 +1236,36 @@ mod tests {
         let months = ["01", "02", "03", "04", "05", "06", "07", "08", "09"];
         let rent: Vec<RecurringCandidate> = months
             .iter()
-            .map(|m| {
-                charge(
-                    &format!("rent-{m}"),
-                    &format!("2026-{m}-{}", if *m == "03" { "10" } else { "02" }),
-                    3900.0,
-                    "Housing",
-                )
-            })
+            .map(|m| charge(&format!("rent-{m}"), &format!("2026-{m}-{}", if *m == "03" { "10" } else { "02" }), 3900.0, "Housing"))
             .collect();
-        let fee: Vec<RecurringCandidate> = months
-            .iter()
-            .map(|m| {
-                charge(
-                    &format!("fee-{m}"),
-                    &format!("2026-{m}-02"),
-                    2.49,
-                    "Housing",
-                )
-            })
-            .collect();
+        let fee: Vec<RecurringCandidate> =
+            months.iter().map(|m| charge(&format!("fee-{m}"), &format!("2026-{m}-02"), 2.49, "Housing")).collect();
         assert_eq!(
             ids(&detect_recurring_groups(&[fee, rent].concat(), now())),
-            vec![strings(&[
-                "rent-04", "rent-05", "rent-06", "rent-07", "rent-08", "rent-09"
-            ])]
+            vec![strings(&["rent-04", "rent-05", "rent-06", "rent-07", "rent-08", "rent-09"])]
         );
     }
 
     #[test]
     fn a_second_plan_at_twice_the_price_is_its_own_stream() {
         let months = ["06", "07", "08", "09"];
-        let basic: Vec<RecurringCandidate> = months
-            .iter()
-            .map(|m| {
-                charge(
-                    &format!("basic-{m}"),
-                    &format!("2026-{m}-01"),
-                    10.0,
-                    "Phone",
-                )
-            })
-            .collect();
-        let family: Vec<RecurringCandidate> = months
-            .iter()
-            .map(|m| {
-                charge(
-                    &format!("family-{m}"),
-                    &format!("2026-{m}-15"),
-                    20.0,
-                    "Phone",
-                )
-            })
-            .collect();
+        let basic: Vec<RecurringCandidate> =
+            months.iter().map(|m| charge(&format!("basic-{m}"), &format!("2026-{m}-01"), 10.0, "Phone")).collect();
+        let family: Vec<RecurringCandidate> =
+            months.iter().map(|m| charge(&format!("family-{m}"), &format!("2026-{m}-15"), 20.0, "Phone")).collect();
         assert_eq!(
             ids(&detect_recurring_groups(&[basic, family].concat(), now())),
-            vec![strings(&[
-                "family-06",
-                "family-07",
-                "family-08",
-                "family-09"
-            ])]
+            vec![strings(&["family-06", "family-07", "family-08", "family-09"])]
         );
     }
 
     #[test]
     fn earlier_charges_at_other_prices_also_call_for_a_fourth_occurrence() {
-        let irregular: Vec<RecurringCandidate> = [
-            ("2026-01-03", 80.0),
-            ("2026-02-20", 95.0),
-            ("2026-04-09", 8.0),
-            ("2026-05-01", 9.0),
-        ]
-        .iter()
-        .enumerate()
-        .map(|(i, (date, amount))| charge(&format!("odd-{i}"), date, *amount, "Corner Shop"))
-        .collect();
+        let irregular: Vec<RecurringCandidate> = [("2026-01-03", 80.0), ("2026-02-20", 95.0), ("2026-04-09", 8.0), ("2026-05-01", 9.0)]
+            .iter()
+            .enumerate()
+            .map(|(i, (date, amount))| charge(&format!("odd-{i}"), date, *amount, "Corner Shop"))
+            .collect();
         let run: Vec<RecurringCandidate> = ["2026-07-15", "2026-08-15", "2026-09-15"]
             .iter()
             .enumerate()
@@ -1646,43 +1279,23 @@ mod tests {
         let rent = monthly("Housing", 4, 3900.0);
         let fee: Vec<RecurringCandidate> = monthly("Housing", 4, 2.49)
             .into_iter()
-            .map(|t| RecurringCandidate {
-                transaction_id: format!("fee-{}", t.transaction_id),
-                ..t
-            })
+            .map(|t| RecurringCandidate { transaction_id: format!("fee-{}", t.transaction_id), ..t })
             .collect();
         assert_eq!(
             ids(&detect_recurring_groups(&[fee, rent].concat(), now())),
-            vec![strings(&[
-                "Housing-3",
-                "Housing-2",
-                "Housing-1",
-                "Housing-0"
-            ])]
+            vec![strings(&["Housing-3", "Housing-2", "Housing-1", "Housing-0"])]
         );
     }
 
     #[test]
     fn a_bonus_paid_on_payday_stays_out_of_the_paycheck_run() {
         let dates = ["2026-10-09", "2026-09-25", "2026-09-11", "2026-08-28"];
-        let mut candidates: Vec<RecurringCandidate> = dates
-            .iter()
-            .enumerate()
-            .map(|(i, date)| charge(&format!("pay-{i}"), date, -2500.0, "Employer Payroll"))
-            .collect();
+        let mut candidates: Vec<RecurringCandidate> =
+            dates.iter().enumerate().map(|(i, date)| charge(&format!("pay-{i}"), date, -2500.0, "Employer Payroll")).collect();
         candidates.push(charge("bonus", dates[1], -11000.0, "Employer Payroll"));
         let groups = detect_recurring_groups(&candidates, now());
-        assert_eq!(
-            groups
-                .iter()
-                .map(|g| (g.cadence, g.is_income))
-                .collect::<Vec<_>>(),
-            vec![("biweekly", true)]
-        );
-        assert_eq!(
-            ids(&groups),
-            vec![strings(&["pay-3", "pay-2", "pay-1", "pay-0"])]
-        );
+        assert_eq!(groups.iter().map(|g| (g.cadence, g.is_income)).collect::<Vec<_>>(), vec![("biweekly", true)]);
+        assert_eq!(ids(&groups), vec![strings(&["pay-3", "pay-2", "pay-1", "pay-0"])]);
     }
 
     #[test]
@@ -1691,47 +1304,35 @@ mod tests {
             .into_iter()
             .map(|t| {
                 let name = format!("Manual DB-Bkrg {}/{}", &t.date[5..7], &t.date[8..10]);
-                RecurringCandidate {
-                    merchant_name: None,
-                    name: Some(name),
-                    ..t
-                }
+                RecurringCandidate { merchant_name: None, name: Some(name), ..t }
             })
             .collect();
         let groups = detect_recurring_groups(&candidates, now());
         assert_eq!(
-            groups
-                .iter()
-                .map(|g| (g.merchant_key.as_str(), g.cadence, g.transaction_ids.len()))
-                .collect::<Vec<_>>(),
+            groups.iter().map(|g| (g.merchant_key.as_str(), g.cadence, g.transaction_ids.len())).collect::<Vec<_>>(),
             vec![("manual db bkrg", "monthly", 4)]
         );
     }
 
     #[test]
     fn excludes_lapsed_groups() {
-        let candidates: Vec<RecurringCandidate> =
-            ["2026-04-15", "2026-03-15", "2026-02-15", "2026-01-15"]
-                .iter()
-                .enumerate()
-                .map(|(i, date)| charge(&format!("old-{i}"), date, 15.99, "Netflix"))
-                .collect();
+        let candidates: Vec<RecurringCandidate> = ["2026-04-15", "2026-03-15", "2026-02-15", "2026-01-15"]
+            .iter()
+            .enumerate()
+            .map(|(i, date)| charge(&format!("old-{i}"), date, 15.99, "Netflix"))
+            .collect();
         assert!(detect_recurring_groups(&candidates, now()).is_empty());
     }
 
     #[test]
     fn detects_weekly_cadence() {
-        let candidates: Vec<RecurringCandidate> =
-            ["2026-10-15", "2026-10-08", "2026-10-01", "2026-09-24"]
-                .iter()
-                .enumerate()
-                .map(|(i, date)| charge(&format!("w-{i}"), date, 15.99, "Gym"))
-                .collect();
+        let candidates: Vec<RecurringCandidate> = ["2026-10-15", "2026-10-08", "2026-10-01", "2026-09-24"]
+            .iter()
+            .enumerate()
+            .map(|(i, date)| charge(&format!("w-{i}"), date, 15.99, "Gym"))
+            .collect();
         let groups = detect_recurring_groups(&candidates, now());
-        assert_eq!(
-            groups.iter().map(|g| g.cadence).collect::<Vec<_>>(),
-            vec!["weekly"]
-        );
+        assert_eq!(groups.iter().map(|g| g.cadence).collect::<Vec<_>>(), vec!["weekly"]);
     }
 
     #[test]
@@ -1740,10 +1341,7 @@ mod tests {
         candidates.push(charge("z", "2026-09-15", 0.0, "Netflix"));
         candidates.push(charge("d", "not-a-date", 15.99, "Netflix"));
         let groups = detect_recurring_groups(&candidates, now());
-        assert_eq!(
-            ids(&groups),
-            vec![strings(&["Netflix-2", "Netflix-1", "Netflix-0"])]
-        );
+        assert_eq!(ids(&groups), vec![strings(&["Netflix-2", "Netflix-1", "Netflix-0"])]);
     }
 
     #[test]
@@ -1754,36 +1352,13 @@ mod tests {
             .enumerate()
             .map(|(i, date)| charge(&format!("w-{i}"), date, 9.0, "Gym"))
             .collect();
-        let cadences = |groups: Vec<DetectedRecurringGroup>| {
-            groups.iter().map(|g| g.cadence).collect::<Vec<_>>()
-        };
-        assert_eq!(
-            cadences(detect_recurring_groups(
-                &candidates,
-                JsDate::parse("2026-10-15T23:59:00Z")
-            )),
-            vec!["weekly"]
-        );
-        assert_eq!(
-            cadences(detect_recurring_groups(
-                &candidates,
-                JsDate::parse("2026-10-16T00:00:00Z")
-            )),
-            Vec::<&str>::new()
-        );
+        let cadences = |groups: Vec<DetectedRecurringGroup>| groups.iter().map(|g| g.cadence).collect::<Vec<_>>();
+        assert_eq!(cadences(detect_recurring_groups(&candidates, JsDate::parse("2026-10-15T23:59:00Z"))), vec!["weekly"]);
+        assert_eq!(cadences(detect_recurring_groups(&candidates, JsDate::parse("2026-10-16T00:00:00Z"))), Vec::<&str>::new());
     }
 
-    fn confirmed(
-        members: Vec<RecurringCandidate>,
-        merchant_key: &str,
-        is_income: bool,
-    ) -> ConfirmedRecurringSnapshot {
-        ConfirmedRecurringSnapshot {
-            merchant_key: merchant_key.into(),
-            is_income,
-            cadence: "monthly".into(),
-            members,
-        }
+    fn confirmed(members: Vec<RecurringCandidate>, merchant_key: &str, is_income: bool) -> ConfirmedRecurringSnapshot {
+        ConfirmedRecurringSnapshot { merchant_key: merchant_key.into(), is_income, cadence: "monthly".into(), members }
     }
 
     fn netflix(members: Vec<RecurringCandidate>) -> ConfirmedRecurringSnapshot {
@@ -1795,66 +1370,30 @@ mod tests {
     }
 
     fn history() -> Vec<RecurringCandidate> {
-        vec![
-            nf("jul", "2026-07-15"),
-            nf("aug", "2026-08-15"),
-            nf("sep", "2026-09-15"),
-        ]
+        vec![nf("jul", "2026-07-15"), nf("aug", "2026-08-15"), nf("sep", "2026-09-15")]
     }
 
     fn claimed_by(recurrings: &[&ConfirmedRecurringSnapshot]) -> HashSet<String> {
-        recurrings
-            .iter()
-            .flat_map(|r| r.members.iter().map(|m| m.transaction_id.clone()))
-            .collect()
+        recurrings.iter().flat_map(|r| r.members.iter().map(|m| m.transaction_id.clone())).collect()
     }
 
-    fn select(
-        recurring: &ConfirmedRecurringSnapshot,
-        candidates: &[RecurringCandidate],
-    ) -> Vec<String> {
-        select_confirmed_attachments(
-            recurring,
-            candidates,
-            &claimed_by(&[recurring]),
-            None,
-            &HashSet::new(),
-        )
+    fn select(recurring: &ConfirmedRecurringSnapshot, candidates: &[RecurringCandidate]) -> Vec<String> {
+        select_confirmed_attachments(recurring, candidates, &claimed_by(&[recurring]), None, &HashSet::new())
     }
 
-    fn select_with_group(
-        recurring: &ConfirmedRecurringSnapshot,
-        candidates: &[RecurringCandidate],
-        group: &[&str],
-    ) -> Vec<String> {
-        select_confirmed_attachments(
-            recurring,
-            candidates,
-            &claimed_by(&[recurring]),
-            Some(&strings(group)),
-            &HashSet::new(),
-        )
+    fn select_with_group(recurring: &ConfirmedRecurringSnapshot, candidates: &[RecurringCandidate], group: &[&str]) -> Vec<String> {
+        select_confirmed_attachments(recurring, candidates, &claimed_by(&[recurring]), Some(&strings(group)), &HashSet::new())
     }
 
     /// Feeds charges in one per run, as the hourly job sees them settle.
-    fn run_incrementally(
-        recurring: &ConfirmedRecurringSnapshot,
-        charges: &[RecurringCandidate],
-    ) -> Vec<String> {
+    fn run_incrementally(recurring: &ConfirmedRecurringSnapshot, charges: &[RecurringCandidate]) -> Vec<String> {
         let mut members = recurring.members.clone();
         let mut pool: Vec<RecurringCandidate> = Vec::new();
         for c in charges {
             pool.push(c.clone());
-            let current = ConfirmedRecurringSnapshot {
-                members: members.clone(),
-                ..recurring.clone()
-            };
+            let current = ConfirmedRecurringSnapshot { members: members.clone(), ..recurring.clone() };
             let picked = select(&current, &pool);
-            members.extend(
-                pool.iter()
-                    .filter(|p| picked.contains(&p.transaction_id))
-                    .cloned(),
-            );
+            members.extend(pool.iter().filter(|p| picked.contains(&p.transaction_id)).cloned());
         }
         members
             .iter()
@@ -1866,81 +1405,43 @@ mod tests {
     #[test]
     fn attaches_the_next_on_schedule_charge() {
         let recurring = netflix(history());
-        assert_eq!(
-            select(
-                &recurring,
-                &[history(), vec![nf("oct", "2026-10-15")]].concat()
-            ),
-            strings(&["oct"])
-        );
+        assert_eq!(select(&recurring, &[history(), vec![nf("oct", "2026-10-15")]].concat()), strings(&["oct"]));
     }
 
     #[test]
     fn attaches_a_late_charge_and_the_on_time_one_after_it() {
         let recurring = netflix(history());
-        assert_eq!(
-            select(
-                &recurring,
-                &[nf("oct-late", "2026-10-27"), nf("nov", "2026-11-15")]
-            ),
-            strings(&["oct-late", "nov"])
-        );
+        assert_eq!(select(&recurring, &[nf("oct-late", "2026-10-27"), nf("nov", "2026-11-15")]), strings(&["oct-late", "nov"]));
     }
 
     #[test]
     fn attaches_the_charge_after_a_skipped_cycle() {
-        assert_eq!(
-            select(&netflix(history()), &[nf("nov", "2026-11-15")]),
-            strings(&["nov"])
-        );
+        assert_eq!(select(&netflix(history()), &[nf("nov", "2026-11-15")]), strings(&["nov"]));
     }
 
     #[test]
     fn attaches_a_price_change_once_the_new_price_repeats() {
         let recurring = netflix(history());
-        let repriced = [
-            charge("oct", "2026-10-15", 22.99, "Netflix"),
-            charge("nov", "2026-11-15", 22.99, "Netflix"),
-        ];
+        let repriced = [charge("oct", "2026-10-15", 22.99, "Netflix"), charge("nov", "2026-11-15", 22.99, "Netflix")];
         assert_eq!(select(&recurring, &repriced[..1]), Vec::<String>::new());
         assert_eq!(select(&recurring, &repriced), strings(&["oct", "nov"]));
-        let charges = [
-            repriced.to_vec(),
-            vec![charge("dec", "2026-12-15", 22.99, "Netflix")],
-        ]
-        .concat();
-        assert_eq!(
-            run_incrementally(&recurring, &charges),
-            strings(&["oct", "nov", "dec"])
-        );
+        let charges = [repriced.to_vec(), vec![charge("dec", "2026-12-15", 22.99, "Netflix")]].concat();
+        assert_eq!(run_incrementally(&recurring, &charges), strings(&["oct", "nov", "dec"]));
     }
 
     #[test]
     fn leaves_late_or_too_large_repricings_for_a_manual_add() {
         let recurring = netflix(history());
-        let late = [
-            charge("oct-late", "2026-10-27", 22.99, "Netflix"),
-            charge("nov-late", "2026-11-27", 22.99, "Netflix"),
-        ];
+        let late = [charge("oct-late", "2026-10-27", 22.99, "Netflix"), charge("nov-late", "2026-11-27", 22.99, "Netflix")];
         assert_eq!(select(&recurring, &late), Vec::<String>::new());
-        let jump = [
-            charge("oct", "2026-10-15", 39.99, "Netflix"),
-            charge("nov", "2026-11-15", 39.99, "Netflix"),
-        ];
+        let jump = [charge("oct", "2026-10-15", 39.99, "Netflix"), charge("nov", "2026-11-15", 39.99, "Netflix")];
         assert_eq!(select(&recurring, &jump), Vec::<String>::new());
     }
 
     #[test]
     fn skips_one_off_purchases_at_the_same_merchant() {
         let icloud = |id: &str, date: &str, amount: f64| charge(id, date, amount, "APPLE.COM");
-        let recurring = confirmed(
-            vec![
-                icloud("aug", "2026-08-15", 2.99),
-                icloud("sep", "2026-09-15", 2.99),
-            ],
-            "apple",
-            false,
-        );
+        let recurring = confirmed(vec![icloud("aug", "2026-08-15", 2.99), icloud("sep", "2026-09-15", 2.99)], "apple", false);
         let candidates = [
             icloud("app", "2026-10-02", 49.99),
             icloud("movie", "2026-10-14", 5.49),
@@ -1957,26 +1458,13 @@ mod tests {
     #[test]
     fn a_same_priced_purchase_mid_cycle_neither_joins_nor_blocks_the_next_charge() {
         let recurring = confirmed(vec![prime("sep", "2026-09-01", 14.99)], "amazon", false);
-        let candidates = [
-            prime("order", "2026-09-20", 13.0),
-            prime("oct", "2026-10-01", 14.99),
-        ];
-        assert_eq!(
-            run_incrementally(&recurring, &candidates),
-            strings(&["oct"])
-        );
+        let candidates = [prime("order", "2026-09-20", 13.0), prime("oct", "2026-10-01", 14.99)];
+        assert_eq!(run_incrementally(&recurring, &candidates), strings(&["oct"]));
     }
 
     #[test]
     fn off_schedule_purchases_stay_out_and_the_closest_to_the_due_date_wins() {
-        let recurring = confirmed(
-            vec![
-                prime("aug", "2026-08-01", 14.99),
-                prime("sep", "2026-09-01", 14.99),
-            ],
-            "amazon",
-            false,
-        );
+        let recurring = confirmed(vec![prime("aug", "2026-08-01", 14.99), prime("sep", "2026-09-01", 14.99)], "amazon", false);
         let candidates = [
             prime("book", "2026-09-12", 12.5),
             prime("charger", "2026-09-24", 17.0),
@@ -1985,16 +1473,7 @@ mod tests {
             prime("nov", "2026-11-01", 14.99),
         ];
         assert_eq!(select(&recurring, &candidates), strings(&["oct", "nov"]));
-        assert_eq!(
-            select(
-                &recurring,
-                &[
-                    prime("order", "2026-09-28", 14.0),
-                    prime("oct", "2026-10-01", 14.99)
-                ]
-            ),
-            strings(&["oct"])
-        );
+        assert_eq!(select(&recurring, &[prime("order", "2026-09-28", 14.0), prime("oct", "2026-10-01", 14.99)]), strings(&["oct"]));
         let drift = [
             prime("a", "2026-09-10", 18.0),
             prime("b", "2026-09-17", 22.0),
@@ -2009,28 +1488,16 @@ mod tests {
         let recurring = netflix(vec![nf("oct", "2026-10-15")]);
         let candidates = [history(), vec![nf("oct", "2026-10-15")]].concat();
         let group = ["jul", "aug", "sep", "oct"];
-        assert_eq!(
-            select_with_group(&recurring, &candidates, &group),
-            strings(&["jul", "aug", "sep"])
-        );
+        assert_eq!(select_with_group(&recurring, &candidates, &group), strings(&["jul", "aug", "sep"]));
 
         let h = history();
         let recurring = netflix(vec![h[0].clone(), h[2].clone(), nf("oct", "2026-10-15")]);
-        assert_eq!(
-            select_with_group(&recurring, &candidates, &group),
-            strings(&["aug"])
-        );
+        assert_eq!(select_with_group(&recurring, &candidates, &group), strings(&["aug"]));
 
         let claimed: HashSet<String> = ["oct", "aug"].iter().map(|s| s.to_string()).collect();
         let recurring = netflix(vec![nf("oct", "2026-10-15")]);
         assert_eq!(
-            select_confirmed_attachments(
-                &recurring,
-                &candidates,
-                &claimed,
-                Some(&strings(&group)),
-                &HashSet::new()
-            ),
+            select_confirmed_attachments(&recurring, &candidates, &claimed, Some(&strings(&group)), &HashSet::new()),
             strings(&["jul", "sep"])
         );
     }
@@ -2043,23 +1510,11 @@ mod tests {
             charge("sep", "2026-09-15", 2.99, "Netflix"),
         ];
         let recurring = netflix(members.clone());
-        let other: Vec<RecurringCandidate> = ["06", "07", "08", "09"]
-            .iter()
-            .map(|m| {
-                charge(
-                    &format!("plus-{m}"),
-                    &format!("2026-{m}-20"),
-                    10.99,
-                    "Netflix",
-                )
-            })
-            .collect();
+        let other: Vec<RecurringCandidate> =
+            ["06", "07", "08", "09"].iter().map(|m| charge(&format!("plus-{m}"), &format!("2026-{m}-20"), 10.99, "Netflix")).collect();
         let candidates = [members, other].concat();
         let groups = detect_recurring_groups(&candidates, now());
-        assert_eq!(
-            ids(&groups),
-            vec![strings(&["plus-06", "plus-07", "plus-08", "plus-09"])]
-        );
+        assert_eq!(ids(&groups), vec![strings(&["plus-06", "plus-07", "plus-08", "plus-09"])]);
         assert_eq!(
             select_confirmed_attachments(
                 &recurring,
@@ -2076,15 +1531,8 @@ mod tests {
     fn a_single_transaction_manual_recurring_collects_later_charges() {
         let gym = |id: &str, date: &str| charge(id, date, 25.0, "Gym");
         let recurring = confirmed(vec![gym("w0", "2026-09-01")], "gym", false);
-        let candidates = [
-            gym("w1", "2026-09-08"),
-            gym("w2", "2026-09-15"),
-            gym("w3", "2026-09-22"),
-        ];
-        assert_eq!(
-            select(&recurring, &candidates),
-            strings(&["w1", "w2", "w3"])
-        );
+        let candidates = [gym("w1", "2026-09-08"), gym("w2", "2026-09-15"), gym("w3", "2026-09-22")];
+        assert_eq!(select(&recurring, &candidates), strings(&["w1", "w2", "w3"]));
     }
 
     #[test]
@@ -2104,28 +1552,13 @@ mod tests {
         ]
         .concat();
         assert_eq!(
-            select_confirmed_attachments(
-                &recurring,
-                &candidates,
-                &claimed_by(&[&recurring, &other]),
-                None,
-                &HashSet::new()
-            ),
+            select_confirmed_attachments(&recurring, &candidates, &claimed_by(&[&recurring, &other]), None, &HashSet::new()),
             strings(&["noisy"])
         );
     }
 
     fn bakery(id: &str, date: &str, merchant: Option<&str>, amount: f64) -> RecurringCandidate {
-        txn(
-            id,
-            date,
-            amount,
-            merchant,
-            &format!(
-                "POS PURCHASE 0412 CORNER BAKERY ANYTOWN {}",
-                date[5..].replace('-', "/")
-            ),
-        )
+        txn(id, date, amount, merchant, &format!("POS PURCHASE 0412 CORNER BAKERY ANYTOWN {}", date[5..].replace('-', "/")))
     }
 
     fn weekly_bakery() -> ConfirmedRecurringSnapshot {
@@ -2145,33 +1578,15 @@ mod tests {
     fn a_charge_enrichment_renamed_joins_by_its_description() {
         let recurring = weekly_bakery();
         let renamed = bakery("w4", "2026-10-12", Some("Bakery Holdings Inc."), 12.0);
-        assert_eq!(
-            select(
-                &recurring,
-                &[recurring.members.clone(), vec![renamed.clone()]].concat()
-            ),
-            strings(&["w4"])
-        );
+        assert_eq!(select(&recurring, &[recurring.members.clone(), vec![renamed.clone()]].concat()), strings(&["w4"]));
         let unnamed = bakery("w4", "2026-10-12", None, 12.0);
         assert_eq!(select(&recurring, &[unnamed]), strings(&["w4"]));
         let off_schedule = bakery("mid", "2026-10-08", Some("Bakery Holdings Inc."), 12.0);
         let other_bill = bakery("big", "2026-10-12", Some("Bakery Holdings Inc."), 80.0);
+        assert_eq!(select(&recurring, &[off_schedule, other_bill]), Vec::<String>::new());
+        let active: HashSet<String> = ["corner bakery", "bakery holdings inc"].iter().map(|s| s.to_string()).collect();
         assert_eq!(
-            select(&recurring, &[off_schedule, other_bill]),
-            Vec::<String>::new()
-        );
-        let active: HashSet<String> = ["corner bakery", "bakery holdings inc"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        assert_eq!(
-            select_confirmed_attachments(
-                &recurring,
-                &[renamed],
-                &claimed_by(&[&recurring]),
-                None,
-                &active
-            ),
+            select_confirmed_attachments(&recurring, &[renamed], &claimed_by(&[&recurring]), None, &active),
             Vec::<String>::new()
         );
     }
@@ -2179,8 +1594,7 @@ mod tests {
     #[test]
     fn a_description_must_hold_the_whole_key_word_for_word() {
         let recurring = weekly_bakery();
-        let described =
-            |name: &str| txn(name, "2026-10-12", 12.0, Some("Bakery Holdings Inc."), name);
+        let described = |name: &str| txn(name, "2026-10-12", 12.0, Some("Bakery Holdings Inc."), name);
         assert_eq!(
             select(
                 &recurring,
@@ -2197,69 +1611,29 @@ mod tests {
     #[test]
     fn descriptions_do_not_count_for_a_descriptor_key_or_a_one_word_key() {
         let descriptor = "APPLE.COM/BILL 866-712-7753 CA";
-        let billed = |id: &str, date: &str, merchant: Option<&str>| {
-            txn(id, date, 9.99, merchant, descriptor)
-        };
+        let billed = |id: &str, date: &str, merchant: Option<&str>| txn(id, date, 9.99, merchant, descriptor);
         let recurring = ConfirmedRecurringSnapshot {
             merchant_key: normalize_merchant_name(descriptor),
             is_income: false,
             cadence: "monthly".into(),
-            members: vec![
-                billed("a1", "2026-07-15", None),
-                billed("a2", "2026-08-15", None),
-                billed("a3", "2026-09-15", None),
-            ],
+            members: vec![billed("a1", "2026-07-15", None), billed("a2", "2026-08-15", None), billed("a3", "2026-09-15", None)],
         };
-        assert_eq!(
-            select(
-                &recurring,
-                &[billed("music", "2026-10-15", Some("Apple Music"))]
-            ),
-            Vec::<String>::new()
-        );
-        let renamed = txn(
-            "oct",
-            "2026-10-15",
-            15.99,
-            Some("Streaming Co"),
-            "RECURRING NETFLIX 0412",
-        );
-        assert_eq!(
-            select(&netflix(history()), &[renamed]),
-            Vec::<String>::new()
-        );
+        assert_eq!(select(&recurring, &[billed("music", "2026-10-15", Some("Apple Music"))]), Vec::<String>::new());
+        let renamed = txn("oct", "2026-10-15", 15.99, Some("Streaming Co"), "RECURRING NETFLIX 0412");
+        assert_eq!(select(&netflix(history()), &[renamed]), Vec::<String>::new());
     }
 
     #[test]
     fn matches_income_by_direction() {
         let pay = |id: &str, date: &str, amount: f64| charge(id, date, amount, "Employer Inc");
-        let recurring = confirmed(
-            vec![pay("sep", "2026-09-30", -3000.0)],
-            "employer inc",
-            true,
-        );
-        assert_eq!(
-            select(
-                &recurring,
-                &[
-                    pay("expense", "2026-10-15", 3000.0),
-                    pay("oct", "2026-10-31", -3000.0)
-                ]
-            ),
-            strings(&["oct"])
-        );
+        let recurring = confirmed(vec![pay("sep", "2026-09-30", -3000.0)], "employer inc", true);
+        assert_eq!(select(&recurring, &[pay("expense", "2026-10-15", 3000.0), pay("oct", "2026-10-31", -3000.0)]), strings(&["oct"]));
     }
 
     #[test]
     fn attaches_nothing_without_a_live_member_to_measure_from() {
         assert_eq!(
-            select_confirmed_attachments(
-                &netflix(Vec::new()),
-                &[nf("oct", "2026-10-15")],
-                &HashSet::new(),
-                None,
-                &HashSet::new()
-            ),
+            select_confirmed_attachments(&netflix(Vec::new()), &[nf("oct", "2026-10-15")], &HashSet::new(), None, &HashSet::new()),
             Vec::<String>::new()
         );
     }
@@ -2269,15 +1643,9 @@ mod tests {
         // Two members whose interval matches no cadence: the stored cadence is the fallback, and an unknown one ends the walk.
         let mut recurring = netflix(vec![nf("a", "2026-08-01"), nf("b", "2026-08-25")]);
         recurring.cadence = "daily".into();
-        assert_eq!(
-            select(&recurring, &[nf("c", "2026-09-25")]),
-            Vec::<String>::new()
-        );
+        assert_eq!(select(&recurring, &[nf("c", "2026-09-25")]), Vec::<String>::new());
         recurring.cadence = "monthly".into();
-        assert_eq!(
-            select(&recurring, &[nf("c", "2026-09-25")]),
-            strings(&["c"])
-        );
+        assert_eq!(select(&recurring, &[nf("c", "2026-09-25")]), strings(&["c"]));
     }
 
     #[test]

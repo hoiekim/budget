@@ -6,9 +6,7 @@ use crate::server::postgres::models::account;
 use crate::server::postgres::repositories::accounts::get_account;
 use crate::server::postgres::repositories::items::get_item;
 use crate::server::postgres::repositories::sharing::get_row_owner;
-use crate::server::postgres::repositories::transactions::{
-    create_manual_transaction, CreateManualTransactionInput,
-};
+use crate::server::postgres::repositories::transactions::{create_manual_transaction, CreateManualTransactionInput};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 
@@ -34,18 +32,12 @@ async fn get_new_transaction(ctx: &mut Ctx) -> HandlerResult {
         return Ok(ApiResponse::failed("Account not found.").into());
     };
 
-    let item_id = account
-        .get("item_id")
-        .and_then(|id| id.as_str())
-        .unwrap_or_default();
+    let item_id = account.get("item_id").and_then(|id| id.as_str()).unwrap_or_default();
     let Some(item) = get_item(&user, item_id).await? else {
         return Ok(ApiResponse::failed("Item not found.").into());
     };
     if item.get("provider").and_then(|provider| provider.as_str()) != Some(MANUAL_PROVIDER) {
-        return Ok(ApiResponse::failed(
-            "Manual transaction entry is only allowed on manual accounts.",
-        )
-        .into());
+        return Ok(ApiResponse::failed("Manual transaction entry is only allowed on manual accounts.").into());
     }
 
     let Some(owner) = get_row_owner(&user, &account::TABLE, &account_id).await? else {
@@ -57,14 +49,7 @@ async fn get_new_transaction(ctx: &mut Ctx) -> HandlerResult {
         .and_then(|balances| balances.get("iso_currency_code"))
         .and_then(|code| code.as_str())
         .map(str::to_string);
-    let created = create_manual_transaction(
-        &owner,
-        &CreateManualTransactionInput {
-            account_id,
-            iso_currency_code,
-        },
-    )
-    .await?;
+    let created = create_manual_transaction(&owner, &CreateManualTransactionInput { account_id, iso_currency_code }).await?;
     let Some(created) = created else {
         return Ok(ApiResponse::failed("Failed to create transaction.").into());
     };
@@ -77,9 +62,5 @@ async fn get_new_transaction(ctx: &mut Ctx) -> HandlerResult {
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!(
-        "GET",
-        "/new-transaction",
-        get_new_transaction
-    )]
+    vec![crate::route!("GET", "/new-transaction", get_new_transaction)]
 }

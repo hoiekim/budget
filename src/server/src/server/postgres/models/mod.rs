@@ -116,17 +116,10 @@ mod tests {
     fn every_sharing_table_comes_after_users_and_indexes_its_lookup_column() {
         let tables = tables();
         let names: Vec<&str> = tables.iter().map(|table| table.name).collect();
-        let sharing: Vec<&&'static Table> = tables
-            .iter()
-            .filter(|table| table.name.starts_with("sharing_"))
-            .collect();
+        let sharing: Vec<&&'static Table> = tables.iter().filter(|table| table.name.starts_with("sharing_")).collect();
         assert_eq!(
             sharing.iter().map(|table| table.name).collect::<Vec<_>>(),
-            [
-                "sharing_members",
-                "sharing_invitations",
-                "sharing_email_invitations"
-            ]
+            ["sharing_members", "sharing_invitations", "sharing_email_invitations"]
         );
         let position = |name: &str| names.iter().position(|n| *n == name).unwrap();
         assert!(position("sharing_members") > position("users"));
@@ -187,11 +180,7 @@ mod tests {
         for table in tables() {
             let checked: Vec<&str> = table.checks.iter().map(|(column, _)| *column).collect();
             assert_eq!(checked, table.columns(), "{}", table.name);
-            assert!(
-                table.columns().contains(&table.primary_key),
-                "{}",
-                table.name
-            );
+            assert!(table.columns().contains(&table.primary_key), "{}", table.name);
             let soft_deletes = table.columns().contains(&"is_deleted");
             assert_eq!(table.supports_soft_delete, soft_deletes, "{}", table.name);
         }
@@ -205,8 +194,7 @@ mod tests {
     fn no_table_has_a_single_column_index_that_is_the_leftmost_prefix_of_a_composite() {
         for table in tables() {
             let indexes: Vec<Vec<&str>> = table.indexes.iter().map(columns_of).collect();
-            let composites: Vec<&Vec<&str>> =
-                indexes.iter().filter(|columns| columns.len() > 1).collect();
+            let composites: Vec<&Vec<&str>> = indexes.iter().filter(|columns| columns.len() > 1).collect();
             let redundant: Vec<&str> = indexes
                 .iter()
                 .filter(|columns| columns.len() == 1)
@@ -229,11 +217,7 @@ mod tests {
             &transaction_pair::TABLE,
         ] {
             let indexes: Vec<Vec<&str>> = table.indexes.iter().map(columns_of).collect();
-            assert!(
-                indexes.contains(&vec![common::USER_ID, common::UPDATED]),
-                "{}",
-                table.name
-            );
+            assert!(indexes.contains(&vec![common::USER_ID, common::UPDATED]), "{}", table.name);
         }
     }
 }

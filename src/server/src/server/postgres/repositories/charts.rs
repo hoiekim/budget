@@ -1,8 +1,8 @@
 use serde_json::json;
 
 use crate::filters;
-use crate::js::{json_parse, truthy, Json, Obj};
 use crate::server::postgres::database::shared_with;
+use crate::js::{json_parse, truthy, Json, Obj};
 use crate::server::postgres::database::{Filters, SearchFilters};
 use crate::server::postgres::models::{chart, MaskedUser, UpdateArgs};
 
@@ -22,18 +22,13 @@ fn or(value: Option<&Json>, fallback: Json) -> Json {
 /// is not JSON is an error.
 fn parse_configuration(configuration: &Json) -> anyhow::Result<Json> {
     match configuration {
-        Json::String(text) => json_parse(text)
-            .ok_or_else(|| anyhow::anyhow!("The chart configuration is not valid JSON")),
+        Json::String(text) => json_parse(text).ok_or_else(|| anyhow::anyhow!("The chart configuration is not valid JSON")),
         other => Ok(other.clone()),
     }
 }
 
 /// The user's live charts, narrowed to one id and/or one type when given and not empty.
-pub async fn search_charts(
-    user: &MaskedUser,
-    chart_id: Option<&str>,
-    chart_type: Option<&str>,
-) -> anyhow::Result<Vec<Json>> {
+pub async fn search_charts(user: &MaskedUser, chart_id: Option<&str>, chart_type: Option<&str>) -> anyhow::Result<Vec<Json>> {
     let mut filters: Filters = filters! { "user_id" => shared_with(user) };
     if let Some(chart_id) = chart_id.filter(|id| !id.is_empty()) {
         filters.extend(filters! { "chart_id" => chart_id });
@@ -42,19 +37,14 @@ pub async fn search_charts(
         filters.extend(filters! { "type" => chart_type });
     }
 
-    let models = chart::TABLE
-        .query(filters, SearchFilters::default(), None)
-        .await?;
+    let models = chart::TABLE.query(filters, SearchFilters::default(), None).await?;
     Ok(models.iter().map(chart::to_json).collect())
 }
 
 pub async fn create_chart(user: &MaskedUser, data: &Obj) -> anyhow::Result<Option<Json>> {
     // The client sends configuration as a JSON string; it is parsed to the
     // object the JSONB column stores. No configuration means an empty object.
-    let config = match data
-        .get("configuration")
-        .filter(|configuration| truthy(configuration))
-    {
+    let config = match data.get("configuration").filter(|configuration| truthy(configuration)) {
         Some(configuration) => parse_configuration(configuration)?,
         None => json!({}),
     };
@@ -65,9 +55,7 @@ pub async fn create_chart(user: &MaskedUser, data: &Obj) -> anyhow::Result<Optio
     row.insert("type".into(), or(data.get("type"), json!(BALANCE_CHART)));
     row.insert("configuration".into(), config);
 
-    let Some(result) = chart::TABLE.insert(&row, Some(&["*"]), false).await? else {
-        return Ok(None);
-    };
+    let Some(result) = chart::TABLE.insert(&row, Some(&["*"]), false).await? else { return Ok(None) };
     let model = chart::TABLE.validate(result)?;
     Ok(Some(chart::to_json(&model)))
 }
@@ -88,21 +76,10 @@ pub async fn update_chart(user: &MaskedUser, chart_id: &str, data: &Obj) -> anyh
         return Ok(false);
     }
 
-    let model = chart::TABLE
-        .update(
-            &json!(chart_id),
-            &updates,
-            UpdateArgs {
-                user_id: Some(shared_with(user)),
-                ..Default::default()
-            },
-        )
-        .await?;
+    let model = chart::TABLE.update(&json!(chart_id), &updates, UpdateArgs { user_id: Some(shared_with(user)), ..Default::default() }).await?;
     Ok(model.is_some())
 }
 
 pub async fn delete_chart(user: &MaskedUser, chart_id: &str) -> anyhow::Result<bool> {
-    chart::TABLE
-        .soft_delete(&json!(chart_id), Some(shared_with(user)))
-        .await
+    chart::TABLE.soft_delete(&json!(chart_id), Some(shared_with(user))).await
 }

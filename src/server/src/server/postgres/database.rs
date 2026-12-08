@@ -244,9 +244,7 @@ macro_rules! filters {
 
 /// Filters from an object: every present key is an equality (or `IS NULL`) filter.
 pub fn filters_from(data: &Obj) -> Filters {
-    data.iter()
-        .map(|(key, value)| (key.clone(), Filter::Value(value.clone())))
-        .collect()
+    data.iter().map(|(key, value)| (key.clone(), Filter::Value(value.clone()))).collect()
 }
 
 /// Extra condition ANDed into an update's filter (`Value(null)` is `IS NULL`).
@@ -258,10 +256,7 @@ pub struct AdditionalWhere {
 
 impl AdditionalWhere {
     pub fn new(column: &str, value: impl Into<Filter>) -> Self {
-        AdditionalWhere {
-            column: column.to_string(),
-            value: value.into(),
-        }
+        AdditionalWhere { column: column.to_string(), value: value.into() }
     }
 }
 
@@ -336,32 +331,20 @@ impl UpsertResult {
 }
 
 pub fn success_result(id: &str, row_count: Option<u64>) -> UpsertResult {
-    UpsertResult {
-        id: id.to_string(),
-        status: if row_count.unwrap_or(0) > 0 { 200 } else { 404 },
-    }
+    UpsertResult { id: id.to_string(), status: if row_count.unwrap_or(0) > 0 { 200 } else { 404 } }
 }
 
 pub fn error_result(id: &str) -> UpsertResult {
-    UpsertResult {
-        id: id.to_string(),
-        status: 500,
-    }
+    UpsertResult { id: id.to_string(), status: 500 }
 }
 
 /// The write was refused because the request named a row the caller can't use.
 pub fn refused_result(id: &str) -> UpsertResult {
-    UpsertResult {
-        id: id.to_string(),
-        status: 422,
-    }
+    UpsertResult { id: id.to_string(), status: 422 }
 }
 
 pub fn no_change_result(id: &str) -> UpsertResult {
-    UpsertResult {
-        id: id.to_string(),
-        status: 304,
-    }
+    UpsertResult { id: id.to_string(), status: 304 }
 }
 
 #[cfg(test)]

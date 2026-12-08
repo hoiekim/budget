@@ -23,12 +23,11 @@ use serde_json::json;
 
 use crate::common::date::ONE_DAY;
 use crate::common::queue::Queue;
-use crate::js::{self, json_stringify, JsDate, Json};
+use crate::js::{self, json_stringify, Json, JsDate};
 use crate::server::alarm::http_client;
 use crate::server::logger;
 use crate::server::polygon::{
-    element_at, fetch_error_message, is_ok, member, non_nullish, optional_member, response_json,
-    to_number, Thrown,
+    element_at, fetch_error_message, is_ok, member, non_nullish, optional_member, response_json, to_number, Thrown,
 };
 
 const BLS_HOST: &str = "https://api.bls.gov";
@@ -39,9 +38,7 @@ pub const CPI_SERIES_ID: &str = "CUUR0000SA0";
 /// Read at call time, so the tier follows the environment. Unset and empty
 /// both mean "no key".
 fn get_api_key() -> Option<String> {
-    std::env::var("BLS_API_KEY")
-        .ok()
-        .filter(|key| !key.is_empty())
+    std::env::var("BLS_API_KEY").ok().filter(|key| !key.is_empty())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,24 +60,13 @@ pub struct BlsTier {
 /// anything else using it.
 pub fn get_bls_tier() -> BlsTier {
     if get_api_key().is_some() {
-        BlsTier {
-            version: "v2",
-            daily_limit: 500,
-            daily_budget: 50,
-            max_years_per_request: 20,
-        }
+        BlsTier { version: "v2", daily_limit: 500, daily_budget: 50, max_years_per_request: 20 }
     } else {
-        BlsTier {
-            version: "v1",
-            daily_limit: 25,
-            daily_budget: 10,
-            max_years_per_request: 10,
-        }
+        BlsTier { version: "v1", daily_limit: 25, daily_budget: 10, max_years_per_request: 10 }
     }
 }
 
-static BUDGET_QUEUE: LazyLock<Queue> =
-    LazyLock::new(|| Queue::new(|| get_bls_tier().daily_budget, ONE_DAY));
+static BUDGET_QUEUE: LazyLock<Queue> = LazyLock::new(|| Queue::new(|| get_bls_tier().daily_budget, ONE_DAY));
 
 /// Set by a "daily threshold" refusal: no request goes out before this time.
 static PAUSED_UNTIL: Mutex<f64> = Mutex::new(0.0);
@@ -128,29 +114,21 @@ pub struct BlsFailure {
 
 impl BlsFailure {
     pub fn new(error: BlsErrorKind, message: impl Into<String>) -> Self {
-        BlsFailure {
-            error,
-            message: message.into(),
-        }
+        BlsFailure { error, message: message.into() }
     }
 }
 
 pub type BlsResult<T> = Result<T, BlsFailure>;
 
 /// `M01`..`M12`. `M13` is the annual average and is not a month.
-static MONTHLY_PERIOD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^M(0[1-9]|1[0-2])$").unwrap());
+static MONTHLY_PERIOD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^M(0[1-9]|1[0-2])$").unwrap());
 
 static THRESHOLD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)threshold").unwrap());
 
 /// The strings of BLS's `message` array, joined; anything else is no message.
 fn messages_of(message: Option<&Json>) -> String {
     match message {
-        Some(Json::Array(messages)) => messages
-            .iter()
-            .filter_map(Json::as_str)
-            .collect::<Vec<_>>()
-            .join("; "),
+        Some(Json::Array(messages)) => messages.iter().filter_map(Json::as_str).collect::<Vec<_>>().join("; "),
         _ => String::new(),
     }
 }
@@ -161,9 +139,7 @@ fn messages_of(message: Option<&Json>) -> String {
 /// instead of being retried every hour.
 fn refusal(body: &Json) -> Result<Option<BlsFailure>, Thrown> {
     if body.is_null() {
-        return Err(Thrown::new(
-            "null is not an object (evaluating 'body.status')",
-        ));
+        return Err(Thrown::new("null is not an object (evaluating 'body.status')"));
     }
     let status = member(body, "status");
     if status.and_then(Json::as_str) == Some("REQUEST_SUCCEEDED") {
@@ -171,16 +147,10 @@ fn refusal(body: &Json) -> Result<Option<BlsFailure>, Thrown> {
     }
     let mut message = messages_of(member(body, "message"));
     if message.is_empty() {
-        let status = status
-            .map(js::to_js_string)
-            .unwrap_or_else(|| "undefined".to_string());
+        let status = status.map(js::to_js_string).unwrap_or_else(|| "undefined".to_string());
         message = format!("BLS request status {status}");
     }
-    let error = if THRESHOLD.is_match(&message) {
-        BlsErrorKind::RateLimited
-    } else {
-        BlsErrorKind::ApiError
-    };
+    let error = if THRESHOLD.is_match(&message) { BlsErrorKind::RateLimited } else { BlsErrorKind::ApiError };
     Ok(Some(BlsFailure::new(error, message)))
 }
 
@@ -190,19 +160,12 @@ fn refusal(body: &Json) -> Result<Option<BlsFailure>, Thrown> {
 /// than stored as zero.
 pub fn parse_cpi_observations(body: &Json) -> Result<Vec<CpiObservation>, Thrown> {
     if body.is_null() {
-        return Err(Thrown::new(
-            "null is not an object (evaluating 'body.Results')",
-        ));
+        return Err(Thrown::new("null is not an object (evaluating 'body.Results')"));
     }
     // `body.Results?.series?.[0]?.data ?? []`
-    let series = non_nullish(optional_member(
-        non_nullish(member(body, "Results")),
-        "series",
-    ));
+    let series = non_nullish(optional_member(non_nullish(member(body, "Results")), "series"));
     let first = series.and_then(|series| element_at(series, 0));
-    let data = first
-        .as_deref()
-        .and_then(|first| non_nullish(member(first, "data")));
+    let data = first.as_deref().and_then(|first| non_nullish(member(first, "data")));
     let rows: &[Json] = match data {
         // A string is walked character by character, and no character is a row.
         None | Some(Json::Null) | Some(Json::String(_)) => &[],
@@ -215,9 +178,7 @@ pub fn parse_cpi_observations(body: &Json) -> Result<Vec<CpiObservation>, Thrown
     let mut observations: Vec<CpiObservation> = Vec::new();
     for row in rows {
         if row.is_null() {
-            return Err(Thrown::new(
-                "null is not an object (evaluating 'row.period')",
-            ));
+            return Err(Thrown::new("null is not an object (evaluating 'row.period')"));
         }
         let period = non_nullish(member(row, "period"));
         let period_text = period.map(js::to_js_string).unwrap_or_default();
@@ -233,16 +194,9 @@ pub fn parse_cpi_observations(body: &Json) -> Result<Vec<CpiObservation>, Thrown
         // reads as its item above, and its slice is empty, which is zero.
         let month = match period {
             Some(Json::Array(_)) => 0,
-            _ => period_text
-                .get(1..)
-                .and_then(|digits| digits.parse::<i64>().ok())
-                .unwrap_or(0),
+            _ => period_text.get(1..).and_then(|digits| digits.parse::<i64>().ok()).unwrap_or(0),
         };
-        observations.push(CpiObservation {
-            year: year as i64,
-            month,
-            value,
-        });
+        observations.push(CpiObservation { year: year as i64, month, value });
     }
     observations.sort_by(|a, b| a.year.cmp(&b.year).then(a.month.cmp(&b.month)));
     Ok(observations)
@@ -270,21 +224,14 @@ fn request_body(series_id: &str, start_year: i64, end_year: i64, api_key: Option
 /// Callers split longer spans with `get_bls_tier().max_years_per_request`; a
 /// span wider than that is rejected up front instead of spending a request BLS
 /// would refuse.
-pub async fn get_cpi_series(
-    start_year: i64,
-    end_year: i64,
-    series_id: Option<&str>,
-) -> BlsResult<Vec<CpiObservation>> {
+pub async fn get_cpi_series(start_year: i64, end_year: i64, series_id: Option<&str>) -> BlsResult<Vec<CpiObservation>> {
     let series_id = series_id.unwrap_or(CPI_SERIES_ID);
     let tier = get_bls_tier();
     let span = end_year - start_year + 1;
     if span < 1 || span > tier.max_years_per_request {
         return Err(BlsFailure::new(
             BlsErrorKind::ApiError,
-            format!(
-                "BLS {} accepts 1-{} years per request, asked for {span}",
-                tier.version, tier.max_years_per_request
-            ),
+            format!("BLS {} accepts 1-{} years per request, asked for {span}", tier.version, tier.max_years_per_request),
         ));
     }
 
@@ -294,9 +241,7 @@ pub async fn get_cpi_series(
             BlsErrorKind::BudgetExhausted,
             format!(
                 "BLS refused for its daily threshold; paused until {}",
-                JsDate::from_ms(paused_until)
-                    .to_iso_string()
-                    .unwrap_or_default()
+                JsDate::from_ms(paused_until).to_iso_string().unwrap_or_default()
             ),
         ));
     }
@@ -307,12 +252,7 @@ pub async fn get_cpi_series(
 
     let request = move || async move {
         let client = http_client().map_err(|error| Thrown::new(error.to_string()))?;
-        let sent = client
-            .post(&url)
-            .header("Content-Type", "application/json")
-            .body(body)
-            .send()
-            .await;
+        let sent = client.post(&url).header("Content-Type", "application/json").body(body).send().await;
         sent.map_err(|error| Thrown::new(fetch_error_message(&error)))
     };
     // Fail fast on a spent budget: 0 would wait forever for a slot hours away.
@@ -330,10 +270,7 @@ pub async fn get_cpi_series(
         let response = response?;
         let status = response.status().as_u16();
         if !is_ok(status) {
-            return Ok(Err(BlsFailure::new(
-                BlsErrorKind::ApiError,
-                format!("BLS HTTP {status}"),
-            )));
+            return Ok(Err(BlsFailure::new(BlsErrorKind::ApiError, format!("BLS HTTP {status}"))));
         }
         let json = response_json(response).await?;
         if let Some(refused) = refusal(&json)? {
@@ -387,15 +324,9 @@ mod tests {
         assert_eq!(tier.version, "v1");
         assert_eq!(tier.max_years_per_request, 10);
         assert!(tier.daily_budget <= tier.daily_limit / 2);
-        assert_eq!(
-            series_url(&tier),
-            "https://api.bls.gov/publicAPI/v1/timeseries/data/"
-        );
+        assert_eq!(series_url(&tier), "https://api.bls.gov/publicAPI/v1/timeseries/data/");
         // An empty key is no key.
-        assert_eq!(
-            with_env_sync(&[("BLS_API_KEY", Some(""))], get_bls_tier).version,
-            "v1"
-        );
+        assert_eq!(with_env_sync(&[("BLS_API_KEY", Some(""))], get_bls_tier).version, "v1");
     }
 
     #[test]
@@ -404,10 +335,7 @@ mod tests {
         assert_eq!(tier.version, "v2");
         assert_eq!(tier.max_years_per_request, 20);
         assert!(tier.daily_budget <= tier.daily_limit / 2);
-        assert_eq!(
-            series_url(&tier),
-            "https://api.bls.gov/publicAPI/v2/timeseries/data/"
-        );
+        assert_eq!(series_url(&tier), "https://api.bls.gov/publicAPI/v2/timeseries/data/");
     }
 
     #[test]
@@ -423,16 +351,8 @@ mod tests {
         assert_eq!(
             parsed,
             Ok(vec![
-                CpiObservation {
-                    year: 2025,
-                    month: 9,
-                    value: 324.8
-                },
-                CpiObservation {
-                    year: 2025,
-                    month: 11,
-                    value: 324.1
-                },
+                CpiObservation { year: 2025, month: 9, value: 324.8 },
+                CpiObservation { year: 2025, month: 11, value: 324.1 },
             ])
         );
     }
@@ -451,28 +371,16 @@ mod tests {
         ])))
         .unwrap();
         assert_eq!(
-            parsed
-                .iter()
-                .map(|o| (o.year, o.month, o.value))
-                .collect::<Vec<_>>(),
+            parsed.iter().map(|o| (o.year, o.month, o.value)).collect::<Vec<_>>(),
             vec![(2025, 2, 318.25), (2025, 12, 319.0), (2026, 1, 320.5)]
         );
     }
 
     #[test]
     fn tolerates_a_body_with_no_series() {
-        assert_eq!(
-            parse_cpi_observations(&json!({ "status": "REQUEST_SUCCEEDED" })),
-            Ok(vec![])
-        );
-        assert_eq!(
-            parse_cpi_observations(&json!({ "Results": { "series": [] } })),
-            Ok(vec![])
-        );
-        assert_eq!(
-            parse_cpi_observations(&json!({ "Results": null })),
-            Ok(vec![])
-        );
+        assert_eq!(parse_cpi_observations(&json!({ "status": "REQUEST_SUCCEEDED" })), Ok(vec![]));
+        assert_eq!(parse_cpi_observations(&json!({ "Results": { "series": [] } })), Ok(vec![]));
+        assert_eq!(parse_cpi_observations(&json!({ "Results": null })), Ok(vec![]));
         assert!(parse_cpi_observations(&Json::Null).is_err());
     }
 
@@ -495,60 +403,36 @@ mod tests {
             let result = get_cpi_series(2006, 2025, None).await;
             assert_eq!(
                 result,
-                Err(BlsFailure::new(
-                    BlsErrorKind::ApiError,
-                    "BLS v1 accepts 1-10 years per request, asked for 20"
-                ))
+                Err(BlsFailure::new(BlsErrorKind::ApiError, "BLS v1 accepts 1-10 years per request, asked for 20"))
             );
             let backwards = get_cpi_series(2026, 2025, None).await;
-            assert_eq!(
-                backwards.unwrap_err().message,
-                "BLS v1 accepts 1-10 years per request, asked for 0"
-            );
+            assert_eq!(backwards.unwrap_err().message, "BLS v1 accepts 1-10 years per request, asked for 0");
         })
         .await;
         with_env(&[("BLS_API_KEY", Some("key"))], async {
             let result = get_cpi_series(2005, 2025, Some("CUSR0000SA0")).await;
-            assert_eq!(
-                result.unwrap_err().message,
-                "BLS v2 accepts 1-20 years per request, asked for 21"
-            );
+            assert_eq!(result.unwrap_err().message, "BLS v2 accepts 1-20 years per request, asked for 21");
         })
         .await;
     }
 
     #[test]
     fn reports_blss_daily_threshold_refusal_as_rate_limited() {
-        let refused =
-            refusal(&json!({ "status": "REQUEST_NOT_PROCESSED", "message": [DAILY_THRESHOLD] }))
-                .unwrap();
-        assert_eq!(
-            refused,
-            Some(BlsFailure::new(BlsErrorKind::RateLimited, DAILY_THRESHOLD))
-        );
+        let refused = refusal(&json!({ "status": "REQUEST_NOT_PROCESSED", "message": [DAILY_THRESHOLD] })).unwrap();
+        assert_eq!(refused, Some(BlsFailure::new(BlsErrorKind::RateLimited, DAILY_THRESHOLD)));
     }
 
     #[test]
     fn reports_any_other_refusal_as_api_error_with_blss_message() {
         let refused =
             refusal(&json!({ "status": "REQUEST_FAILED_INVALID_PARAMETERS", "message": ["Invalid Series"] })).unwrap();
-        assert_eq!(
-            refused,
-            Some(BlsFailure::new(BlsErrorKind::ApiError, "Invalid Series"))
-        );
+        assert_eq!(refused, Some(BlsFailure::new(BlsErrorKind::ApiError, "Invalid Series")));
         // Several messages join; one that is not text is left out; none at all names the status.
-        let joined = refusal(&json!({ "status": "REQUEST_FAILED", "message": ["a", 5, "b"] }))
-            .unwrap()
-            .unwrap();
+        let joined = refusal(&json!({ "status": "REQUEST_FAILED", "message": ["a", 5, "b"] })).unwrap().unwrap();
         assert_eq!(joined.message, "a; b");
-        let bare = refusal(&json!({ "status": "REQUEST_FAILED", "message": [] }))
-            .unwrap()
-            .unwrap();
+        let bare = refusal(&json!({ "status": "REQUEST_FAILED", "message": [] })).unwrap().unwrap();
         assert_eq!(bare.message, "BLS request status REQUEST_FAILED");
-        assert_eq!(
-            refusal(&json!({})).unwrap().unwrap().message,
-            "BLS request status undefined"
-        );
+        assert_eq!(refusal(&json!({})).unwrap().unwrap().message, "BLS request status undefined");
         assert_eq!(refusal(&ok_body(json!([]))), Ok(None));
         assert!(refusal(&Json::Null).is_err());
     }
@@ -565,10 +449,7 @@ mod tests {
             let over = get_cpi_series(2025, 2026, None).await;
             assert_eq!(
                 over,
-                Err(BlsFailure::new(
-                    BlsErrorKind::BudgetExhausted,
-                    "BLS daily request budget (10) is spent"
-                ))
+                Err(BlsFailure::new(BlsErrorKind::BudgetExhausted, "BLS daily request budget (10) is spent"))
             );
             assert!(JsDate::now_ms() - started < 1000.0);
             // Forgetting the count makes room again.

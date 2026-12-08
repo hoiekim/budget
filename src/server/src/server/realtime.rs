@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use serde_json::json;
 
-use crate::js::{parse_int, JsDate, Json, Obj};
+use crate::js::{parse_int, Json, JsDate, Obj};
 
 /// Gap between `: keepalive` blocks on an otherwise-quiet stream.
 pub const SSE_KEEPALIVE_MS: u64 = 30_000;
@@ -16,11 +16,7 @@ pub const SSE_KEEPALIVE_MS: u64 = 30_000;
 /// 255-second ceiling. The default of 10 seconds would close a quiet stream.
 pub const SSE_IDLE_TIMEOUT_SECONDS: u64 = {
     let seconds = SSE_KEEPALIVE_MS / 1000 * 3;
-    if seconds < 255 {
-        seconds
-    } else {
-        255
-    }
+    if seconds < 255 { seconds } else { 255 }
 };
 
 pub const RING_BUFFER_MAX_ENTRIES: usize = 512;
@@ -82,54 +78,30 @@ pub struct EventsSince {
 pub fn get_events_since(user_id: &str, last_event_id: Option<&str>) -> EventsSince {
     let registry = REGISTRY.lock().unwrap();
     let buffer = registry.buffers.get(user_id);
-    let counter_tip = registry
-        .counters
-        .get(user_id)
-        .copied()
-        .unwrap_or(registry.counter_base);
-    let none = |overflow: bool| EventsSince {
-        events: Vec::new(),
-        overflow,
-    };
+    let counter_tip = registry.counters.get(user_id).copied().unwrap_or(registry.counter_base);
+    let none = |overflow: bool| EventsSince { events: Vec::new(), overflow };
     let Some(last_event_id) = last_event_id else {
         return none(buffer.map(|b| !b.is_empty()).unwrap_or(false));
     };
-    let Some(last_id) = parse_int(last_event_id) else {
-        return none(true);
-    };
+    let Some(last_id) = parse_int(last_event_id) else { return none(true) };
     if last_id > counter_tip {
         return none(true);
     }
     if last_id == counter_tip {
         return none(false);
     }
-    let Some(buffer) = buffer.filter(|b| !b.is_empty()) else {
-        return none(true);
-    };
+    let Some(buffer) = buffer.filter(|b| !b.is_empty()) else { return none(true) };
     let id_of = |event: &StoredEvent| parse_int(&event.id).unwrap_or(f64::NAN);
     if id_of(&buffer[0]) > last_id + 1.0 {
         return none(true);
     }
-    EventsSince {
-        events: buffer
-            .iter()
-            .filter(|e| id_of(e) > last_id)
-            .cloned()
-            .collect(),
-        overflow: false,
-    }
+    EventsSince { events: buffer.iter().filter(|e| id_of(e) > last_id).cloned().collect(), overflow: false }
 }
 
 /// The id of the user's most recent event, or the counter base before the first.
 pub fn current_event_id(user_id: &str) -> String {
     let registry = REGISTRY.lock().unwrap();
-    crate::js::number_to_string(
-        registry
-            .counters
-            .get(user_id)
-            .copied()
-            .unwrap_or(registry.counter_base),
-    )
+    crate::js::number_to_string(registry.counters.get(user_id).copied().unwrap_or(registry.counter_base))
 }
 
 const MUTATION_DOMAINS: [(&str, &str); 24] = [
@@ -166,10 +138,7 @@ pub fn mutation_emit_domain(method: &str, path: &str) -> Option<&'static str> {
     if !mutating {
         return None;
     }
-    MUTATION_DOMAINS
-        .iter()
-        .find(|(p, _)| *p == path)
-        .map(|(_, domain)| *domain)
+    MUTATION_DOMAINS.iter().find(|(p, _)| *p == path).map(|(_, domain)| *domain)
 }
 
 /// Tables a path's write also changes as a side effect. These are emitted
@@ -188,10 +157,7 @@ pub fn mutation_side_effect_domains(method: &str, path: &str) -> &'static [&'sta
 /// The tab a request came from, from its `X-Tab-Id`, so that tab can
 /// recognise the event as its own. An empty header names no tab.
 pub fn origin_tab_payload(headers: &std::collections::HashMap<String, String>) -> Option<String> {
-    headers
-        .get("x-tab-id")
-        .filter(|tab| !tab.is_empty())
-        .cloned()
+    headers.get("x-tab-id").filter(|tab| !tab.is_empty()).cloned()
 }
 
 /// [`emit_to_user`] for a user and everyone sharing data with them: what one
@@ -199,20 +165,17 @@ pub fn origin_tab_payload(headers: &std::collections::HashMap<String, String>) -
 /// on a response path spawns this rather than awaiting it. It never fails:
 /// when the group can't be read, the user alone is told.
 pub async fn emit_to_sharing_group(user_id: &str, domain: &str, origin_tab_id: Option<&str>) {
-    let user_ids =
-        match crate::server::postgres::repositories::sharing::get_sharing_user_ids(user_id, None)
-            .await
-        {
-            Ok(user_ids) => user_ids,
-            Err(error) => {
-                crate::server::logger::warn(
-                    "Sharing group lookup failed; the event reaches its author only",
-                    Some(&crate::ctx! { "userId": user_id, "domain": domain }),
-                    Some(&error),
-                );
-                vec![user_id.to_string()]
-            }
-        };
+    let user_ids = match crate::server::postgres::repositories::sharing::get_sharing_user_ids(user_id, None).await {
+        Ok(user_ids) => user_ids,
+        Err(error) => {
+            crate::server::logger::warn(
+                "Sharing group lookup failed; the event reaches its author only",
+                Some(&crate::ctx! { "userId": user_id, "domain": domain }),
+                Some(&error),
+            );
+            vec![user_id.to_string()]
+        }
+    };
     for id in user_ids {
         emit_to_user(&id, domain, origin_tab_id);
     }
@@ -229,14 +192,12 @@ struct GroupEmit {
 /// quick writes could reach a tab in the opposite order, and their event ids
 /// with them.
 fn group_emitter() -> &'static tokio::sync::mpsc::UnboundedSender<GroupEmit> {
-    static EMITTER: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<GroupEmit>> =
-        std::sync::OnceLock::new();
+    static EMITTER: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<GroupEmit>> = std::sync::OnceLock::new();
     EMITTER.get_or_init(|| {
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<GroupEmit>();
         tokio::spawn(async move {
             while let Some(emit) = receiver.recv().await {
-                emit_to_sharing_group(&emit.user_id, &emit.domain, emit.origin_tab_id.as_deref())
-                    .await;
+                emit_to_sharing_group(&emit.user_id, &emit.domain, emit.origin_tab_id.as_deref()).await;
             }
         });
         sender
@@ -246,21 +207,11 @@ fn group_emitter() -> &'static tokio::sync::mpsc::UnboundedSender<GroupEmit> {
 /// [`emit_to_sharing_group`] off the response path: queued, and sent after
 /// the events queued before it.
 pub fn spawn_emit_to_sharing_group(user_id: &str, domain: &str, origin_tab_id: Option<String>) {
-    let _ = group_emitter().send(GroupEmit {
-        user_id: user_id.to_string(),
-        domain: domain.to_string(),
-        origin_tab_id,
-    });
+    let _ = group_emitter().send(GroupEmit { user_id: user_id.to_string(), domain: domain.to_string(), origin_tab_id });
 }
 
 pub fn register_subscriber(user_id: &str, subscriber: Arc<Subscriber>) {
-    REGISTRY
-        .lock()
-        .unwrap()
-        .subscribers
-        .entry(user_id.to_string())
-        .or_default()
-        .push(subscriber);
+    REGISTRY.lock().unwrap().subscribers.entry(user_id.to_string()).or_default().push(subscriber);
 }
 
 pub fn unregister_subscriber(user_id: &str, subscriber: &Arc<Subscriber>) {
@@ -275,13 +226,7 @@ pub fn unregister_subscriber(user_id: &str, subscriber: &Arc<Subscriber>) {
 }
 
 pub fn subscriber_count(user_id: &str) -> usize {
-    REGISTRY
-        .lock()
-        .unwrap()
-        .subscribers
-        .get(user_id)
-        .map(|list| list.len())
-        .unwrap_or(0)
+    REGISTRY.lock().unwrap().subscribers.get(user_id).map(|list| list.len()).unwrap_or(0)
 }
 
 /// Buffers a `<domain>-updated` event for the user and sends it to every open tab.
@@ -300,26 +245,12 @@ pub fn emit_to_user(user_id: &str, domain: &str, origin_tab_id: Option<&str>) {
         let id = crate::js::number_to_string(next);
         let now = JsDate::now_ms();
         let buffer = registry.buffers.entry(user_id.to_string()).or_default();
-        buffer.push(StoredEvent {
-            id: id.clone(),
-            domain: domain.to_string(),
-            payload: payload.clone(),
-            timestamp: now,
-        });
+        buffer.push(StoredEvent { id: id.clone(), domain: domain.to_string(), payload: payload.clone(), timestamp: now });
         let cutoff = now - RING_BUFFER_MAX_AGE_MS;
-        while !buffer.is_empty()
-            && (buffer.len() > RING_BUFFER_MAX_ENTRIES || buffer[0].timestamp < cutoff)
-        {
+        while !buffer.is_empty() && (buffer.len() > RING_BUFFER_MAX_ENTRIES || buffer[0].timestamp < cutoff) {
             buffer.remove(0);
         }
-        (
-            id,
-            registry
-                .subscribers
-                .get(user_id)
-                .cloned()
-                .unwrap_or_default(),
-        )
+        (id, registry.subscribers.get(user_id).cloned().unwrap_or_default())
     };
     let event_name = format!("{domain}-updated");
     for subscriber in targets {
@@ -368,11 +299,7 @@ pub fn close_subscribers(which: Which<'_>) {
 pub fn close_all_subscribers() {
     let all: Vec<Arc<Subscriber>> = {
         let mut registry = REGISTRY.lock().unwrap();
-        registry
-            .subscribers
-            .drain()
-            .flat_map(|(_, list)| list)
-            .collect()
+        registry.subscribers.drain().flat_map(|(_, list)| list).collect()
     };
     for subscriber in all {
         (subscriber.close)();
@@ -398,10 +325,7 @@ mod tests {
 
     /// A user id no other test uses.
     fn user() -> String {
-        format!(
-            "realtime-test-user-{}",
-            USERS.fetch_add(1, Ordering::SeqCst)
-        )
+        format!("realtime-test-user-{}", USERS.fetch_add(1, Ordering::SeqCst))
     }
 
     /// What a subscriber was sent, and whether it was closed.
@@ -411,22 +335,14 @@ mod tests {
         closed: AtomicBool,
     }
 
-    fn subscriber(
-        recorder: &Arc<Recorder>,
-        auth_sid: Option<&str>,
-        fail_on_send: bool,
-    ) -> Arc<Subscriber> {
+    fn subscriber(recorder: &Arc<Recorder>, auth_sid: Option<&str>, fail_on_send: bool) -> Arc<Subscriber> {
         let (sending, closing) = (recorder.clone(), recorder.clone());
         Arc::new(Subscriber {
             send: Box::new(move |event, payload, id| {
                 if fail_on_send {
                     return Err(());
                 }
-                sending.sent.lock().unwrap().push((
-                    event.to_string(),
-                    payload.clone(),
-                    id.map(str::to_string),
-                ));
+                sending.sent.lock().unwrap().push((event.to_string(), payload.clone(), id.map(str::to_string)));
                 Ok(())
             }),
             close: Box::new(move || closing.closed.store(true, Ordering::SeqCst)),
@@ -477,16 +393,8 @@ mod tests {
         emit_to_user(&one, "accounts", None);
 
         let expected = vec![
-            (
-                "transactions-updated".to_string(),
-                json!({ "originTabId": "tab-1" }),
-                Some(plus(&base, 1.0)),
-            ),
-            (
-                "accounts-updated".to_string(),
-                json!({}),
-                Some(plus(&base, 2.0)),
-            ),
+            ("transactions-updated".to_string(), json!({ "originTabId": "tab-1" }), Some(plus(&base, 1.0))),
+            ("accounts-updated".to_string(), json!({}), Some(plus(&base, 2.0))),
         ];
         assert_eq!(*first.sent.lock().unwrap(), expected);
         assert_eq!(*second.sent.lock().unwrap(), expected);
@@ -528,11 +436,7 @@ mod tests {
 
         let since = get_events_since(&user_id, Some(&base));
         assert!(!since.overflow);
-        let replay: Vec<(&str, &str, &Json)> = since
-            .events
-            .iter()
-            .map(|e| (e.id.as_str(), e.domain.as_str(), &e.payload))
-            .collect();
+        let replay: Vec<(&str, &str, &Json)> = since.events.iter().map(|e| (e.id.as_str(), e.domain.as_str(), &e.payload)).collect();
         let ids = [plus(&base, 1.0), plus(&base, 2.0), plus(&base, 3.0)];
         assert_eq!(
             replay,
@@ -544,14 +448,7 @@ mod tests {
         );
         // Only what came after the id asked for.
         let later = get_events_since(&user_id, Some(&ids[1]));
-        assert_eq!(
-            later
-                .events
-                .iter()
-                .map(|e| e.id.as_str())
-                .collect::<Vec<_>>(),
-            [ids[2].as_str()]
-        );
+        assert_eq!(later.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), [ids[2].as_str()]);
     }
 
     #[test]
@@ -609,10 +506,7 @@ mod tests {
         let kept = get_events_since(&user_id, Some(&plus(&base, 5.0)));
         assert!(!kept.overflow);
         assert_eq!(kept.events.len(), RING_BUFFER_MAX_ENTRIES);
-        assert_eq!(
-            kept.events.first().map(|e| e.id.clone()),
-            Some(plus(&base, 6.0))
-        );
+        assert_eq!(kept.events.first().map(|e| e.id.clone()), Some(plus(&base, 6.0)));
         assert_eq!(kept.events.last().map(|e| e.id.clone()), Some(tip));
     }
 
@@ -627,24 +521,13 @@ mod tests {
         let closed = |recorder: &Arc<Recorder>| recorder.closed.load(Ordering::SeqCst);
 
         close_subscribers(Which::AuthSid("ses_laptop"));
-        assert_eq!(
-            (
-                closed(&laptop),
-                closed(&phone),
-                closed(&password),
-                closed(&theirs)
-            ),
-            (true, false, false, false)
-        );
+        assert_eq!((closed(&laptop), closed(&phone), closed(&password), closed(&theirs)), (true, false, false, false));
         assert_eq!((subscriber_count(&one), subscriber_count(&other)), (2, 1));
         close_subscribers(Which::AuthSid("ses_nobody"));
         assert_eq!((subscriber_count(&one), subscriber_count(&other)), (2, 1));
 
         close_subscribers(Which::UserId(&one));
-        assert_eq!(
-            (closed(&phone), closed(&password), closed(&theirs)),
-            (true, true, false)
-        );
+        assert_eq!((closed(&phone), closed(&password), closed(&theirs)), (true, true, false));
         assert_eq!((subscriber_count(&one), subscriber_count(&other)), (0, 1));
 
         close_all_subscribers();
@@ -654,64 +537,31 @@ mod tests {
 
     #[test]
     fn a_path_emits_for_its_table_only_under_a_verb_that_writes() {
-        assert_eq!(
-            mutation_emit_domain("POST", "/transaction"),
-            Some("transactions")
-        );
-        assert_eq!(
-            mutation_emit_domain("DELETE", "/transaction"),
-            Some("transactions")
-        );
+        assert_eq!(mutation_emit_domain("POST", "/transaction"), Some("transactions"));
+        assert_eq!(mutation_emit_domain("DELETE", "/transaction"), Some("transactions"));
         assert_eq!(mutation_emit_domain("POST", "/account"), Some("accounts"));
         assert_eq!(mutation_emit_domain("DELETE", "/account"), Some("accounts"));
         assert_eq!(mutation_emit_domain("POST", "/budget"), Some("budgets"));
         assert_eq!(mutation_emit_domain("POST", "/section"), Some("sections"));
-        assert_eq!(
-            mutation_emit_domain("POST", "/category"),
-            Some("categories")
-        );
+        assert_eq!(mutation_emit_domain("POST", "/category"), Some("categories"));
         assert_eq!(mutation_emit_domain("POST", "/chart"), Some("charts"));
-        assert_eq!(
-            mutation_emit_domain("POST", "/split-transaction"),
-            Some("split_transactions")
-        );
-        assert_eq!(
-            mutation_emit_domain("POST", "/investment-transaction"),
-            Some("investment_transactions")
-        );
+        assert_eq!(mutation_emit_domain("POST", "/split-transaction"), Some("split_transactions"));
+        assert_eq!(mutation_emit_domain("POST", "/investment-transaction"), Some("investment_transactions"));
         assert_eq!(mutation_emit_domain("POST", "/snapshot"), Some("snapshots"));
         // A `/new-*` insert is a write, though a GET performs it.
-        assert_eq!(
-            mutation_emit_domain("GET", "/new-transaction"),
-            Some("transactions")
-        );
+        assert_eq!(mutation_emit_domain("GET", "/new-transaction"), Some("transactions"));
         assert_eq!(mutation_emit_domain("GET", "/new-budget"), Some("budgets"));
         assert_eq!(mutation_emit_domain("GET", "/new-chart"), Some("charts"));
         // Writes that touch several tables name the one a re-sync is keyed on.
-        assert_eq!(
-            mutation_emit_domain("POST", "/public-token"),
-            Some("accounts")
-        );
+        assert_eq!(mutation_emit_domain("POST", "/public-token"), Some("accounts"));
         assert_eq!(mutation_emit_domain("DELETE", "/item"), Some("accounts"));
-        assert_eq!(
-            mutation_emit_domain("POST", "/suggest-category"),
-            Some("transactions")
-        );
+        assert_eq!(mutation_emit_domain("POST", "/suggest-category"), Some("transactions"));
         // A read on a path that also has a write verb does not emit.
         assert_eq!(mutation_emit_domain("GET", "/snapshots/holding"), None);
-        assert_eq!(
-            mutation_emit_domain("POST", "/snapshots/holding"),
-            Some("snapshots")
-        );
+        assert_eq!(mutation_emit_domain("POST", "/snapshots/holding"), Some("snapshots"));
         assert_eq!(mutation_emit_domain("GET", "/transfers"), None);
-        assert_eq!(
-            mutation_emit_domain("DELETE", "/transfers"),
-            Some("transaction_pairs")
-        );
-        assert_eq!(
-            mutation_emit_domain("POST", "/transfers/pair"),
-            Some("transaction_pairs")
-        );
+        assert_eq!(mutation_emit_domain("DELETE", "/transfers"), Some("transaction_pairs"));
+        assert_eq!(mutation_emit_domain("POST", "/transfers/pair"), Some("transaction_pairs"));
         // Reads, and writes that are not to a data table.
         for (method, path) in [
             ("GET", "/transactions"),
@@ -730,22 +580,10 @@ mod tests {
 
     #[test]
     fn an_import_and_a_recurrings_write_also_emit_the_tables_they_change_on_the_side() {
-        assert_eq!(
-            mutation_emit_domain("POST", "/plan-statement/import"),
-            Some("investment_transactions")
-        );
-        assert_eq!(
-            mutation_side_effect_domains("POST", "/plan-statement/import"),
-            ["accounts", "snapshots"]
-        );
-        assert_eq!(
-            mutation_emit_domain("POST", "/recurrings"),
-            Some("recurrings")
-        );
-        assert_eq!(
-            mutation_side_effect_domains("POST", "/recurrings"),
-            ["transactions", "split_transactions"]
-        );
+        assert_eq!(mutation_emit_domain("POST", "/plan-statement/import"), Some("investment_transactions"));
+        assert_eq!(mutation_side_effect_domains("POST", "/plan-statement/import"), ["accounts", "snapshots"]);
+        assert_eq!(mutation_emit_domain("POST", "/recurrings"), Some("recurrings"));
+        assert_eq!(mutation_side_effect_domains("POST", "/recurrings"), ["transactions", "split_transactions"]);
         // An ordinary write changes nothing beyond its own table, and a read nothing at all.
         assert!(mutation_side_effect_domains("POST", "/investment-transaction").is_empty());
         assert!(mutation_side_effect_domains("DELETE", "/investment-transaction").is_empty());

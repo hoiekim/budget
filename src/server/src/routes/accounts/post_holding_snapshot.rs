@@ -5,27 +5,21 @@ use serde_json::json;
 use crate::common::date::get_squashed_date_string;
 use crate::common::utils::get_random_id;
 use crate::js::{self, JsDate, Json, Obj};
-use crate::server::compute_tools::backfill_snapshots::{
-    backfill_monthly_security_snapshots_forward, BackfillOptions, BackfillSecurityRef,
-};
+use crate::server::compute_tools::backfill_snapshots::{backfill_monthly_security_snapshots_forward, BackfillOptions, BackfillSecurityRef};
 use crate::server::logger;
 use crate::server::market_data::get_ticker_detail_with_fallback;
 use crate::server::polygon::{self, LookupOptions, PolygonErrorKind};
 use crate::server::postgres::database::shared_with;
 use crate::server::postgres::models::{account, snapshot, MaskedUser, UpdateArgs};
 use crate::server::postgres::repositories::holdings::upsert_holdings;
-use crate::server::postgres::repositories::securities::{
-    get_security, search_securities, upsert_securities, SearchSecuritiesOptions,
-};
+use crate::server::postgres::repositories::securities::{get_security, search_securities, upsert_securities, SearchSecuritiesOptions};
 use crate::server::postgres::repositories::sharing::get_row_owner;
-use crate::server::postgres::repositories::snapshots::{
-    get_holding_snapshot_by_id, get_latest_security_close_price, upsert_holding_snapshots,
-};
+use crate::server::postgres::repositories::snapshots::{get_holding_snapshot_by_id, get_latest_security_close_price, upsert_holding_snapshots};
 use crate::server::rate_limit::{POLYGON_LOOKUP_RATE_LIMITER, POLYGON_LOOKUP_SHED_MESSAGE};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
-    js_trim, optional_date_field, require_body_object, require_ticker_symbol, validate_fields,
-    validation_error, FieldSpec, FieldType, DECIMAL_15_2_MAX, DECIMAL_15_6_MAX,
+    js_trim, optional_date_field, require_body_object, require_ticker_symbol, validate_fields, validation_error, FieldSpec, FieldType,
+    DECIMAL_15_2_MAX, DECIMAL_15_6_MAX,
 };
 
 /// The numeric fields a holding-snapshot edit can set, mirroring their
@@ -39,42 +33,21 @@ use crate::server::validation::{
 /// the route layer turns into a 500 and an alarm. The bounds mirror the
 /// columns, so an overflowing value is refused here with the limit named.
 const HOLDING_SNAPSHOT_PATCH_SPEC: &[FieldSpec] = &[
-    FieldSpec::new("quantity", FieldType::Number)
-        .nullable()
-        .max(DECIMAL_15_6_MAX),
-    FieldSpec::new("cost_basis", FieldType::Number)
-        .nullable()
-        .max(DECIMAL_15_2_MAX),
-    FieldSpec::new("institution_price", FieldType::Number)
-        .nullable()
-        .max(DECIMAL_15_6_MAX),
-    FieldSpec::new("institution_value", FieldType::Number)
-        .nullable()
-        .max(DECIMAL_15_2_MAX),
+    FieldSpec::new("quantity", FieldType::Number).nullable().max(DECIMAL_15_6_MAX),
+    FieldSpec::new("cost_basis", FieldType::Number).nullable().max(DECIMAL_15_2_MAX),
+    FieldSpec::new("institution_price", FieldType::Number).nullable().max(DECIMAL_15_6_MAX),
+    FieldSpec::new("institution_value", FieldType::Number).nullable().max(DECIMAL_15_2_MAX),
 ];
 
 const HOLDING_SNAPSHOT_CREATE_SPEC: &[FieldSpec] = &[
-    FieldSpec::new("quantity", FieldType::Number)
-        .required()
-        .max(DECIMAL_15_6_MAX),
-    FieldSpec::new("cost_basis", FieldType::Number)
-        .nullable()
-        .max(DECIMAL_15_2_MAX),
-    FieldSpec::new("institution_price", FieldType::Number)
-        .nullable()
-        .max(DECIMAL_15_6_MAX),
-    FieldSpec::new("institution_value", FieldType::Number)
-        .nullable()
-        .max(DECIMAL_15_2_MAX),
+    FieldSpec::new("quantity", FieldType::Number).required().max(DECIMAL_15_6_MAX),
+    FieldSpec::new("cost_basis", FieldType::Number).nullable().max(DECIMAL_15_2_MAX),
+    FieldSpec::new("institution_price", FieldType::Number).nullable().max(DECIMAL_15_6_MAX),
+    FieldSpec::new("institution_value", FieldType::Number).nullable().max(DECIMAL_15_2_MAX),
 ];
 
 /// The amounts a holding snapshot can carry, in the order they are written.
-const AMOUNTS: [&str; 4] = [
-    "quantity",
-    "cost_basis",
-    "institution_price",
-    "institution_value",
-];
+const AMOUNTS: [&str; 4] = ["quantity", "cost_basis", "institution_price", "institution_value"];
 
 /// `value ?? 0` for an amount that is a number, `null` or absent.
 fn number_or_zero(value: Option<&Json>) -> f64 {
@@ -112,10 +85,7 @@ fn derived_institution_value_overflow(
         return None;
     }
     if (number_or_zero(quantity) * number_or_zero(institution_price)).abs() > DECIMAL_15_2_MAX {
-        return Some(format!(
-            "Field institution_value must be at most {}",
-            js::number_to_string(DECIMAL_15_2_MAX)
-        ));
+        return Some(format!("Field institution_value must be at most {}", js::number_to_string(DECIMAL_15_2_MAX)));
     }
     None
 }
@@ -128,16 +98,11 @@ fn is_nullish(value: Option<&Json>) -> bool {
 /// The price a manually entered holding is worth on `snapshot_date` when the
 /// caller supplies none: the security's latest close on or before that date,
 /// else the security's latest known close. `None` when neither exists.
-async fn resolve_institution_price(
-    security_id: &str,
-    snapshot_date: &str,
-) -> anyhow::Result<Option<f64>> {
+async fn resolve_institution_price(security_id: &str, snapshot_date: &str) -> anyhow::Result<Option<f64>> {
     if let Some(price) = get_latest_security_close_price(security_id, snapshot_date).await? {
         return Ok(Some(price));
     }
-    Ok(get_security(security_id)
-        .await?
-        .and_then(|security| security.get("close_price").and_then(Json::as_f64)))
+    Ok(get_security(security_id).await?.and_then(|security| security.get("close_price").and_then(Json::as_f64)))
 }
 
 /// `currency_name.toUpperCase()` on what the upstream sent; `Err`, with
@@ -155,17 +120,13 @@ fn upper_case_currency(currency_name: &Option<Json>) -> anyhow::Result<String> {
 
 /// `date.toISOString().split("T")[0]`.
 fn iso_day(date: JsDate) -> anyhow::Result<String> {
-    let iso = date
-        .to_iso_string()
-        .ok_or_else(|| anyhow::anyhow!("Invalid Date"))?;
+    let iso = date.to_iso_string().ok_or_else(|| anyhow::anyhow!("Invalid Date"))?;
     Ok(iso.split('T').next().unwrap_or_default().to_string())
 }
 
 /// A template literal's text for a value: `undefined` when it is absent.
 fn interpolate(value: Option<&Json>) -> String {
-    value
-        .map(js::to_js_string)
-        .unwrap_or_else(|| "undefined".to_string())
+    value.map(js::to_js_string).unwrap_or_else(|| "undefined".to_string())
 }
 
 /// Resolves an already-validated ticker symbol to a security id, creating
@@ -173,15 +134,9 @@ fn interpolate(value: Option<&Json>) -> String {
 /// yet. The price is intentionally not required, so a future-dated snapshot
 /// does not falsely reject a valid ticker (the validate-ticker route is as
 /// lenient). `Err` inside is the refusal to answer.
-async fn resolve_security_id(
-    upper_ticker: &str,
-    user_id: &str,
-) -> anyhow::Result<Result<String, String>> {
-    let securities = search_securities(SearchSecuritiesOptions {
-        ticker_symbol: Some(upper_ticker.to_string()),
-        ..Default::default()
-    })
-    .await?;
+async fn resolve_security_id(upper_ticker: &str, user_id: &str) -> anyhow::Result<Result<String, String>> {
+    let securities =
+        search_securities(SearchSecuritiesOptions { ticker_symbol: Some(upper_ticker.to_string()), ..Default::default() }).await?;
     if let Some(security) = securities.first() {
         return Ok(Ok(interpolate(security.get("security_id"))));
     }
@@ -195,10 +150,7 @@ async fn resolve_security_id(
 
     // Resolve via Polygon, falling back to Yahoo for symbols Polygon does not
     // carry (mutual funds, chiefly).
-    let options = LookupOptions {
-        max_wait_ms: Some(polygon::FOREGROUND_QUEUE_WAIT_MS),
-        ..Default::default()
-    };
+    let options = LookupOptions { max_wait_ms: Some(polygon::FOREGROUND_QUEUE_WAIT_MS), ..Default::default() };
     let detail = match get_ticker_detail_with_fallback(upper_ticker, &options).await? {
         Ok(detail) => detail,
         // Asking the caller to check the symbol is only the right answer when
@@ -206,9 +158,7 @@ async fn resolve_security_id(
         // the lookup, not the ticker, and carries its own message.
         Err(failure) => {
             return Ok(Err(match failure.error {
-                PolygonErrorKind::NoApiKey => {
-                    "Market data API is not configured. Contact your administrator.".to_string()
-                }
+                PolygonErrorKind::NoApiKey => "Market data API is not configured. Contact your administrator.".to_string(),
                 PolygonErrorKind::NoData => {
                     format!("Ticker symbol \"{upper_ticker}\" could not be validated. Please check the symbol and try again.")
                 }
@@ -224,10 +174,7 @@ async fn resolve_security_id(
     if let Some(name) = &detail.name {
         new_security.insert("name".into(), name.clone());
     }
-    new_security.insert(
-        "iso_currency_code".into(),
-        json!(upper_case_currency(&detail.currency_name)?),
-    );
+    new_security.insert("iso_currency_code".into(), json!(upper_case_currency(&detail.currency_name)?));
     for key in [
         "close_price",
         "close_price_as_of",
@@ -268,24 +215,17 @@ async fn post_holding_snapshot(ctx: &mut Ctx) -> HandlerResult {
     };
 
     match body.get("snapshot_id") {
-        Some(snapshot_id) if js::truthy(snapshot_id) => {
-            update_holding_snapshot(&user, &body, snapshot_id.clone()).await
-        }
+        Some(snapshot_id) if js::truthy(snapshot_id) => update_holding_snapshot(&user, &body, snapshot_id.clone()).await,
         _ => create_holding_snapshot(&user, &body).await,
     }
 }
 
-async fn update_holding_snapshot(
-    user: &MaskedUser,
-    body: &Obj,
-    provided_snapshot_id: Json,
-) -> HandlerResult {
+async fn update_holding_snapshot(user: &MaskedUser, body: &Obj, provided_snapshot_id: Json) -> HandlerResult {
     if let Err(message) = validate_fields(body, HOLDING_SNAPSHOT_PATCH_SPEC) {
         return Ok(validation_error(message).into());
     }
 
-    let Some(existing) = get_holding_snapshot_by_id(user, provided_snapshot_id.clone()).await?
-    else {
+    let Some(existing) = get_holding_snapshot_by_id(user, provided_snapshot_id.clone()).await? else {
         return Ok(ApiResponse::failed("Snapshot not found or access denied.").into());
     };
 
@@ -335,53 +275,31 @@ async fn update_holding_snapshot(
     let effective = |amount: &str| body.get(amount).or_else(|| existing.get(amount)).cloned();
     let effective_quantity = effective("quantity");
     let mut effective_price = effective("institution_price");
-    if recompute
-        && !body.contains_key("institution_price")
-        && (repriced || is_nullish(effective_price.as_ref()))
-    {
-        let field = |key: &str| {
-            patch
-                .get(key)
-                .or_else(|| existing.get(key))
-                .map(js::to_js_string)
-                .unwrap_or_default()
-        };
-        let resolved_price =
-            resolve_institution_price(&field("holding_security_id"), &field("snapshot_date"))
-                .await?;
+    if recompute && !body.contains_key("institution_price") && (repriced || is_nullish(effective_price.as_ref())) {
+        let field = |key: &str| patch.get(key).or_else(|| existing.get(key)).map(js::to_js_string).unwrap_or_default();
+        let resolved_price = resolve_institution_price(&field("holding_security_id"), &field("snapshot_date")).await?;
         effective_price = match resolved_price {
             Some(price) => Some(js::num(price)),
             None if security_changed => Some(Json::Null),
             None => effective_price,
         };
-        patch.insert(
-            "institution_price".into(),
-            effective_price.clone().unwrap_or(Json::Null),
-        );
+        patch.insert("institution_price".into(), effective_price.clone().unwrap_or(Json::Null));
     }
     // Nothing to derive from: the stored value stays, unless it belongs to
     // the security the edit moved away from.
     let rederive = recompute && (!is_nullish(effective_price.as_ref()) || security_changed);
-    let effective_value = if rederive {
-        None
-    } else {
-        effective("institution_value")
-    };
+    let effective_value = if rederive { None } else { effective("institution_value") };
 
     // Checked before the snapshot write, so a refused combination leaves no
     // written snapshot behind a stale holdings row.
-    if let Some(message) = derived_institution_value_overflow(
-        effective_quantity.as_ref(),
-        effective_price.as_ref(),
-        effective_value.as_ref(),
-    ) {
+    if let Some(message) =
+        derived_institution_value_overflow(effective_quantity.as_ref(), effective_price.as_ref(), effective_value.as_ref())
+    {
         return Ok(validation_error(message).into());
     }
     if rederive {
         let value = match &effective_price {
-            Some(price) if !price.is_null() => {
-                js::num(number_or_zero(effective_quantity.as_ref()) * number_or_zero(Some(price)))
-            }
+            Some(price) if !price.is_null() => js::num(number_or_zero(effective_quantity.as_ref()) * number_or_zero(Some(price))),
             _ => Json::Null,
         };
         patch.insert("institution_value".into(), value);
@@ -389,29 +307,14 @@ async fn update_holding_snapshot(
 
     let updated = async {
         snapshot::TABLE
-            .update(
-                &provided_snapshot_id,
-                &patch,
-                UpdateArgs {
-                    user_id: Some(shared_with(user)),
-                    ..Default::default()
-                },
-            )
+            .update(&provided_snapshot_id, &patch, UpdateArgs { user_id: Some(shared_with(user)), ..Default::default() })
             .await?;
 
         // Re-sync the current-holdings row from the latest snapshot state so
         // portfolio value calculations stay consistent with the edit.
-        if let Some(refreshed) =
-            get_holding_snapshot_by_id(user, provided_snapshot_id.clone()).await?
-        {
-            let security_id = refreshed
-                .get("holding_security_id")
-                .cloned()
-                .unwrap_or(Json::Null);
-            let account_id = refreshed
-                .get("holding_account_id")
-                .cloned()
-                .unwrap_or(Json::Null);
+        if let Some(refreshed) = get_holding_snapshot_by_id(user, provided_snapshot_id.clone()).await? {
+            let security_id = refreshed.get("holding_security_id").cloned().unwrap_or(Json::Null);
+            let account_id = refreshed.get("holding_account_id").cloned().unwrap_or(Json::Null);
             let quantity = refreshed.get("quantity");
             let institution_price = refreshed.get("institution_price");
             let holding = json!({
@@ -439,28 +342,18 @@ async fn update_holding_snapshot(
         anyhow::Ok(())
     };
     if let Err(error) = updated.await {
-        logger::error(
-            "Failed to update holding snapshot",
-            Some(&crate::ctx! { "snapshot_id": provided_snapshot_id }),
-            Some(&error),
-        );
+        logger::error("Failed to update holding snapshot", Some(&crate::ctx! { "snapshot_id": provided_snapshot_id }), Some(&error));
         return Err(error);
     }
 
     let security_id = match new_security_id {
         Some(security_id) => json!(security_id),
-        None => existing
-            .get("holding_security_id")
-            .cloned()
-            .unwrap_or(Json::Null),
+        None => existing.get("holding_security_id").cloned().unwrap_or(Json::Null),
     };
     let mut answer = json!({ "snapshot_id": provided_snapshot_id, "security_id": security_id });
     if rederive {
         answer["institution_price"] = effective_price.unwrap_or(Json::Null);
-        answer["institution_value"] = patch
-            .get("institution_value")
-            .cloned()
-            .unwrap_or(Json::Null);
+        answer["institution_value"] = patch.get("institution_value").cloned().unwrap_or(Json::Null);
     }
     Ok(ApiResponse::success_with(answer).into())
 }
@@ -477,9 +370,7 @@ async fn create_holding_snapshot(user: &MaskedUser, body: &Obj) -> HandlerResult
     // share can't send the snapshot to the other one.
     let given_security_id = match body.get("security_id") {
         None => None,
-        Some(Json::String(security_id)) => {
-            Some(security_id.as_str()).filter(|security_id| !security_id.is_empty())
-        }
+        Some(Json::String(security_id)) => Some(security_id.as_str()).filter(|security_id| !security_id.is_empty()),
         Some(_) => return Ok(validation_error("security_id must be a string").into()),
     };
     let ticker = match given_security_id {
@@ -503,9 +394,7 @@ async fn create_holding_snapshot(user: &MaskedUser, body: &Obj) -> HandlerResult
     // institution_price when the caller leaves it unset. The combination is
     // refused here, before the ownership lookup, when the derived value would
     // overflow the holdings DECIMAL(15, 2) column.
-    if let Some(message) =
-        derived_institution_value_overflow(Some(&quantity), institution_price, institution_value)
-    {
+    if let Some(message) = derived_institution_value_overflow(Some(&quantity), institution_price, institution_value) {
         return Ok(validation_error(message).into());
     }
 
@@ -528,12 +417,10 @@ async fn create_holding_snapshot(user: &MaskedUser, body: &Obj) -> HandlerResult
             }
             given_security_id.to_string()
         }
-        (None, ticker) => {
-            match resolve_security_id(ticker.as_deref().unwrap_or_default(), &user.user_id).await? {
-                Ok(security_id) => security_id,
-                Err(message) => return Ok(ApiResponse::failed(message).into()),
-            }
-        }
+        (None, ticker) => match resolve_security_id(ticker.as_deref().unwrap_or_default(), &user.user_id).await? {
+            Ok(security_id) => security_id,
+            Err(message) => return Ok(ApiResponse::failed(message).into()),
+        },
     };
 
     // Deterministic snapshot id, so a duplicate (account, security, date)
@@ -543,25 +430,17 @@ async fn create_holding_snapshot(user: &MaskedUser, body: &Obj) -> HandlerResult
     let snapshot_date = iso_day(date)?;
     let price = match institution_price {
         Some(price) if !price.is_null() => Some(price.clone()),
-        _ if is_nullish(institution_value) => {
-            resolve_institution_price(&security_id, &snapshot_date)
-                .await?
-                .map(js::num)
-        }
+        _ if is_nullish(institution_value) => resolve_institution_price(&security_id, &snapshot_date).await?.map(js::num),
         _ => None,
     };
-    if let Some(message) =
-        derived_institution_value_overflow(Some(&quantity), price.as_ref(), institution_value)
-    {
+    if let Some(message) = derived_institution_value_overflow(Some(&quantity), price.as_ref(), institution_value) {
         return Ok(validation_error(message).into());
     }
     // With no price to derive from, the value is written as the caller sent
     // it: absent leaves a re-posted snapshot's stored value alone.
     let value = match (institution_value, &price) {
         (Some(value), _) if !value.is_null() => Some(value.clone()),
-        (_, Some(price)) => Some(js::num(
-            number_or_zero(Some(&quantity)) * number_or_zero(Some(price)),
-        )),
+        (_, Some(price)) => Some(js::num(number_or_zero(Some(&quantity)) * number_or_zero(Some(price)))),
         (value, None) => value.cloned(),
     };
     let stored_price = price.clone().or_else(|| institution_price.cloned());
@@ -582,9 +461,7 @@ async fn create_holding_snapshot(user: &MaskedUser, body: &Obj) -> HandlerResult
         }
     }
 
-    let date_iso = date
-        .to_iso_string()
-        .ok_or_else(|| anyhow::anyhow!("Invalid Date"))?;
+    let date_iso = date.to_iso_string().ok_or_else(|| anyhow::anyhow!("Invalid Date"))?;
     upsert_holding_snapshots(&owner, &[snapshot]).await;
 
     let holding = json!({
@@ -606,21 +483,13 @@ async fn create_holding_snapshot(user: &MaskedUser, body: &Obj) -> HandlerResult
     // Fire-and-forget monthly snapshot backfill from this snapshot's date
     // forward. A manual post can backdate `snapshot_date`, in which case
     // this is the path that fills the months between then and now.
-    let refs = [BackfillSecurityRef {
-        security_id: security_id.clone(),
-        from_date: date_iso,
-    }];
-    let (backfilled_security_id, backfilled_snapshot_id) =
-        (security_id.clone(), snapshot_id.clone());
+    let refs = [BackfillSecurityRef { security_id: security_id.clone(), from_date: date_iso }];
+    let (backfilled_security_id, backfilled_snapshot_id) = (security_id.clone(), snapshot_id.clone());
     tokio::spawn(async move {
-        if let Err(error) =
-            backfill_monthly_security_snapshots_forward(&refs, BackfillOptions::default()).await
-        {
+        if let Err(error) = backfill_monthly_security_snapshots_forward(&refs, BackfillOptions::default()).await {
             logger::error(
                 "backfillMonthlySecuritySnapshotsForward failed (post-holding)",
-                Some(
-                    &crate::ctx! { "security_id": backfilled_security_id, "snapshot_id": backfilled_snapshot_id },
-                ),
+                Some(&crate::ctx! { "security_id": backfilled_security_id, "snapshot_id": backfilled_snapshot_id }),
                 Some(&error),
             );
         }
@@ -636,11 +505,7 @@ async fn create_holding_snapshot(user: &MaskedUser, body: &Obj) -> HandlerResult
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!(
-        "POST",
-        "/snapshots/holding",
-        post_holding_snapshot
-    )]
+    vec![crate::route!("POST", "/snapshots/holding", post_holding_snapshot)]
 }
 
 #[cfg(test)]
@@ -650,26 +515,16 @@ mod tests {
     #[test]
     fn an_explicit_value_derives_nothing_and_an_overflowing_product_is_refused() {
         let big = json!(1e8);
-        assert_eq!(
-            derived_institution_value_overflow(Some(&big), Some(&big), Some(&json!(1))),
-            None
-        );
+        assert_eq!(derived_institution_value_overflow(Some(&big), Some(&big), Some(&json!(1))), None);
         assert_eq!(
             derived_institution_value_overflow(Some(&big), Some(&big), None).as_deref(),
             Some("Field institution_value must be at most 9999999999999.99")
         );
         assert_eq!(
-            derived_institution_value_overflow(Some(&json!(-1e8)), Some(&big), Some(&Json::Null))
-                .as_deref(),
+            derived_institution_value_overflow(Some(&json!(-1e8)), Some(&big), Some(&Json::Null)).as_deref(),
             Some("Field institution_value must be at most 9999999999999.99")
         );
-        assert_eq!(
-            derived_institution_value_overflow(Some(&big), None, None),
-            None
-        );
-        assert_eq!(
-            derived_institution_value_overflow(None, Some(&Json::Null), None),
-            None
-        );
+        assert_eq!(derived_institution_value_overflow(Some(&big), None, None), None);
+        assert_eq!(derived_institution_value_overflow(None, Some(&Json::Null), None), None);
     }
 }

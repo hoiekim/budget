@@ -23,19 +23,14 @@ struct State {
     send_timestamps: Vec<f64>,
 }
 
-static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
-    Mutex::new(State {
-        last_alarm_at: HashMap::new(),
-        send_timestamps: Vec::new(),
-    })
-});
+static STATE: LazyLock<Mutex<State>> =
+    LazyLock::new(|| Mutex::new(State { last_alarm_at: HashMap::new(), send_timestamps: Vec::new() }));
 
 /// The shared HTTP client for outbound calls. It honours `HTTPS_PROXY` and the
 /// system certificate store (`SSL_CERT_FILE`). An error when no client can be
 /// built: see [`build_client`].
 pub fn http_client() -> anyhow::Result<&'static reqwest::Client> {
-    static CLIENT: LazyLock<Result<reqwest::Client, String>> =
-        LazyLock::new(|| build_client("shared", |builder| builder));
+    static CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| build_client("shared", |builder| builder));
     CLIENT.as_ref().map_err(anyhow::Error::msg)
 }
 
@@ -47,18 +42,12 @@ pub fn http_client() -> anyhow::Result<&'static reqwest::Client> {
 /// error, and plain http calls still work.
 /// A client that cannot be built even so is the error every call answers with.
 /// Either is logged here, once per client.
-pub fn build_client(
-    name: &str,
-    configure: fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder,
-) -> Result<reqwest::Client, String> {
+pub fn build_client(name: &str, configure: fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder) -> Result<reqwest::Client, String> {
     let no_store = match configure(reqwest::Client::builder()).build() {
         Ok(client) => return Ok(client),
         Err(error) => anyhow::Error::new(error),
     };
-    match configure(reqwest::Client::builder())
-        .tls_certs_only([])
-        .build()
-    {
+    match configure(reqwest::Client::builder()).tls_certs_only([]).build() {
         Ok(client) => {
             logger::error(
                 "The HTTP client has no CA certificates: every https call will fail",
@@ -84,10 +73,7 @@ pub fn build_client(
 /// `key` is the cooldown bucket and defaults to `title`. `single_shot` lets a
 /// source that fires once and is never retried use the reserved slots.
 pub async fn send_alarm(title: &str, detail: &str, key: Option<&str>, single_shot: bool) {
-    let Some(webhook_url) = std::env::var("DISCORD_ALARM_WEBHOOK")
-        .ok()
-        .filter(|url| !url.is_empty())
-    else {
+    let Some(webhook_url) = std::env::var("DISCORD_ALARM_WEBHOOK").ok().filter(|url| !url.is_empty()) else {
         return;
     };
     let key = key.unwrap_or(title);
@@ -102,11 +88,7 @@ pub async fn send_alarm(title: &str, detail: &str, key: Option<&str>, single_sho
         if now - last < COOLDOWN_MS {
             return;
         }
-        let ceiling = if single_shot {
-            MAX_SENDS_PER_WINDOW
-        } else {
-            MAX_SENDS_PER_WINDOW - SINGLE_SHOT_RESERVE
-        };
+        let ceiling = if single_shot { MAX_SENDS_PER_WINDOW } else { MAX_SENDS_PER_WINDOW - SINGLE_SHOT_RESERVE };
         if state.send_timestamps.len() >= ceiling {
             logger::warn(
                 "Discord alarm dropped — global rate ceiling reached",
@@ -134,21 +116,14 @@ pub async fn send_alarm(title: &str, detail: &str, key: Option<&str>, single_sho
         }],
     });
     let sent = match http_client() {
-        Ok(client) => client
-            .post(&webhook_url)
-            .json(&body)
-            .send()
-            .await
-            .map_err(anyhow::Error::new),
+        Ok(client) => client.post(&webhook_url).json(&body).send().await.map_err(anyhow::Error::new),
         Err(error) => Err(error),
     };
     match sent {
         Ok(response) if !response.status().is_success() => {
             logger::error(
                 "Discord alarm rejected by webhook",
-                Some(
-                    &crate::ctx! { "key": key, "title": title, "status": response.status().as_u16() },
-                ),
+                Some(&crate::ctx! { "key": key, "title": title, "status": response.status().as_u16() }),
                 None,
             );
         }
@@ -168,21 +143,13 @@ pub const CRASH_ALARM_TIMEOUT: Duration = Duration::from_millis(5_000);
 
 /// The alarm body for a crash: message plus a bounded stack.
 pub fn format_crash_detail(message: &str, stack: &str) -> String {
-    format!(
-        "**Message:** {}\n```\n{}\n```",
-        message,
-        js_slice_start(stack, 1000)
-    )
+    format!("**Message:** {}\n```\n{}\n```", message, js_slice_start(stack, 1000))
 }
 
 /// Sends a crash alarm in the single-shot lane and waits for it, bounded.
 pub async fn deliver_crash_alarm(title: &str, message: &str, stack: &str) {
     let detail = format_crash_detail(message, stack);
-    let _ = tokio::time::timeout(
-        CRASH_ALARM_TIMEOUT,
-        send_alarm(title, &detail, Some(title), true),
-    )
-    .await;
+    let _ = tokio::time::timeout(CRASH_ALARM_TIMEOUT, send_alarm(title, &detail, Some(title), true)).await;
 }
 
 #[cfg(test)]
@@ -193,14 +160,9 @@ mod tests {
     fn a_client_that_cannot_be_built_is_an_error() {
         // No TLS version is both at least 1.3 and at most 1.2.
         let built = build_client("test", |builder| {
-            builder
-                .tls_version_min(reqwest::tls::Version::TLS_1_3)
-                .tls_version_max(reqwest::tls::Version::TLS_1_2)
+            builder.tls_version_min(reqwest::tls::Version::TLS_1_3).tls_version_max(reqwest::tls::Version::TLS_1_2)
         });
-        assert_eq!(
-            built.unwrap_err(),
-            "The HTTP client could not be built: builder error: empty supported tls versions"
-        );
+        assert_eq!(built.unwrap_err(), "The HTTP client could not be built: builder error: empty supported tls versions");
     }
 
     /// Elsewhere the client verifies against the system's own trust store,
@@ -220,61 +182,32 @@ mod tests {
         #[test]
         fn outbound_calls_fail_instead_of_panicking() {
             if std::env::var_os(CHILD).is_some() {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .unwrap();
+                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
                 return runtime.block_on(calls());
             }
-            let store = std::env::temp_dir().join(format!(
-                "budget-no-ca-certificates-{}.pem",
-                std::process::id()
-            ));
+            let store = std::env::temp_dir().join(format!("budget-no-ca-certificates-{}.pem", std::process::id()));
             std::fs::write(&store, "").unwrap();
             let (_crate, path) = module_path!().split_once("::").unwrap();
             let test = format!("{path}::outbound_calls_fail_instead_of_panicking");
             let mut child = std::process::Command::new(std::env::current_exe().unwrap());
-            child
-                .args(["--exact", &test, "--nocapture"])
-                .env(CHILD, "1")
-                .env("SSL_CERT_FILE", &store)
-                .env_remove("SSL_CERT_DIR");
+            child.args(["--exact", &test, "--nocapture"]).env(CHILD, "1").env("SSL_CERT_FILE", &store).env_remove("SSL_CERT_DIR");
             // The calls go straight to the test's own listener.
-            for proxy in [
-                "HTTPS_PROXY",
-                "https_proxy",
-                "HTTP_PROXY",
-                "http_proxy",
-                "ALL_PROXY",
-                "all_proxy",
-            ] {
+            for proxy in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
                 child.env_remove(proxy);
             }
             let output = child.output().unwrap();
             std::fs::remove_file(&store).unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
             let stderr = String::from_utf8_lossy(&output.stderr);
-            assert!(
-                output.status.success() && stdout.contains("1 passed"),
-                "{stdout}\n{stderr}"
-            );
+            assert!(output.status.success() && stdout.contains("1 passed"), "{stdout}\n{stderr}");
             // Once, however many calls asked for the client.
-            assert_eq!(
-                stderr
-                    .matches("The HTTP client has no CA certificates")
-                    .count(),
-                1,
-                "{stderr}"
-            );
+            assert_eq!(stderr.matches("The HTTP client has no CA certificates").count(), 1, "{stderr}");
         }
 
         async fn calls() {
             // The store is what fails: no client can be built on it.
             let refused = anyhow::Error::new(reqwest::Client::builder().build().unwrap_err());
-            assert!(
-                format!("{refused:#}").contains("No CA certificates were loaded from the system"),
-                "{refused:#}"
-            );
+            assert!(format!("{refused:#}").contains("No CA certificates were loaded from the system"), "{refused:#}");
 
             // A listener that answers every connection with an empty HTTP response.
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -283,9 +216,7 @@ mod tests {
                 while let Ok((mut socket, _)) = listener.accept().await {
                     let mut request = [0; 1024];
                     let _ = socket.read(&mut request).await;
-                    let _ = socket
-                        .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
-                        .await;
+                    let _ = socket.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n").await;
                 }
             });
 
@@ -294,12 +225,7 @@ mod tests {
             assert!(http_client().unwrap().get(&https).send().await.is_err());
             assert!(fetch_with_retry(&https, 1, 0).await.is_err());
             // ...and plain http, which needs no certificate, still works.
-            let http = http_client()
-                .unwrap()
-                .get(format!("http://{address}/"))
-                .send()
-                .await
-                .unwrap();
+            let http = http_client().unwrap().get(format!("http://{address}/")).send().await.unwrap();
             assert_eq!(http.status().as_u16(), 204);
         }
     }

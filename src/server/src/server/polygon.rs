@@ -30,7 +30,7 @@ use std::time::Duration;
 use crate::common::date::{get_date_string, get_date_time_string_of};
 use crate::common::queue::{Queue, QueueWaitTimeoutError};
 use crate::common::utils::get_random_id;
-use crate::js::{self, encode_uri_component, js_slice_start, JsDate, Json, Obj};
+use crate::js::{self, encode_uri_component, js_slice_start, Json, JsDate, Obj};
 use crate::server::alarm::http_client;
 use crate::server::logger;
 
@@ -38,9 +38,7 @@ pub const POLYGON_HOST: &str = "https://api.polygon.io";
 
 /// The API key, read on every call. Unset and empty both mean "not configured".
 fn get_api_key() -> Option<String> {
-    std::env::var("POLYGON_API_KEY")
-        .ok()
-        .filter(|key| !key.is_empty())
+    std::env::var("POLYGON_API_KEY").ok().filter(|key| !key.is_empty())
 }
 
 /// Warns at start-up when the API key is missing. The start-up path calls it once.
@@ -71,9 +69,7 @@ const DEFAULT_RATE_LIMIT_PER_MIN: i64 = 5;
 /// A per-minute cap as the gates read it from the environment: unset, empty,
 /// not a number or negative is `default`; anything else rounds down.
 pub fn rate_limit_per_min(raw: Option<&str>, default: i64) -> i64 {
-    let Some(raw) = raw.filter(|raw| !raw.is_empty()) else {
-        return default;
-    };
+    let Some(raw) = raw.filter(|raw| !raw.is_empty()) else { return default };
     let n = string_to_number(raw);
     if !n.is_finite() || n < 0.0 {
         return default;
@@ -82,14 +78,10 @@ pub fn rate_limit_per_min(raw: Option<&str>, default: i64) -> i64 {
 }
 
 fn get_rate_limit_per_min() -> i64 {
-    rate_limit_per_min(
-        std::env::var("POLYGON_RATE_LIMIT_PER_MIN").ok().as_deref(),
-        DEFAULT_RATE_LIMIT_PER_MIN,
-    )
+    rate_limit_per_min(std::env::var("POLYGON_RATE_LIMIT_PER_MIN").ok().as_deref(), DEFAULT_RATE_LIMIT_PER_MIN)
 }
 
-pub static POLYGON_QUEUE: LazyLock<Queue> =
-    LazyLock::new(|| Queue::new(get_rate_limit_per_min, 60_000.0));
+pub static POLYGON_QUEUE: LazyLock<Queue> = LazyLock::new(|| Queue::new(get_rate_limit_per_min, 60_000.0));
 
 /// Wait budget for a request a person is watching. The background backfill
 /// and refresh passes have no deadline and keep queueing, but a form that has
@@ -120,10 +112,7 @@ impl TickerDetail {
     /// `{ ticker_symbol, name, currency_name }`, a missing field left out.
     pub fn to_json(&self) -> Json {
         let mut object = Obj::new();
-        object.insert(
-            "ticker_symbol".into(),
-            Json::String(self.ticker_symbol.clone()),
-        );
+        object.insert("ticker_symbol".into(), Json::String(self.ticker_symbol.clone()));
         if let Some(name) = &self.name {
             object.insert("name".into(), name.clone());
         }
@@ -172,10 +161,7 @@ pub struct PolygonFailure {
 
 impl PolygonFailure {
     pub fn new(error: PolygonErrorKind, message: impl Into<String>) -> Self {
-        PolygonFailure {
-            error,
-            message: message.into(),
-        }
+        PolygonFailure { error, message: message.into() }
     }
 }
 
@@ -255,9 +241,7 @@ const MISS_CACHE_TTL_MS: f64 = 5.0 * 60.0 * 1000.0; // 5 minutes
 
 fn is_recent_miss(key: &str) -> bool {
     let mut misses = MISS_CACHE.lock().unwrap();
-    let Some(missed_at) = misses.get(key).copied() else {
-        return false;
-    };
+    let Some(missed_at) = misses.get(key).copied() else { return false };
     if JsDate::now_ms() - missed_at >= MISS_CACHE_TTL_MS {
         misses.remove(key);
         return false;
@@ -266,10 +250,7 @@ fn is_recent_miss(key: &str) -> bool {
 }
 
 fn remember_miss(key: &str) {
-    MISS_CACHE
-        .lock()
-        .unwrap()
-        .insert(key.to_string(), JsDate::now_ms());
+    MISS_CACHE.lock().unwrap().insert(key.to_string(), JsDate::now_ms());
     start_cache_sweep(&SWEEP, sweep_caches);
 }
 
@@ -282,26 +263,16 @@ struct CachedDetail {
 /// but a caller can ask for a detail without ever saving one (the Add Holding
 /// form checks a symbol with `save: false`), so without this a repeated check
 /// of a symbol that *is* valid costs a rate slot every time.
-static DETAIL_CACHE: LazyLock<Mutex<HashMap<String, CachedDetail>>> =
-    LazyLock::new(Default::default);
+static DETAIL_CACHE: LazyLock<Mutex<HashMap<String, CachedDetail>>> = LazyLock::new(Default::default);
 
 static SWEEP: Once = Once::new();
 
 /// Evicts stale cache entries, to prevent unbounded growth.
 fn sweep_caches() {
     let now = JsDate::now_ms();
-    PRICE_CACHE
-        .lock()
-        .unwrap()
-        .retain(|_, entry| now - entry.fetched_at < CACHE_TTL_MS);
-    MISS_CACHE
-        .lock()
-        .unwrap()
-        .retain(|_, missed_at| now - *missed_at < MISS_CACHE_TTL_MS);
-    DETAIL_CACHE
-        .lock()
-        .unwrap()
-        .retain(|_, entry| now - entry.fetched_at < CACHE_TTL_MS);
+    PRICE_CACHE.lock().unwrap().retain(|_, entry| now - entry.fetched_at < CACHE_TTL_MS);
+    MISS_CACHE.lock().unwrap().retain(|_, missed_at| now - *missed_at < MISS_CACHE_TTL_MS);
+    DETAIL_CACHE.lock().unwrap().retain(|_, entry| now - entry.fetched_at < CACHE_TTL_MS);
 }
 
 /// Runs `sweep` every hour (`CACHE_TTL_MS`) for as long as the process
@@ -309,9 +280,7 @@ fn sweep_caches() {
 /// memory. It starts with the first entry cached, and it never holds the
 /// process open.
 pub(crate) fn start_cache_sweep(started: &'static Once, sweep: fn()) {
-    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-        return;
-    };
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
     started.call_once(|| {
         runtime.spawn(async move {
             let mut ticker = tokio::time::interval(Duration::from_millis(CACHE_TTL_MS as u64));
@@ -335,9 +304,7 @@ pub fn encode_ticker(ticker: &str) -> String {
 pub fn rate_limited_result(polygon_ticker: &str) -> PolygonFailure {
     PolygonFailure::new(
         PolygonErrorKind::RateLimited,
-        format!(
-            "Market data is busy right now; retry the lookup for {polygon_ticker} in a moment."
-        ),
+        format!("Market data is busy right now; retry the lookup for {polygon_ticker} in a moment."),
     )
 }
 
@@ -355,15 +322,9 @@ fn no_api_key() -> PolygonFailure {
 ///
 /// `status` is the response's HTTP status and `json` its body. A `null` body
 /// has no `status` to read, hence the `Err`.
-pub fn upstream_refusal(
-    status: u16,
-    json: &Json,
-    subject: &str,
-) -> Result<Option<PolygonFailure>, Thrown> {
+pub fn upstream_refusal(status: u16, json: &Json, subject: &str) -> Result<Option<PolygonFailure>, Thrown> {
     if json.is_null() {
-        return Err(Thrown::new(
-            "null is not an object (evaluating 'json.status')",
-        ));
+        return Err(Thrown::new("null is not an object (evaluating 'json.status')"));
     }
     let body_status = member(json, "status").and_then(Json::as_str);
     if body_status == Some("NOT_AUTHORIZED") {
@@ -371,10 +332,7 @@ pub fn upstream_refusal(
             Some(Json::String(message)) => message.clone(),
             _ => format!("Polygon plan does not include data for {subject}"),
         };
-        return Ok(Some(PolygonFailure::new(
-            PolygonErrorKind::PlanLimit,
-            message,
-        )));
+        return Ok(Some(PolygonFailure::new(PolygonErrorKind::PlanLimit, message)));
     }
     if (is_ok(status) || status == 404) && body_status != Some("ERROR") {
         return Ok(None);
@@ -383,10 +341,7 @@ pub fn upstream_refusal(
         Some(Json::String(error)) => error.clone(),
         _ => format!("Polygon refused the lookup for {subject} (HTTP {status})"),
     };
-    Ok(Some(PolygonFailure::new(
-        PolygonErrorKind::ApiError,
-        message,
-    )))
+    Ok(Some(PolygonFailure::new(PolygonErrorKind::ApiError, message)))
 }
 
 /// `response.ok`.
@@ -398,11 +353,7 @@ pub fn is_ok(status: u16) -> bool {
 /// is tried again, `max_retries` more times, after `delay_ms` times the
 /// attempt number. The defaults are 2 retries and 1000 ms
 /// ([`fetch_with_default_retry`]).
-pub async fn fetch_with_retry(
-    url: &str,
-    max_retries: u32,
-    delay_ms: u64,
-) -> Result<reqwest::Response, Thrown> {
+pub async fn fetch_with_retry(url: &str, max_retries: u32, delay_ms: u64) -> Result<reqwest::Response, Thrown> {
     let mut last_error: Option<Thrown> = None;
     // A client that cannot be built stays that way: no retry would help.
     let client = http_client().map_err(|error| Thrown::new(error.to_string()))?;
@@ -447,9 +398,7 @@ pub async fn fetch_with_default_retry(url: &str) -> Result<reqwest::Response, Th
 /// One gated request and its JSON body.
 async fn get_json(url: &str, max_wait_ms: Option<f64>) -> Result<(u16, Json), Caught> {
     // The queue gate sits after the cache checks so warm reads don't consume a slot.
-    let response = POLYGON_QUEUE
-        .add(|| fetch_with_default_retry(url), max_wait_ms)
-        .await??;
+    let response = POLYGON_QUEUE.add(|| fetch_with_default_retry(url), max_wait_ms).await??;
     let status = response.status().as_u16();
     let json = response_json(response).await?;
     Ok((status, json))
@@ -477,24 +426,14 @@ fn has_no_results(json: &Json) -> bool {
 fn first_close(json: &Json) -> Result<f64, Thrown> {
     let first = member(json, "results").and_then(element_at_start);
     match first.as_deref() {
-        None => Err(Thrown::new(
-            "undefined is not an object (evaluating 'json.results[0].c')",
-        )),
-        Some(Json::Null) => Err(Thrown::new(
-            "null is not an object (evaluating 'json.results[0].c')",
-        )),
+        None => Err(Thrown::new("undefined is not an object (evaluating 'json.results[0].c')")),
+        Some(Json::Null) => Err(Thrown::new("null is not an object (evaluating 'json.results[0].c')")),
         Some(first) => Ok(number_or_nan(member(first, "c"))),
     }
 }
 
-pub async fn get_close_price(
-    ticker_symbol: &str,
-    date: JsDate,
-    options: &LookupOptions,
-) -> PolygonResult<f64> {
-    let Some(api_key) = get_api_key() else {
-        return Err(no_api_key());
-    };
+pub async fn get_close_price(ticker_symbol: &str, date: JsDate, options: &LookupOptions) -> PolygonResult<f64> {
+    let Some(api_key) = get_api_key() else { return Err(no_api_key()) };
 
     let polygon_ticker = to_polygon_ticker(ticker_symbol, options.security_type.as_deref());
     let date_string = get_date_string(date);
@@ -535,13 +474,7 @@ pub async fn get_close_price(
         let price = first_close(&json)?;
 
         // Cache successful result
-        PRICE_CACHE.lock().unwrap().insert(
-            cache_key.clone(),
-            CachedPrice {
-                price,
-                fetched_at: JsDate::now_ms(),
-            },
-        );
+        PRICE_CACHE.lock().unwrap().insert(cache_key.clone(), CachedPrice { price, fetched_at: JsDate::now_ms() });
         start_cache_sweep(&SWEEP, sweep_caches);
 
         Ok::<PolygonResult<f64>, Caught>(Ok(price))
@@ -564,10 +497,7 @@ pub async fn get_close_price(
 }
 
 fn ticker_detail_url(ticker_symbol: &str, api_key: &str) -> String {
-    format!(
-        "{POLYGON_HOST}/v3/reference/tickers/{}?apiKey={api_key}",
-        encode_ticker(ticker_symbol)
-    )
+    format!("{POLYGON_HOST}/v3/reference/tickers/{}?apiKey={api_key}", encode_ticker(ticker_symbol))
 }
 
 /// The detail a ticker answer carries in its `results`, if it has any.
@@ -581,13 +511,8 @@ fn detail_of(ticker_symbol: &str, json: &Json) -> Option<TickerDetail> {
 }
 
 /// Looks the ticker up as given: only `max_wait_ms` of the options applies.
-pub async fn get_ticker_detail(
-    ticker_symbol: &str,
-    options: &LookupOptions,
-) -> PolygonResult<TickerDetail> {
-    let Some(api_key) = get_api_key() else {
-        return Err(no_api_key());
-    };
+pub async fn get_ticker_detail(ticker_symbol: &str, options: &LookupOptions) -> PolygonResult<TickerDetail> {
+    let Some(api_key) = get_api_key() else { return Err(no_api_key()) };
 
     if let Some(cached) = DETAIL_CACHE.lock().unwrap().get(ticker_symbol) {
         if JsDate::now_ms() - cached.fetched_at < CACHE_TTL_MS {
@@ -596,12 +521,8 @@ pub async fn get_ticker_detail(
     }
 
     let miss_key = format!("detail:{ticker_symbol}");
-    let no_data = || {
-        PolygonFailure::new(
-            PolygonErrorKind::NoData,
-            format!("No ticker details found for {ticker_symbol}"),
-        )
-    };
+    let no_data =
+        || PolygonFailure::new(PolygonErrorKind::NoData, format!("No ticker details found for {ticker_symbol}"));
     if is_recent_miss(&miss_key) {
         return Err(no_data());
     }
@@ -621,13 +542,10 @@ pub async fn get_ticker_detail(
             remember_miss(&miss_key);
             return Ok(Err(no_data()));
         };
-        DETAIL_CACHE.lock().unwrap().insert(
-            ticker_symbol.to_string(),
-            CachedDetail {
-                detail: detail.clone(),
-                fetched_at: JsDate::now_ms(),
-            },
-        );
+        DETAIL_CACHE
+            .lock()
+            .unwrap()
+            .insert(ticker_symbol.to_string(), CachedDetail { detail: detail.clone(), fetched_at: JsDate::now_ms() });
         start_cache_sweep(&SWEEP, sweep_caches);
 
         Ok::<PolygonResult<TickerDetail>, Caught>(Ok(detail))
@@ -663,29 +581,17 @@ fn trading_date_of(timestamp: Option<&Json>) -> String {
     if !date.is_valid() {
         return "NaN-NaN-NaN".to_string();
     }
-    format!(
-        "{}-{:02}-{:02}",
-        date.get_utc_full_year(),
-        date.get_utc_month() + 1,
-        date.get_utc_date()
-    )
+    format!("{}-{:02}-{:02}", date.get_utc_full_year(), date.get_utc_month() + 1, date.get_utc_date())
 }
 
 /// The closes of a range answer's `results`, which the caller found non-empty.
 fn closes_of_results(results: &Json) -> Result<Vec<Close>, Thrown> {
-    let Json::Array(results) = results else {
-        return Err(Thrown::new("results.map is not a function"));
-    };
+    let Json::Array(results) = results else { return Err(Thrown::new("results.map is not a function")) };
     results
         .iter()
         .map(|bar| match bar {
-            Json::Null => Err(Thrown::new(
-                "Cannot destructure property 'c' from null or undefined value",
-            )),
-            bar => Ok(Close {
-                price: number_or_nan(member(bar, "c")),
-                trading_date: trading_date_of(member(bar, "t")),
-            }),
+            Json::Null => Err(Thrown::new("Cannot destructure property 'c' from null or undefined value")),
+            bar => Ok(Close { price: number_or_nan(member(bar, "c")), trading_date: trading_date_of(member(bar, "t")) }),
         })
         .collect()
 }
@@ -699,18 +605,13 @@ pub async fn get_daily_closes(
     to: &str,
     options: &LookupOptions,
 ) -> PolygonResult<Vec<Close>> {
-    let Some(api_key) = get_api_key() else {
-        return Err(no_api_key());
-    };
+    let Some(api_key) = get_api_key() else { return Err(no_api_key()) };
 
     let polygon_ticker = to_polygon_ticker(ticker_symbol, options.security_type.as_deref());
 
     let miss_key = format!("range:{polygon_ticker}:{from}:{to}");
     let no_data = || {
-        PolygonFailure::new(
-            PolygonErrorKind::NoData,
-            format!("No price data for {polygon_ticker} in [{from}, {to}]"),
-        )
+        PolygonFailure::new(PolygonErrorKind::NoData, format!("No price data for {polygon_ticker} in [{from}, {to}]"))
     };
     if is_recent_miss(&miss_key) {
         return Err(no_data());
@@ -720,11 +621,7 @@ pub async fn get_daily_closes(
 
     let attempt = async {
         let (status, json) = get_json(&path, options.max_wait_ms).await?;
-        if let Some(refusal) = upstream_refusal(
-            status,
-            &json,
-            &format!("{polygon_ticker} in [{from}, {to}]"),
-        )? {
+        if let Some(refusal) = upstream_refusal(status, &json, &format!("{polygon_ticker} in [{from}, {to}]"))? {
             return Ok(Err(refusal));
         }
         if has_no_results(&json) {
@@ -798,10 +695,7 @@ pub async fn get_latest_close_price_on_or_before(
     match closes.into_iter().next_back() {
         Some(latest) => Ok(Ok(latest)),
         // Unreachable: an empty range is `no_data` above.
-        None => Ok(Err(PolygonFailure::new(
-            PolygonErrorKind::NoData,
-            format!("No price data for {ticker_symbol}"),
-        ))),
+        None => Ok(Err(PolygonFailure::new(PolygonErrorKind::NoData, format!("No price data for {ticker_symbol}")))),
     }
 }
 
@@ -809,38 +703,25 @@ pub async fn get_latest_close_price_on_or_before(
 /// `None`) and its ticker detail, or `None` when either lookup fails.
 ///
 /// `Err` when the detail carries no currency to upper-case.
-pub async fn get_security_for_symbol(
-    ticker_symbol: &str,
-    date: Option<JsDate>,
-) -> anyhow::Result<Option<Obj>> {
+pub async fn get_security_for_symbol(ticker_symbol: &str, date: Option<JsDate>) -> anyhow::Result<Option<Obj>> {
     let date = date.unwrap_or_else(|| JsDate::now().plus_ms(-24.0 * 60.0 * 60.0 * 1000.0));
     let options = LookupOptions::default();
-    let (price_result, detail_result) = tokio::join!(
-        get_close_price(ticker_symbol, date, &options),
-        get_ticker_detail(ticker_symbol, &options)
-    );
+    let (price_result, detail_result) =
+        tokio::join!(get_close_price(ticker_symbol, date, &options), get_ticker_detail(ticker_symbol, &options));
 
     // Log errors but return nothing, for backward compatibility
     let context = crate::ctx! { "component": "polygon" };
     let price = match price_result {
         Ok(price) => price,
         Err(failure) => {
-            logger::warn(
-                &format!("getSecurityForSymbol: {}", failure.message),
-                Some(&context),
-                None,
-            );
+            logger::warn(&format!("getSecurityForSymbol: {}", failure.message), Some(&context), None);
             return Ok(None);
         }
     };
     let detail = match detail_result {
         Ok(detail) => detail,
         Err(failure) => {
-            logger::warn(
-                &format!("getSecurityForSymbol: {}", failure.message),
-                Some(&context),
-                None,
-            );
+            logger::warn(&format!("getSecurityForSymbol: {}", failure.message), Some(&context), None);
             return Ok(None);
         }
     };
@@ -856,19 +737,13 @@ pub async fn get_security_for_symbol(
 
     let mut security = Obj::new();
     security.insert("security_id".into(), Json::String(get_random_id()));
-    security.insert(
-        "ticker_symbol".into(),
-        Json::String(ticker_symbol.to_string()),
-    );
+    security.insert("ticker_symbol".into(), Json::String(ticker_symbol.to_string()));
     if let Some(name) = detail.name {
         security.insert("name".into(), name);
     }
     security.insert("iso_currency_code".into(), Json::String(iso_currency_code));
     security.insert("close_price".into(), js::num(price));
-    security.insert(
-        "close_price_as_of".into(),
-        Json::String(get_date_time_string_of(date)),
-    );
+    security.insert("close_price_as_of".into(), Json::String(get_date_time_string_of(date)));
     for key in [
         "isin",
         "cusip",
@@ -966,13 +841,8 @@ pub fn fetch_error_message(error: &reqwest::Error) -> String {
     use std::error::Error as _;
     use std::io::ErrorKind;
 
-    let mut failure = FetchFailure {
-        host: error
-            .url()
-            .and_then(|url| url.host_str())
-            .map(str::to_string),
-        ..Default::default()
-    };
+    let mut failure =
+        FetchFailure { host: error.url().and_then(|url| url.host_str()).map(str::to_string), ..Default::default() };
     let mut source = error.source();
     while let Some(cause) = source {
         failure.causes.push(cause.to_string());
@@ -1008,15 +878,9 @@ pub fn fetch_error_message(error: &reqwest::Error) -> String {
 }
 
 fn describe_fetch_failure(failure: &FetchFailure) -> String {
-    let said = |words: &str| {
-        failure
-            .causes
-            .iter()
-            .any(|cause| cause.to_lowercase().contains(words))
-    };
+    let said = |words: &str| failure.causes.iter().any(|cause| cause.to_lowercase().contains(words));
     if failure.refused {
-        return "ECONNREFUSED: Unable to connect. Is the computer able to access the url?"
-            .to_string();
+        return "ECONNREFUSED: Unable to connect. Is the computer able to access the url?".to_string();
     }
     if let (true, Some(host)) = (said("dns error"), &failure.host) {
         return format!("getaddrinfo ENOTFOUND {host}");
@@ -1025,17 +889,12 @@ fn describe_fetch_failure(failure: &FetchFailure) -> String {
         return "unable to verify the first certificate".to_string();
     }
     if said("received corrupt message") {
-        return "EPROTO: The TLS handshake failed. Does the server speak TLS on this port?"
-            .to_string();
+        return "EPROTO: The TLS handshake failed. Does the server speak TLS on this port?".to_string();
     }
     if failure.closed || said("unexpected end of file") || said("handshake eof") {
         return "ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()".to_string();
     }
-    failure
-        .causes
-        .last()
-        .cloned()
-        .unwrap_or_else(|| "Fetch failed".to_string())
+    failure.causes.last().cloned().unwrap_or_else(|| "Fetch failed".to_string())
 }
 
 /// Statuses whose responses never carry a body.
@@ -1048,10 +907,7 @@ fn is_null_body_status(status: u16) -> bool {
 /// status that never carries one.
 pub async fn response_json(response: reqwest::Response) -> Result<Json, Thrown> {
     let status = response.status().as_u16();
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| Thrown::new(fetch_error_message(&error)))?;
+    let bytes = response.bytes().await.map_err(|error| Thrown::new(fetch_error_message(&error)))?;
     parse_json_body(status, &bytes)
 }
 
@@ -1077,12 +933,7 @@ pub fn parse_json_body(status: u16, bytes: &[u8]) -> Result<Json, Thrown> {
 /// message.
 pub fn json_parse_error(text: &str) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
-    let mut lexer = JsonLexer {
-        units: &units,
-        at: 0,
-        token: JsonToken::Eof,
-        error: None,
-    };
+    let mut lexer = JsonLexer { units: &units, at: 0, token: JsonToken::Eof, error: None };
     lexer.next();
     let parsed = parse_json_value(&mut lexer);
     let reason = match (lexer.error.take(), parsed) {
@@ -1156,9 +1007,7 @@ impl JsonLexer<'_> {
         while matches!(self.peek(0), Some(0x20 | 0x09 | 0x0a | 0x0d)) {
             self.at += 1;
         }
-        let Some(unit) = self.peek(0) else {
-            return JsonToken::Eof;
-        };
+        let Some(unit) = self.peek(0) else { return JsonToken::Eof };
         let simple = match char::from_u32(unit as u32) {
             Some('[') => Some(JsonToken::LBracket),
             Some(']') => Some(JsonToken::RBracket),
@@ -1182,16 +1031,8 @@ impl JsonLexer<'_> {
             Some('\'') => self.fail("Single quotes (') are not allowed in JSON".to_string()),
             Some('0'..='9' | '-') => self.lex_number(),
             Some('a'..='z' | 'A'..='Z' | '_' | '$') => {
-                for (word, token) in [
-                    ("true", JsonToken::True),
-                    ("false", JsonToken::False),
-                    ("null", JsonToken::Null),
-                ] {
-                    if word
-                        .chars()
-                        .enumerate()
-                        .all(|(offset, ch)| self.is(offset, ch))
-                    {
+                for (word, token) in [("true", JsonToken::True), ("false", JsonToken::False), ("null", JsonToken::Null)] {
+                    if word.chars().enumerate().all(|(offset, ch)| self.is(offset, ch)) {
                         self.at += word.len();
                         return token;
                     }
@@ -1200,9 +1041,7 @@ impl JsonLexer<'_> {
                 while matches!(self.peek(0), Some(unit) if is_identifier_unit(unit)) {
                     self.at += 1;
                 }
-                JsonToken::Identifier(String::from_utf16_lossy(
-                    self.units.get(start..self.at).unwrap_or_default(),
-                ))
+                JsonToken::Identifier(String::from_utf16_lossy(self.units.get(start..self.at).unwrap_or_default()))
             }
             _ => self.fail(format!("Unrecognized token '{}'", unit_text(unit))),
         }
@@ -1212,15 +1051,12 @@ impl JsonLexer<'_> {
         self.at += 1;
         loop {
             let run_start = self.at;
-            while matches!(self.peek(0), Some(unit) if unit >= 0x20 && unit != b'\\' as u16 && unit != b'"' as u16)
-            {
+            while matches!(self.peek(0), Some(unit) if unit >= 0x20 && unit != b'\\' as u16 && unit != b'"' as u16) {
                 self.at += 1;
             }
             if self.is(0, '\\') {
                 self.at += 1;
-                let Some(escaped) = self.peek(0) else {
-                    return self.fail("Unterminated string".to_string());
-                };
+                let Some(escaped) = self.peek(0) else { return self.fail("Unterminated string".to_string()) };
                 match char::from_u32(escaped as u32) {
                     Some('"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't') => self.at += 1,
                     Some('u') => {
@@ -1228,11 +1064,7 @@ impl JsonLexer<'_> {
                         let Some(escape) = self.units.get(self.at..self.at + 5) else {
                             return self.fail("\\u must be followed by 4 hex digits".to_string());
                         };
-                        let is_hex = |unit: &u16| {
-                            char::from_u32(*unit as u32)
-                                .map(|ch| ch.is_ascii_hexdigit())
-                                .unwrap_or(false)
-                        };
+                        let is_hex = |unit: &u16| char::from_u32(*unit as u32).map(|ch| ch.is_ascii_hexdigit()).unwrap_or(false);
                         if !escape.iter().skip(1).all(is_hex) {
                             return self.fail(format!(
                                 "\"\\{}\" is not a valid unicode escape",
@@ -1241,10 +1073,7 @@ impl JsonLexer<'_> {
                         }
                         self.at += 5;
                     }
-                    _ => {
-                        return self
-                            .fail(format!("Invalid escape character {}", unit_text(escaped)))
-                    }
+                    _ => return self.fail(format!("Invalid escape character {}", unit_text(escaped))),
                 }
             }
             let advanced = self.at != run_start;
@@ -1296,10 +1125,7 @@ impl JsonLexer<'_> {
 }
 
 fn is_identifier_unit(unit: u16) -> bool {
-    matches!(
-        char::from_u32(unit as u32),
-        Some('a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '$' | '\u{200c}' | '\u{200d}')
-    )
+    matches!(char::from_u32(unit as u32), Some('a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '$' | '\u{200c}' | '\u{200d}'))
 }
 
 const EXPECTED_COLON: &str = "Expected ':' before value in object property definition";
@@ -1337,11 +1163,7 @@ fn parse_json_value(lexer: &mut JsonLexer<'_>) -> Result<(), String> {
                 }
                 _ => return Err("Expected '}'".to_string()),
             },
-            JsonToken::String
-            | JsonToken::Number
-            | JsonToken::Null
-            | JsonToken::True
-            | JsonToken::False => {
+            JsonToken::String | JsonToken::Number | JsonToken::Null | JsonToken::True | JsonToken::False => {
                 lexer.next();
             }
             JsonToken::RBracket => return Err("Unexpected token ']'".to_string()),
@@ -1364,9 +1186,7 @@ fn parse_json_value(lexer: &mut JsonLexer<'_>) -> Result<(), String> {
                 Some(Open::Array) => {
                     if lexer.token == JsonToken::Comma {
                         if lexer.next() == JsonToken::RBracket {
-                            return Err(
-                                "Unexpected comma at the end of array expression".to_string()
-                            );
+                            return Err("Unexpected comma at the end of array expression".to_string());
                         }
                         break;
                     }
@@ -1416,10 +1236,9 @@ pub(crate) fn element_at(value: &Json, index: usize) -> Option<Cow<'_, Json>> {
     match value {
         Json::Array(items) => items.get(index).map(Cow::Borrowed),
         Json::Object(object) => object.get(&index.to_string()).map(Cow::Borrowed),
-        Json::String(text) => text
-            .encode_utf16()
-            .nth(index)
-            .map(|unit| Cow::Owned(Json::String(String::from_utf16_lossy(&[unit])))),
+        Json::String(text) => {
+            text.encode_utf16().nth(index).map(|unit| Cow::Owned(Json::String(String::from_utf16_lossy(&[unit]))))
+        }
         _ => None,
     }
 }
@@ -1446,9 +1265,7 @@ pub(crate) fn string_to_number(text: &str) -> f64 {
     let trimmed = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     for (prefix, radix) in [("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
         if let Some(digits) = trimmed.strip_prefix(prefix) {
-            return u64::from_str_radix(digits, radix)
-                .map(|n| n as f64)
-                .unwrap_or(f64::NAN);
+            return u64::from_str_radix(digits, radix).map(|n| n as f64).unwrap_or(f64::NAN);
         }
     }
     js::to_number(trimmed)
@@ -1483,10 +1300,7 @@ pub(crate) mod tests {
 
     /// Sets (`Some`) or removes (`None`) environment variables, returning what was there.
     pub(crate) fn swap_env(vars: &[(&str, Option<&str>)]) -> Vec<(String, Option<String>)> {
-        let before = vars
-            .iter()
-            .map(|(name, _)| (name.to_string(), std::env::var(name).ok()))
-            .collect();
+        let before = vars.iter().map(|(name, _)| (name.to_string(), std::env::var(name).ok())).collect();
         for (name, value) in vars {
             match value {
                 Some(value) => std::env::set_var(name, value),
@@ -1506,10 +1320,7 @@ pub(crate) mod tests {
     }
 
     /// Runs `body` with environment variables set or removed, then puts the old values back.
-    pub(crate) async fn with_env<T>(
-        vars: &[(&str, Option<&str>)],
-        body: impl std::future::Future<Output = T>,
-    ) -> T {
+    pub(crate) async fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl std::future::Future<Output = T>) -> T {
         let _guard = ENV.lock().await;
         let before = swap_env(vars);
         let result = body.await;
@@ -1531,30 +1342,17 @@ pub(crate) mod tests {
         with_env(&[("POLYGON_API_KEY", Some(""))], async {
             let options = LookupOptions::default();
             let price = get_close_price("AAPL", JsDate::parse("2024-01-15"), &options).await;
-            assert_eq!(
-                price,
-                Err(PolygonFailure::new(
-                    PolygonErrorKind::NoApiKey,
-                    "Polygon API key not configured"
-                ))
-            );
+            assert_eq!(price, Err(PolygonFailure::new(PolygonErrorKind::NoApiKey, "Polygon API key not configured")));
             let detail = get_ticker_detail("AAPL", &options).await;
             assert_eq!(detail.unwrap_err().error, PolygonErrorKind::NoApiKey);
             let range = get_daily_closes("AAPL", "2024-01-08", "2024-01-15", &options).await;
             assert_eq!(range.unwrap_err().error, PolygonErrorKind::NoApiKey);
-            let latest =
-                get_latest_close_price_on_or_before("AAPL", JsDate::parse("2024-01-15"), &options)
-                    .await;
+            let latest = get_latest_close_price_on_or_before("AAPL", JsDate::parse("2024-01-15"), &options).await;
             assert_eq!(latest.unwrap().unwrap_err().error.as_str(), "no_api_key");
         })
         .await;
         with_env(&[("POLYGON_API_KEY", None)], async {
-            let price = get_close_price(
-                "AAPL",
-                JsDate::parse("2024-01-15"),
-                &LookupOptions::default(),
-            )
-            .await;
+            let price = get_close_price("AAPL", JsDate::parse("2024-01-15"), &LookupOptions::default()).await;
             assert_eq!(price.unwrap_err().error, PolygonErrorKind::NoApiKey);
         })
         .await;
@@ -1562,63 +1360,35 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn sheds_with_rate_limited_rather_than_parking_on_a_saturated_gate() {
-        with_env(
-            &[
-                ("POLYGON_API_KEY", Some("test-key")),
-                ("POLYGON_RATE_LIMIT_PER_MIN", Some("1")),
-            ],
-            async {
-                POLYGON_QUEUE.reset();
-                // The minute's one slot goes to something else.
-                POLYGON_QUEUE.add(|| async {}, None).await.unwrap();
-                let waiting = LookupOptions {
-                    max_wait_ms: Some(10.0),
-                    ..Default::default()
-                };
-                let shed =
-                    get_close_price("TEST-SHED", JsDate::parse("2024-01-15"), &waiting).await;
-                assert_eq!(shed, Err(rate_limited_result("TEST-SHED")));
-                let crypto = LookupOptions {
-                    security_type: Some("cryptocurrency".into()),
-                    ..waiting.clone()
-                };
-                let shed = get_daily_closes("TEST-SHED", "2024-01-08", "2024-01-15", &crypto).await;
-                assert_eq!(shed, Err(rate_limited_result("X:TEST-SHEDUSD")));
-                assert_eq!(
-                    get_ticker_detail("TEST-SHED", &waiting).await,
-                    Err(rate_limited_result("TEST-SHED"))
-                );
-                // A shed lookup is not remembered as empty.
-                assert!(!is_recent_miss("detail:TEST-SHED"));
-                POLYGON_QUEUE.reset();
-            },
-        )
+        with_env(&[("POLYGON_API_KEY", Some("test-key")), ("POLYGON_RATE_LIMIT_PER_MIN", Some("1"))], async {
+            POLYGON_QUEUE.reset();
+            // The minute's one slot goes to something else.
+            POLYGON_QUEUE.add(|| async {}, None).await.unwrap();
+            let waiting = LookupOptions { max_wait_ms: Some(10.0), ..Default::default() };
+            let shed = get_close_price("TEST-SHED", JsDate::parse("2024-01-15"), &waiting).await;
+            assert_eq!(shed, Err(rate_limited_result("TEST-SHED")));
+            let crypto = LookupOptions { security_type: Some("cryptocurrency".into()), ..waiting.clone() };
+            let shed = get_daily_closes("TEST-SHED", "2024-01-08", "2024-01-15", &crypto).await;
+            assert_eq!(shed, Err(rate_limited_result("X:TEST-SHEDUSD")));
+            assert_eq!(get_ticker_detail("TEST-SHED", &waiting).await, Err(rate_limited_result("TEST-SHED")));
+            // A shed lookup is not remembered as empty.
+            assert!(!is_recent_miss("detail:TEST-SHED"));
+            POLYGON_QUEUE.reset();
+        })
         .await;
     }
 
     #[test]
     fn ticker_details_come_from_the_answers_results() {
-        let detail = detail_of(
-            "AAPL",
-            &json!({ "results": { "name": "Apple Inc.", "currency_name": "usd" } }),
-        )
-        .unwrap();
+        let detail = detail_of("AAPL", &json!({ "results": { "name": "Apple Inc.", "currency_name": "usd" } })).unwrap();
         assert_eq!(detail.ticker_symbol, "AAPL");
         assert_eq!(detail.name, Some(json!("Apple Inc.")));
         assert_eq!(detail.currency_name, Some(json!("usd")));
-        assert_eq!(
-            detail.to_json(),
-            json!({ "ticker_symbol": "AAPL", "name": "Apple Inc.", "currency_name": "usd" })
-        );
+        assert_eq!(detail.to_json(), json!({ "ticker_symbol": "AAPL", "name": "Apple Inc.", "currency_name": "usd" }));
         // No results is no detail; results without a field leave it out.
         assert_eq!(detail_of("INVALID", &json!({})), None);
         assert_eq!(detail_of("INVALID", &json!({ "results": null })), None);
-        assert_eq!(
-            detail_of("ODD", &json!({ "results": { "name": 5 } }))
-                .unwrap()
-                .to_json(),
-            json!({ "ticker_symbol": "ODD", "name": 5 })
-        );
+        assert_eq!(detail_of("ODD", &json!({ "results": { "name": 5 } })).unwrap().to_json(), json!({ "ticker_symbol": "ODD", "name": 5 }));
     }
 
     #[test]
@@ -1649,41 +1419,22 @@ pub(crate) mod tests {
         assert_eq!(to_polygon_ticker("BTC", Some("equity")), "BTC");
         assert_eq!(to_polygon_ticker("VOO", None), "VOO");
         // A ticker already in the crypto namespace is not prefixed twice.
-        assert_eq!(
-            to_polygon_ticker("X:ETHUSD", Some("cryptocurrency")),
-            "X:ETHUSD"
-        );
+        assert_eq!(to_polygon_ticker("X:ETHUSD", Some("cryptocurrency")), "X:ETHUSD");
         // The caches key on the resolved ticker, so a crypto lookup is never
         // satisfied by the equity entry for the same ticker string.
-        assert_ne!(
-            to_polygon_ticker("BTC", Some("cryptocurrency")),
-            to_polygon_ticker("BTC", Some("equity"))
-        );
+        assert_ne!(to_polygon_ticker("BTC", Some("cryptocurrency")), to_polygon_ticker("BTC", Some("equity")));
     }
 
     #[test]
     fn close_price_requests_one_day_of_the_resolved_ticker() {
-        let crypto = close_price_url(
-            &to_polygon_ticker("BTC", Some("cryptocurrency")),
-            "2024-01-15",
-            "test-key",
-        );
+        let crypto = close_price_url(&to_polygon_ticker("BTC", Some("cryptocurrency")), "2024-01-15", "test-key");
         assert_eq!(
             crypto,
             "https://api.polygon.io/v2/aggs/ticker/X:BTCUSD/range/1/day/2024-01-15/2024-01-15?apiKey=test-key"
         );
-        let equity = close_price_url(
-            &to_polygon_ticker("BTC", Some("equity")),
-            "2024-01-15",
-            "test-key",
-        );
+        let equity = close_price_url(&to_polygon_ticker("BTC", Some("equity")), "2024-01-15", "test-key");
         assert!(equity.contains("/v2/aggs/ticker/BTC/range/1/day/"));
-        let range = daily_closes_url(
-            &to_polygon_ticker("BTC", Some("cryptocurrency")),
-            "2024-01-08",
-            "2024-01-15",
-            "k",
-        );
+        let range = daily_closes_url(&to_polygon_ticker("BTC", Some("cryptocurrency")), "2024-01-08", "2024-01-15", "k");
         assert_eq!(range, "https://api.polygon.io/v2/aggs/ticker/X:BTCUSD/range/1/day/2024-01-08/2024-01-15?apiKey=k");
     }
 
@@ -1694,8 +1445,7 @@ pub(crate) mod tests {
             "https://api.polygon.io/v3/reference/tickers/AAPL%3FapiKey%3Dstolen?apiKey=test-key"
         );
         // The crypto namespace colon stays intact.
-        assert!(ticker_detail_url("X:BTCUSD", "test-key")
-            .contains("/v3/reference/tickers/X:BTCUSD?apiKey="));
+        assert!(ticker_detail_url("X:BTCUSD", "test-key").contains("/v3/reference/tickers/X:BTCUSD?apiKey="));
         assert_eq!(encode_ticker("BRK.B"), "BRK.B");
         assert_eq!(encode_ticker("A/B#C D"), "A%2FB%23C%20D");
     }
@@ -1706,49 +1456,23 @@ pub(crate) mod tests {
         assert_eq!(lookback_start("2024-01-15", 7).unwrap(), "2024-01-08");
         assert_eq!(lookback_start("2024-03-02", 7).unwrap(), "2024-02-24");
         assert_eq!(lookback_start("2024-01-03", 7).unwrap(), "2023-12-27");
-        assert_eq!(
-            lookback_start("not a date", 7),
-            Err(Thrown::new("Invalid Date"))
-        );
+        assert_eq!(lookback_start("not a date", 7), Err(Thrown::new("Invalid Date")));
         // A string keeps its day whatever the time zone; a time part is cut off.
-        assert_eq!(
-            DateOrString::from("2025-05-17T00:00:00Z").to_day(),
-            "2025-05-17"
-        );
-        assert_eq!(
-            DateOrString::from(JsDate::from_local_ymd(2024, 0, 13)).to_day(),
-            "2024-01-13"
-        );
+        assert_eq!(DateOrString::from("2025-05-17T00:00:00Z").to_day(), "2025-05-17");
+        assert_eq!(DateOrString::from(JsDate::from_local_ymd(2024, 0, 13)).to_day(), "2024-01-13");
     }
 
     #[test]
     fn range_results_keep_their_utc_trading_date() {
         let thursday = JsDate::from_utc(2024, 0, 11, 0, 0, 0, 0).get_time();
         let friday = JsDate::from_utc(2024, 0, 12, 0, 0, 0, 0).get_time();
-        let closes =
-            closes_of_results(&json!([{ "c": 184, "t": thursday }, { "c": 185, "t": friday }]))
-                .unwrap();
+        let closes = closes_of_results(&json!([{ "c": 184, "t": thursday }, { "c": 185, "t": friday }])).unwrap();
         // The latest entry of the range is the last one.
-        assert_eq!(
-            closes.last(),
-            Some(&Close {
-                price: 185.0,
-                trading_date: "2024-01-12".into()
-            })
-        );
-        assert_eq!(
-            closes[0],
-            Close {
-                price: 184.0,
-                trading_date: "2024-01-11".into()
-            }
-        );
+        assert_eq!(closes.last(), Some(&Close { price: 185.0, trading_date: "2024-01-12".into() }));
+        assert_eq!(closes[0], Close { price: 184.0, trading_date: "2024-01-11".into() });
         // Polygon stamps a daily bar at the session's start in New York.
         let session = JsDate::from_utc(2024, 0, 15, 5, 0, 0, 0).get_time();
-        assert_eq!(
-            closes_of_results(&json!([{ "c": 472.5, "t": session }])).unwrap()[0].trading_date,
-            "2024-01-15"
-        );
+        assert_eq!(closes_of_results(&json!([{ "c": 472.5, "t": session }])).unwrap()[0].trading_date, "2024-01-15");
         // A bar without a usable timestamp or close is carried as JavaScript would.
         let odd = closes_of_results(&json!([{ "c": "x" }])).unwrap();
         assert_eq!(odd[0].trading_date, "NaN-NaN-NaN");
@@ -1764,22 +1488,15 @@ pub(crate) mod tests {
         assert!(has_no_results(&json!({ "status": "NOT_FOUND" })));
         assert!(has_no_results(&json!([1, 2])));
         assert!(!has_no_results(&json!({ "results": [{ "c": 185.5 }] })));
-        assert_eq!(
-            first_close(&json!({ "results": [{ "c": 185.5 }] })),
-            Ok(185.5)
-        );
+        assert_eq!(first_close(&json!({ "results": [{ "c": 185.5 }] })), Ok(185.5));
         assert!(first_close(&json!({ "results": [{}] })).unwrap().is_nan());
         assert_eq!(
             first_close(&json!({ "results": [null] })),
-            Err(Thrown::new(
-                "null is not an object (evaluating 'json.results[0].c')"
-            ))
+            Err(Thrown::new("null is not an object (evaluating 'json.results[0].c')"))
         );
         assert_eq!(
             first_close(&json!({ "results": {} })),
-            Err(Thrown::new(
-                "undefined is not an object (evaluating 'json.results[0].c')"
-            ))
+            Err(Thrown::new("undefined is not an object (evaluating 'json.results[0].c')"))
         );
     }
 
@@ -1792,18 +1509,12 @@ pub(crate) mod tests {
         );
         assert_eq!(
             refusal,
-            Ok(Some(PolygonFailure::new(
-                PolygonErrorKind::PlanLimit,
-                "Your plan doesn't include this data timeframe."
-            )))
+            Ok(Some(PolygonFailure::new(PolygonErrorKind::PlanLimit, "Your plan doesn't include this data timeframe.")))
         );
         // Whatever the HTTP status, and with a message of its own when Polygon gives none.
         assert_eq!(
             upstream_refusal(403, &json!({ "status": "NOT_AUTHORIZED" }), "MSFT"),
-            Ok(Some(PolygonFailure::new(
-                PolygonErrorKind::PlanLimit,
-                "Polygon plan does not include data for MSFT"
-            )))
+            Ok(Some(PolygonFailure::new(PolygonErrorKind::PlanLimit, "Polygon plan does not include data for MSFT")))
         );
     }
 
@@ -1811,71 +1522,36 @@ pub(crate) mod tests {
     fn an_error_envelope_is_api_error_and_never_an_empty_answer() {
         // A 429 error envelope.
         assert_eq!(
-            upstream_refusal(
-                429,
-                &json!({ "status": "ERROR", "error": "exceeded maximum requests" }),
-                "AAPL"
-            ),
-            Ok(Some(PolygonFailure::new(
-                PolygonErrorKind::ApiError,
-                "exceeded maximum requests"
-            )))
+            upstream_refusal(429, &json!({ "status": "ERROR", "error": "exceeded maximum requests" }), "AAPL"),
+            Ok(Some(PolygonFailure::new(PolygonErrorKind::ApiError, "exceeded maximum requests")))
         );
         // An error envelope that arrived on a 200.
         assert_eq!(
-            upstream_refusal(
-                200,
-                &json!({ "status": "ERROR", "error": "invalid date range requested" }),
-                "AAPL"
-            ),
-            Ok(Some(PolygonFailure::new(
-                PolygonErrorKind::ApiError,
-                "invalid date range requested"
-            )))
+            upstream_refusal(200, &json!({ "status": "ERROR", "error": "invalid date range requested" }), "AAPL"),
+            Ok(Some(PolygonFailure::new(PolygonErrorKind::ApiError, "invalid date range requested")))
         );
         // A refusal with no envelope names the status.
         assert_eq!(
             upstream_refusal(429, &json!({}), "AAPL"),
-            Ok(Some(PolygonFailure::new(
-                PolygonErrorKind::ApiError,
-                "Polygon refused the lookup for AAPL (HTTP 429)"
-            )))
+            Ok(Some(PolygonFailure::new(PolygonErrorKind::ApiError, "Polygon refused the lookup for AAPL (HTTP 429)")))
         );
         assert_eq!(
-            upstream_refusal(500, &json!({ "error": 5 }), "AAPL in [a, b]")
-                .unwrap()
-                .unwrap()
-                .message,
+            upstream_refusal(500, &json!({ "error": 5 }), "AAPL in [a, b]").unwrap().unwrap().message,
             "Polygon refused the lookup for AAPL in [a, b] (HTTP 500)"
         );
     }
 
     #[test]
     fn an_empty_answer_and_a_404_are_not_refusals() {
-        assert_eq!(
-            upstream_refusal(200, &json!({ "results": [] }), "NOSUCH"),
-            Ok(None)
-        );
+        assert_eq!(upstream_refusal(200, &json!({ "results": [] }), "NOSUCH"), Ok(None));
         assert_eq!(upstream_refusal(200, &json!({}), "NOSUCH"), Ok(None));
         // A 404 is Polygon saying it does not carry the symbol.
-        assert_eq!(
-            upstream_refusal(404, &json!({ "status": "NOT_FOUND" }), "NOSUCH"),
-            Ok(None)
-        );
-        assert_eq!(
-            upstream_refusal(404, &json!({ "status": "ERROR" }), "NOSUCH")
-                .unwrap()
-                .unwrap()
-                .error
-                .as_str(),
-            "api_error"
-        );
+        assert_eq!(upstream_refusal(404, &json!({ "status": "NOT_FOUND" }), "NOSUCH"), Ok(None));
+        assert_eq!(upstream_refusal(404, &json!({ "status": "ERROR" }), "NOSUCH").unwrap().unwrap().error.as_str(), "api_error");
         // A body that is JSON `null` has no status to read.
         assert_eq!(
             upstream_refusal(200, &Json::Null, "NOSUCH"),
-            Err(Thrown::new(
-                "null is not an object (evaluating 'json.status')"
-            ))
+            Err(Thrown::new("null is not an object (evaluating 'json.status')"))
         );
     }
 
@@ -1889,10 +1565,7 @@ pub(crate) mod tests {
         assert!(!is_recent_miss("price:TEST-MEMO-OTHER:2024-01-15"));
         assert!(!is_recent_miss("detail:TEST-MEMO"));
         // An entry past its TTL is dropped on read.
-        MISS_CACHE
-            .lock()
-            .unwrap()
-            .insert(key.to_string(), JsDate::now_ms() - MISS_CACHE_TTL_MS);
+        MISS_CACHE.lock().unwrap().insert(key.to_string(), JsDate::now_ms() - MISS_CACHE_TTL_MS);
         assert!(!is_recent_miss(key));
         assert!(!MISS_CACHE.lock().unwrap().contains_key(key));
     }
@@ -1901,14 +1574,8 @@ pub(crate) mod tests {
     fn a_shed_lookup_names_the_ticker() {
         let shed = rate_limited_result("MSFT");
         assert_eq!(shed.error.as_str(), "rate_limited");
-        assert_eq!(
-            shed.message,
-            "Market data is busy right now; retry the lookup for MSFT in a moment."
-        );
-        assert_eq!(
-            Caught::from(QueueWaitTimeoutError { waited_ms: 10.0 }),
-            Caught::QueueWait
-        );
+        assert_eq!(shed.message, "Market data is busy right now; retry the lookup for MSFT in a moment.");
+        assert_eq!(Caught::from(QueueWaitTimeoutError { waited_ms: 10.0 }), Caught::QueueWait);
     }
 
     #[test]
@@ -1921,118 +1588,61 @@ pub(crate) mod tests {
             causes: causes.iter().map(|cause| cause.to_string()).collect(),
         };
         let reset = "ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()";
-        let refused = failure(
-            true,
-            false,
-            &[
-                "client error (Connect)",
-                "tcp connect error",
-                "Connection refused (os error 111)",
-            ],
-        );
+        let refused = failure(true, false, &["client error (Connect)", "tcp connect error", "Connection refused (os error 111)"]);
         assert_eq!(
             describe_fetch_failure(&refused),
             "ECONNREFUSED: Unable to connect. Is the computer able to access the url?"
         );
         // A proxy that drops the tunnel, a peer that hangs up during the handshake, a reset mid-flight.
         assert_eq!(
-            describe_fetch_failure(&failure(
-                false,
-                false,
-                &[
-                    "client error (Connect)",
-                    "tunnel error: unexpected end of file"
-                ]
-            )),
+            describe_fetch_failure(&failure(false, false, &["client error (Connect)", "tunnel error: unexpected end of file"])),
             reset
         );
-        assert_eq!(
-            describe_fetch_failure(&failure(
-                false,
-                false,
-                &["client error (Connect)", "tls handshake eof"]
-            )),
-            reset
-        );
-        assert_eq!(
-            describe_fetch_failure(&failure(false, true, &["connection reset by peer"])),
-            reset
-        );
+        assert_eq!(describe_fetch_failure(&failure(false, false, &["client error (Connect)", "tls handshake eof"])), reset);
+        assert_eq!(describe_fetch_failure(&failure(false, true, &["connection reset by peer"])), reset);
         let unresolved = failure(
             false,
             false,
-            &[
-                "client error (Connect)",
-                "dns error",
-                "failed to lookup address information: Name or service not known",
-            ],
+            &["client error (Connect)", "dns error", "failed to lookup address information: Name or service not known"],
         );
+        assert_eq!(describe_fetch_failure(&unresolved), "getaddrinfo ENOTFOUND api.polygon.io");
         assert_eq!(
-            describe_fetch_failure(&unresolved),
-            "getaddrinfo ENOTFOUND api.polygon.io"
-        );
-        assert_eq!(
-            describe_fetch_failure(&failure(
-                false,
-                false,
-                &[
-                    "client error (Connect)",
-                    "invalid peer certificate: UnknownIssuer"
-                ]
-            )),
+            describe_fetch_failure(&failure(false, false, &["client error (Connect)", "invalid peer certificate: UnknownIssuer"])),
             "unable to verify the first certificate"
         );
         assert_eq!(
             describe_fetch_failure(&failure(
                 false,
                 false,
-                &[
-                    "client error (Connect)",
-                    "received corrupt message of type InvalidContentType"
-                ]
+                &["client error (Connect)", "received corrupt message of type InvalidContentType"]
             )),
             "EPROTO: The TLS handshake failed. Does the server speak TLS on this port?"
         );
         // Anything else keeps the innermost cause's words, never the request line with its URL.
         assert_eq!(
-            describe_fetch_failure(&failure(
-                false,
-                false,
-                &["client error (Connect)", "tunnel error: unsuccessful"]
-            )),
+            describe_fetch_failure(&failure(false, false, &["client error (Connect)", "tunnel error: unsuccessful"])),
             "tunnel error: unsuccessful"
         );
     }
 
     #[test]
     fn bodies_parse_the_way_response_json_reads_them() {
-        assert_eq!(
-            parse_json_body(200, br#"{"results":[{"c":1.5}]}"#),
-            Ok(json!({ "results": [{ "c": 1.5 }] }))
-        );
+        assert_eq!(parse_json_body(200, br#"{"results":[{"c":1.5}]}"#), Ok(json!({ "results": [{ "c": 1.5 }] })));
         // An empty body is `null`, except where the status never carries one.
         assert_eq!(parse_json_body(200, b""), Ok(Json::Null));
         assert_eq!(parse_json_body(503, b""), Ok(Json::Null));
-        assert_eq!(
-            parse_json_body(204, b""),
-            Err(Thrown::new("Unexpected end of JSON input"))
-        );
+        assert_eq!(parse_json_body(204, b""), Err(Thrown::new("Unexpected end of JSON input")));
         // A byte-order mark is dropped; bytes that are not UTF-8 are replaced.
         assert_eq!(parse_json_body(200, b"\xef\xbb\xbf{}"), Ok(json!({})));
         assert_eq!(
             parse_json_body(200, b"\xff\xfeA"),
-            Err(Thrown::new(
-                "JSON Parse error: Unrecognized token '\u{fffd}'"
-            ))
+            Err(Thrown::new("JSON Parse error: Unrecognized token '\u{fffd}'"))
         );
         assert_eq!(
             parse_json_body(502, b"<html><body>502</body></html>"),
             Err(Thrown::new("JSON Parse error: Unrecognized token '<'"))
         );
-        assert_eq!(
-            parse_json_body(200, b" "),
-            Err(Thrown::new("JSON Parse error: Unexpected EOF"))
-        );
+        assert_eq!(parse_json_body(200, b" "), Err(Thrown::new("JSON Parse error: Unexpected EOF")));
     }
 
     #[test]
@@ -2050,15 +1660,9 @@ pub(crate) mod tests {
             ("nul", "Unexpected identifier \"nul\""),
             ("{'a':1}", "Single quotes (') are not allowed in JSON"),
             ("\"abc", "Unterminated string"),
-            (
-                "{\"a\" 1}",
-                "Expected ':' before value in object property definition",
-            ),
+            ("{\"a\" 1}", "Expected ':' before value in object property definition"),
             ("{\"a\":1,}", "Property name must be a string literal"),
-            (
-                "{\"a\":1,\"b\" 2}",
-                "Expected ':' before value in object property definition",
-            ),
+            ("{\"a\":1,\"b\" 2}", "Expected ':' before value in object property definition"),
             ("[1,]", "Unexpected comma at the end of array expression"),
             ("[1,,2]", "Unexpected token ','"),
             ("01", "Unable to parse JSON string"),
@@ -2101,10 +1705,7 @@ pub(crate) mod tests {
             ("[", "Unexpected EOF"),
             ("[[", "Unexpected EOF"),
             ("{\"", "Unterminated string"),
-            (
-                "{\"a\"",
-                "Expected ':' before value in object property definition",
-            ),
+            ("{\"a\"", "Expected ':' before value in object property definition"),
             ("{\"a\":1", "Expected '}'"),
             ("[}", "Unexpected token '}'"),
             ("{\"a\":[}", "Unexpected token '}'"),
@@ -2115,21 +1716,14 @@ pub(crate) mod tests {
             ("Infinity", "Unexpected identifier \"Infinity\""),
         ];
         for (text, reason) in cases {
-            assert_eq!(
-                json_parse_error(text),
-                format!("JSON Parse error: {reason}"),
-                "for {text:?}"
-            );
+            assert_eq!(json_parse_error(text), format!("JSON Parse error: {reason}"), "for {text:?}");
         }
     }
 
     #[test]
     fn upstream_json_reads_like_property_access() {
         let value = json!({ "a": { "b": [1, "xy"] }, "0": "zero" });
-        assert_eq!(
-            optional_member(member(&value, "a"), "b"),
-            Some(&json!([1, "xy"]))
-        );
+        assert_eq!(optional_member(member(&value, "a"), "b"), Some(&json!([1, "xy"])));
         assert_eq!(member(&json!([1]), "length"), None);
         assert_eq!(element_at(&json!([1, 2]), 1).as_deref(), Some(&json!(2)));
         assert_eq!(element_at(&json!("xy"), 1).as_deref(), Some(&json!("y")));
@@ -2141,9 +1735,6 @@ pub(crate) mod tests {
         assert_eq!(to_number(Some(&json!([]))), 0.0);
         assert!(to_number(Some(&json!("-"))).is_nan());
         assert!(to_number(None).is_nan());
-        assert_eq!(
-            compare_strings("2026-03-04", "2026-03-10"),
-            std::cmp::Ordering::Less
-        );
+        assert_eq!(compare_strings("2026-03-04", "2026-03-10"), std::cmp::Ordering::Less);
     }
 }

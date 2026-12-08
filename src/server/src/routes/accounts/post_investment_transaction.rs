@@ -6,8 +6,8 @@ use crate::server::logger;
 use crate::server::postgres::repositories::investment_transactions::update_investment_transactions;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
-    require_body_object, require_string_field, validate_fields, validation_error, FieldSpec,
-    FieldType, DECIMAL_15_2_MAX, DECIMAL_15_6_MAX,
+    require_body_object, require_string_field, validate_fields, validation_error, FieldSpec, FieldType, DECIMAL_15_2_MAX,
+    DECIMAL_15_6_MAX,
 };
 
 /// Typed fields `investment_transaction::from_json` copies into a row
@@ -58,9 +58,5 @@ async fn post_investment_transaction(ctx: &mut Ctx) -> HandlerResult {
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!(
-        "POST",
-        "/investment-transaction",
-        post_investment_transaction
-    )]
+    vec![crate::route!("POST", "/investment-transaction", post_investment_transaction)]
 }

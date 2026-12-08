@@ -5,9 +5,7 @@ use serde_json::json;
 use crate::common::date::get_date_string;
 use crate::common::utils::get_random_id;
 use crate::js::{self, JsDate, Json, Obj};
-use crate::server::postgres::repositories::securities::{
-    search_securities, upsert_securities, SearchSecuritiesOptions,
-};
+use crate::server::postgres::repositories::securities::{search_securities, upsert_securities, SearchSecuritiesOptions};
 
 /// Single canonical ticker for the auto-inferred USD cash holding. Plaid
 /// itself uses tickers like `CUR:USD` for cash-equivalent securities; a
@@ -22,11 +20,8 @@ const INVESTMENT: &str = "investment";
 /// user shares the same row, which is fine because the cash position itself
 /// lives on the per-user holding, not the security.
 pub async fn ensure_usd_cash_security() -> anyhow::Result<Obj> {
-    let existing = search_securities(SearchSecuritiesOptions {
-        ticker_symbol: Some(USD_CASH_TICKER.to_string()),
-        ..Default::default()
-    })
-    .await?;
+    let existing =
+        search_securities(SearchSecuritiesOptions { ticker_symbol: Some(USD_CASH_TICKER.to_string()), ..Default::default() }).await?;
     if let Some(Json::Object(security)) = existing.into_iter().next() {
         return Ok(security);
     }
@@ -85,9 +80,7 @@ fn is_cash_like_security(sec: Option<&Obj>) -> bool {
         return true;
     }
     // Plaid's `CUR:USD` / `CUR:EUR` style tickers for currency.
-    sec.get("ticker_symbol")
-        .and_then(Json::as_str)
-        .is_some_and(|ticker| ticker.starts_with("CUR:"))
+    sec.get("ticker_symbol").and_then(Json::as_str).is_some_and(|ticker| ticker.starts_with("CUR:"))
 }
 
 /// Holding-shaped cash detector, mirroring the client's `isCash` heuristic:
@@ -104,8 +97,7 @@ fn is_holding_cash_like(h: &Obj, sec: Option<&Obj>) -> bool {
         return true;
     }
     let cost_basis = h.get("cost_basis");
-    number_is(h.get("institution_price"), 1.0)
-        && (matches!(cost_basis, Some(Json::Null)) || number_is(cost_basis, 0.0))
+    number_is(h.get("institution_price"), 1.0) && (matches!(cost_basis, Some(Json::Null)) || number_is(cost_basis, 0.0))
 }
 
 /// `value === n` for a number `n`.
@@ -153,18 +145,8 @@ const CASH_INFERENCE_MIN: f64 = 0.01;
 /// Forward-only: historical cash positions are not inferred. The inferred row
 /// gets a fresh snapshot dated now, and future syncs either update it or
 /// supersede it (once the provider starts reporting cash as a real holding).
-pub async fn infer_cash_holdings(
-    accounts: &[Obj],
-    incoming_holdings: &[Obj],
-    securities: &[Obj],
-) -> anyhow::Result<Vec<Obj>> {
-    infer_cash_holdings_with(
-        accounts,
-        incoming_holdings,
-        securities,
-        ensure_usd_cash_security,
-    )
-    .await
+pub async fn infer_cash_holdings(accounts: &[Obj], incoming_holdings: &[Obj], securities: &[Obj]) -> anyhow::Result<Vec<Obj>> {
+    infer_cash_holdings_with(accounts, incoming_holdings, securities, ensure_usd_cash_security).await
 }
 
 /// `infer_cash_holdings`, resolving the cash security with `resolve_cash_security`.
@@ -179,12 +161,7 @@ where
     Fut: std::future::Future<Output = anyhow::Result<Obj>>,
 {
     // `new Map(securities.map((s) => [s.security_id, s])).get(id)`: the last one with that id.
-    let security_by_id = |id: Option<&Json>| {
-        securities
-            .iter()
-            .rev()
-            .find(|s| strictly_equal(s.get("security_id"), id))
-    };
+    let security_by_id = |id: Option<&Json>| securities.iter().rev().find(|s| strictly_equal(s.get("security_id"), id));
     let mut result: Vec<Obj> = Vec::new();
     let mut cash_security: Option<Obj> = None;
 
@@ -193,29 +170,22 @@ where
             continue;
         }
 
-        let account_holdings: Vec<&Obj> = incoming_holdings
-            .iter()
-            .filter(|h| strictly_equal(h.get("account_id"), account.get("account_id")))
-            .collect();
+        let account_holdings: Vec<&Obj> =
+            incoming_holdings.iter().filter(|h| strictly_equal(h.get("account_id"), account.get("account_id"))).collect();
 
-        let has_cash = account_holdings
-            .iter()
-            .any(|h| is_holding_cash_like(h, security_by_id(h.get("security_id"))));
+        let has_cash = account_holdings.iter().any(|h| is_holding_cash_like(h, security_by_id(h.get("security_id"))));
         if has_cash {
             continue;
         }
 
-        let non_cash_total =
-            account_holdings
-                .iter()
-                .fold(0.0, |s, h| match h.get("institution_value") {
-                    Some(value) if !value.is_null() => s + value.as_f64().unwrap_or(f64::NAN),
-                    _ => {
-                        let qty = number_or(h.get("quantity"), 0.0);
-                        let price = number_or(h.get("institution_price"), 0.0);
-                        s + price * qty
-                    }
-                });
+        let non_cash_total = account_holdings.iter().fold(0.0, |s, h| match h.get("institution_value") {
+            Some(value) if !value.is_null() => s + value.as_f64().unwrap_or(f64::NAN),
+            _ => {
+                let qty = number_or(h.get("quantity"), 0.0);
+                let price = number_or(h.get("institution_price"), 0.0);
+                s + price * qty
+            }
+        });
         let balances = account.get("balances");
         let balance_current = number_or(prop(balances, "current"), 0.0);
         let inferred_cash = math_max(0.0, balance_current - non_cash_total);
@@ -227,11 +197,7 @@ where
         if cash_security.is_none() {
             cash_security = Some(resolve_cash_security().await?);
         }
-        let cash_security_id = cash_security
-            .as_ref()
-            .and_then(|s| s.get("security_id"))
-            .cloned()
-            .unwrap_or(Json::Null);
+        let cash_security_id = cash_security.as_ref().and_then(|s| s.get("security_id")).cloned().unwrap_or(Json::Null);
         let account_id = account.get("account_id");
 
         let mut holding = Obj::new();
@@ -239,9 +205,7 @@ where
             "holding_id".into(),
             json!(format!(
                 "{}-{}",
-                account_id
-                    .map(js::to_js_string)
-                    .unwrap_or_else(|| "undefined".to_string()),
+                account_id.map(js::to_js_string).unwrap_or_else(|| "undefined".to_string()),
                 js::to_js_string(&cash_security_id)
             )),
         );
@@ -351,15 +315,8 @@ mod tests {
 
     #[tokio::test]
     async fn synthesises_a_usd_cash_holding_when_the_balance_exceeds_the_non_cash_holdings() {
-        let accounts = [account(
-            json!({ "balances": { "current": 1500, "iso_currency_code": "USD" } }),
-        )];
-        let (result, calls) = infer(
-            &accounts,
-            &[holding(json!({ "institution_value": 1000 }))],
-            &[security(json!({}))],
-        )
-        .await;
+        let accounts = [account(json!({ "balances": { "current": 1500, "iso_currency_code": "USD" } }))];
+        let (result, calls) = infer(&accounts, &[holding(json!({ "institution_value": 1000 }))], &[security(json!({}))]).await;
         assert_eq!(calls, 1);
         assert_eq!(result.len(), 1);
         let as_of = result[0]["institution_price_as_of"].clone();
@@ -383,53 +340,35 @@ mod tests {
 
     #[tokio::test]
     async fn skips_when_a_cash_type_holding_already_exists_for_the_account() {
-        let accounts = [account(
-            json!({ "balances": { "current": 1500, "iso_currency_code": "USD" } }),
-        )];
+        let accounts = [account(json!({ "balances": { "current": 1500, "iso_currency_code": "USD" } }))];
         let holdings = [
             holding(json!({ "institution_value": 1000 })),
-            holding(
-                json!({ "holding_id": "h-2", "security_id": "sec-cash-1", "institution_value": 200 }),
-            ),
+            holding(json!({ "holding_id": "h-2", "security_id": "sec-cash-1", "institution_value": 200 })),
         ];
-        let securities = [
-            security(json!({})),
-            security(
-                json!({ "security_id": "sec-cash-1", "ticker_symbol": "QACDS", "type": "cash" }),
-            ),
-        ];
+        let securities = [security(json!({})), security(json!({ "security_id": "sec-cash-1", "ticker_symbol": "QACDS", "type": "cash" }))];
         assert_eq!(infer(&accounts, &holdings, &securities).await, (vec![], 0));
     }
 
     #[tokio::test]
     async fn skips_when_a_holdings_ticker_matches_plaids_cur_pattern() {
         let accounts = [account(json!({ "balances": { "current": 1500 } }))];
-        let holdings = [holding(
-            json!({ "holding_id": "h-2", "security_id": "sec-cur-usd", "institution_value": 200 }),
-        )];
-        let securities = [security(
-            json!({ "security_id": "sec-cur-usd", "ticker_symbol": "CUR:USD", "type": null }),
-        )];
+        let holdings = [holding(json!({ "holding_id": "h-2", "security_id": "sec-cur-usd", "institution_value": 200 }))];
+        let securities = [security(json!({ "security_id": "sec-cur-usd", "ticker_symbol": "CUR:USD", "type": null }))];
         assert_eq!(infer(&accounts, &holdings, &securities).await, (vec![], 0));
     }
 
     #[tokio::test]
     async fn skips_when_is_cash_equivalent_is_true_on_the_security() {
         let accounts = [account(json!({ "balances": { "current": 1500 } }))];
-        let holdings = [holding(
-            json!({ "holding_id": "h-2", "security_id": "sec-money", "institution_value": 200 }),
-        )];
-        let securities = [security(
-            json!({ "security_id": "sec-money", "ticker_symbol": "VMFXX", "type": null, "is_cash_equivalent": true }),
-        )];
+        let holdings = [holding(json!({ "holding_id": "h-2", "security_id": "sec-money", "institution_value": 200 }))];
+        let securities =
+            [security(json!({ "security_id": "sec-money", "ticker_symbol": "VMFXX", "type": null, "is_cash_equivalent": true }))];
         assert_eq!(infer(&accounts, &holdings, &securities).await, (vec![], 0));
     }
 
     #[tokio::test]
     async fn skips_when_a_holding_has_institution_price_1_and_a_zero_cost_basis() {
-        let accounts = [account(
-            json!({ "balances": { "current": 1500, "iso_currency_code": "USD" } }),
-        )];
+        let accounts = [account(json!({ "balances": { "current": 1500, "iso_currency_code": "USD" } }))];
         let holdings = [
             holding(json!({ "institution_value": 1000 })),
             holding(json!({
@@ -443,9 +382,7 @@ mod tests {
         ];
         let securities = [
             security(json!({})),
-            security(
-                json!({ "security_id": "sec-vmfxx", "ticker_symbol": "VMFXX", "type": "etf", "is_cash_equivalent": null }),
-            ),
+            security(json!({ "security_id": "sec-vmfxx", "ticker_symbol": "VMFXX", "type": "etf", "is_cash_equivalent": null })),
         ];
         assert_eq!(infer(&accounts, &holdings, &securities).await, (vec![], 0));
     }
@@ -461,9 +398,7 @@ mod tests {
             "institution_value": 200,
             "cost_basis": null,
         }))];
-        let securities = [security(
-            json!({ "security_id": "sec-sweep", "ticker_symbol": "QACDS", "type": "etf" }),
-        )];
+        let securities = [security(json!({ "security_id": "sec-sweep", "ticker_symbol": "QACDS", "type": "etf" }))];
         assert_eq!(infer(&accounts, &holdings, &securities).await, (vec![], 0));
     }
 
@@ -471,9 +406,7 @@ mod tests {
     async fn an_absent_cost_basis_is_not_a_cash_sign() {
         // `cost_basis === null` is strict: a holding without the field is not cash-like.
         let accounts = [account(json!({ "balances": { "current": 1500 } }))];
-        let mut sweep = holding(
-            json!({ "security_id": "sec-sweep", "institution_price": 1, "institution_value": 200 }),
-        );
+        let mut sweep = holding(json!({ "security_id": "sec-sweep", "institution_price": 1, "institution_value": 200 }));
         sweep.shift_remove("cost_basis");
         let (result, calls) = infer(&accounts, &[sweep], &[]).await;
         assert_eq!((result.len(), calls), (1, 1));
@@ -482,58 +415,36 @@ mod tests {
 
     #[tokio::test]
     async fn skips_non_investment_accounts_entirely() {
-        assert_eq!(
-            infer(&[account(json!({ "type": "depository" }))], &[], &[]).await,
-            (vec![], 0)
-        );
+        assert_eq!(infer(&[account(json!({ "type": "depository" }))], &[], &[]).await, (vec![], 0));
     }
 
     #[tokio::test]
     async fn skips_when_the_inferred_amount_is_below_the_noise_threshold() {
         let accounts = [account(json!({ "balances": { "current": 1000 } }))];
         let holdings = [holding(json!({ "institution_value": 999.995 }))];
-        assert_eq!(
-            infer(&accounts, &holdings, &[security(json!({}))]).await,
-            (vec![], 0)
-        );
+        assert_eq!(infer(&accounts, &holdings, &[security(json!({}))]).await, (vec![], 0));
     }
 
     #[tokio::test]
     async fn skips_when_the_balance_is_fully_reconciled_by_holdings() {
         let accounts = [account(json!({ "balances": { "current": 1000 } }))];
         let holdings = [holding(json!({ "institution_value": 1000 }))];
-        assert_eq!(
-            infer(&accounts, &holdings, &[security(json!({}))]).await,
-            (vec![], 0)
-        );
+        assert_eq!(infer(&accounts, &holdings, &[security(json!({}))]).await, (vec![], 0));
     }
 
     #[tokio::test]
     async fn handles_a_mix_of_accounts_some_get_cash_some_dont() {
         let accounts = [
-            account(
-                json!({ "account_id": "acc-a", "balances": { "current": 2000, "iso_currency_code": "USD" } }),
-            ),
-            account(
-                json!({ "account_id": "acc-b", "balances": { "current": 500, "iso_currency_code": "USD" } }),
-            ),
-            account(
-                json!({ "account_id": "acc-c", "balances": { "current": 1000, "iso_currency_code": "USD" } }),
-            ),
+            account(json!({ "account_id": "acc-a", "balances": { "current": 2000, "iso_currency_code": "USD" } })),
+            account(json!({ "account_id": "acc-b", "balances": { "current": 500, "iso_currency_code": "USD" } })),
+            account(json!({ "account_id": "acc-c", "balances": { "current": 1000, "iso_currency_code": "USD" } })),
         ];
         let holdings = [
             holding(json!({ "account_id": "acc-a", "institution_value": 1500 })),
-            holding(
-                json!({ "account_id": "acc-b", "holding_id": "h-cash", "security_id": "sec-cash", "institution_value": 500 }),
-            ),
+            holding(json!({ "account_id": "acc-b", "holding_id": "h-cash", "security_id": "sec-cash", "institution_value": 500 })),
             holding(json!({ "account_id": "acc-c", "institution_value": 1000 })),
         ];
-        let securities = [
-            security(json!({})),
-            security(
-                json!({ "security_id": "sec-cash", "ticker_symbol": "QACDS", "type": "cash" }),
-            ),
-        ];
+        let securities = [security(json!({})), security(json!({ "security_id": "sec-cash", "ticker_symbol": "QACDS", "type": "cash" }))];
         let (result, _) = infer(&accounts, &holdings, &securities).await;
         assert_eq!(result.len(), 1);
         assert_eq!(result[0]["account_id"], json!("acc-a"));
@@ -560,12 +471,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_holding_without_a_value_counts_at_quantity_times_price() {
-        let accounts = [account(
-            json!({ "balances": { "current": 1000, "iso_currency_code": "EUR" } }),
-        )];
-        let holdings = [holding(
-            json!({ "institution_value": null, "quantity": 3, "institution_price": 100 }),
-        )];
+        let accounts = [account(json!({ "balances": { "current": 1000, "iso_currency_code": "EUR" } }))];
+        let holdings = [holding(json!({ "institution_value": null, "quantity": 3, "institution_price": 100 }))];
         let (result, _) = infer(&accounts, &holdings, &[]).await;
         assert_eq!(result[0]["quantity"], json!(700));
         assert_eq!(result[0]["iso_currency_code"], json!("EUR"));

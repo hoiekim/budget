@@ -103,10 +103,7 @@ mod tests {
 
         row.shift_remove("rejected_at");
         let error = TABLE.validate(row).unwrap_err().to_string();
-        assert_eq!(
-            error,
-            "RejectedCategoryModel validation failed:\nrejected_at: undefined (undefined)"
-        );
+        assert_eq!(error, "RejectedCategoryModel validation failed:\nrejected_at: undefined (undefined)");
     }
 
     // The built-in single-PK helpers must fail for this table: composite
@@ -119,9 +116,7 @@ mod tests {
     }
 
     fn assert_guarded<T>(result: anyhow::Result<T>, method: &str) {
-        let Err(error) = result else {
-            panic!("Table.{method}() went through")
-        };
+        let Err(error) = result else { panic!("Table.{method}() went through") };
         assert_eq!(
             error.to_string(),
             format!(
@@ -148,40 +143,22 @@ mod tests {
     #[tokio::test]
     async fn update_fails() {
         let update = obj(json!({ "rejected_at": "now" }));
-        assert_guarded(
-            TABLE
-                .update(&json!("tx-1"), &update, UpdateArgs::default())
-                .await,
-            "update",
-        );
+        assert_guarded(TABLE.update(&json!("tx-1"), &update, UpdateArgs::default()).await, "update");
     }
 
     #[tokio::test]
     async fn query_by_ids_fails() {
-        assert_guarded(
-            TABLE.query_by_ids(&[json!("tx-1")], &[]).await,
-            "queryByIds",
-        );
+        assert_guarded(TABLE.query_by_ids(&[json!("tx-1")], &[]).await, "queryByIds");
     }
 
     #[tokio::test]
     async fn hard_delete_by_column_fails() {
-        assert_guarded(
-            TABLE
-                .hard_delete_by_column("transaction_id", &json!("tx-1"))
-                .await,
-            "hardDeleteByColumn",
-        );
+        assert_guarded(TABLE.hard_delete_by_column("transaction_id", &json!("tx-1")).await, "hardDeleteByColumn");
     }
 
     #[tokio::test]
     async fn delete_by_condition_fails_also_unsafe_on_a_composite_key() {
-        assert_guarded(
-            TABLE
-                .delete_by_condition("rejected_at", "<", &json!("2025-01-01"))
-                .await,
-            "deleteByCondition",
-        );
+        assert_guarded(TABLE.delete_by_condition("rejected_at", "<", &json!("2025-01-01")).await, "deleteByCondition");
     }
 
     #[test]
@@ -222,10 +199,7 @@ mod tests {
     fn schema_is_minimal_only_the_four_columns_we_need() {
         let mut columns = columns();
         columns.sort();
-        assert_eq!(
-            columns,
-            ["category_id", "rejected_at", "transaction_id", "user_id"]
-        );
+        assert_eq!(columns, ["category_id", "rejected_at", "transaction_id", "user_id"]);
     }
 
     #[test]

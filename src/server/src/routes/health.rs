@@ -16,12 +16,7 @@ async fn get_health(ctx: &mut Ctx) -> HandlerResult {
         "checks": { "database": if healthy { "ok" } else { "unhealthy" } },
         "timestamp": JsDate::now_ms() as i64,
     });
-    Ok(ApiResponse {
-        status: if healthy { "success" } else { "error" },
-        body: Some(body),
-        message: None,
-    }
-    .into())
+    Ok(ApiResponse { status: if healthy { "success" } else { "error" }, body: Some(body), message: None }.into())
 }
 
 pub fn routes() -> Vec<Route> {

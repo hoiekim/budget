@@ -30,9 +30,8 @@ use crate::server::postgres::database::{
 };
 use crate::server::postgres::models::base::{str_of, value_of};
 use crate::server::postgres::models::common::{
-    CADENCE, IS_DELETED, IS_INCOME, LABEL_BUDGET_ID, LABEL_CATEGORY_CONFIDENCE, LABEL_CATEGORY_ID,
-    MERCHANT_KEY, MERCHANT_NAME, RECURRING_ID, SPLITS, SPLITS_SINCE, STATUS, TRANSACTION_ID,
-    TRANSACTION_IDS, UPDATED, USER_ID,
+    CADENCE, IS_DELETED, IS_INCOME, LABEL_BUDGET_ID, LABEL_CATEGORY_CONFIDENCE, LABEL_CATEGORY_ID, MERCHANT_KEY,
+    MERCHANT_NAME, RECURRING_ID, SPLITS, SPLITS_SINCE, STATUS, TRANSACTION_ID, TRANSACTION_IDS, UPDATED, USER_ID,
 };
 use crate::server::postgres::models::{
     recurring, split_transaction, transaction, MaskedUser, Row, Table, UpdateArgs,
@@ -79,17 +78,13 @@ impl RecurringResult {
     /// The `{ ok, … }` object it stands for.
     pub fn to_json(&self) -> Json {
         match self {
-            RecurringResult::Ok { recurring_id } => {
-                json!({ "ok": true, "recurring_id": recurring_id })
-            }
+            RecurringResult::Ok { recurring_id } => json!({ "ok": true, "recurring_id": recurring_id }),
             RecurringResult::Failed { error } => json!({ "ok": false, "error": error }),
         }
     }
 
     fn failed(error: &str) -> Self {
-        RecurringResult::Failed {
-            error: error.to_string(),
-        }
+        RecurringResult::Failed { error: error.to_string() }
     }
 }
 
@@ -111,14 +106,11 @@ impl RecurringConfirmResult {
     }
 
     fn not_found() -> Self {
-        RecurringConfirmResult::Failed {
-            error: "Recurring not found.".to_string(),
-        }
+        RecurringConfirmResult::Failed { error: "Recurring not found.".to_string() }
     }
 }
 
-const TRANSACTIONS_GONE: &str =
-    "One or more transactions no longer exist (deleted or never belonged to this user).";
+const TRANSACTIONS_GONE: &str = "One or more transactions no longer exist (deleted or never belonged to this user).";
 const IN_ANOTHER_RECURRING: &str =
     "One of these transactions is already in another recurring. Remove it from the existing recurring first.";
 
@@ -132,12 +124,7 @@ fn is_visible(recurring: &Row) -> bool {
 
 /// `recurring.transaction_ids`.
 fn transaction_ids_of(recurring: &Row) -> impl Iterator<Item = &str> {
-    recurring
-        .get(TRANSACTION_IDS)
-        .and_then(|ids| ids.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|id| id.as_str())
+    recurring.get(TRANSACTION_IDS).and_then(|ids| ids.as_array()).into_iter().flatten().filter_map(|id| id.as_str())
 }
 
 fn to_recurring(recurring: &Row, transactions: Vec<Json>) -> Recurring {
@@ -145,14 +132,7 @@ fn to_recurring(recurring: &Row, transactions: Vec<Json>) -> Recurring {
     label.insert("budget_id".into(), value_of(recurring, LABEL_BUDGET_ID));
     label.insert("category_id".into(), value_of(recurring, LABEL_CATEGORY_ID));
     let mut out = Obj::new();
-    for column in [
-        RECURRING_ID,
-        MERCHANT_KEY,
-        MERCHANT_NAME,
-        CADENCE,
-        IS_INCOME,
-        STATUS,
-    ] {
+    for column in [RECURRING_ID, MERCHANT_KEY, MERCHANT_NAME, CADENCE, IS_INCOME, STATUS] {
         out.insert(column.into(), value_of(recurring, column));
     }
     out.insert("transactions".into(), Json::Array(transactions));
@@ -179,10 +159,7 @@ fn resolve_recurrings(
 ) -> Vec<Recurring> {
     let mut active: Vec<Recurring> = Vec::new();
     for recurring in visible_recurrings {
-        let transactions: Vec<Json> = transaction_ids_of(recurring)
-            .filter_map(|id| txn_by_id.get(id))
-            .cloned()
-            .collect();
+        let transactions: Vec<Json> = transaction_ids_of(recurring).filter_map(|id| txn_by_id.get(id)).cloned().collect();
         if transactions.is_empty() {
             if include_deleted {
                 evictions.push(to_eviction(recurring));
@@ -200,18 +177,11 @@ fn resolve_recurrings(
 /// transaction JSONs so the response shape stays denormalized (one entry per
 /// recurring, members inline): the same contract `get_transfer_pairs` keeps
 /// for pairs.
-pub async fn get_recurrings(
-    user: &MaskedUser,
-    options: GetRecurringsOptions,
-) -> anyhow::Result<Vec<Recurring>> {
+pub async fn get_recurrings(user: &MaskedUser, options: GetRecurringsOptions) -> anyhow::Result<Vec<Recurring>> {
     get_recurrings_on(pool(), user, options).await
 }
 
-async fn get_recurrings_on(
-    executor: &dyn Executor,
-    user: &MaskedUser,
-    options: GetRecurringsOptions,
-) -> anyhow::Result<Vec<Recurring>> {
+async fn get_recurrings_on(executor: &dyn Executor, user: &MaskedUser, options: GetRecurringsOptions) -> anyhow::Result<Vec<Recurring>> {
     let all_recurrings = recurring::TABLE
         .query(
             filters! { USER_ID => shared_with(user) },
@@ -220,21 +190,12 @@ async fn get_recurrings_on(
                 exclude_deleted: Some(!options.include_deleted),
                 in_filters: options
                     .recurring_ids
-                    .map(|ids| {
-                        vec![(
-                            RECURRING_ID.to_string(),
-                            ids.into_iter().map(Json::String).collect(),
-                        )]
-                    })
+                    .map(|ids| vec![(RECURRING_ID.to_string(), ids.into_iter().map(Json::String).collect())])
                     .unwrap_or_default(),
                 date_range: options
                     .start_date
                     .filter(|start| !start.is_empty())
-                    .map(|start| DateRange {
-                        column: UPDATED.to_string(),
-                        start: Some(start),
-                        end: None,
-                    }),
+                    .map(|start| DateRange { column: UPDATED.to_string(), start: Some(start), end: None }),
                 ..Default::default()
             },
             Some(executor),
@@ -245,17 +206,10 @@ async fn get_recurrings_on(
         return Ok(Vec::new());
     }
 
-    let visible_recurrings: Vec<&Row> = all_recurrings
-        .iter()
-        .filter(|recurring| is_visible(recurring))
-        .collect();
+    let visible_recurrings: Vec<&Row> = all_recurrings.iter().filter(|recurring| is_visible(recurring)).collect();
 
     let evictions: Vec<Recurring> = if options.include_deleted {
-        all_recurrings
-            .iter()
-            .filter(|recurring| !is_visible(recurring))
-            .map(to_eviction)
-            .collect()
+        all_recurrings.iter().filter(|recurring| !is_visible(recurring)).map(to_eviction).collect()
     } else {
         Vec::new()
     };
@@ -264,19 +218,13 @@ async fn get_recurrings_on(
         return Ok(evictions);
     }
 
-    let txn_ids: IndexSet<&str> = visible_recurrings
-        .iter()
-        .flat_map(|recurring| transaction_ids_of(recurring))
-        .collect();
+    let txn_ids: IndexSet<&str> = visible_recurrings.iter().flat_map(|recurring| transaction_ids_of(recurring)).collect();
 
     let txn_models = transaction::TABLE
         .query(
             filters! { USER_ID => shared_with(user) },
             SearchFilters {
-                in_filters: vec![(
-                    TRANSACTION_ID.to_string(),
-                    txn_ids.into_iter().map(|id| json!(id)).collect(),
-                )],
+                in_filters: vec![(TRANSACTION_ID.to_string(), txn_ids.into_iter().map(|id| json!(id)).collect())],
                 ..Default::default()
             },
             Some(executor),
@@ -285,18 +233,10 @@ async fn get_recurrings_on(
 
     let mut txn_by_id: HashMap<String, Json> = HashMap::new();
     for model in &txn_models {
-        txn_by_id.insert(
-            str_of(model, TRANSACTION_ID).to_string(),
-            transaction::to_json(model),
-        );
+        txn_by_id.insert(str_of(model, TRANSACTION_ID).to_string(), transaction::to_json(model));
     }
 
-    Ok(resolve_recurrings(
-        &visible_recurrings,
-        &txn_by_id,
-        options.include_deleted,
-        evictions,
-    ))
+    Ok(resolve_recurrings(&visible_recurrings, &txn_by_id, options.include_deleted, evictions))
 }
 
 /// A `JSONRecurringLabel`: a default budget and category, each an id or null.
@@ -307,18 +247,12 @@ struct Label {
 }
 
 impl Label {
-    const EMPTY: Label = Label {
-        budget_id: Json::Null,
-        category_id: Json::Null,
-    };
+    const EMPTY: Label = Label { budget_id: Json::Null, category_id: Json::Null };
 
     /// The label two keys of `object` hold; one it lacks counts as null,
     /// which is also what the database is sent for it.
     fn of(object: &Obj, budget_key: &str, category_key: &str) -> Label {
-        Label {
-            budget_id: value_of(object, budget_key),
-            category_id: value_of(object, category_key),
-        }
+        Label { budget_id: value_of(object, budget_key), category_id: value_of(object, category_key) }
     }
 
     fn is_empty(&self) -> bool {
@@ -450,11 +384,7 @@ async fn apply_recurring_label(
 /// recent wins a tie). It's what a recurring starts with when it's confirmed
 /// without a default, and what its transactions count as following while it
 /// has none.
-async fn seed_recurring_label(
-    executor: &dyn Executor,
-    user_id: &str,
-    transaction_ids: &[Json],
-) -> anyhow::Result<Label> {
+async fn seed_recurring_label(executor: &dyn Executor, user_id: &str, transaction_ids: &[Json]) -> anyhow::Result<Label> {
     if transaction_ids.is_empty() {
         return Ok(Label::EMPTY);
     }
@@ -504,15 +434,9 @@ fn splits_total(splits: &[Json]) -> f64 {
         sum = match (sum, split.get("amount")) {
             (Sum::Number(sum), None) => Sum::Number(sum + f64::NAN),
             (Sum::Number(sum), Some(Json::Null)) => Sum::Number(sum),
-            (Sum::Number(sum), Some(Json::Bool(amount))) => {
-                Sum::Number(sum + f64::from(u8::from(*amount)))
-            }
-            (Sum::Number(sum), Some(Json::Number(amount))) => {
-                Sum::Number(sum + amount.as_f64().unwrap_or(f64::NAN))
-            }
-            (Sum::Number(sum), Some(amount)) => {
-                Sum::Text(number_to_string(sum) + &to_js_string(amount))
-            }
+            (Sum::Number(sum), Some(Json::Bool(amount))) => Sum::Number(sum + f64::from(u8::from(*amount))),
+            (Sum::Number(sum), Some(Json::Number(amount))) => Sum::Number(sum + amount.as_f64().unwrap_or(f64::NAN)),
+            (Sum::Number(sum), Some(amount)) => Sum::Text(number_to_string(sum) + &to_js_string(amount)),
             (Sum::Text(sum), None) => Sum::Text(sum + "undefined"),
             (Sum::Text(sum), Some(amount)) => Sum::Text(sum + &to_js_string(amount)),
         };
@@ -548,25 +472,15 @@ async fn apply_recurring_splits(
     if has_no_splits(splits) || !truthy(since) || transaction_ids.is_empty() {
         return Ok(());
     }
-    let Some(Json::Array(splits)) = splits else {
-        anyhow::bail!("A recurring's splits are not a list")
-    };
+    let Some(Json::Array(splits)) = splits else { anyhow::bail!("A recurring's splits are not a list") };
     let total = splits_total(splits);
     let mut amounts = Vec::with_capacity(splits.len());
     let mut budget_ids = Vec::with_capacity(splits.len());
     let mut category_ids = Vec::with_capacity(splits.len());
     for split in splits {
         amounts.push(split.get("amount").cloned().unwrap_or(Json::Null));
-        budget_ids.push(
-            split_label_id(split, "budget_id")?
-                .cloned()
-                .unwrap_or(Json::Null),
-        );
-        category_ids.push(
-            split_label_id(split, "category_id")?
-                .cloned()
-                .unwrap_or(Json::Null),
-        );
+        budget_ids.push(split_label_id(split, "budget_id")?.cloned().unwrap_or(Json::Null));
+        category_ids.push(split_label_id(split, "category_id")?.cloned().unwrap_or(Json::Null));
     }
 
     // In SQL one `INSERT .. SELECT` crossed the transactions with the splits
@@ -701,14 +615,7 @@ pub async fn label_confirmed_recurring(
     let transaction_ids: Option<Vec<Json>> =
         transaction_ids.map(|ids| ids.iter().map(|id| json!(id)).collect());
     if let Some(transaction_ids) = &transaction_ids {
-        apply_recurring_splits(
-            executor,
-            user_id,
-            row.get(SPLITS),
-            &value_of(row, SPLITS_SINCE),
-            transaction_ids,
-        )
-        .await?;
+        apply_recurring_splits(executor, user_id, row.get(SPLITS), &value_of(row, SPLITS_SINCE), transaction_ids).await?;
     }
     let mut label = Label::of(row, LABEL_BUDGET_ID, LABEL_CATEGORY_ID);
     if label.is_empty() {
@@ -829,31 +736,22 @@ fn split_label_ids<'a>(splits: &'a [Json], key: &str) -> anyhow::Result<Vec<&'a 
 
 /// Whether every one of `ids` is among `owned`. Only text is ever among them.
 fn all_owned(ids: &[&Json], owned: &HashSet<String>) -> bool {
-    ids.iter()
-        .all(|id| id.as_str().is_some_and(|id| owned.contains(id)))
+    ids.iter().all(|id| id.as_str().is_some_and(|id| owned.contains(id)))
 }
 
 /// Set the splits a recurring's joining charges take, `JSONRecurringSplit`s,
 /// from today on: charges dated earlier, including ones a revived recurring
 /// takes back, are left as they are. An empty list stops splitting new ones.
 /// Every label must be the user's own.
-pub async fn set_recurring_splits(
-    user: &MaskedUser,
-    recurring_id: &str,
-    splits: &[Json],
-) -> anyhow::Result<RecurringConfirmResult> {
+pub async fn set_recurring_splits(user: &MaskedUser, recurring_id: &str, splits: &[Json]) -> anyhow::Result<RecurringConfirmResult> {
     let budget_ids = split_label_ids(splits, "budget_id")?;
     let category_ids = split_label_ids(splits, "category_id")?;
     // An id is text. One that is not is looked up as its text, and is never
     // among the ids found.
-    let as_text =
-        |ids: &[&Json]| -> Vec<String> { ids.iter().map(|id| to_js_string(id)).collect() };
+    let as_text = |ids: &[&Json]| -> Vec<String> { ids.iter().map(|id| to_js_string(id)).collect() };
     let owned = get_owned_label_ids(user, &as_text(&budget_ids), &as_text(&category_ids)).await?;
-    if !all_owned(&budget_ids, &owned.budget_ids) || !all_owned(&category_ids, &owned.category_ids)
-    {
-        return Ok(RecurringConfirmResult::Failed {
-            error: "A split's budget or category was not found.".to_string(),
-        });
+    if !all_owned(&budget_ids, &owned.budget_ids) || !all_owned(&category_ids, &owned.category_ids) {
+        return Ok(RecurringConfirmResult::Failed { error: "A split's budget or category was not found.".to_string() });
     }
     // JSONB takes the array, not a string.
     let mut data = Obj::new();
@@ -863,11 +761,7 @@ pub async fn set_recurring_splits(
         .update(
             &json!(recurring_id),
             &data,
-            UpdateArgs {
-                user_id: Some(Filter::from(user.user_id.as_str())),
-                exclude_deleted: Some(true),
-                ..Default::default()
-            },
+            UpdateArgs { user_id: Some(Filter::from(user.user_id.as_str())), exclude_deleted: Some(true), ..Default::default() },
         )
         .await?;
     if updated.is_none() {
@@ -890,10 +784,7 @@ async fn update_own_recurring(
         .update(
             &json!(recurring_id),
             &data,
-            UpdateArgs {
-                user_id: Some(Filter::from(user.user_id.as_str())),
-                ..Default::default()
-            },
+            UpdateArgs { user_id: Some(Filter::from(user.user_id.as_str())), ..Default::default() },
         )
         .await?;
     if result.is_none() {
@@ -907,21 +798,14 @@ async fn update_own_recurring(
 /// engine's per-merchant denylist signal so the same merchant group isn't
 /// re-suggested on future runs, as `reject_transfer_pair` does for pairs.
 /// Re-adding goes through `create_recurring`, which un-dismisses.
-pub async fn dismiss_recurring(
-    user: &MaskedUser,
-    recurring_id: &str,
-) -> anyhow::Result<RecurringConfirmResult> {
+pub async fn dismiss_recurring(user: &MaskedUser, recurring_id: &str) -> anyhow::Result<RecurringConfirmResult> {
     update_own_recurring(user, recurring_id, STATUS, json!("dismissed")).await
 }
 
 /// Rename a recurring. The name is display-only (grouping runs on
 /// `merchant_key`), and detection never rewrites an existing row's name, so
 /// the user's choice sticks.
-pub async fn rename_recurring(
-    user: &MaskedUser,
-    recurring_id: &str,
-    merchant_name: &str,
-) -> anyhow::Result<RecurringConfirmResult> {
+pub async fn rename_recurring(user: &MaskedUser, recurring_id: &str, merchant_name: &str) -> anyhow::Result<RecurringConfirmResult> {
     update_own_recurring(user, recurring_id, MERCHANT_NAME, json!(merchant_name)).await
 }
 
@@ -941,11 +825,7 @@ pub struct CreateRecurringInput {
 
 /// `[...new Set(ids)]`: the distinct ids, each where it first appears.
 fn unique_ids(ids: &[String]) -> Vec<String> {
-    ids.iter()
-        .collect::<IndexSet<_>>()
-        .into_iter()
-        .cloned()
-        .collect()
+    ids.iter().collect::<IndexSet<_>>().into_iter().cloned().collect()
 }
 
 /// Manually create a recurring from explicit transaction ids (the "mark as
@@ -962,15 +842,10 @@ fn unique_ids(ids: &[String]) -> Vec<String> {
 ///     CONFLICT branch un-dismisses (as `pair_transactions` un-rejects).
 ///     Landing on a still-suggested row confirms it too: either way the user
 ///     has just said this merchant recurs.
-pub async fn create_recurring(
-    user: &MaskedUser,
-    input: CreateRecurringInput,
-) -> anyhow::Result<RecurringResult> {
+pub async fn create_recurring(user: &MaskedUser, input: CreateRecurringInput) -> anyhow::Result<RecurringResult> {
     let unique_ids = unique_ids(&input.transaction_ids);
     if unique_ids.is_empty() {
-        return Ok(RecurringResult::failed(
-            "A recurring needs at least one transaction.",
-        ));
+        return Ok(RecurringResult::failed("A recurring needs at least one transaction."));
     }
     let recurring_id = uuid::Uuid::new_v4().to_string();
     let user = user.clone();
@@ -1122,10 +997,7 @@ async fn create_recurring_on(
 /// negative amount is income; a missing one counts as 0.
 fn wrong_direction(transactions: &[Obj], is_income: bool) -> bool {
     transactions.iter().any(|transaction| {
-        let amount = transaction
-            .get("amount")
-            .and_then(|amount| amount.as_f64())
-            .unwrap_or(0.0);
+        let amount = transaction.get("amount").and_then(|amount| amount.as_f64()).unwrap_or(0.0);
         (amount < 0.0) != is_income
     })
 }
@@ -1143,11 +1015,7 @@ fn wrong_direction(transactions: &[Obj], is_income: bool) -> bool {
 ///     Transactions already in THIS recurring are silently deduped.
 ///   - REJECT if a transaction's direction doesn't match the recurring's
 ///     is_income: an income recurring can't hold a charge.
-pub async fn add_to_recurring(
-    user: &MaskedUser,
-    recurring_id: &str,
-    transaction_ids: &[String],
-) -> anyhow::Result<RecurringResult> {
+pub async fn add_to_recurring(user: &MaskedUser, recurring_id: &str, transaction_ids: &[String]) -> anyhow::Result<RecurringResult> {
     let unique_ids = unique_ids(transaction_ids);
     if unique_ids.is_empty() {
         return Ok(RecurringResult::failed("No transactions to add."));
@@ -1262,26 +1130,14 @@ mod tests {
     }
 
     fn transactions(ids: &[&str]) -> HashMap<String, Json> {
-        ids.iter()
-            .map(|id| (id.to_string(), json!({ "transaction_id": id })))
-            .collect()
+        ids.iter().map(|id| (id.to_string(), json!({ "transaction_id": id }))).collect()
     }
 
     /// What `get_recurrings` makes of the rows its two queries returned.
-    fn assemble(
-        all: &[Row],
-        txn_by_id: &HashMap<String, Json>,
-        include_deleted: bool,
-    ) -> Vec<Recurring> {
-        let visible: Vec<&Row> = all
-            .iter()
-            .filter(|recurring| is_visible(recurring))
-            .collect();
+    fn assemble(all: &[Row], txn_by_id: &HashMap<String, Json>, include_deleted: bool) -> Vec<Recurring> {
+        let visible: Vec<&Row> = all.iter().filter(|recurring| is_visible(recurring)).collect();
         let evictions = if include_deleted {
-            all.iter()
-                .filter(|recurring| !is_visible(recurring))
-                .map(to_eviction)
-                .collect()
+            all.iter().filter(|recurring| !is_visible(recurring)).map(to_eviction).collect()
         } else {
             Vec::new()
         };
@@ -1289,17 +1145,12 @@ mod tests {
     }
 
     fn ids(recurrings: &[Recurring]) -> Vec<&str> {
-        recurrings
-            .iter()
-            .map(|recurring| recurring["recurring_id"].as_str().unwrap())
-            .collect()
+        recurrings.iter().map(|recurring| recurring["recurring_id"].as_str().unwrap()).collect()
     }
 
     #[test]
     fn a_recurring_carries_its_live_members_label_and_splits() {
-        let rows = [recurring_row(
-            json!({ "transaction_ids": ["tx-2", "tx-gone", "tx-1"] }),
-        )];
+        let rows = [recurring_row(json!({ "transaction_ids": ["tx-2", "tx-gone", "tx-1"] }))];
         let result = assemble(&rows, &transactions(&["tx-1", "tx-2"]), false);
         assert_eq!(
             json_stringify(&Json::Array(result)),
@@ -1321,12 +1172,8 @@ mod tests {
     #[test]
     fn dismissed_and_deleted_recurrings_are_hidden() {
         assert!(is_visible(&recurring_row(json!({}))));
-        assert!(is_visible(&recurring_row(
-            json!({ "status": "suggested", "is_deleted": null })
-        )));
-        assert!(!is_visible(&recurring_row(
-            json!({ "status": "dismissed" })
-        )));
+        assert!(is_visible(&recurring_row(json!({ "status": "suggested", "is_deleted": null }))));
+        assert!(!is_visible(&recurring_row(json!({ "status": "dismissed" }))));
         assert!(!is_visible(&recurring_row(json!({ "is_deleted": true }))));
     }
 
@@ -1346,10 +1193,7 @@ mod tests {
         assert_eq!(delta[0]["transactions"].as_array().unwrap().len(), 2);
         for eviction in &delta[1..] {
             assert_eq!(eviction["transactions"], json!([]));
-            assert_eq!(
-                eviction["label"],
-                json!({ "budget_id": "b-1", "category_id": null })
-            );
+            assert_eq!(eviction["label"], json!({ "budget_id": "b-1", "category_id": null }));
             assert_eq!(eviction["splits"].as_array().unwrap().len(), 1);
         }
         assert_eq!(delta[2]["updated"], Json::Null);
@@ -1367,40 +1211,22 @@ mod tests {
         assert!(!label(json!({ "budget_id": "b-1", "category_id": null })).is_empty());
         assert!(!label(json!({ "budget_id": null, "category_id": "c-1" })).is_empty());
         assert!(Label::EMPTY.is_empty());
-        assert_eq!(
-            label(json!({ "category_id": "c-1" })),
-            Label {
-                budget_id: Json::Null,
-                category_id: json!("c-1")
-            }
-        );
+        assert_eq!(label(json!({ "category_id": "c-1" })), Label { budget_id: Json::Null, category_id: json!("c-1") });
     }
 
     #[test]
     fn a_budget_only_default_marks_the_category_empty_on_purpose() {
         let label = |value: Json| Label::of(&obj(value), "budget_id", "category_id");
-        assert_eq!(
-            label(json!({ "budget_id": "b-1", "category_id": null })).confidence(),
-            0
-        );
-        assert_eq!(
-            label(json!({ "budget_id": "b-1", "category_id": "c-1" })).confidence(),
-            1
-        );
-        assert_eq!(
-            label(json!({ "budget_id": null, "category_id": "c-1" })).confidence(),
-            1
-        );
+        assert_eq!(label(json!({ "budget_id": "b-1", "category_id": null })).confidence(), 0);
+        assert_eq!(label(json!({ "budget_id": "b-1", "category_id": "c-1" })).confidence(), 1);
+        assert_eq!(label(json!({ "budget_id": null, "category_id": "c-1" })).confidence(), 1);
     }
 
     #[test]
     fn splits_total_is_rounded_to_cents() {
         let split = |amount: f64| json!({ "amount": amount, "label": { "budget_id": null, "category_id": null } });
         assert_eq!(splits_total(&[split(0.1), split(0.2)]), 0.3);
-        assert_eq!(
-            splits_total(&[split(12.34), split(5.0), split(0.01)]),
-            17.35
-        );
+        assert_eq!(splits_total(&[split(12.34), split(5.0), split(0.01)]), 17.35);
         assert_eq!(splits_total(&[split(1.005)]), 1.0);
         assert_eq!(splits_total(&[]), 0.0);
     }
@@ -1409,12 +1235,7 @@ mod tests {
     #[test]
     fn splits_total_adds_what_is_not_a_number_as_javascript_does() {
         let total = |amounts: Json| -> f64 {
-            let splits: Vec<Json> = amounts
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|amount| json!({ "amount": amount }))
-                .collect();
+            let splits: Vec<Json> = amounts.as_array().unwrap().iter().map(|amount| json!({ "amount": amount })).collect();
             splits_total(&splits)
         };
         assert_eq!(total(json!([2.5, null, true, false])), 3.5);
@@ -1439,14 +1260,8 @@ mod tests {
             json!({ "amount": 4, "label": {} }),
             json!({ "amount": 5, "label": { "budget_id": "", "category_id": 0 } }),
         ];
-        assert_eq!(
-            split_label_ids(&splits, "budget_id").unwrap(),
-            [&json!("b-1"), &json!("b-1")]
-        );
-        assert_eq!(
-            split_label_ids(&splits, "category_id").unwrap(),
-            [&json!("c-1"), &json!("c-2")]
-        );
+        assert_eq!(split_label_ids(&splits, "budget_id").unwrap(), [&json!("b-1"), &json!("b-1")]);
+        assert_eq!(split_label_ids(&splits, "category_id").unwrap(), [&json!("c-1"), &json!("c-2")]);
 
         // A split with no label is an error, as reading through `undefined` is.
         assert!(split_label_ids(&[json!({ "amount": 1 })], "budget_id").is_err());
@@ -1456,10 +1271,7 @@ mod tests {
 
     #[test]
     fn unique_ids_keep_the_first_appearance_of_each() {
-        let ids: Vec<String> = ["tx-2", "tx-1", "tx-2", "tx-3", "tx-1"]
-            .iter()
-            .map(|id| id.to_string())
-            .collect();
+        let ids: Vec<String> = ["tx-2", "tx-1", "tx-2", "tx-3", "tx-1"].iter().map(|id| id.to_string()).collect();
         assert_eq!(unique_ids(&ids), ["tx-2", "tx-1", "tx-3"]);
         assert!(unique_ids(&[]).is_empty());
     }
@@ -1467,10 +1279,7 @@ mod tests {
     #[test]
     fn a_transaction_joins_only_a_recurring_of_its_direction() {
         let rows = |amounts: &[Json]| -> Vec<Obj> {
-            amounts
-                .iter()
-                .map(|amount| obj(json!({ "transaction_id": "tx", "amount": amount })))
-                .collect()
+            amounts.iter().map(|amount| obj(json!({ "transaction_id": "tx", "amount": amount }))).collect()
         };
         // A negative amount is a deposit.
         assert!(!wrong_direction(&rows(&[json!(-1200), json!(-0.01)]), true));
@@ -1483,11 +1292,9 @@ mod tests {
         assert!(!wrong_direction(&[], true));
     }
 
+
     fn user() -> MaskedUser {
-        MaskedUser {
-            user_id: "usr-1".into(),
-            username: "tester".into(),
-        }
+        MaskedUser { user_id: "usr-1".into(), username: "tester".into() }
     }
 
     // A route handler and the detection job are boxed `Send` futures, so what they await has to be `Send` too.

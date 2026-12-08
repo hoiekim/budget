@@ -19,8 +19,7 @@ use crate::server::postgres::database::{
 };
 use crate::server::postgres::models::base::{str_of, value_of};
 use crate::server::postgres::models::common::{
-    IS_DELETED, PAIR_ID, STATUS, TRANSACTION_ID, TRANSACTION_ID_A, TRANSACTION_ID_B, UPDATED,
-    USER_ID,
+    IS_DELETED, PAIR_ID, STATUS, TRANSACTION_ID, TRANSACTION_ID_A, TRANSACTION_ID_B, UPDATED, USER_ID,
 };
 use crate::server::postgres::models::transaction_pair::canonicalize_pair_ids;
 use crate::server::postgres::models::{transaction, transaction_pair, MaskedUser, Row};
@@ -152,10 +151,7 @@ fn resolve_pairs(
 /// Get all transfer pairs for a user, theirs and those of everyone sharing
 /// data with them. Resolves the two transactions each pair references so the
 /// response keeps one entry per pair, with the two paired transactions inline.
-pub async fn get_transfer_pairs(
-    user: &MaskedUser,
-    options: GetTransferPairsOptions,
-) -> anyhow::Result<Vec<TransferPair>> {
+pub async fn get_transfer_pairs(user: &MaskedUser, options: GetTransferPairsOptions) -> anyhow::Result<Vec<TransferPair>> {
     get_transfer_pairs_on(pool(), user, options).await
 }
 
@@ -178,11 +174,7 @@ async fn get_transfer_pairs_on(
                 date_range: options
                     .start_date
                     .filter(|start| !start.is_empty())
-                    .map(|start| DateRange {
-                        column: UPDATED.to_string(),
-                        start: Some(start),
-                        end: None,
-                    }),
+                    .map(|start| DateRange { column: UPDATED.to_string(), start: Some(start), end: None }),
                 ..Default::default()
             },
             Some(executor),
@@ -201,11 +193,7 @@ async fn get_transfer_pairs_on(
     // already excludes soft-deleted rows in the read and rejected pairs
     // are simply omitted, so there are no eviction signals.
     let evictions: Vec<TransferPair> = if options.include_deleted {
-        all_pairs
-            .iter()
-            .filter(|pair| !is_visible(pair))
-            .map(to_eviction)
-            .collect()
+        all_pairs.iter().filter(|pair| !is_visible(pair)).map(to_eviction).collect()
     } else {
         Vec::new()
     };
@@ -214,41 +202,23 @@ async fn get_transfer_pairs_on(
         return Ok(evictions);
     }
 
-    let txn_ids: Vec<Json> = visible_pairs
-        .iter()
-        .flat_map(|pair| {
-            [
-                value_of(pair, TRANSACTION_ID_A),
-                value_of(pair, TRANSACTION_ID_B),
-            ]
-        })
-        .collect();
+    let txn_ids: Vec<Json> =
+        visible_pairs.iter().flat_map(|pair| [value_of(pair, TRANSACTION_ID_A), value_of(pair, TRANSACTION_ID_B)]).collect();
 
     let txn_models = transaction::TABLE
         .query(
             filters! { USER_ID => shared_with(user) },
-            SearchFilters {
-                in_filters: vec![(TRANSACTION_ID.to_string(), txn_ids)],
-                ..Default::default()
-            },
+            SearchFilters { in_filters: vec![(TRANSACTION_ID.to_string(), txn_ids)], ..Default::default() },
             Some(executor),
         )
         .await?;
 
     let mut txn_by_id: HashMap<String, Json> = HashMap::new();
     for model in &txn_models {
-        txn_by_id.insert(
-            str_of(model, TRANSACTION_ID).to_string(),
-            transaction::to_json(model),
-        );
+        txn_by_id.insert(str_of(model, TRANSACTION_ID).to_string(), transaction::to_json(model));
     }
 
-    Ok(resolve_pairs(
-        &visible_pairs,
-        &txn_by_id,
-        options.include_deleted,
-        evictions,
-    ))
+    Ok(resolve_pairs(&visible_pairs, &txn_by_id, options.include_deleted, evictions))
 }
 
 /// Ends the transaction a pair mutation ran in: commits a mutation that went
@@ -278,14 +248,7 @@ async fn settle<T>(
 /// Of the rows the existence pre-check found, the owner of each transaction
 /// by id. A repeated id keeps its last row, as a JavaScript `Map` does.
 fn owners_by_transaction(rows: &[Obj]) -> HashMap<String, Json> {
-    rows.iter()
-        .map(|row| {
-            (
-                str_of(row, TRANSACTION_ID).to_string(),
-                value_of(row, USER_ID),
-            )
-        })
-        .collect()
+    rows.iter().map(|row| (str_of(row, TRANSACTION_ID).to_string(), value_of(row, USER_ID))).collect()
 }
 
 /// A pair's two id columns, each with the index it is read through. An `OR`
@@ -678,10 +641,7 @@ mod tests {
     use crate::server::postgres::client::{sqlstate, test_database, Statement};
 
     fn user() -> MaskedUser {
-        MaskedUser {
-            user_id: "usr-1".into(),
-            username: "tester".into(),
-        }
+        MaskedUser { user_id: "usr-1".into(), username: "tester".into() }
     }
 
     // A pair row, with `overrides` on top.
@@ -701,9 +661,7 @@ mod tests {
     }
 
     fn pair_row(overrides: Json) -> Row {
-        transaction_pair::TABLE
-            .validate(obj(pair_json(overrides)))
-            .unwrap()
+        transaction_pair::TABLE.validate(obj(pair_json(overrides))).unwrap()
     }
 
     // A transaction row.
@@ -737,39 +695,20 @@ mod tests {
     /// The transactions as the JSON the model gives, by id.
     fn transactions(ids: &[&str]) -> HashMap<String, Json> {
         ids.iter()
-            .map(|id| {
-                (
-                    id.to_string(),
-                    transaction::to_json(&transaction::TABLE.validate(obj(tx_json(id))).unwrap()),
-                )
-            })
+            .map(|id| (id.to_string(), transaction::to_json(&transaction::TABLE.validate(obj(tx_json(id))).unwrap())))
             .collect()
     }
 
     /// What `get_transfer_pairs` makes of the rows its two queries returned.
-    fn assemble(
-        all_pairs: &[Row],
-        txn_by_id: &HashMap<String, Json>,
-        include_deleted: bool,
-    ) -> Vec<TransferPair> {
+    fn assemble(all_pairs: &[Row], txn_by_id: &HashMap<String, Json>, include_deleted: bool) -> Vec<TransferPair> {
         let visible: Vec<&Row> = all_pairs.iter().filter(|pair| is_visible(pair)).collect();
-        let evictions = if include_deleted {
-            all_pairs
-                .iter()
-                .filter(|pair| !is_visible(pair))
-                .map(to_eviction)
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let evictions =
+            if include_deleted { all_pairs.iter().filter(|pair| !is_visible(pair)).map(to_eviction).collect() } else { Vec::new() };
         resolve_pairs(&visible, txn_by_id, include_deleted, evictions)
     }
 
     fn ids(pairs: &[TransferPair]) -> Vec<&str> {
-        pairs
-            .iter()
-            .map(|pair| pair["pair_id"].as_str().unwrap())
-            .collect()
+        pairs.iter().map(|pair| pair["pair_id"].as_str().unwrap()).collect()
     }
 
     // Against the test database.
@@ -965,18 +904,12 @@ mod tests {
 
     #[test]
     fn a_pair_carries_its_two_transactions_in_a_then_b_order() {
-        let pairs = [pair_row(
-            json!({ "status": "confirmed", "transaction_id_a": "tx-2", "transaction_id_b": "tx-1" }),
-        )];
+        let pairs = [pair_row(json!({ "status": "confirmed", "transaction_id_a": "tx-2", "transaction_id_b": "tx-1" }))];
         let result = assemble(&pairs, &transactions(&["tx-1", "tx-2"]), false);
         assert_eq!(result.len(), 1);
         assert_eq!(result[0]["updated"], "2026-04-01T00:00:00Z");
-        let members: Vec<&str> = result[0]["transactions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t["transaction_id"].as_str().unwrap())
-            .collect();
+        let members: Vec<&str> =
+            result[0]["transactions"].as_array().unwrap().iter().map(|t| t["transaction_id"].as_str().unwrap()).collect();
         assert_eq!(members, ["tx-2", "tx-1"]);
         let keys: Vec<&String> = result[0].as_object().unwrap().keys().collect();
         assert_eq!(keys, ["pair_id", "status", "transactions", "updated"]);
@@ -989,18 +922,14 @@ mod tests {
         assert!(assemble(&pairs, &txns, false).is_empty());
         assert_eq!(
             assemble(&pairs, &txns, true),
-            [
-                json!({ "pair_id": "pair-1", "status": "suggested", "transactions": [], "updated": "2026-04-01T00:00:00Z" })
-            ]
+            [json!({ "pair_id": "pair-1", "status": "suggested", "transactions": [], "updated": "2026-04-01T00:00:00Z" })]
         );
     }
 
     #[test]
     fn rejected_and_deleted_pairs_are_hidden() {
         assert!(is_visible(&pair_row(json!({}))));
-        assert!(is_visible(&pair_row(
-            json!({ "status": "confirmed", "is_deleted": null })
-        )));
+        assert!(is_visible(&pair_row(json!({ "status": "confirmed", "is_deleted": null }))));
         assert!(!is_visible(&pair_row(json!({ "status": "rejected" }))));
         assert!(!is_visible(&pair_row(json!({ "is_deleted": true }))));
     }
@@ -1009,9 +938,7 @@ mod tests {
     fn active_pairs_come_first_then_hidden_ones_then_unresolved_ones() {
         let pairs = [
             pair_row(json!({ "pair_id": "p1", "status": "rejected" })),
-            pair_row(
-                json!({ "pair_id": "p2", "transaction_id_a": "tx-gone", "transaction_id_b": "tx-1" }),
-            ),
+            pair_row(json!({ "pair_id": "p2", "transaction_id_a": "tx-gone", "transaction_id_b": "tx-1" })),
             pair_row(json!({ "pair_id": "p3", "status": "confirmed" })),
             pair_row(json!({ "pair_id": "p4", "is_deleted": true, "updated": null })),
         ];
@@ -1020,14 +947,8 @@ mod tests {
         let delta = assemble(&pairs, &txns, true);
         assert_eq!(ids(&delta), ["p3", "p1", "p4", "p2"]);
         assert_eq!(delta[0]["transactions"].as_array().unwrap().len(), 2);
-        assert_eq!(
-            delta[1],
-            json!({ "pair_id": "p1", "status": "rejected", "transactions": [], "updated": "2026-04-01T00:00:00Z" })
-        );
-        assert_eq!(
-            delta[2],
-            json!({ "pair_id": "p4", "status": "suggested", "transactions": [], "updated": null })
-        );
+        assert_eq!(delta[1], json!({ "pair_id": "p1", "status": "rejected", "transactions": [], "updated": "2026-04-01T00:00:00Z" }));
+        assert_eq!(delta[2], json!({ "pair_id": "p4", "status": "suggested", "transactions": [], "updated": null }));
 
         // Without eviction signals the hidden and unresolved pairs are simply left out.
         assert_eq!(ids(&assemble(&pairs, &txns, false)), ["p3"]);
@@ -1498,10 +1419,7 @@ mod tests {
     fn the_futures_can_be_awaited_from_a_route() {
         fn assert_send<T: Send>(_future: T) {}
         let user = user();
-        assert_send(get_transfer_pairs(
-            &user,
-            GetTransferPairsOptions::default(),
-        ));
+        assert_send(get_transfer_pairs(&user, GetTransferPairsOptions::default()));
         assert_send(pair_transactions(&user, "tx-1", "tx-2", None));
         assert_send(confirm_transfer_pair(&user, "pair-1"));
         assert_send(reject_transfer_pair(&user, "pair-1"));
@@ -1510,29 +1428,16 @@ mod tests {
     #[test]
     fn results_are_their_ok_objects() {
         assert_eq!(
-            crate::js::json_stringify(
-                &PairResult::Ok {
-                    pair_id: "p".into()
-                }
-                .to_json()
-            ),
+            crate::js::json_stringify(&PairResult::Ok { pair_id: "p".into() }.to_json()),
             r#"{"ok":true,"pair_id":"p"}"#
         );
         assert_eq!(
             crate::js::json_stringify(&PairResult::Failed { error: "no".into() }.to_json()),
             r#"{"ok":false,"error":"no"}"#
         );
+        assert_eq!(crate::js::json_stringify(&ConfirmResult::Ok.to_json()), r#"{"ok":true}"#);
         assert_eq!(
-            crate::js::json_stringify(&ConfirmResult::Ok.to_json()),
-            r#"{"ok":true}"#
-        );
-        assert_eq!(
-            crate::js::json_stringify(
-                &ConfirmResult::Failed {
-                    error: "Pair not found.".into()
-                }
-                .to_json()
-            ),
+            crate::js::json_stringify(&ConfirmResult::Failed { error: "Pair not found.".into() }.to_json()),
             r#"{"ok":false,"error":"Pair not found."}"#
         );
     }

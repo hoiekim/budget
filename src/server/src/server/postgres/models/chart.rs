@@ -43,9 +43,7 @@ pub fn columns() -> Vec<&'static str> {
 /// `null`.
 fn configuration_text(configuration: Option<&Json>) -> Option<Json> {
     match configuration {
-        Some(value @ (Json::Null | Json::Object(_) | Json::Array(_))) => {
-            Some(Json::String(json_stringify(value)))
-        }
+        Some(value @ (Json::Null | Json::Object(_) | Json::Array(_))) => Some(Json::String(json_stringify(value))),
         other => other.cloned(),
     }
 }
@@ -56,10 +54,7 @@ pub fn to_json(row: &Row) -> Json {
         .opt("chart_id", row.get("chart_id"))
         .opt("name", row.get("name"))
         .opt("type", row.get("type"))
-        .opt(
-            "configuration",
-            configuration_text(row.get("configuration")).as_ref(),
-        )
+        .opt("configuration", configuration_text(row.get("configuration")).as_ref())
         .into()
 }
 
@@ -69,10 +64,9 @@ pub fn to_json(row: &Row) -> Json {
 /// refused.
 pub fn from_json(c: &Obj, user_id: &str) -> anyhow::Result<QueryData> {
     let configuration = match c.get("configuration") {
-        Some(Json::String(text)) => Some(
-            json_parse(text)
-                .ok_or_else(|| anyhow::anyhow!("The chart configuration is not valid JSON"))?,
-        ),
+        Some(Json::String(text)) => {
+            Some(json_parse(text).ok_or_else(|| anyhow::anyhow!("The chart configuration is not valid JSON"))?)
+        }
         other => other.cloned(),
     };
     Ok(Literal::new()
@@ -153,28 +147,16 @@ mod tests {
     #[test]
     fn from_json_passes_a_configuration_that_is_not_text_through() {
         let parsed = obj(json!({ "configuration": { "account_ids": [] } }));
-        assert_row(
-            &from_json(&parsed, "user-1").unwrap(),
-            json!({ "user_id": "user-1", "configuration": { "account_ids": [] } }),
-        );
+        assert_row(&from_json(&parsed, "user-1").unwrap(), json!({ "user_id": "user-1", "configuration": { "account_ids": [] } }));
 
         // `null` is given, so it is written; an absent key is not.
         let cleared = obj(json!({ "name": "Renamed", "configuration": null }));
-        assert_row(
-            &from_json(&cleared, "user-1").unwrap(),
-            json!({ "user_id": "user-1", "name": "Renamed", "configuration": null }),
-        );
-        assert_row(
-            &from_json(&obj(json!({ "name": "Renamed" })), "user-1").unwrap(),
-            json!({ "user_id": "user-1", "name": "Renamed" }),
-        );
+        assert_row(&from_json(&cleared, "user-1").unwrap(), json!({ "user_id": "user-1", "name": "Renamed", "configuration": null }));
+        assert_row(&from_json(&obj(json!({ "name": "Renamed" })), "user-1").unwrap(), json!({ "user_id": "user-1", "name": "Renamed" }));
 
         // The text `null` parses to null as well.
         let null_text = obj(json!({ "configuration": "null" }));
-        assert_row(
-            &from_json(&null_text, "user-1").unwrap(),
-            json!({ "user_id": "user-1", "configuration": null }),
-        );
+        assert_row(&from_json(&null_text, "user-1").unwrap(), json!({ "user_id": "user-1", "configuration": null }));
     }
 
     #[test]

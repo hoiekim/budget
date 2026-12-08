@@ -5,9 +5,7 @@ use indexmap::IndexMap;
 use crate::common::constants::sso_error;
 use crate::js::Json;
 use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::users::{
-    create_sso_user, get_user_by_auth_sub, link_user_by_email, link_user_to_auth_sub,
-};
+use crate::server::postgres::repositories::users::{create_sso_user, get_user_by_auth_sub, link_user_by_email, link_user_to_auth_sub};
 use crate::server::validation::js_trim;
 
 /// The user, or the `sso_error` the sign-in page shows instead.
@@ -67,7 +65,5 @@ pub async fn find_or_create_sso_user(
 
     // A concurrent sign-in by the same person may have linked or created the
     // user between the read above and these writes.
-    Ok(get_user_by_auth_sub(sub)
-        .await?
-        .ok_or(sso_error::ACCOUNT_EXISTS))
+    Ok(get_user_by_auth_sub(sub).await?.ok_or(sso_error::ACCOUNT_EXISTS))
 }

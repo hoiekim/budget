@@ -57,29 +57,19 @@ pub fn configure_sso(config: Option<SsoConfig>) -> anyhow::Result<()> {
 
 /// Reads the environment at boot; fails naming every problem.
 pub fn initialize_sso() -> anyhow::Result<()> {
-    let config = parse_sso_config(&read_sso_env())
-        .map_err(|error: SsoConfigError| anyhow::Error::new(error))?;
+    let config = parse_sso_config(&read_sso_env()).map_err(|error: SsoConfigError| anyhow::Error::new(error))?;
     configure_sso(config)
 }
 
 pub fn sso_mode() -> SsoMode {
     match get_sso() {
-        Some(sso) => SsoMode {
-            enabled: true,
-            local_login: sso.config.local_login,
-        },
-        None => SsoMode {
-            enabled: false,
-            local_login: true,
-        },
+        Some(sso) => SsoMode { enabled: true, local_login: sso.config.local_login },
+        None => SsoMode { enabled: false, local_login: true },
     }
 }
 
-const SSO_PUBLIC_PATH_METHODS: [(&str, &str); 3] = [
-    (AUTH_LOGIN_PATH, "GET"),
-    (AUTH_CALLBACK_PATH, "GET"),
-    (AUTH_EVENTS_PATH, "POST"),
-];
+const SSO_PUBLIC_PATH_METHODS: [(&str, &str); 3] =
+    [(AUTH_LOGIN_PATH, "GET"), (AUTH_CALLBACK_PATH, "GET"), (AUTH_EVENTS_PATH, "POST")];
 
 /// The routes that answer anyone while single sign-on is on; while it is off there are none.
 pub fn sso_public_path_methods() -> &'static [(&'static str, &'static str)] {

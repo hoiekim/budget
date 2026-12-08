@@ -64,11 +64,7 @@ async fn add_rejected_category_on(
 
 /// Clears a rejection row: used when the user later confirms the same
 /// category they once rejected ("changed my mind").
-pub async fn remove_rejected_category(
-    user: &MaskedUser,
-    transaction_id: &str,
-    category_id: &str,
-) -> anyhow::Result<u64> {
+pub async fn remove_rejected_category(user: &MaskedUser, transaction_id: &str, category_id: &str) -> anyhow::Result<u64> {
     remove_rejected_category_on(pool(), user, transaction_id, category_id).await
 }
 
@@ -166,10 +162,7 @@ async fn migrate_rejected_categories_on(
 /// Bulk read rejection rows across a set of transactions: used by
 /// `get_merchant_signal` (Stage 2b) to count rejections per (merchant,
 /// category).
-pub async fn get_rejected_categories_for_transactions(
-    user: &MaskedUser,
-    transaction_ids: &[String],
-) -> anyhow::Result<Vec<Json>> {
+pub async fn get_rejected_categories_for_transactions(user: &MaskedUser, transaction_ids: &[String]) -> anyhow::Result<Vec<Json>> {
     get_rejected_categories_for_transactions_on(pool(), user, transaction_ids).await
 }
 
@@ -185,10 +178,7 @@ async fn get_rejected_categories_for_transactions_on(
         .query(
             filters! { "user_id" => user.user_id.as_str() },
             SearchFilters {
-                in_filters: vec![(
-                    "transaction_id".to_string(),
-                    transaction_ids.iter().map(|id| json!(id)).collect(),
-                )],
+                in_filters: vec![("transaction_id".to_string(), transaction_ids.iter().map(|id| json!(id)).collect())],
                 order_by: Some("transaction_id, rejected_at DESC".to_string()),
                 ..Default::default()
             },
@@ -592,12 +582,7 @@ mod tests {
     // Guards against accidental no-op transitions; the database is not asked.
     #[tokio::test]
     async fn migrate_is_a_no_op_when_pending_and_posted_ids_match() {
-        assert_eq!(
-            migrate_rejected_categories_on_pending_posted("tx-same", "tx-same")
-                .await
-                .unwrap(),
-            0
-        );
+        assert_eq!(migrate_rejected_categories_on_pending_posted("tx-same", "tx-same").await.unwrap(), 0);
     }
 
     #[test]

@@ -13,8 +13,7 @@ use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
-    require_body_object, require_query_string, require_string_field, validate_fields,
-    validation_error, FieldSpec, FieldType,
+    require_body_object, require_query_string, require_string_field, validate_fields, validation_error, FieldSpec, FieldType,
 };
 
 fn unauthenticated() -> ApiResponse {
@@ -24,11 +23,9 @@ fn unauthenticated() -> ApiResponse {
 /// `(user, id) -> deleted`.
 pub type DeleteFn = for<'a> fn(&'a MaskedUser, &'a str) -> BoxFuture<'a, anyhow::Result<bool>>;
 /// `(user, data) -> created row as JSON, or None`.
-pub type CreateFn =
-    for<'a> fn(&'a MaskedUser, &'a Obj) -> BoxFuture<'a, anyhow::Result<Option<Json>>>;
+pub type CreateFn = for<'a> fn(&'a MaskedUser, &'a Obj) -> BoxFuture<'a, anyhow::Result<Option<Json>>>;
 /// `(user, id, data) -> updated`.
-pub type UpdateFn =
-    for<'a> fn(&'a MaskedUser, &'a str, &'a Obj) -> BoxFuture<'a, anyhow::Result<bool>>;
+pub type UpdateFn = for<'a> fn(&'a MaskedUser, &'a str, &'a Obj) -> BoxFuture<'a, anyhow::Result<bool>>;
 
 /// `DELETE /<entity>?id=` — auth, an `id` query param validated as a UUID,
 /// the repository delete, success. A delete that matches no row still answers success.
@@ -39,19 +36,14 @@ pub fn make_delete_entity_route(path: &'static str, delete_fn: DeleteFn) -> Rout
         required_scope: None,
         handler: Box::new(move |ctx: &mut Ctx| -> BoxFuture<'_, HandlerResult> {
             Box::pin(async move {
-                let Some(user) = ctx.session.user.clone() else {
-                    return Ok(unauthenticated().into());
-                };
+                let Some(user) = ctx.session.user.clone() else { return Ok(unauthenticated().into()) };
                 let id = match require_query_string(&ctx.req, "id") {
                     Ok(id) => id,
                     Err(message) => return Ok(validation_error(message).into()),
                 };
                 // `id` becomes a UUID-column predicate: a malformed value is
                 // refused here instead of failing inside Postgres.
-                if let Err(message) = validate_fields(
-                    &ctx.req.query_json(),
-                    &[FieldSpec::new("id", FieldType::Uuid).required()],
-                ) {
+                if let Err(message) = validate_fields(&ctx.req.query_json(), &[FieldSpec::new("id", FieldType::Uuid).required()]) {
                     return Ok(validation_error(message).into());
                 }
                 delete_fn(&user, &id).await?;
@@ -72,25 +64,15 @@ pub struct GetNewEntityOptions {
 /// `GET /new-<entity>[?parent=]` — auth, a `parent` query param validated as
 /// a UUID where the entity has one, the repository create, and the created row
 /// under `body_key`. A `None` create (a foreign or missing parent) answers `failure_message`.
-pub fn make_get_new_entity_route(
-    path: &'static str,
-    create_fn: CreateFn,
-    options: GetNewEntityOptions,
-) -> Route {
+pub fn make_get_new_entity_route(path: &'static str, create_fn: CreateFn, options: GetNewEntityOptions) -> Route {
     Route {
         method: "GET",
         path,
         required_scope: None,
         handler: Box::new(move |ctx: &mut Ctx| -> BoxFuture<'_, HandlerResult> {
-            let (parent_field, body_key, failure_message) = (
-                options.parent_field,
-                options.body_key,
-                options.failure_message,
-            );
+            let (parent_field, body_key, failure_message) = (options.parent_field, options.body_key, options.failure_message);
             Box::pin(async move {
-                let Some(user) = ctx.session.user.clone() else {
-                    return Ok(unauthenticated().into());
-                };
+                let Some(user) = ctx.session.user.clone() else { return Ok(unauthenticated().into()) };
                 let mut data = Obj::new();
                 if let Some(parent_field) = parent_field {
                     let parent = match require_query_string(&ctx.req, "parent") {
@@ -99,9 +81,7 @@ pub fn make_get_new_entity_route(
                     };
                     let mut shape = Obj::new();
                     shape.insert("parent".into(), json!(parent));
-                    if let Err(message) =
-                        validate_fields(&shape, &[FieldSpec::new("parent", FieldType::Uuid)])
-                    {
+                    if let Err(message) = validate_fields(&shape, &[FieldSpec::new("parent", FieldType::Uuid)]) {
                         return Ok(validation_error(message).into());
                     }
                     data.insert(parent_field.to_string(), json!(parent));
@@ -136,27 +116,15 @@ pub struct UpdateEntityOptions {
 /// `POST /<entity>` — auth, a body object, the id field as a string, the
 /// field validation, the per-entity extra checks, then the repository update.
 /// A repository failure is logged with the id and passed on to the route's alarm path.
-pub fn make_update_entity_route(
-    path: &'static str,
-    update_fn: UpdateFn,
-    options: UpdateEntityOptions,
-) -> Route {
+pub fn make_update_entity_route(path: &'static str, update_fn: UpdateFn, options: UpdateEntityOptions) -> Route {
     Route {
         method: "POST",
         path,
         required_scope: None,
         handler: Box::new(move |ctx: &mut Ctx| -> BoxFuture<'_, HandlerResult> {
-            let UpdateEntityOptions {
-                id_field,
-                field_spec,
-                entity_label,
-                id_log_key,
-                extra_checks,
-            } = options_ref(&options);
+            let UpdateEntityOptions { id_field, field_spec, entity_label, id_log_key, extra_checks } = options_ref(&options);
             Box::pin(async move {
-                let Some(user) = ctx.session.user.clone() else {
-                    return Ok(unauthenticated().into());
-                };
+                let Some(user) = ctx.session.user.clone() else { return Ok(unauthenticated().into()) };
                 let body = match require_body_object(&ctx.req) {
                     Ok(body) => body.clone(),
                     Err(message) => return Ok(validation_error(message).into()),
@@ -180,11 +148,7 @@ pub fn make_update_entity_route(
                     Err(error) => {
                         let mut context = Obj::new();
                         context.insert(id_log_key.to_string(), json!(id));
-                        logger::error(
-                            &format!("Failed to update {entity_label}"),
-                            Some(&context),
-                            Some(&error),
-                        );
+                        logger::error(&format!("Failed to update {entity_label}"), Some(&context), Some(&error));
                         Err(error)
                     }
                 }

@@ -23,9 +23,7 @@ const SECTION_BODY_SPEC: &[FieldSpec] = &[
 /// message), so it stays an extra check instead of a shared rule.
 fn extra_checks(data: &Obj) -> Option<ApiResponse> {
     match data.get("name") {
-        Some(Json::String(name)) if js_trim(name).is_empty() => {
-            Some(ApiResponse::failed(SECTION_NAME_REQUIRED_MESSAGE))
-        }
+        Some(Json::String(name)) if js_trim(name).is_empty() => Some(ApiResponse::failed(SECTION_NAME_REQUIRED_MESSAGE)),
         _ => None,
     }
 }

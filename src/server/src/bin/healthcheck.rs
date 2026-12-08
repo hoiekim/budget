@@ -15,17 +15,10 @@ const MAX_HEAD_BYTES: usize = 64 * 1024;
 /// The status and `Content-Type` of the server's answer to `GET path`.
 fn get(port: u16, path: &str) -> Result<(u16, String), String> {
     let mut stream = connect(port)?;
-    stream
-        .set_read_timeout(Some(TIMEOUT))
-        .map_err(|e| e.to_string())?;
-    stream
-        .set_write_timeout(Some(TIMEOUT))
-        .map_err(|e| e.to_string())?;
-    let request =
-        format!("GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n");
-    stream
-        .write_all(request.as_bytes())
-        .map_err(|e| e.to_string())?;
+    stream.set_read_timeout(Some(TIMEOUT)).map_err(|e| e.to_string())?;
+    stream.set_write_timeout(Some(TIMEOUT)).map_err(|e| e.to_string())?;
+    let request = format!("GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).map_err(|e| e.to_string())?;
 
     let mut head = Vec::new();
     let mut chunk = [0u8; 4096];
@@ -54,10 +47,7 @@ fn get(port: u16, path: &str) -> Result<(u16, String), String> {
 /// The first address `localhost` resolves to that takes the connection.
 fn connect(port: u16) -> Result<TcpStream, String> {
     let mut last_error = format!("localhost:{port} resolved to no address");
-    for address in ("localhost", port)
-        .to_socket_addrs()
-        .map_err(|e| e.to_string())?
-    {
+    for address in ("localhost", port).to_socket_addrs().map_err(|e| e.to_string())? {
         match TcpStream::connect_timeout(&address, TIMEOUT) {
             Ok(stream) => return Ok(stream),
             Err(error) => last_error = format!("{address}: {error}"),
@@ -82,10 +72,7 @@ fn check(port: u16, path: &str, content_type: Option<&str>) -> Result<(), String
 
 fn main() -> ExitCode {
     // Read as the server reads it.
-    let port = std::env::var("PORT")
-        .ok()
-        .and_then(|port| port.parse().ok())
-        .unwrap_or(3005);
+    let port = std::env::var("PORT").ok().and_then(|port| port.parse().ok()).unwrap_or(3005);
     match check(port, "/api/health", None).and_then(|()| check(port, "/", Some("text/html"))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -137,23 +124,13 @@ mod tests {
             "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n",
             "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\r\n{}",
         ]);
-        assert_eq!(
-            check(port, "/api/health", None),
-            Err("/api/health returned 503".to_string())
-        );
-        assert_eq!(
-            check(port, "/", Some("text/html")),
-            Err("/ content-type was application/json".to_string())
-        );
+        assert_eq!(check(port, "/api/health", None), Err("/api/health returned 503".to_string()));
+        assert_eq!(check(port, "/", Some("text/html")), Err("/ content-type was application/json".to_string()));
     }
 
     #[test]
     fn fails_when_nothing_answers() {
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         assert!(check(port, "/api/health", None).is_err());
     }
 }

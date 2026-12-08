@@ -63,9 +63,7 @@ pub fn to_json(row: &Row) -> Json {
 pub fn from_json(s: &Obj) -> anyhow::Result<QueryData> {
     let month = match s.get("date") {
         Some(Json::String(date)) => month_of(date),
-        Some(Json::Array(items)) => {
-            to_js_string(&Json::Array(items.iter().take(7).cloned().collect()))
-        }
+        Some(Json::Array(items)) => to_js_string(&Json::Array(items.iter().take(7).cloned().collect())),
         _ => anyhow::bail!("A CPI snapshot's date must be a string"),
     };
     let cpi_snapshot_id = format!("{}-{month}", interpolate(s.get("series_id")));
@@ -96,14 +94,8 @@ mod tests {
 
     #[test]
     fn the_id_is_the_series_and_the_month() {
-        assert_eq!(
-            get_cpi_snapshot_id("CUUR0000SA0", "2026-09-01"),
-            "CUUR0000SA0-2026-09"
-        );
-        assert_eq!(
-            get_cpi_snapshot_id("CUUR0000SA0", "2026"),
-            "CUUR0000SA0-2026"
-        );
+        assert_eq!(get_cpi_snapshot_id("CUUR0000SA0", "2026-09-01"), "CUUR0000SA0-2026-09");
+        assert_eq!(get_cpi_snapshot_id("CUUR0000SA0", "2026"), "CUUR0000SA0-2026");
     }
 
     #[test]
@@ -119,10 +111,7 @@ mod tests {
     fn to_json_keeps_a_null_updated() {
         let mut row = obj(row());
         row.insert("updated".into(), Json::Null);
-        assert_json(
-            &to_json(&row),
-            json!({ "series_id": "CUUR0000SA0", "date": "2026-09-01", "value": 324.5, "updated": null }),
-        );
+        assert_json(&to_json(&row), json!({ "series_id": "CUUR0000SA0", "date": "2026-09-01", "value": 324.5, "updated": null }));
     }
 
     #[test]
@@ -130,17 +119,12 @@ mod tests {
         let mut row = obj(row());
         row.insert("index_value".into(), Json::Null);
         let error = TABLE.validate(row).unwrap_err().to_string();
-        assert_eq!(
-            error,
-            "CpiSnapshotModel validation failed:\nindex_value: null (object)"
-        );
+        assert_eq!(error, "CpiSnapshotModel validation failed:\nindex_value: null (object)");
     }
 
     #[test]
     fn from_json_derives_the_id_and_leaves_updated_to_the_database() {
-        let snapshot = obj(
-            json!({ "series_id": "CUUR0000SA0", "date": "2026-09-01", "value": 324.5, "updated": "2026-10-15T12:00:00.000Z" }),
-        );
+        let snapshot = obj(json!({ "series_id": "CUUR0000SA0", "date": "2026-09-01", "value": 324.5, "updated": "2026-10-15T12:00:00.000Z" }));
         assert_row(
             &from_json(&snapshot).unwrap(),
             json!({ "cpi_snapshot_id": "CUUR0000SA0-2026-09", "series_id": "CUUR0000SA0", "snapshot_date": "2026-09-01", "index_value": 324.5 }),
@@ -150,29 +134,17 @@ mod tests {
     #[test]
     fn from_json_leaves_out_what_is_undefined_and_writes_null() {
         let snapshot = obj(json!({ "date": "2026-09-01", "value": null }));
-        assert_row(
-            &from_json(&snapshot).unwrap(),
-            json!({ "cpi_snapshot_id": "undefined-2026-09", "snapshot_date": "2026-09-01", "index_value": null }),
-        );
+        assert_row(&from_json(&snapshot).unwrap(), json!({ "cpi_snapshot_id": "undefined-2026-09", "snapshot_date": "2026-09-01", "index_value": null }));
     }
 
     #[test]
     fn from_json_needs_a_date_to_take_the_month_of() {
         assert!(from_json(&obj(json!({ "series_id": "CUUR0000SA0", "value": 324.5 }))).is_err());
-        assert!(from_json(&obj(
-            json!({ "series_id": "CUUR0000SA0", "date": null, "value": 324.5 })
-        ))
-        .is_err());
-        assert!(from_json(&obj(
-            json!({ "series_id": "CUUR0000SA0", "date": 20260901, "value": 324.5 })
-        ))
-        .is_err());
+        assert!(from_json(&obj(json!({ "series_id": "CUUR0000SA0", "date": null, "value": 324.5 }))).is_err());
+        assert!(from_json(&obj(json!({ "series_id": "CUUR0000SA0", "date": 20260901, "value": 324.5 }))).is_err());
 
         // An array can be sliced too, and the template joins what is left of it.
         let listed = obj(json!({ "series_id": "S", "date": ["a", "b"], "value": 1 }));
-        assert_eq!(
-            from_json(&listed).unwrap()["cpi_snapshot_id"],
-            json!("S-a,b")
-        );
+        assert_eq!(from_json(&listed).unwrap()["cpi_snapshot_id"], json!("S-a,b"));
     }
 }

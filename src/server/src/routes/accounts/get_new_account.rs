@@ -28,32 +28,19 @@ async fn get_new_account(ctx: &mut Ctx) -> HandlerResult {
         return Ok(ApiResponse::failed("Item not found.").into());
     };
     if found.get("provider").and_then(|provider| provider.as_str()) != Some("manual") {
-        return Ok(
-            ApiResponse::failed("Manual accounts can only be created on manual items.").into(),
-        );
+        return Ok(ApiResponse::failed("Manual accounts can only be created on manual items.").into());
     }
 
     let Some(owner) = get_row_owner(&user, &item::TABLE, &item_id).await? else {
         return Ok(ApiResponse::failed("Item not found.").into());
     };
 
-    let Some(created) = create_manual_account(
-        &owner,
-        ManualAccountInput {
-            item_id,
-            ..Default::default()
-        },
-    )
-    .await
-    else {
+    let Some(created) = create_manual_account(&owner, ManualAccountInput { item_id, ..Default::default() }).await else {
         return Ok(ApiResponse::failed("Failed to create account.").into());
     };
 
     let field = |key: &str| created.get(key).cloned().unwrap_or(Json::Null);
-    Ok(ApiResponse::success_with(
-        json!({ "account_id": field("account_id"), "name": field("name") }),
-    )
-    .into())
+    Ok(ApiResponse::success_with(json!({ "account_id": field("account_id"), "name": field("name") })).into())
 }
 
 pub fn routes() -> Vec<Route> {

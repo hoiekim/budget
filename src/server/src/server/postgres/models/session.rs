@@ -2,7 +2,7 @@ use serde_json::json;
 
 use super::base::{str_of, Check, Column, IndexDefinition, Row, Table};
 use super::user::MaskedUser;
-use crate::js::{truthy_opt, JsDate, Json, Obj};
+use crate::js::{truthy_opt, Json, JsDate, Obj};
 use crate::server::postgres::database::QueryData;
 
 /// What a session started by single sign-on keeps about its sign-in at the identity provider.
@@ -68,10 +68,7 @@ pub static TABLE: Table = Table {
         Column::timestamp("auth_recheck_at"),
     ],
     constraints: &[],
-    indexes: &[
-        IndexDefinition::column("user_user_id"),
-        IndexDefinition::column("auth_sid"),
-    ],
+    indexes: &[IndexDefinition::column("user_user_id"), IndexDefinition::column("auth_sid")],
     model: "SessionModel",
     checks: &[
         ("session_id", Check::String),
@@ -97,33 +94,16 @@ pub static TABLE: Table = Table {
 
 /// `toJSON()`.
 pub fn to_session_data(row: &Row) -> SessionData {
-    let string_of = |column: &str| {
-        row.get(column)
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-    };
-    let true_of = |column: &str| {
-        if truthy_opt(row.get(column)) {
-            Some(true)
-        } else {
-            None
-        }
-    };
-    let auth = row
-        .get("auth_sid")
-        .and_then(|v| v.as_str())
-        .map(|sid| SessionAuth {
-            sid: sid.to_string(),
-            refresh_token: row
-                .get("auth_refresh_token")
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            recheck_at: match row.get("auth_recheck_at").and_then(|v| v.as_str()) {
-                Some(text) => JsDate::parse(text),
-                None => JsDate(0.0),
-            },
-        });
+    let string_of = |column: &str| row.get(column).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
+    let true_of = |column: &str| if truthy_opt(row.get(column)) { Some(true) } else { None };
+    let auth = row.get("auth_sid").and_then(|v| v.as_str()).map(|sid| SessionAuth {
+        sid: sid.to_string(),
+        refresh_token: row.get("auth_refresh_token").and_then(|v| v.as_str()).map(str::to_string),
+        recheck_at: match row.get("auth_recheck_at").and_then(|v| v.as_str()) {
+            Some(text) => JsDate::parse(text),
+            None => JsDate(0.0),
+        },
+    });
     SessionData {
         user: MaskedUser {
             user_id: str_of(row, "user_user_id").to_string(),
@@ -131,10 +111,7 @@ pub fn to_session_data(row: &Row) -> SessionData {
         },
         cookie: SessionCookie {
             original_max_age: row.get("cookie_original_max_age").and_then(|v| v.as_f64()),
-            max_age: row
-                .get("cookie_max_age")
-                .and_then(|v| v.as_f64())
-                .filter(|n| *n != 0.0),
+            max_age: row.get("cookie_max_age").and_then(|v| v.as_f64()).filter(|n| *n != 0.0),
             signed: true_of("cookie_signed"),
             expires: string_of("cookie_expires").map(|text| JsDate::parse(&text)),
             http_only: true_of("cookie_http_only"),
@@ -159,28 +136,15 @@ pub fn from_session_auth(auth: &SessionAuth) -> QueryData {
 /// `fromSessionData()`. Leaves the `auth_*` columns out when `data` has no
 /// `auth`, so writing it keeps what the row holds.
 pub fn from_session_data(sid: &str, data: &SessionData) -> QueryData {
-    let number_text = |value: Option<f64>| {
-        value
-            .map(|n| json!(crate::js::number_to_string(n)))
-            .unwrap_or(Json::Null)
-    };
+    let number_text = |value: Option<f64>| value.map(|n| json!(crate::js::number_to_string(n))).unwrap_or(Json::Null);
     let mut row = Obj::new();
     row.insert("session_id".into(), json!(sid));
     row.insert("user_user_id".into(), json!(data.user.user_id));
     row.insert("user_username".into(), json!(data.user.username));
-    row.insert(
-        "cookie_original_max_age".into(),
-        number_text(data.cookie.original_max_age),
-    );
+    row.insert("cookie_original_max_age".into(), number_text(data.cookie.original_max_age));
     row.insert("cookie_max_age".into(), number_text(data.cookie.max_age));
     row.insert("cookie_signed".into(), json!(data.cookie.signed));
-    row.insert(
-        "cookie_expires".into(),
-        data.cookie
-            .expires
-            .map(|d| d.to_json())
-            .unwrap_or(Json::Null),
-    );
+    row.insert("cookie_expires".into(), data.cookie.expires.map(|d| d.to_json()).unwrap_or(Json::Null));
     row.insert("cookie_http_only".into(), json!(data.cookie.http_only));
     row.insert("cookie_path".into(), json!(data.cookie.path));
     row.insert("cookie_domain".into(), json!(data.cookie.domain));

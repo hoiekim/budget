@@ -43,9 +43,7 @@ pub fn parse_cookies(cookie_header: &str) -> IndexMap<String, String> {
         if key.is_empty() {
             continue;
         }
-        if let Some(value) =
-            decode_uri_component(crate::server::validation::js_trim(&part[eq + 1..]))
-        {
+        if let Some(value) = decode_uri_component(crate::server::validation::js_trim(&part[eq + 1..])) {
             cookies.insert(key.to_string(), value);
         }
     }
@@ -53,10 +51,7 @@ pub fn parse_cookies(cookie_header: &str) -> IndexMap<String, String> {
 }
 
 pub fn build_session_cookie(sid: &str, max_age: i64) -> String {
-    format!(
-        "{SESSION_COOKIE_NAME}={}; Max-Age={max_age}; Path=/; HttpOnly; SameSite=Strict; Secure",
-        encode_uri_component(sid)
-    )
+    format!("{SESSION_COOKIE_NAME}={}; Max-Age={max_age}; Path=/; HttpOnly; SameSite=Strict; Secure", encode_uri_component(sid))
 }
 
 /// A session's row as of now: a fresh expiry, and `auth` only when the caller is starting the session.
@@ -95,15 +90,8 @@ async fn end_session(sid: &str) -> anyhow::Result<Option<SessionData>> {
     Ok(None)
 }
 
-async fn recheck(
-    sid: String,
-    data: SessionData,
-    auth: SessionAuth,
-    sso: Arc<Sso>,
-) -> anyhow::Result<Option<SessionData>> {
-    let Some(refresh_token) = auth.refresh_token.clone() else {
-        return end_session(&sid).await;
-    };
+async fn recheck(sid: String, data: SessionData, auth: SessionAuth, sso: Arc<Sso>) -> anyhow::Result<Option<SessionData>> {
+    let Some(refresh_token) = auth.refresh_token.clone() else { return end_session(&sid).await };
     let refreshed = match sso.client.refresh(&refresh_token).await {
         Ok(refreshed) => refreshed,
         Err(AuthError::InvalidGrant(_)) => return end_session(&sid).await,
@@ -112,17 +100,9 @@ async fn recheck(
             let unavailable = matches!(error, AuthError::Unavailable(_));
             let error = anyhow::Error::new(error);
             if unavailable {
-                logger::warn(
-                    "Single sign-on re-check could not reach the identity provider",
-                    Some(&context),
-                    Some(&error),
-                );
+                logger::warn("Single sign-on re-check could not reach the identity provider", Some(&context), Some(&error));
             } else {
-                logger::error(
-                    "Single sign-on re-check failed",
-                    Some(&context),
-                    Some(&error),
-                );
+                logger::error("Single sign-on re-check failed", Some(&context), Some(&error));
             }
             if JsDate::now_ms() > auth.recheck_at.get_time() + SSO_MAX_STALENESS_MS {
                 return end_session(&sid).await;
@@ -140,10 +120,7 @@ async fn recheck(
         recheck_at: JsDate::from_ms(JsDate::now_ms() + SSO_RECHECK_INTERVAL_MS),
     };
     if update_session_auth(&sid, &next).await? {
-        Ok(Some(SessionData {
-            auth: Some(next),
-            ..data
-        }))
+        Ok(Some(SessionData { auth: Some(next), ..data }))
     } else {
         Ok(None)
     }
@@ -151,8 +128,7 @@ async fn recheck(
 
 type SharedRecheck = Shared<BoxFuture<'static, Result<Option<SessionData>, Arc<anyhow::Error>>>>;
 
-static RECHECKS: LazyLock<Mutex<HashMap<String, SharedRecheck>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static RECHECKS: LazyLock<Mutex<HashMap<String, SharedRecheck>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// The session as it may be served now, or `None` once it has ended, in which
 /// case its row is deleted. Only a single sign-on session whose re-check is
@@ -167,9 +143,7 @@ pub async fn recheck_session(sid: &str, data: SessionData) -> anyhow::Result<Opt
             _ => Ok(Some(data)),
         };
     };
-    let Some(sso) = sso else {
-        return end_session(sid).await;
-    };
+    let Some(sso) = sso else { return end_session(sid).await };
     if auth.recheck_at.get_time() > JsDate::now_ms() {
         return Ok(Some(data));
     }
@@ -180,9 +154,7 @@ pub async fn recheck_session(sid: &str, data: SessionData) -> anyhow::Result<Opt
             None => {
                 let owned_sid = sid.to_string();
                 let pending: SharedRecheck = async move {
-                    let result = recheck(owned_sid.clone(), data, auth, sso)
-                        .await
-                        .map_err(Arc::new);
+                    let result = recheck(owned_sid.clone(), data, auth, sso).await.map_err(Arc::new);
                     RECHECKS.lock().unwrap().remove(&owned_sid);
                     result
                 }
@@ -207,11 +179,7 @@ pub async fn load_session_data(sid: &str) -> anyhow::Result<Option<SessionData>>
 /// Calls `on_ended` once the session `sid` names is gone, read every
 /// `interval`. A failed read leaves the connection open until a later one
 /// succeeds. Dropping (or aborting) the returned task stops watching.
-pub fn watch_session(
-    sid: String,
-    on_ended: impl Fn() + Send + Sync + 'static,
-    interval: Duration,
-) -> tokio::task::JoinHandle<()> {
+pub fn watch_session(sid: String, on_ended: impl Fn() + Send + Sync + 'static, interval: Duration) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(interval).await;
@@ -237,43 +205,23 @@ mod tests {
 
     #[test]
     fn the_session_cookie_is_the_apps_own_and_secure() {
-        assert_eq!(
-            build_session_cookie("abc", 60),
-            "session_id=abc; Max-Age=60; Path=/; HttpOnly; SameSite=Strict; Secure"
-        );
+        assert_eq!(build_session_cookie("abc", 60), "session_id=abc; Max-Age=60; Path=/; HttpOnly; SameSite=Strict; Secure");
         // The value is percent-encoded, and clearing it writes an empty one.
-        assert_eq!(
-            build_session_cookie("a b;c", 60),
-            "session_id=a%20b%3Bc; Max-Age=60; Path=/; HttpOnly; SameSite=Strict; Secure"
-        );
-        assert_eq!(
-            build_session_cookie("", 0),
-            "session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; Secure"
-        );
+        assert_eq!(build_session_cookie("a b;c", 60), "session_id=a%20b%3Bc; Max-Age=60; Path=/; HttpOnly; SameSite=Strict; Secure");
+        assert_eq!(build_session_cookie("", 0), "session_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict; Secure");
     }
 
     #[test]
     fn the_session_id_reads_back_from_a_cookie_header_among_others() {
         let cookies = parse_cookies("a=1; session_id=abc%3D; __Host-login=x");
-        let pairs: Vec<(&str, &str)> = cookies
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str()))
-            .collect();
-        assert_eq!(
-            pairs,
-            [("a", "1"), ("session_id", "abc="), ("__Host-login", "x")]
-        );
+        let pairs: Vec<(&str, &str)> = cookies.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
+        assert_eq!(pairs, [("a", "1"), ("session_id", "abc="), ("__Host-login", "x")]);
     }
 
     #[test]
-    fn cookie_parts_without_a_name_or_an_equals_sign_are_skipped_and_a_repeated_name_takes_the_last(
-    ) {
-        let cookies =
-            parse_cookies("flag; =nameless; session_id = first ;session_id=second; empty=");
-        let pairs: Vec<(&str, &str)> = cookies
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str()))
-            .collect();
+    fn cookie_parts_without_a_name_or_an_equals_sign_are_skipped_and_a_repeated_name_takes_the_last() {
+        let cookies = parse_cookies("flag; =nameless; session_id = first ;session_id=second; empty=");
+        let pairs: Vec<(&str, &str)> = cookies.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
         assert_eq!(pairs, [("session_id", "second"), ("empty", "")]);
         assert!(parse_cookies("").is_empty());
     }
@@ -281,73 +229,33 @@ mod tests {
     #[test]
     fn a_cookie_value_that_does_not_decode_is_dropped_and_the_others_kept() {
         let cookies = parse_cookies("theme=%E0%A4%A; session_id=abc; a=%; b=%+1");
-        let pairs: Vec<(&str, &str)> = cookies
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str()))
-            .collect();
+        let pairs: Vec<(&str, &str)> = cookies.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
         assert_eq!(pairs, [("session_id", "abc")]);
     }
 
     #[test]
     fn an_undecodable_repeat_of_a_name_leaves_the_earlier_value() {
-        assert_eq!(
-            parse_cookies("session_id=abc; session_id=%E0%A4%A")
-                .get("session_id")
-                .map(String::as_str),
-            Some("abc")
-        );
-        assert_eq!(
-            parse_cookies("session_id=abc; session_id=%+1")
-                .get("session_id")
-                .map(String::as_str),
-            Some("abc")
-        );
+        assert_eq!(parse_cookies("session_id=abc; session_id=%E0%A4%A").get("session_id").map(String::as_str), Some("abc"));
+        assert_eq!(parse_cookies("session_id=abc; session_id=%+1").get("session_id").map(String::as_str), Some("abc"));
         assert!(parse_cookies("session_id=%").is_empty());
     }
 
     #[test]
     fn a_new_session_row_expires_a_week_out_and_carries_the_sign_in_only_when_given() {
-        let user = MaskedUser {
-            user_id: "u1".into(),
-            username: "alice".into(),
-        };
+        let user = MaskedUser { user_id: "u1".into(), username: "alice".into() };
         let before = JsDate::now_ms();
         let plain = build_session_data(&user, None);
         assert_eq!(plain.user, user);
         assert_eq!(plain.cookie.original_max_age, Some(604_800_000.0));
         assert_eq!(plain.cookie.max_age, Some(604_800_000.0));
-        assert_eq!(
-            (plain.cookie.http_only, plain.cookie.secure),
-            (Some(true), Some(true))
-        );
-        assert_eq!(
-            (
-                plain.cookie.path.as_deref(),
-                plain.cookie.same_site.as_deref()
-            ),
-            (Some("/"), Some("strict"))
-        );
-        let expires = plain
-            .cookie
-            .expires
-            .map(|date| date.get_time())
-            .unwrap_or(f64::NAN);
+        assert_eq!((plain.cookie.http_only, plain.cookie.secure), (Some(true), Some(true)));
+        assert_eq!((plain.cookie.path.as_deref(), plain.cookie.same_site.as_deref()), (Some("/"), Some("strict")));
+        let expires = plain.cookie.expires.map(|date| date.get_time()).unwrap_or(f64::NAN);
         assert!(expires >= before + 604_800_000.0 && expires <= JsDate::now_ms() + 604_800_000.0);
         assert!(plain.auth.is_none());
 
-        let auth = SessionAuth {
-            sid: "ses_1".into(),
-            refresh_token: None,
-            recheck_at: JsDate::from_ms(5.0),
-        };
+        let auth = SessionAuth { sid: "ses_1".into(), refresh_token: None, recheck_at: JsDate::from_ms(5.0) };
         let single_sign_on = build_session_data(&user, Some(auth));
-        assert_eq!(
-            single_sign_on.auth.map(|auth| (
-                auth.sid,
-                auth.refresh_token,
-                auth.recheck_at.get_time()
-            )),
-            Some(("ses_1".into(), None, 5.0))
-        );
+        assert_eq!(single_sign_on.auth.map(|auth| (auth.sid, auth.refresh_token, auth.recheck_at.get_time())), Some(("ses_1".into(), None, 5.0)));
     }
 }

@@ -98,10 +98,7 @@ pub async fn delete_login(ctx: &mut Ctx) -> HandlerResult {
     let sso = get_sso();
 
     // The revoke goes first: if the store delete fails, the surviving row is ended at its next re-check.
-    if let (Some(refresh_token), Some(sso)) = (
-        auth.as_ref().and_then(|auth| auth.refresh_token.clone()),
-        &sso,
-    ) {
+    if let (Some(refresh_token), Some(sso)) = (auth.as_ref().and_then(|auth| auth.refresh_token.clone()), &sso) {
         let revoking = sso.clone();
         tokio::spawn(async move {
             if let Err(error) = revoking.client.revoke(&refresh_token).await {
@@ -115,17 +112,9 @@ pub async fn delete_login(ctx: &mut Ctx) -> HandlerResult {
     }
     ctx.session.destroy().await?;
 
-    let (Some(_), Some(sso)) = (auth, sso) else {
-        return Ok(ApiResponse::success().into());
-    };
-    match sso
-        .client
-        .logout_url(Some(&sso.config.post_logout_redirect))
-        .await
-    {
-        Ok(logout_url) if !logout_url.is_empty() => {
-            Ok(ApiResponse::success_with(json!({ "logoutUrl": logout_url })).into())
-        }
+    let (Some(_), Some(sso)) = (auth, sso) else { return Ok(ApiResponse::success().into()) };
+    match sso.client.logout_url(Some(&sso.config.post_logout_redirect)).await {
+        Ok(logout_url) if !logout_url.is_empty() => Ok(ApiResponse::success_with(json!({ "logoutUrl": logout_url })).into()),
         Ok(_) => Ok(ApiResponse::success().into()),
         Err(error) => {
             logger::warn(

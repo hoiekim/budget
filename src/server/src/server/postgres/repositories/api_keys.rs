@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 use crate::filters;
-use crate::js::{JsDate, Json, Obj};
+use crate::js::{Json, JsDate, Obj};
 use crate::server::postgres::client::{pool, Executor};
 use crate::server::postgres::database::{AdditionalWhere, Filter};
 use crate::server::postgres::models::api_key;
@@ -29,11 +29,7 @@ pub fn generate_api_key() -> GeneratedApiKey {
     let plaintext = format!("{KEY_PLAINTEXT_PREFIX}{random}");
     let hash = hash_api_key(&plaintext);
     let prefix = plaintext.chars().take(11).collect();
-    GeneratedApiKey {
-        plaintext,
-        hash,
-        prefix,
-    }
+    GeneratedApiKey { plaintext, hash, prefix }
 }
 
 pub fn hash_api_key(plaintext: &str) -> String {
@@ -46,12 +42,7 @@ pub struct CreatedApiKey {
     pub prefix: String,
 }
 
-pub async fn create_api_key(
-    user_id: &str,
-    name: &str,
-    scopes: &[String],
-    expires_at: Option<&str>,
-) -> anyhow::Result<CreatedApiKey> {
+pub async fn create_api_key(user_id: &str, name: &str, scopes: &[String], expires_at: Option<&str>) -> anyhow::Result<CreatedApiKey> {
     let generated = generate_api_key();
     let mut data = Obj::new();
     data.insert("user_id".into(), json!(user_id));
@@ -60,21 +51,11 @@ pub async fn create_api_key(
     data.insert("key_prefix".into(), json!(generated.prefix));
     data.insert("scopes".into(), json!(scopes));
     data.insert("expires_at".into(), json!(expires_at));
-    let result = api_key::TABLE
-        .insert(&data, Some(&["key_id"]), false)
-        .await?;
+    let result = api_key::TABLE.insert(&data, Some(&["key_id"]), false).await?;
     let key_id = result
-        .and_then(|row| {
-            row.get("key_id")
-                .and_then(|id| id.as_str())
-                .map(str::to_string)
-        })
+        .and_then(|row| row.get("key_id").and_then(|id| id.as_str()).map(str::to_string))
         .ok_or_else(|| anyhow::anyhow!("Failed to create API key"))?;
-    Ok(CreatedApiKey {
-        key_id,
-        plaintext: generated.plaintext,
-        prefix: generated.prefix,
-    })
+    Ok(CreatedApiKey { key_id, plaintext: generated.plaintext, prefix: generated.prefix })
 }
 
 /// The user's keys that are not revoked, newest first, without their hashes.
@@ -138,18 +119,8 @@ pub async fn verify_api_key(plaintext: &str) -> anyhow::Result<Option<ResolvedAp
         return Ok(None);
     }
     let hash = hash_api_key(plaintext);
-    let Some(row) = api_key::TABLE
-        .query_one(filters! { "key_hash" => hash.clone() })
-        .await?
-    else {
-        return Ok(None);
-    };
-    let text = |column: &str| {
-        row.get(column)
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string()
-    };
+    let Some(row) = api_key::TABLE.query_one(filters! { "key_hash" => hash.clone() }).await? else { return Ok(None) };
+    let text = |column: &str| row.get(column).and_then(|v| v.as_str()).unwrap_or("").to_string();
 
     // Constant-time compare on top of the indexed lookup, as defense in depth.
     let expected = hex::decode(text("key_hash")).unwrap_or_default();
@@ -171,24 +142,13 @@ pub async fn verify_api_key(plaintext: &str) -> anyhow::Result<Option<ResolvedAp
     tokio::spawn(async move {
         let mut data = Obj::new();
         data.insert("last_used_at".into(), JsDate::now().to_json());
-        let _ = api_key::TABLE
-            .update(&json!(touched), &data, UpdateArgs::default())
-            .await;
+        let _ = api_key::TABLE.update(&json!(touched), &data, UpdateArgs::default()).await;
     });
 
     let scopes = row
         .get("scopes")
         .and_then(|v| v.as_array())
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|s| s.as_str().map(str::to_string))
-                .collect()
-        })
+        .map(|items| items.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
         .unwrap_or_default();
-    Ok(Some(ResolvedApiKey {
-        key_id,
-        user_id: text("user_id"),
-        scopes,
-    }))
+    Ok(Some(ResolvedApiKey { key_id, user_id: text("user_id"), scopes }))
 }

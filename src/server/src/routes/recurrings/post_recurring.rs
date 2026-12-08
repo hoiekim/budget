@@ -3,21 +3,19 @@
 use serde_json::json;
 
 use crate::filters;
-use crate::js::{math_round, num, truthy, truthy_opt, JsDate, Json, Obj};
+use crate::js::{math_round, num, truthy, truthy_opt, Json, JsDate, Obj};
 use crate::server::compute_tools::detect_recurrings::normalize_merchant_name;
 use crate::server::postgres::database::SearchFilters;
 use crate::server::postgres::models::common::{TRANSACTION_ID, USER_ID};
 use crate::server::postgres::models::{recurring, transaction, MaskedUser};
 use crate::server::postgres::repositories::recurrings::{
-    add_to_recurring, confirm_recurring, create_recurring, get_recurrings, rename_recurring,
-    set_recurring_label, set_recurring_splits, CreateRecurringInput, GetRecurringsOptions,
-    Recurring, RecurringConfirmResult, RecurringResult,
+    add_to_recurring, confirm_recurring, create_recurring, get_recurrings, rename_recurring, set_recurring_label,
+    set_recurring_splits, CreateRecurringInput, GetRecurringsOptions, Recurring, RecurringConfirmResult, RecurringResult,
 };
 use crate::server::postgres::repositories::sharing::get_row_owner;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
-    js_trim, require_body_object, validate_fields, validation_error, FieldSpec, FieldType,
-    Validation,
+    js_trim, require_body_object, validate_fields, validation_error, FieldSpec, FieldType, Validation,
 };
 
 /// The cadence a median interval (in days) reads as, for a recurring made by
@@ -46,10 +44,7 @@ const LABEL_SPEC: [FieldSpec; 2] = [
 
 /// `value ?? null` for a key of an optional object.
 fn or_null(object: Option<&Obj>, key: &str) -> Json {
-    object
-        .and_then(|object| object.get(key))
-        .cloned()
-        .unwrap_or(Json::Null)
+    object.and_then(|object| object.get(key)).cloned().unwrap_or(Json::Null)
 }
 
 /// `{ budget_id, category_id }` from an optional label object, each `?? null`.
@@ -63,9 +58,7 @@ fn label_of(label: Option<&Obj>) -> Obj {
 /// The body's `splits` as `JSONRecurringSplit`s: amounts rounded to cents,
 /// labels filled in with nulls.
 fn parse_splits(value: Option<&Json>) -> Validation<Vec<Json>> {
-    let Some(Json::Array(items)) = value else {
-        return Err("splits must be an array".to_string());
-    };
+    let Some(Json::Array(items)) = value else { return Err("splits must be an array".to_string()) };
     if items.len() > MAX_SPLITS {
         return Err(format!("A recurring can have at most {MAX_SPLITS} splits"));
     }
@@ -78,10 +71,7 @@ fn parse_splits(value: Option<&Json>) -> Validation<Vec<Json>> {
             _ => return Err("Each split must be an object".to_string()),
         };
         validate_fields(fields, &SPLIT_SPEC)?;
-        let amount = fields
-            .get("amount")
-            .and_then(Json::as_f64)
-            .unwrap_or(f64::NAN);
+        let amount = fields.get("amount").and_then(Json::as_f64).unwrap_or(f64::NAN);
         let label = fields.get("label").and_then(Json::as_object);
         let cents = math_round(amount * 100.0) / 100.0;
         if cents <= 0.0 {
@@ -100,10 +90,7 @@ fn parse_splits(value: Option<&Json>) -> Validation<Vec<Json>> {
 async fn read_back(user: &MaskedUser, recurring_id: &str) -> anyhow::Result<Option<Recurring>> {
     let recurrings = get_recurrings(
         user,
-        GetRecurringsOptions {
-            recurring_ids: Some(vec![recurring_id.to_string()]),
-            ..Default::default()
-        },
+        GetRecurringsOptions { recurring_ids: Some(vec![recurring_id.to_string()]), ..Default::default() },
     )
     .await?;
     Ok(recurrings.into_iter().next())
@@ -121,9 +108,7 @@ async fn with_recurring(user: &MaskedUser, recurring_id: &str) -> anyhow::Result
 
 /// The string ids among `ids`.
 fn string_ids(ids: &[Json]) -> Vec<String> {
-    ids.iter()
-        .filter_map(|id| id.as_str().map(str::to_string))
-        .collect()
+    ids.iter().filter_map(|id| id.as_str().map(str::to_string)).collect()
 }
 
 /// `t.merchant_name || t.name`, or `None` when both are empty.
@@ -158,13 +143,9 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
     // data with the owner is carried out as the owner; an id outside the
     // requester's reach stays the requester's, and is then not found.
     let anchor = match (body.get("recurring_id"), body.get("transaction_ids")) {
-        (Some(Json::String(recurring_id)), _) => {
-            get_row_owner(&requester, &recurring::TABLE, recurring_id).await?
-        }
+        (Some(Json::String(recurring_id)), _) => get_row_owner(&requester, &recurring::TABLE, recurring_id).await?,
         (_, Some(Json::Array(ids))) => match ids.first() {
-            Some(Json::String(first)) => {
-                get_row_owner(&requester, &transaction::TABLE, first).await?
-            }
+            Some(Json::String(first)) => get_row_owner(&requester, &transaction::TABLE, first).await?,
             _ => None,
         },
         _ => None,
@@ -179,13 +160,11 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
     if let Some(Json::String(recurring_id)) = body.get("recurring_id") {
         if let Some(Json::Array(ids)) = body.get("transaction_ids") {
             let transaction_ids = string_ids(ids);
-            return Ok(
-                match add_to_recurring(&user, recurring_id, &transaction_ids).await? {
-                    RecurringResult::Ok { .. } => with_recurring(&user, recurring_id).await?,
-                    RecurringResult::Failed { error } => ApiResponse::failed(error),
-                }
-                .into(),
-            );
+            return Ok(match add_to_recurring(&user, recurring_id, &transaction_ids).await? {
+                RecurringResult::Ok { .. } => with_recurring(&user, recurring_id).await?,
+                RecurringResult::Failed { error } => ApiResponse::failed(error),
+            }
+            .into());
         }
         if let Some(merchant_name) = body.get("merchant_name") {
             let name = match merchant_name {
@@ -196,9 +175,7 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
                 return Ok(validation_error("merchant_name must be a non-empty string").into());
             }
             return Ok(match rename_recurring(&user, recurring_id, name).await? {
-                RecurringConfirmResult::Ok => {
-                    ApiResponse::success_with(json!({ "recurring_id": recurring_id }))
-                }
+                RecurringConfirmResult::Ok => ApiResponse::success_with(json!({ "recurring_id": recurring_id })),
                 RecurringConfirmResult::Failed { error } => ApiResponse::failed(error),
             }
             .into());
@@ -208,13 +185,11 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
                 Ok(splits) => splits,
                 Err(message) => return Ok(validation_error(message).into()),
             };
-            return Ok(
-                match set_recurring_splits(&user, recurring_id, &splits).await? {
-                    RecurringConfirmResult::Ok => with_recurring(&user, recurring_id).await?,
-                    RecurringConfirmResult::Failed { error } => ApiResponse::failed(error),
-                }
-                .into(),
-            );
+            return Ok(match set_recurring_splits(&user, recurring_id, &splits).await? {
+                RecurringConfirmResult::Ok => with_recurring(&user, recurring_id).await?,
+                RecurringConfirmResult::Failed { error } => ApiResponse::failed(error),
+            }
+            .into());
         }
         if body.contains_key("label") {
             if let Err(message) = validate_fields(&body, &LABEL_SPEC) {
@@ -224,13 +199,11 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
                 Some(Json::Object(label)) => label,
                 _ => return Ok(validation_error("label must be an object").into()),
             };
-            return Ok(
-                match set_recurring_label(&user, recurring_id, &label_of(Some(label))).await? {
-                    RecurringConfirmResult::Ok => with_recurring(&user, recurring_id).await?,
-                    RecurringConfirmResult::Failed { error } => ApiResponse::failed(error),
-                }
-                .into(),
-            );
+            return Ok(match set_recurring_label(&user, recurring_id, &label_of(Some(label))).await? {
+                RecurringConfirmResult::Ok => with_recurring(&user, recurring_id).await?,
+                RecurringConfirmResult::Failed { error } => ApiResponse::failed(error),
+            }
+            .into());
         }
         return Ok(match confirm_recurring(&user, recurring_id).await? {
             RecurringConfirmResult::Ok => with_recurring(&user, recurring_id).await?,
@@ -256,10 +229,7 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
         .query(
             filters! { USER_ID => user.user_id.as_str() },
             SearchFilters {
-                in_filters: vec![(
-                    TRANSACTION_ID.to_string(),
-                    transaction_ids.iter().map(|id| json!(id)).collect(),
-                )],
+                in_filters: vec![(TRANSACTION_ID.to_string(), transaction_ids.iter().map(|id| json!(id)).collect())],
                 ..Default::default()
             },
             None,
@@ -281,24 +251,12 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
         .into());
     }
 
-    let keys: Vec<String> = txns
-        .iter()
-        .map(|t| normalize_merchant_name(name_of(t).unwrap_or("")))
-        .collect();
-    let directions: Vec<bool> = txns
-        .iter()
-        .map(|t| {
-            t.get("amount")
-                .and_then(Json::as_f64)
-                .is_some_and(|amount| amount < 0.0)
-        })
-        .collect();
+    let keys: Vec<String> = txns.iter().map(|t| normalize_merchant_name(name_of(t).unwrap_or(""))).collect();
+    let directions: Vec<bool> =
+        txns.iter().map(|t| t.get("amount").and_then(Json::as_f64).is_some_and(|amount| amount < 0.0)).collect();
     let merchant_key = keys[0].clone();
     let is_income = directions[0];
-    if merchant_key.is_empty()
-        || !keys.iter().all(|k| *k == merchant_key)
-        || !directions.iter().all(|d| *d == is_income)
-    {
+    if merchant_key.is_empty() || !keys.iter().all(|k| *k == merchant_key) || !directions.iter().all(|d| *d == is_income) {
         return Ok(ApiResponse::failed(
             "Those transactions don't form a single recurring group (same merchant and direction).",
         )
@@ -307,20 +265,10 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
 
     let mut dates: Vec<String> = txns
         .iter()
-        .map(|t| {
-            t.get("date")
-                .and_then(Json::as_str)
-                .unwrap_or("")
-                .chars()
-                .take(10)
-                .collect()
-        })
+        .map(|t| t.get("date").and_then(Json::as_str).unwrap_or("").chars().take(10).collect())
         .collect();
     dates.sort();
-    let mut intervals: Vec<f64> = dates
-        .windows(2)
-        .map(|pair| days_between_local(&pair[0], &pair[1]))
-        .collect();
+    let mut intervals: Vec<f64> = dates.windows(2).map(|pair| days_between_local(&pair[0], &pair[1])).collect();
     // A single transaction has no interval to measure, so default to monthly.
     // The detection job's auto-attach (`select_confirmed_attachments`) doesn't
     // trust it: until a recurring has two members it takes a charge one
@@ -332,14 +280,9 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
         let median_interval = intervals[intervals.len() / 2];
         // Only a NaN interval finds no bound; stored dates always parse, so
         // this fails, as reading `.cadence` of nothing does, only on a bad row.
-        match CADENCE_BY_DAYS
-            .iter()
-            .find(|(max_days, _)| median_interval <= *max_days)
-        {
+        match CADENCE_BY_DAYS.iter().find(|(max_days, _)| median_interval <= *max_days) {
             Some((_, found)) => cadence = found,
-            None => anyhow::bail!(
-                "undefined is not an object (evaluating 'CADENCE_BY_DAYS.find(...).cadence')"
-            ),
+            None => anyhow::bail!("undefined is not an object (evaluating 'CADENCE_BY_DAYS.find(...).cadence')"),
         }
     }
 
@@ -412,63 +355,25 @@ mod tests {
     fn splits_must_be_an_array_of_at_most_twenty() {
         assert_eq!(parse_splits(None), Err("splits must be an array".into()));
         assert_eq!(splits(json!(null)), Err("splits must be an array".into()));
-        assert_eq!(
-            splits(json!({ "amount": 1 })),
-            Err("splits must be an array".into())
-        );
+        assert_eq!(splits(json!({ "amount": 1 })), Err("splits must be an array".into()));
         let many: Vec<Json> = (0..21).map(|_| json!({ "amount": 1 })).collect();
-        assert_eq!(
-            splits(Json::Array(many)),
-            Err("A recurring can have at most 20 splits".into())
-        );
+        assert_eq!(splits(Json::Array(many)), Err("A recurring can have at most 20 splits".into()));
         let twenty: Vec<Json> = (0..20).map(|_| json!({ "amount": 1 })).collect();
         assert_eq!(splits(Json::Array(twenty)).map(|s| s.len()), Ok(20));
     }
 
     #[test]
     fn each_split_is_an_object_with_a_positive_amount() {
-        for item in [
-            json!(null),
-            json!(0),
-            json!(""),
-            json!(false),
-            json!(5),
-            json!("x"),
-            json!(true),
-        ] {
-            assert_eq!(
-                splits(json!([item])),
-                Err("Each split must be an object".into())
-            );
+        for item in [json!(null), json!(0), json!(""), json!(false), json!(5), json!("x"), json!(true)] {
+            assert_eq!(splits(json!([item])), Err("Each split must be an object".into()));
         }
-        assert_eq!(
-            splits(json!([[]])),
-            Err("Field amount must be an object".into())
-        );
-        assert_eq!(
-            splits(json!([{}])),
-            Err("Missing required field: amount".into())
-        );
-        assert_eq!(
-            splits(json!([{ "amount": null }])),
-            Err("Field amount must be a number".into())
-        );
-        assert_eq!(
-            splits(json!([{ "amount": "5" }])),
-            Err("Field amount must be a number".into())
-        );
-        assert_eq!(
-            splits(json!([{ "amount": 0.004 }])),
-            Err("Each split amount must be positive".into())
-        );
-        assert_eq!(
-            splits(json!([{ "amount": -1 }])),
-            Err("Each split amount must be positive".into())
-        );
-        assert_eq!(
-            splits(json!([{ "amount": 1, "label": 5 }])),
-            Err("Field label must be an object".into())
-        );
+        assert_eq!(splits(json!([[]])), Err("Field amount must be an object".into()));
+        assert_eq!(splits(json!([{}])), Err("Missing required field: amount".into()));
+        assert_eq!(splits(json!([{ "amount": null }])), Err("Field amount must be a number".into()));
+        assert_eq!(splits(json!([{ "amount": "5" }])), Err("Field amount must be a number".into()));
+        assert_eq!(splits(json!([{ "amount": 0.004 }])), Err("Each split amount must be positive".into()));
+        assert_eq!(splits(json!([{ "amount": -1 }])), Err("Each split amount must be positive".into()));
+        assert_eq!(splits(json!([{ "amount": 1, "label": 5 }])), Err("Field label must be an object".into()));
         assert_eq!(
             splits(json!([{ "amount": 1, "label": { "budget_id": "x" } }])),
             Err("Field label.budget_id must be a uuid".into())
@@ -479,9 +384,7 @@ mod tests {
     fn amounts_round_to_cents_and_labels_fill_in() {
         let budget = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
         assert_eq!(
-            splits(
-                json!([{ "amount": 12.345 }, { "amount": 0.005, "label": { "budget_id": budget } }, { "amount": 3, "label": null }])
-            ),
+            splits(json!([{ "amount": 12.345 }, { "amount": 0.005, "label": { "budget_id": budget } }, { "amount": 3, "label": null }])),
             Ok(vec![
                 json!({ "amount": 12.35, "label": { "budget_id": null, "category_id": null } }),
                 json!({ "amount": 0.01, "label": { "budget_id": budget, "category_id": null } }),
@@ -492,17 +395,8 @@ mod tests {
 
     #[test]
     fn the_name_is_the_merchant_name_or_else_the_description() {
-        assert_eq!(
-            name_of(&json!({ "merchant_name": "Netflix", "name": "NETFLIX.COM" })),
-            Some("Netflix")
-        );
-        assert_eq!(
-            name_of(&json!({ "merchant_name": "", "name": "NETFLIX.COM" })),
-            Some("NETFLIX.COM")
-        );
-        assert_eq!(
-            name_of(&json!({ "merchant_name": null, "name": null })),
-            None
-        );
+        assert_eq!(name_of(&json!({ "merchant_name": "Netflix", "name": "NETFLIX.COM" })), Some("Netflix"));
+        assert_eq!(name_of(&json!({ "merchant_name": "", "name": "NETFLIX.COM" })), Some("NETFLIX.COM"));
+        assert_eq!(name_of(&json!({ "merchant_name": null, "name": null })), None);
     }
 }

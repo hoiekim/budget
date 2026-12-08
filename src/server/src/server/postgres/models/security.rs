@@ -77,12 +77,7 @@ pub fn to_json(row: &Row) -> Json {
         .opt("iso_currency_code", row.get("iso_currency_code"))
         .opt("isin", row.get("isin"))
         .opt("cusip", row.get("cusip"));
-    RAW_FIELDS
-        .iter()
-        .fold(columns, |json, field| {
-            json.set(field, nullish_or(prop(raw, field), Json::Null))
-        })
-        .into()
+    RAW_FIELDS.iter().fold(columns, |json, field| json.set(field, nullish_or(prop(raw, field), Json::Null))).into()
 }
 
 /// `fromJSON()`: the columns a (partial) `JSONSecurity` sets; `raw` keeps
@@ -129,34 +124,22 @@ mod tests {
 
     #[test]
     fn is_cash_equivalent_true_surfaces_from_raw_instead_of_hardcoded_null() {
-        assert_eq!(
-            to_json(&row_with(json!({ "is_cash_equivalent": true })))["is_cash_equivalent"],
-            json!(true)
-        );
+        assert_eq!(to_json(&row_with(json!({ "is_cash_equivalent": true })))["is_cash_equivalent"], json!(true));
     }
 
     #[test]
     fn is_cash_equivalent_false_is_preserved_not_coerced_to_null() {
-        assert_eq!(
-            to_json(&row_with(json!({ "is_cash_equivalent": false })))["is_cash_equivalent"],
-            json!(false)
-        );
+        assert_eq!(to_json(&row_with(json!({ "is_cash_equivalent": false })))["is_cash_equivalent"], json!(false));
     }
 
     #[test]
     fn missing_raw_is_null_no_crash() {
-        assert_eq!(
-            to_json(&row_with(Json::Null)).get("is_cash_equivalent"),
-            Some(&Json::Null)
-        );
+        assert_eq!(to_json(&row_with(Json::Null)).get("is_cash_equivalent"), Some(&Json::Null));
     }
 
     #[test]
     fn raw_without_the_key_is_null() {
-        assert_eq!(
-            to_json(&row_with(json!({ "sector": "Technology" }))).get("is_cash_equivalent"),
-            Some(&Json::Null)
-        );
+        assert_eq!(to_json(&row_with(json!({ "sector": "Technology" }))).get("is_cash_equivalent"), Some(&Json::Null));
     }
 
     #[test]
@@ -194,10 +177,7 @@ mod tests {
     #[test]
     fn to_json_has_every_field_in_order_whatever_raw_holds() {
         // `raw` shadows nothing a column holds, and a `raw` that is no object has no fields at all.
-        for raw in [
-            json!({ "name": "from raw", "close_price": 99, "sector": "Technology", "fixed_income": { "yield_rate": null } }),
-            json!([]),
-        ] {
+        for raw in [json!({ "name": "from raw", "close_price": 99, "sector": "Technology", "fixed_income": { "yield_rate": null } }), json!([])] {
             let has_fields = raw.is_object();
             assert_json(
                 &to_json(&row_with(raw)),

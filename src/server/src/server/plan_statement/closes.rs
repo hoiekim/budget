@@ -7,9 +7,7 @@
 use serde_json::json;
 
 use crate::js::Json;
-use crate::server::daily_closes::{
-    get_daily_closes, peek_daily_closes, warm_daily_closes, DailyClose, DailyClosesPeek,
-};
+use crate::server::daily_closes::{get_daily_closes, peek_daily_closes, warm_daily_closes, DailyClose, DailyClosesPeek};
 use crate::server::polygon::{self, LookupOptions, PolygonErrorKind, PolygonResult};
 use crate::server::postgres::models::MaskedUser;
 use crate::server::rate_limit::{POLYGON_LOOKUP_RATE_LIMITER, POLYGON_LOOKUP_SHED_MESSAGE};
@@ -25,13 +23,9 @@ fn bars_of(bars: &[DailyClose]) -> Json {
 /// background and the answer is "still loading", for the page to retry.
 ///
 /// `Err` is a failure of `daily_closes::get_daily_closes`.
-pub async fn get_restatement_closes(
-    user: &MaskedUser,
-    ticker: &str,
-    from: &str,
-    to: &str,
-) -> anyhow::Result<Json> {
-    let still_loading = || json!({ "message": format!("Prices for {ticker} are still loading. Retry in a minute."), "retryable": true });
+pub async fn get_restatement_closes(user: &MaskedUser, ticker: &str, from: &str, to: &str) -> anyhow::Result<Json> {
+    let still_loading =
+        || json!({ "message": format!("Prices for {ticker} are still loading. Retry in a minute."), "retryable": true });
     let answer = |result: PolygonResult<Vec<DailyClose>>| match result {
         Ok(bars) => bars_of(&bars),
         Err(failure) => json!({ "message": failure.message }),
@@ -47,10 +41,7 @@ pub async fn get_restatement_closes(
         return Ok(json!({ "message": POLYGON_LOOKUP_SHED_MESSAGE }));
     }
     POLYGON_LOOKUP_RATE_LIMITER.consume(&user.user_id, 1);
-    let options = LookupOptions {
-        max_wait_ms: Some(polygon::FOREGROUND_QUEUE_WAIT_MS),
-        ..Default::default()
-    };
+    let options = LookupOptions { max_wait_ms: Some(polygon::FOREGROUND_QUEUE_WAIT_MS), ..Default::default() };
     let result = get_daily_closes(ticker, from, to, &options).await?;
     if matches!(&result, Err(failure) if failure.error == PolygonErrorKind::RateLimited) {
         warm_daily_closes(ticker, from, None);

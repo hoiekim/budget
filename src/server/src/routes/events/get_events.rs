@@ -15,8 +15,8 @@ use tokio_util::sync::CancellationToken;
 use crate::js::{json_stringify, parse_int, Json};
 use crate::server::logger;
 use crate::server::realtime::{
-    current_event_id, get_events_since, register_subscriber, subscriber_count,
-    unregister_subscriber, EventsSince, Subscriber, SSE_IDLE_TIMEOUT_SECONDS, SSE_KEEPALIVE_MS,
+    current_event_id, get_events_since, register_subscriber, subscriber_count, unregister_subscriber, EventsSince, Subscriber,
+    SSE_IDLE_TIMEOUT_SECONDS, SSE_KEEPALIVE_MS,
 };
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, RawBody, RawResponse, Reply, Route};
 use crate::server::security_headers::SECURITY_HEADERS;
@@ -37,21 +37,14 @@ fn sse_headers() -> Vec<(String, String)> {
         ("Connection", "keep-alive"),
         ("X-Accel-Buffering", "no"),
     ];
-    SECURITY_HEADERS
-        .iter()
-        .chain(&stream_headers)
-        .map(|(name, value)| (name.to_string(), value.to_string()))
-        .collect()
+    SECURITY_HEADERS.iter().chain(&stream_headers).map(|(name, value)| (name.to_string(), value.to_string())).collect()
 }
 
 // `id:` precedes `event:`/`data:` per the SSE spec so the browser captures it
 // before dispatch and can echo it as Last-Event-ID.
 fn format_sse_block(event: &str, payload: &Json, id: Option<&str>) -> Bytes {
     let id_line = id.map(|id| format!("id: {id}\n")).unwrap_or_default();
-    Bytes::from(format!(
-        "{id_line}event: {event}\ndata: {}\n\n",
-        json_stringify(payload)
-    ))
+    Bytes::from(format!("{id_line}event: {event}\ndata: {}\n\n", json_stringify(payload)))
 }
 
 const RETRY_FULL_EVENT: &str = "retry-full";
@@ -100,9 +93,7 @@ impl OpenStream {
         }
         logger::info(
             "SSE unsubscribed",
-            Some(
-                &crate::ctx! { "userId": self.user_id, "remaining": subscriber_count(&self.user_id) },
-            ),
+            Some(&crate::ctx! { "userId": self.user_id, "remaining": subscriber_count(&self.user_id) }),
         );
         // The client may already be gone, and the channel with it.
         let _ = self.chunks.send(None);
@@ -114,19 +105,14 @@ impl OpenStream {
 static OPENING: Mutex<()> = Mutex::new(());
 
 async fn get_events(ctx: &mut Ctx) -> HandlerResult {
-    let user_id = ctx
-        .user()
-        .map(|user| user.user_id.clone())
-        .ok_or_else(|| anyhow::anyhow!("the event stream has no user"))?;
+    let user_id = ctx.user().map(|user| user.user_id.clone()).ok_or_else(|| anyhow::anyhow!("the event stream has no user"))?;
 
     ctx.req.idle_timeout.set(SSE_IDLE_TIMEOUT_SECONDS);
 
     // Headers are lowercased. The query parameter is how the client's own
     // reconnect sends it: a new EventSource can't set headers, and only the
     // browser's native retry echoes the header.
-    let last_event_id_query = optional_query_string(&ctx.req, "last-event-id")
-        .ok()
-        .flatten();
+    let last_event_id_query = optional_query_string(&ctx.req, "last-event-id").ok().flatten();
     let last_event_id = match ctx.req.headers.get("last-event-id") {
         Some(header) => Some(header.clone()),
         None => last_event_id_query,
@@ -185,23 +171,12 @@ async fn get_events(ctx: &mut Ctx) -> HandlerResult {
     let tip_number = parse_int(&tip).unwrap_or(f64::NAN);
     let EventsSince { events, overflow } = get_events_since(&user_id, last_event_id.as_deref());
     // An event newer than the tip arrives through the subscriber instead.
-    let replay: Vec<_> = events
-        .into_iter()
-        .filter(|event| {
-            parse_int(&event.id)
-                .map(|id| id <= tip_number)
-                .unwrap_or(false)
-        })
-        .collect();
+    let replay: Vec<_> = events.into_iter().filter(|event| parse_int(&event.id).map(|id| id <= tip_number).unwrap_or(false)).collect();
     if overflow {
         stream.write(format_sse_block(RETRY_FULL_EVENT, &json!({}), None));
     } else {
         for event in &replay {
-            stream.write(format_sse_block(
-                &format!("{}-updated", event.domain),
-                &event.payload,
-                Some(&event.id),
-            ));
+            stream.write(format_sse_block(&format!("{}-updated", event.domain), &event.payload, Some(&event.id)));
         }
     }
     stream.write(format_sse_block(CONNECTED_EVENT, &json!({}), Some(&tip)));
@@ -218,11 +193,7 @@ async fn get_events(ctx: &mut Ctx) -> HandlerResult {
     // where this stream's subscriber cannot be reached.
     if get_sso().is_some() {
         let watched = stream.clone();
-        let session_watch = watch_session(
-            ctx.session.id.clone(),
-            move || watched.cleanup(),
-            SESSION_WATCH_INTERVAL,
-        );
+        let session_watch = watch_session(ctx.session.id.clone(), move || watched.cleanup(), SESSION_WATCH_INTERVAL);
         if stream.closed.load(Ordering::SeqCst) {
             session_watch.abort();
         } else {
@@ -265,11 +236,7 @@ async fn get_events(ctx: &mut Ctx) -> HandlerResult {
         .take_while(|chunk| futures::future::ready(chunk.is_some()))
         .filter_map(futures::future::ready)
         .boxed();
-    Ok(Reply::Raw(RawResponse {
-        status: 200,
-        headers: sse_headers(),
-        body: RawBody::Stream(body),
-    }))
+    Ok(Reply::Raw(RawResponse { status: 200, headers: sse_headers(), body: RawBody::Stream(body) }))
 }
 
 pub fn routes() -> Vec<Route> {
@@ -286,21 +253,13 @@ mod tests {
             format_sse_block("budgets-updated", &json!({ "originTabId": "tab \"A\"" }), Some("1700000000001")),
             "id: 1700000000001\nevent: budgets-updated\ndata: {\"originTabId\":\"tab \\\"A\\\"\"}\n\n"
         );
-        assert_eq!(
-            format_sse_block("retry-full", &json!({}), None),
-            "event: retry-full\ndata: {}\n\n"
-        );
+        assert_eq!(format_sse_block("retry-full", &json!({}), None), "event: retry-full\ndata: {}\n\n");
     }
 
     #[test]
     fn the_stream_is_marked_as_one_no_proxy_should_buffer_or_cache() {
         let headers = sse_headers();
-        let value = |name: &str| {
-            headers
-                .iter()
-                .find(|(header, _)| header == name)
-                .map(|(_, value)| value.as_str())
-        };
+        let value = |name: &str| headers.iter().find(|(header, _)| header == name).map(|(_, value)| value.as_str());
         assert_eq!(value("Content-Type"), Some("text/event-stream"));
         assert_eq!(value("Cache-Control"), Some("no-cache, no-transform"));
         assert_eq!(value("Connection"), Some("keep-alive"));

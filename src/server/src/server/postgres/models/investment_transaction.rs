@@ -80,10 +80,7 @@ pub fn columns() -> Vec<&'static str> {
 /// `toJSON()`: a `JSONInvestmentTransaction`.
 pub fn to_json(row: &Row) -> Json {
     Literal::new()
-        .opt(
-            "investment_transaction_id",
-            row.get("investment_transaction_id"),
-        )
+        .opt("investment_transaction_id", row.get("investment_transaction_id"))
         .opt("account_id", row.get("account_id"))
         .opt("security_id", row.get("security_id"))
         .opt("date", row.get("date"))
@@ -114,10 +111,7 @@ pub fn from_json(tx: &Obj, user_id: &str) -> QueryData {
     let label = truthy_only(tx.get("label"));
     Literal::new()
         .set("user_id", user_id)
-        .opt(
-            "investment_transaction_id",
-            tx.get("investment_transaction_id"),
-        )
+        .opt("investment_transaction_id", tx.get("investment_transaction_id"))
         .opt("account_id", tx.get("account_id"))
         .opt("security_id", tx.get("security_id"))
         .opt("date", tx.get("date"))
@@ -270,9 +264,7 @@ mod tests {
 
     #[test]
     fn from_json_leaves_label_columns_alone_without_a_label() {
-        let partial = obj(
-            json!({ "investment_transaction_id": "inv-tx-1", "security_id": null, "label": null }),
-        );
+        let partial = obj(json!({ "investment_transaction_id": "inv-tx-1", "security_id": null, "label": null }));
         assert_row(
             &from_json(&partial, "user-1"),
             json!({

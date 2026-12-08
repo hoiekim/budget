@@ -76,10 +76,7 @@ pub static TABLE: Table = Table {
 
 /// `toMaskedUser()` / `toJSON()`.
 pub fn to_masked_user(row: &Row) -> MaskedUser {
-    MaskedUser {
-        user_id: str_of(row, "user_id").to_string(),
-        username: str_of(row, "username").to_string(),
-    }
+    MaskedUser { user_id: str_of(row, "user_id").to_string(), username: str_of(row, "username").to_string() }
 }
 
 /// `toUser()`: an error for a user with no password set.

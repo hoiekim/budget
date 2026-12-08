@@ -2,49 +2,31 @@ use serde_json::json;
 
 use super::transactions::soft_delete_transaction_pairs_by_accounts;
 use crate::filters;
+use crate::server::postgres::database::shared_with;
 use crate::js::{to_js_string, Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::{with_transaction, Executor};
-use crate::server::postgres::database::shared_with;
-use crate::server::postgres::database::{
-    error_result, no_change_result, success_result, QueryData, SearchFilters, UpsertResult,
-};
+use crate::server::postgres::database::{error_result, no_change_result, success_result, QueryData, SearchFilters, UpsertResult};
 use crate::server::postgres::models::{
-    account, holding, investment_transaction, snapshot, split_transaction, transaction, MaskedUser,
-    UpdateArgs,
+    account, holding, investment_transaction, snapshot, split_transaction, transaction, MaskedUser, UpdateArgs,
 };
 
 /// `PartialAccount`: an account's `account_id` with any of the other `JSONAccount` fields.
 pub type PartialAccount = Obj;
 
 pub async fn get_accounts(user: &MaskedUser) -> anyhow::Result<Vec<Json>> {
-    let models = account::TABLE
-        .query(
-            filters! { "user_id" => shared_with(user) },
-            SearchFilters::default(),
-            None,
-        )
-        .await?;
+    let models = account::TABLE.query(filters! { "user_id" => shared_with(user) }, SearchFilters::default(), None).await?;
     Ok(models.iter().map(account::to_json).collect())
 }
 
 pub async fn get_account(user: &MaskedUser, account_id: &str) -> anyhow::Result<Option<Json>> {
-    let model = account::TABLE
-        .query_one(filters! { "user_id" => shared_with(user), "account_id" => account_id })
-        .await?;
+    let model = account::TABLE.query_one(filters! { "user_id" => shared_with(user), "account_id" => account_id }).await?;
     Ok(model.map(|model| account::to_json(&model)))
 }
 
-pub async fn search_accounts_by_item_id(
-    user: &MaskedUser,
-    item_id: &str,
-) -> anyhow::Result<Vec<Json>> {
+pub async fn search_accounts_by_item_id(user: &MaskedUser, item_id: &str) -> anyhow::Result<Vec<Json>> {
     let models = account::TABLE
-        .query(
-            filters! { "user_id" => shared_with(user), "item_id" => item_id },
-            SearchFilters::default(),
-            None,
-        )
+        .query(filters! { "user_id" => shared_with(user), "item_id" => item_id }, SearchFilters::default(), None)
         .await?;
     Ok(models.iter().map(account::to_json).collect())
 }
@@ -58,53 +40,31 @@ pub struct SearchAccountsOptions {
     pub r#type: Option<String>,
 }
 
-pub async fn search_accounts(
-    user: &MaskedUser,
-    options: SearchAccountsOptions,
-) -> anyhow::Result<Vec<Json>> {
+pub async fn search_accounts(user: &MaskedUser, options: SearchAccountsOptions) -> anyhow::Result<Vec<Json>> {
     let mut filters = filters! { "user_id" => shared_with(user) };
-    if let Some(account_id) = options
-        .account_id
-        .filter(|account_id| !account_id.is_empty())
-    {
+    if let Some(account_id) = options.account_id.filter(|account_id| !account_id.is_empty()) {
         filters.extend(filters! { "account_id" => account_id });
     }
     if let Some(item_id) = options.item_id.filter(|item_id| !item_id.is_empty()) {
         filters.extend(filters! { "item_id" => item_id });
     }
-    if let Some(institution_id) = options
-        .institution_id
-        .filter(|institution_id| !institution_id.is_empty())
-    {
+    if let Some(institution_id) = options.institution_id.filter(|institution_id| !institution_id.is_empty()) {
         filters.extend(filters! { "institution_id" => institution_id });
     }
-    if let Some(account_type) = options
-        .r#type
-        .filter(|account_type| !account_type.is_empty())
-    {
+    if let Some(account_type) = options.r#type.filter(|account_type| !account_type.is_empty()) {
         filters.extend(filters! { "type" => account_type });
     }
 
-    let models = account::TABLE
-        .query(filters, SearchFilters::default(), None)
-        .await?;
+    let models = account::TABLE.query(filters, SearchFilters::default(), None).await?;
     Ok(models.iter().map(account::to_json).collect())
 }
 
-pub async fn search_accounts_by_id(
-    user: &MaskedUser,
-    account_ids: &[String],
-) -> anyhow::Result<Vec<Json>> {
+pub async fn search_accounts_by_id(user: &MaskedUser, account_ids: &[String]) -> anyhow::Result<Vec<Json>> {
     if account_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let ids: Vec<Json> = account_ids
-        .iter()
-        .map(|account_id| json!(account_id))
-        .collect();
-    let models = account::TABLE
-        .query_by_ids(&ids, &[("user_id", shared_with(user))])
-        .await?;
+    let ids: Vec<Json> = account_ids.iter().map(|account_id| json!(account_id)).collect();
+    let models = account::TABLE.query_by_ids(&ids, &[("user_id", shared_with(user))]).await?;
     Ok(models.iter().map(account::to_json).collect())
 }
 
@@ -119,18 +79,11 @@ pub struct ManualAccountInput {
 }
 
 /// The row of a new manual account.
-fn manual_account_row(
-    user: &MaskedUser,
-    account_id: &str,
-    input: &ManualAccountInput,
-) -> QueryData {
+fn manual_account_row(user: &MaskedUser, account_id: &str, input: &ManualAccountInput) -> QueryData {
     let mut account = Obj::new();
     account.insert("account_id".into(), json!(account_id));
     account.insert("item_id".into(), json!(input.item_id));
-    account.insert(
-        "institution_id".into(),
-        json!(input.institution_id.as_deref().unwrap_or("Unknown")),
-    );
+    account.insert("institution_id".into(), json!(input.institution_id.as_deref().unwrap_or("Unknown")));
     account.insert("name".into(), json!("Unknown"));
     account.insert("type".into(), json!("other"));
     account.insert("subtype".into(), Json::Null);
@@ -161,9 +114,7 @@ pub async fn create_manual_account(user: &MaskedUser, input: ManualAccountInput)
     let account_id = format!("manual-{}", uuid::Uuid::new_v4());
     let row = manual_account_row(user, &account_id, &input);
     let created = async {
-        let Some(inserted) = account::TABLE.insert(&row, Some(&["*"]), false).await? else {
-            return Ok(None);
-        };
+        let Some(inserted) = account::TABLE.insert(&row, Some(&["*"]), false).await? else { return Ok(None) };
         anyhow::Ok(Some(account::to_json(&account::TABLE.validate(inserted)?)))
     };
     match created.await {
@@ -181,27 +132,16 @@ pub async fn create_manual_account(user: &MaskedUser, input: ManualAccountInput)
 
 /// Writes each account, reporting one result per account: a failed write is
 /// logged and answers 500 for that account alone.
-pub async fn upsert_accounts(
-    user: &MaskedUser,
-    accounts: &[Obj],
-    client: Option<&dyn Executor>,
-) -> Vec<UpsertResult> {
+pub async fn upsert_accounts(user: &MaskedUser, accounts: &[Obj], client: Option<&dyn Executor>) -> Vec<UpsertResult> {
     let mut results = Vec::new();
 
     for account in accounts {
-        let account_id = account
-            .get("account_id")
-            .map(to_js_string)
-            .unwrap_or_default();
+        let account_id = account.get("account_id").map(to_js_string).unwrap_or_default();
         let row = account::from_json(account, &user.user_id);
         match account::TABLE.upsert(&row, None, client, None).await {
             Ok(_) => results.push(success_result(&account_id, Some(1))),
             Err(error) => {
-                logger::error(
-                    "Failed to upsert account",
-                    Some(&crate::ctx! { "accountId": account.get("account_id") }),
-                    Some(&error),
-                );
+                logger::error("Failed to upsert account", Some(&crate::ctx! { "accountId": account.get("account_id") }), Some(&error));
                 results.push(error_result(&account_id));
             }
         }
@@ -231,10 +171,7 @@ pub async fn update_accounts(user: &MaskedUser, accounts: &[PartialAccount]) -> 
     let mut results = Vec::new();
 
     for account in accounts {
-        let account_id = account
-            .get("account_id")
-            .map(to_js_string)
-            .unwrap_or_default();
+        let account_id = account.get("account_id").map(to_js_string).unwrap_or_default();
         let row = account_update_row(user, account);
 
         // Soft-deleted rows keep their primary key but are invisible to every
@@ -244,22 +181,14 @@ pub async fn update_accounts(user: &MaskedUser, accounts: &[PartialAccount]) -> 
             .update(
                 account.get("account_id").unwrap_or(&Json::Null),
                 &row,
-                UpdateArgs {
-                    user_id: Some(shared_with(user)),
-                    exclude_deleted: Some(true),
-                    ..Default::default()
-                },
+                UpdateArgs { user_id: Some(shared_with(user)), exclude_deleted: Some(true), ..Default::default() },
             )
             .await;
         match updated {
             Ok(Some(_)) => results.push(success_result(&account_id, Some(1))),
             Ok(None) => results.push(no_change_result(&account_id)),
             Err(error) => {
-                logger::error(
-                    "Failed to update account",
-                    Some(&crate::ctx! { "accountId": account.get("account_id") }),
-                    Some(&error),
-                );
+                logger::error("Failed to update account", Some(&crate::ctx! { "accountId": account.get("account_id") }), Some(&error));
                 results.push(error_result(&account_id));
             }
         }
@@ -276,82 +205,28 @@ pub async fn delete_accounts(user: &MaskedUser, account_ids: &[String]) -> anyho
 
     // All the deletes happen in one transaction: if any fails, none is kept.
     let (user, account_ids) = (user.clone(), account_ids.to_vec());
-    with_transaction(|client| {
-        Box::pin(async move { soft_delete_accounts(&user, &account_ids, client).await })
-    })
-    .await
+    with_transaction(|client| Box::pin(async move { soft_delete_accounts(&user, &account_ids, client).await })).await
 }
 
 /// The statements of `delete_accounts`, on the transaction's `client`.
-async fn soft_delete_accounts(
-    user: &MaskedUser,
-    account_ids: &[String],
-    client: &dyn Executor,
-) -> anyhow::Result<u64> {
+async fn soft_delete_accounts(user: &MaskedUser, account_ids: &[String], client: &dyn Executor) -> anyhow::Result<u64> {
     for account_id in account_ids {
         let account = json!(account_id);
-        transaction::TABLE
-            .bulk_soft_delete_by_column(
-                "account_id",
-                &account,
-                Some(shared_with(user)),
-                Some(client),
-            )
-            .await?;
-        investment_transaction::TABLE
-            .bulk_soft_delete_by_column(
-                "account_id",
-                &account,
-                Some(shared_with(user)),
-                Some(client),
-            )
-            .await?;
-        split_transaction::TABLE
-            .bulk_soft_delete_by_column(
-                "account_id",
-                &account,
-                Some(shared_with(user)),
-                Some(client),
-            )
-            .await?;
+        transaction::TABLE.bulk_soft_delete_by_column("account_id", &account, Some(shared_with(user)), Some(client)).await?;
+        investment_transaction::TABLE.bulk_soft_delete_by_column("account_id", &account, Some(shared_with(user)), Some(client)).await?;
+        split_transaction::TABLE.bulk_soft_delete_by_column("account_id", &account, Some(shared_with(user)), Some(client)).await?;
         // Account-balance snapshots store the account in `account_id`; holding
         // snapshots store it in `holding_account_id` (their `account_id` is NULL).
         // Soft-delete both so deleting an account leaves no orphaned holding history.
-        snapshot::TABLE
-            .bulk_soft_delete_by_column(
-                "account_id",
-                &account,
-                Some(shared_with(user)),
-                Some(client),
-            )
-            .await?;
-        snapshot::TABLE
-            .bulk_soft_delete_by_column(
-                "holding_account_id",
-                &account,
-                Some(shared_with(user)),
-                Some(client),
-            )
-            .await?;
-        holding::TABLE
-            .bulk_soft_delete_by_column(
-                "account_id",
-                &account,
-                Some(shared_with(user)),
-                Some(client),
-            )
-            .await?;
+        snapshot::TABLE.bulk_soft_delete_by_column("account_id", &account, Some(shared_with(user)), Some(client)).await?;
+        snapshot::TABLE.bulk_soft_delete_by_column("holding_account_id", &account, Some(shared_with(user)), Some(client)).await?;
+        holding::TABLE.bulk_soft_delete_by_column("account_id", &account, Some(shared_with(user)), Some(client)).await?;
     }
 
     soft_delete_transaction_pairs_by_accounts(user, account_ids, Some(client)).await?;
 
-    let ids: Vec<Json> = account_ids
-        .iter()
-        .map(|account_id| json!(account_id))
-        .collect();
-    account::TABLE
-        .bulk_soft_delete(&ids, &[("user_id", shared_with(user))], Some(client))
-        .await
+    let ids: Vec<Json> = account_ids.iter().map(|account_id| json!(account_id)).collect();
+    account::TABLE.bulk_soft_delete(&ids, &[("user_id", shared_with(user))], Some(client)).await
 }
 
 #[cfg(test)]
@@ -467,10 +342,7 @@ mod tests {
 
     #[tokio::test]
     async fn search_accounts_by_id_answers_no_ids_without_a_query() {
-        assert!(search_accounts_by_id(&test_user(), &[])
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(search_accounts_by_id(&test_user(), &[]).await.unwrap().is_empty());
     }
 
     /// An account as a sync hands it over: `institution_id` is required.
@@ -592,10 +464,7 @@ mod tests {
     }
 
     fn manual_input(item_id: &str) -> ManualAccountInput {
-        ManualAccountInput {
-            item_id: item_id.to_string(),
-            ..Default::default()
-        }
+        ManualAccountInput { item_id: item_id.to_string(), ..Default::default() }
     }
 
     #[test]
@@ -643,10 +512,7 @@ mod tests {
         let row = manual_account_row(&test_user(), "manual-abc", &manual_input("item-1"));
         assert_eq!(row["institution_id"], json!("Unknown"));
 
-        let input = ManualAccountInput {
-            institution_id: Some("ins-1".to_string()),
-            ..manual_input("item-1")
-        };
+        let input = ManualAccountInput { institution_id: Some("ins-1".to_string()), ..manual_input("item-1") };
         let row = manual_account_row(&test_user(), "manual-abc", &input);
         assert_eq!(row["institution_id"], json!("ins-1"));
     }
@@ -672,10 +538,7 @@ mod tests {
             )
         );
 
-        let input = ManualAccountInput {
-            graph_options: Some(json!({ "useTransactions": false })),
-            ..manual_input("item-1")
-        };
+        let input = ManualAccountInput { graph_options: Some(json!({ "useTransactions": false })), ..manual_input("item-1") };
         let row = manual_account_row(&test_user(), "manual-abc", &input);
         assert_eq!(row["graph_options_use_transactions"], json!(false));
         assert!(!row.contains_key("graph_options_use_snapshots"));
@@ -693,10 +556,7 @@ mod tests {
         }));
         let row = account_update_row(&test_user(), &body);
         let columns: Vec<&str> = row.keys().map(|column| column.as_str()).collect();
-        assert_eq!(
-            columns,
-            ["custom_name", "label_budget_id", "balances_current", "raw"]
-        );
+        assert_eq!(columns, ["custom_name", "label_budget_id", "balances_current", "raw"]);
     }
 
     #[tokio::test]

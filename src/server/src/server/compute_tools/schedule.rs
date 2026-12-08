@@ -13,18 +13,14 @@ use crate::js::Json;
 use crate::server::alarm::send_alarm;
 use crate::server::logger;
 use crate::server::plaid::is_plaid_configured;
-use crate::server::postgres::repositories::items::{
-    get_all_items, update_item_sync_status, SyncResult,
-};
+use crate::server::postgres::repositories::items::{get_all_items, update_item_sync_status, SyncResult};
 
 use super::auto_suggest::run_auto_suggestions;
 use super::detect_recurrings::run_recurring_detection;
 use super::detect_transfers::run_transfer_detection;
 use super::refresh_cpi_snapshots::refresh_cpi_snapshots;
 use super::refresh_security_snapshots::refresh_active_security_snapshots;
-use super::sync_plaid::{
-    sync_plaid_accounts, sync_plaid_transactions, SyncAccountsResult, SyncTransactionsResult,
-};
+use super::sync_plaid::{sync_plaid_accounts, sync_plaid_transactions, SyncAccountsResult, SyncTransactionsResult};
 use super::sync_simple_fin::{sync_simple_fin_data, SyncSimpleFinResult};
 
 /// How often the sync runs after the run at start-up.
@@ -39,23 +35,10 @@ static SYNC_TIMER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 trait ItemSyncDeps: Send + Sync {
     fn is_plaid_configured(&self) -> bool;
     async fn get_all_items(&self) -> anyhow::Result<Vec<Json>>;
-    async fn sync_plaid_accounts(
-        &self,
-        item_id: &str,
-    ) -> anyhow::Result<Option<SyncAccountsResult>>;
-    async fn sync_plaid_transactions(
-        &self,
-        item_id: &str,
-    ) -> anyhow::Result<Option<SyncTransactionsResult>>;
-    async fn sync_simple_fin_data(
-        &self,
-        item_id: &str,
-    ) -> anyhow::Result<Option<SyncSimpleFinResult>>;
-    async fn update_item_sync_status(
-        &self,
-        item_id: &str,
-        result: &SyncResult,
-    ) -> anyhow::Result<bool>;
+    async fn sync_plaid_accounts(&self, item_id: &str) -> anyhow::Result<Option<SyncAccountsResult>>;
+    async fn sync_plaid_transactions(&self, item_id: &str) -> anyhow::Result<Option<SyncTransactionsResult>>;
+    async fn sync_simple_fin_data(&self, item_id: &str) -> anyhow::Result<Option<SyncSimpleFinResult>>;
+    async fn update_item_sync_status(&self, item_id: &str, result: &SyncResult) -> anyhow::Result<bool>;
     /// Sends the alarm in the background.
     fn send_alarm(&self, title: &'static str, detail: String);
 }
@@ -71,29 +54,16 @@ impl ItemSyncDeps for Providers {
     async fn get_all_items(&self) -> anyhow::Result<Vec<Json>> {
         get_all_items().await
     }
-    async fn sync_plaid_accounts(
-        &self,
-        item_id: &str,
-    ) -> anyhow::Result<Option<SyncAccountsResult>> {
+    async fn sync_plaid_accounts(&self, item_id: &str) -> anyhow::Result<Option<SyncAccountsResult>> {
         sync_plaid_accounts(item_id).await
     }
-    async fn sync_plaid_transactions(
-        &self,
-        item_id: &str,
-    ) -> anyhow::Result<Option<SyncTransactionsResult>> {
+    async fn sync_plaid_transactions(&self, item_id: &str) -> anyhow::Result<Option<SyncTransactionsResult>> {
         sync_plaid_transactions(item_id).await
     }
-    async fn sync_simple_fin_data(
-        &self,
-        item_id: &str,
-    ) -> anyhow::Result<Option<SyncSimpleFinResult>> {
+    async fn sync_simple_fin_data(&self, item_id: &str) -> anyhow::Result<Option<SyncSimpleFinResult>> {
         sync_simple_fin_data(item_id).await
     }
-    async fn update_item_sync_status(
-        &self,
-        item_id: &str,
-        result: &SyncResult,
-    ) -> anyhow::Result<bool> {
+    async fn update_item_sync_status(&self, item_id: &str, result: &SyncResult) -> anyhow::Result<bool> {
         update_item_sync_status(item_id, result).await
     }
     fn send_alarm(&self, title: &'static str, detail: String) {
@@ -104,21 +74,12 @@ impl ItemSyncDeps for Providers {
 /// `{ success: !syncError, error: syncError }`: an error with an empty message
 /// counts as none, as an empty string is falsy.
 fn sync_result(sync_error: &Option<String>) -> SyncResult {
-    SyncResult {
-        success: !sync_error.as_deref().is_some_and(|error| !error.is_empty()),
-        error: sync_error.clone(),
-    }
+    SyncResult { success: !sync_error.as_deref().is_some_and(|error| !error.is_empty()), error: sync_error.clone() }
 }
 
 /// Logs and alarms a failed step of an item's sync; answers the message the
 /// item's sync status records.
-fn report_failure(
-    deps: &dyn ItemSyncDeps,
-    item_id: &str,
-    log: &str,
-    alarm: &'static str,
-    error: &anyhow::Error,
-) -> String {
+fn report_failure(deps: &dyn ItemSyncDeps, item_id: &str, log: &str, alarm: &'static str, error: &anyhow::Error) -> String {
     logger::error(log, Some(&crate::ctx! { "itemId": item_id }), Some(error));
     let message = error.to_string();
     deps.send_alarm(alarm, format!("**Item:** {item_id}\n**Error:** {message}"));
@@ -134,16 +95,10 @@ async fn sync_items() -> anyhow::Result<()> {
 async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
     let items = deps.get_all_items().await?;
     if !deps.is_plaid_configured() {
-        logger::info(
-            "Plaid is not configured — skipping Plaid sync for all items",
-            None,
-        );
+        logger::info("Plaid is not configured — skipping Plaid sync for all items", None);
     }
     for item in &items {
-        let item_id = item
-            .get("item_id")
-            .and_then(Json::as_str)
-            .unwrap_or_default();
+        let item_id = item.get("item_id").and_then(Json::as_str).unwrap_or_default();
         match item.get("provider").and_then(Json::as_str) {
             Some("plaid") => {
                 if !deps.is_plaid_configured() {
@@ -155,13 +110,10 @@ async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
 
                 match deps.sync_plaid_accounts(item_id).await {
                     Ok(Some(result)) => {
-                        accounts_count += result.accounts.len()
-                            + result.investment_accounts.as_ref().map_or(0, Vec::len);
+                        accounts_count += result.accounts.len() + result.investment_accounts.as_ref().map_or(0, Vec::len);
                     }
                     other => {
-                        let error = other.err().unwrap_or_else(|| {
-                            anyhow::anyhow!("Error occured during syncAllPlaidAccounts")
-                        });
+                        let error = other.err().unwrap_or_else(|| anyhow::anyhow!("Error occured during syncAllPlaidAccounts"));
                         let message = report_failure(
                             deps,
                             item_id,
@@ -175,13 +127,10 @@ async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
 
                 if !sync_error.as_deref().is_some_and(|error| !error.is_empty()) {
                     match deps.sync_plaid_transactions(item_id).await {
-                        Ok(Some(result)) => {
-                            transactions_count += result.added + result.modified + result.removed
-                        }
+                        Ok(Some(result)) => transactions_count += result.added + result.modified + result.removed,
                         other => {
-                            let error = other.err().unwrap_or_else(|| {
-                                anyhow::anyhow!("Error occured during syncAllPlaidTransactions")
-                            });
+                            let error =
+                                other.err().unwrap_or_else(|| anyhow::anyhow!("Error occured during syncAllPlaidTransactions"));
                             let message = report_failure(
                                 deps,
                                 item_id,
@@ -194,8 +143,7 @@ async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
                     }
                 }
 
-                deps.update_item_sync_status(item_id, &sync_result(&sync_error))
-                    .await?;
+                deps.update_item_sync_status(item_id, &sync_result(&sync_error)).await?;
 
                 let mut context = crate::ctx! {
                     "itemId": item_id,
@@ -212,8 +160,7 @@ async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
 
                 match deps.sync_simple_fin_data(item_id).await {
                     Ok(Some(result)) => {
-                        let transactions_count =
-                            result.transactions.len() + result.investment_transactions.len();
+                        let transactions_count = result.transactions.len() + result.investment_transactions.len();
                         logger::info(
                             "Synced SimpleFin item",
                             Some(&crate::ctx! {
@@ -224,9 +171,7 @@ async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
                         );
                     }
                     other => {
-                        let error = other.err().unwrap_or_else(|| {
-                            anyhow::anyhow!("Error occured during syncAllSimpleFinData")
-                        });
+                        let error = other.err().unwrap_or_else(|| anyhow::anyhow!("Error occured during syncAllSimpleFinData"));
                         let message = report_failure(
                             deps,
                             item_id,
@@ -238,8 +183,7 @@ async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
                     }
                 }
 
-                deps.update_item_sync_status(item_id, &sync_result(&sync_error))
-                    .await?;
+                deps.update_item_sync_status(item_id, &sync_result(&sync_error)).await?;
             }
             _ => {}
         }
@@ -260,11 +204,7 @@ async fn run_jobs() -> anyhow::Result<()> {
     }
     match refresh_active_security_snapshots().await {
         Ok(counts) => logger::info("Refreshed active security snapshots", Some(&counts)),
-        Err(error) => logger::error(
-            "Refresh active security snapshots failed",
-            None,
-            Some(&error),
-        ),
+        Err(error) => logger::error("Refresh active security snapshots failed", None, Some(&error)),
     }
     match refresh_cpi_snapshots().await {
         Ok(counts) => logger::info("Refreshed CPI snapshots", Some(&counts)),
@@ -275,26 +215,16 @@ async fn run_jobs() -> anyhow::Result<()> {
 
 async fn run_sync() {
     run_sync_guarded(&IS_SYNCING, run_jobs(), |detail| {
-        tokio::spawn(
-            async move { send_alarm("Scheduled Sync Failed", &detail, None, false).await },
-        );
+        tokio::spawn(async move { send_alarm("Scheduled Sync Failed", &detail, None, false).await });
     })
     .await;
 }
 
 /// Runs `jobs` unless a run is still going (`is_syncing`), logging the start
 /// and the end; a failure is logged and alarmed through `alarm`.
-async fn run_sync_guarded(
-    is_syncing: &AtomicBool,
-    jobs: impl Future<Output = anyhow::Result<()>>,
-    alarm: impl FnOnce(String),
-) {
+async fn run_sync_guarded(is_syncing: &AtomicBool, jobs: impl Future<Output = anyhow::Result<()>>, alarm: impl FnOnce(String)) {
     if is_syncing.swap(true, Ordering::SeqCst) {
-        logger::warn(
-            "Skipping scheduled sync — previous sync still running",
-            None,
-            None,
-        );
+        logger::warn("Skipping scheduled sync — previous sync still running", None, None);
         return;
     }
     logger::info("Scheduled sync started", None);
@@ -354,11 +284,7 @@ mod tests {
 
     impl Fake {
         fn configured(items: Vec<Json>) -> Self {
-            Fake {
-                plaid_configured: true,
-                items: StdMutex::new(Some(Ok(items))),
-                ..Default::default()
-            }
+            Fake { plaid_configured: true, items: StdMutex::new(Some(Ok(items))), ..Default::default() }
         }
         fn record(&self, call: String) {
             self.calls.lock().unwrap().push(call);
@@ -374,69 +300,28 @@ mod tests {
             self.plaid_configured
         }
         async fn get_all_items(&self) -> anyhow::Result<Vec<Json>> {
-            self.items
-                .lock()
-                .unwrap()
-                .take()
-                .unwrap_or_else(|| Ok(Vec::new()))
+            self.items.lock().unwrap().take().unwrap_or_else(|| Ok(Vec::new()))
         }
-        async fn sync_plaid_accounts(
-            &self,
-            item_id: &str,
-        ) -> anyhow::Result<Option<SyncAccountsResult>> {
+        async fn sync_plaid_accounts(&self, item_id: &str) -> anyhow::Result<Option<SyncAccountsResult>> {
             self.record(format!("accounts {item_id}"));
-            self.accounts
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_else(|| Ok(Some(SyncAccountsResult::default())))
+            self.accounts.lock().unwrap().pop_front().unwrap_or_else(|| Ok(Some(SyncAccountsResult::default())))
         }
-        async fn sync_plaid_transactions(
-            &self,
-            item_id: &str,
-        ) -> anyhow::Result<Option<SyncTransactionsResult>> {
+        async fn sync_plaid_transactions(&self, item_id: &str) -> anyhow::Result<Option<SyncTransactionsResult>> {
             self.record(format!("transactions {item_id}"));
-            self.transactions
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_else(|| {
-                    Ok(Some(SyncTransactionsResult {
-                        user_id: "u".into(),
-                        added: 0,
-                        modified: 0,
-                        removed: 0,
-                    }))
-                })
+            self.transactions.lock().unwrap().pop_front().unwrap_or_else(|| {
+                Ok(Some(SyncTransactionsResult { user_id: "u".into(), added: 0, modified: 0, removed: 0 }))
+            })
         }
-        async fn sync_simple_fin_data(
-            &self,
-            item_id: &str,
-        ) -> anyhow::Result<Option<SyncSimpleFinResult>> {
+        async fn sync_simple_fin_data(&self, item_id: &str) -> anyhow::Result<Option<SyncSimpleFinResult>> {
             self.record(format!("simple_fin {item_id}"));
-            self.simple_fin
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_else(|| Ok(Some(SyncSimpleFinResult::default())))
+            self.simple_fin.lock().unwrap().pop_front().unwrap_or_else(|| Ok(Some(SyncSimpleFinResult::default())))
         }
-        async fn update_item_sync_status(
-            &self,
-            item_id: &str,
-            result: &SyncResult,
-        ) -> anyhow::Result<bool> {
-            self.statuses.lock().unwrap().push((
-                item_id.to_string(),
-                result.success,
-                result.error.clone(),
-            ));
+        async fn update_item_sync_status(&self, item_id: &str, result: &SyncResult) -> anyhow::Result<bool> {
+            self.statuses.lock().unwrap().push((item_id.to_string(), result.success, result.error.clone()));
             Ok(true)
         }
         fn send_alarm(&self, title: &'static str, detail: String) {
-            self.alarms
-                .lock()
-                .unwrap()
-                .push((title.to_string(), detail));
+            self.alarms.lock().unwrap().push((title.to_string(), detail));
         }
     }
 
@@ -448,24 +333,15 @@ mod tests {
     async fn syncs_a_plaid_item_accounts_then_transactions() {
         let fake = Fake::configured(vec![item("item-plaid-1", "plaid")]);
         sync_items_with(&fake).await.unwrap();
-        assert_eq!(
-            fake.calls(),
-            ["accounts item-plaid-1", "transactions item-plaid-1"]
-        );
-        assert_eq!(
-            *fake.statuses.lock().unwrap(),
-            [("item-plaid-1".to_string(), true, None)]
-        );
+        assert_eq!(fake.calls(), ["accounts item-plaid-1", "transactions item-plaid-1"]);
+        assert_eq!(*fake.statuses.lock().unwrap(), [("item-plaid-1".to_string(), true, None)]);
         assert!(fake.alarms.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
     async fn skips_the_transactions_when_the_accounts_fail() {
         let fake = Fake::configured(vec![item("item-plaid-2", "plaid")]);
-        fake.accounts
-            .lock()
-            .unwrap()
-            .push_back(Err(anyhow::anyhow!("accounts boom")));
+        fake.accounts.lock().unwrap().push_back(Err(anyhow::anyhow!("accounts boom")));
         sync_items_with(&fake).await.unwrap();
         assert_eq!(fake.calls(), ["accounts item-plaid-2"]);
         assert_eq!(
@@ -475,40 +351,17 @@ mod tests {
                 "**Item:** item-plaid-2\n**Error:** accounts boom".to_string()
             )]
         );
-        assert_eq!(
-            *fake.statuses.lock().unwrap(),
-            [(
-                "item-plaid-2".to_string(),
-                false,
-                Some("accounts boom".to_string())
-            )]
-        );
+        assert_eq!(*fake.statuses.lock().unwrap(), [("item-plaid-2".to_string(), false, Some("accounts boom".to_string()))]);
     }
 
     #[tokio::test]
     async fn records_the_error_when_the_transactions_fail() {
         let fake = Fake::configured(vec![item("item-plaid-3", "plaid")]);
-        fake.transactions
-            .lock()
-            .unwrap()
-            .push_back(Err(anyhow::anyhow!("txn fail")));
+        fake.transactions.lock().unwrap().push_back(Err(anyhow::anyhow!("txn fail")));
         sync_items_with(&fake).await.unwrap();
-        assert_eq!(
-            fake.calls(),
-            ["accounts item-plaid-3", "transactions item-plaid-3"]
-        );
-        assert_eq!(
-            fake.alarms.lock().unwrap()[0].0,
-            "Scheduled Sync Error: Plaid transactions failed"
-        );
-        assert_eq!(
-            *fake.statuses.lock().unwrap(),
-            [(
-                "item-plaid-3".to_string(),
-                false,
-                Some("txn fail".to_string())
-            )]
-        );
+        assert_eq!(fake.calls(), ["accounts item-plaid-3", "transactions item-plaid-3"]);
+        assert_eq!(fake.alarms.lock().unwrap()[0].0, "Scheduled Sync Error: Plaid transactions failed");
+        assert_eq!(*fake.statuses.lock().unwrap(), [("item-plaid-3".to_string(), false, Some("txn fail".to_string()))]);
     }
 
     #[tokio::test]
@@ -521,93 +374,52 @@ mod tests {
             *fake.alarms.lock().unwrap(),
             [(
                 "Scheduled Sync Error: Plaid accounts failed".to_string(),
-                "**Item:** item-null\n**Error:** Error occured during syncAllPlaidAccounts"
-                    .to_string()
+                "**Item:** item-null\n**Error:** Error occured during syncAllPlaidAccounts".to_string()
             )]
         );
     }
 
     #[tokio::test]
     async fn syncs_a_simple_fin_item_and_records_its_failure() {
-        let fake = Fake::configured(vec![
-            item("item-sf-1", "simple_fin"),
-            item("item-sf-2", "simple_fin"),
-            item("item-manual", "manual"),
-        ]);
-        fake.simple_fin.lock().unwrap().extend([
-            Ok(Some(SyncSimpleFinResult::default())),
-            Err(anyhow::anyhow!("sf boom")),
-        ]);
+        let fake = Fake::configured(vec![item("item-sf-1", "simple_fin"), item("item-sf-2", "simple_fin"), item("item-manual", "manual")]);
+        fake.simple_fin.lock().unwrap().extend([Ok(Some(SyncSimpleFinResult::default())), Err(anyhow::anyhow!("sf boom"))]);
         sync_items_with(&fake).await.unwrap();
-        assert_eq!(
-            fake.calls(),
-            ["simple_fin item-sf-1", "simple_fin item-sf-2"]
-        );
+        assert_eq!(fake.calls(), ["simple_fin item-sf-1", "simple_fin item-sf-2"]);
         assert_eq!(
             *fake.statuses.lock().unwrap(),
-            [
-                ("item-sf-1".to_string(), true, None),
-                ("item-sf-2".to_string(), false, Some("sf boom".to_string()))
-            ]
+            [("item-sf-1".to_string(), true, None), ("item-sf-2".to_string(), false, Some("sf boom".to_string()))]
         );
         assert_eq!(fake.alarms.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]
     async fn without_plaid_configured_plaid_items_are_skipped_and_the_rest_synced() {
-        let fake = Fake {
-            plaid_configured: false,
-            ..Fake::configured(vec![
-                item("item-plaid-1", "plaid"),
-                item("item-sf", "simple_fin"),
-            ])
-        };
+        let fake = Fake { plaid_configured: false, ..Fake::configured(vec![item("item-plaid-1", "plaid"), item("item-sf", "simple_fin")]) };
         sync_items_with(&fake).await.unwrap();
         assert_eq!(fake.calls(), ["simple_fin item-sf"]);
-        assert_eq!(
-            *fake.statuses.lock().unwrap(),
-            [("item-sf".to_string(), true, None)]
-        );
+        assert_eq!(*fake.statuses.lock().unwrap(), [("item-sf".to_string(), true, None)]);
     }
 
     #[tokio::test]
     async fn a_failed_item_list_fails_the_sync() {
-        let fake = Fake {
-            items: StdMutex::new(Some(Err(anyhow::anyhow!("db down")))),
-            ..Fake::configured(Vec::new())
-        };
-        assert_eq!(
-            sync_items_with(&fake).await.unwrap_err().to_string(),
-            "db down"
-        );
+        let fake = Fake { items: StdMutex::new(Some(Err(anyhow::anyhow!("db down")))), ..Fake::configured(Vec::new()) };
+        assert_eq!(sync_items_with(&fake).await.unwrap_err().to_string(), "db down");
     }
 
     #[tokio::test]
     async fn an_error_with_an_empty_message_records_success_and_still_syncs_the_transactions() {
         let fake = Fake::configured(vec![item("item-empty", "plaid")]);
-        fake.accounts
-            .lock()
-            .unwrap()
-            .push_back(Err(anyhow::anyhow!("")));
+        fake.accounts.lock().unwrap().push_back(Err(anyhow::anyhow!("")));
         sync_items_with(&fake).await.unwrap();
-        assert_eq!(
-            fake.calls(),
-            ["accounts item-empty", "transactions item-empty"]
-        );
-        assert_eq!(
-            *fake.statuses.lock().unwrap(),
-            [("item-empty".to_string(), true, Some(String::new()))]
-        );
+        assert_eq!(fake.calls(), ["accounts item-empty", "transactions item-empty"]);
+        assert_eq!(*fake.statuses.lock().unwrap(), [("item-empty".to_string(), true, Some(String::new()))]);
     }
 
     #[tokio::test]
     async fn a_failed_run_is_alarmed_and_the_guard_released() {
         let flag = AtomicBool::new(false);
         let alarms = StdMutex::new(Vec::new());
-        run_sync_guarded(&flag, async { Err(anyhow::anyhow!("db down")) }, |detail| {
-            alarms.lock().unwrap().push(detail)
-        })
-        .await;
+        run_sync_guarded(&flag, async { Err(anyhow::anyhow!("db down")) }, |detail| alarms.lock().unwrap().push(detail)).await;
         assert_eq!(*alarms.lock().unwrap(), ["**Error:** db down"]);
         assert!(!flag.load(Ordering::SeqCst));
     }

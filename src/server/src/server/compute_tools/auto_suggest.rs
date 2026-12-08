@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use serde_json::json;
 
 use crate::filters;
-use crate::js::{num, truthy, JsDate, Json, Obj};
+use crate::js::{num, truthy, Json, JsDate, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::{pool, to_value, Executor};
 use crate::server::postgres::database::{
@@ -159,9 +159,7 @@ fn or_null(value: Option<&Json>) -> Json {
 
 /// A property of a value that may not be an object: `undefined` (`None`) unless it is one.
 fn prop<'a>(value: Option<&'a Json>, key: &str) -> Option<&'a Json> {
-    value
-        .and_then(Json::as_object)
-        .and_then(|object| object.get(key))
+    value.and_then(Json::as_object).and_then(|object| object.get(key))
 }
 
 /// `value || {}`: the value when truthy.
@@ -224,25 +222,15 @@ struct UnlabeledTarget {
 
 async fn fetch_unlabeled(user_id: &str) -> anyhow::Result<Vec<UnlabeledTarget>> {
     let rows = transaction::TABLE
-        .query(
-            filters! { "user_id" => user_id, "label_category_confidence" => Json::Null },
-            SearchFilters::default(),
-            None,
-        )
+        .query(filters! { "user_id" => user_id, "label_category_confidence" => Json::Null }, SearchFilters::default(), None)
         .await?;
     let now = JsDate::now();
     let one_week_ago = now.set_date(now.get_date() - 7);
     Ok(rows
         .iter()
-        .filter(|row| {
-            JsDate::from_json(&or_null(row.get("date"))).get_time() > one_week_ago.get_time()
-        })
+        .filter(|row| JsDate::from_json(&or_null(row.get("date"))).get_time() > one_week_ago.get_time())
         .map(|row| UnlabeledTarget {
-            id: row
-                .get("transaction_id")
-                .and_then(Json::as_str)
-                .unwrap_or_default()
-                .to_string(),
+            id: row.get("transaction_id").and_then(Json::as_str).unwrap_or_default().to_string(),
             features: features_from_row(row),
         })
         .collect())
@@ -263,28 +251,11 @@ fn label_update(label_category_id: &Json, label_budget_id: &Json, confidence: f6
 // `confidence = 1`). Without the guard the engine would overwrite that
 // confirmation with its own sub-1.0 suggestion and replace the user's chosen
 // category and budget with the engine's pick.
-async fn apply_label(
-    transaction_id: &str,
-    user_id: &str,
-    signal: &FeatureSignal,
-    confidence: f64,
-) -> anyhow::Result<()> {
-    let data = label_update(
-        &signal.label_category_id,
-        &signal.label_budget_id,
-        confidence,
-    );
+async fn apply_label(transaction_id: &str, user_id: &str, signal: &FeatureSignal, confidence: f64) -> anyhow::Result<()> {
+    let data = label_update(&signal.label_category_id, &signal.label_budget_id, confidence);
     let guard = [cas_null_confidence()];
     transaction::TABLE
-        .update(
-            &json!(transaction_id),
-            &data,
-            UpdateArgs {
-                user_id: Some(user_id.into()),
-                extra_where: &guard,
-                ..Default::default()
-            },
-        )
+        .update(&json!(transaction_id), &data, UpdateArgs { user_id: Some(user_id.into()), extra_where: &guard, ..Default::default() })
         .await?;
     Ok(())
 }
@@ -342,11 +313,7 @@ async fn fetch_unlabeled_splits(user_id: &str) -> anyhow::Result<Vec<UnlabeledTa
         .rows
         .iter()
         .map(|row| UnlabeledTarget {
-            id: row
-                .get("split_transaction_id")
-                .and_then(Json::as_str)
-                .unwrap_or_default()
-                .to_string(),
+            id: row.get("split_transaction_id").and_then(Json::as_str).unwrap_or_default().to_string(),
             features: features_from_row(row),
         })
         .collect())
@@ -354,27 +321,14 @@ async fn fetch_unlabeled_splits(user_id: &str) -> anyhow::Result<Vec<UnlabeledTa
 
 // The same guard as `apply_label`: a split a user confirmed between the
 // fetch and the apply keeps their label.
-async fn apply_label_to_split(
-    split_transaction_id: &str,
-    user_id: &str,
-    signal: &FeatureSignal,
-    confidence: f64,
-) -> anyhow::Result<()> {
-    let data = label_update(
-        &signal.label_category_id,
-        &signal.label_budget_id,
-        confidence,
-    );
+async fn apply_label_to_split(split_transaction_id: &str, user_id: &str, signal: &FeatureSignal, confidence: f64) -> anyhow::Result<()> {
+    let data = label_update(&signal.label_category_id, &signal.label_budget_id, confidence);
     let guard = [cas_null_confidence()];
     split_transaction::TABLE
         .update(
             &json!(split_transaction_id),
             &data,
-            UpdateArgs {
-                user_id: Some(user_id.into()),
-                extra_where: &guard,
-                ..Default::default()
-            },
+            UpdateArgs { user_id: Some(user_id.into()), extra_where: &guard, ..Default::default() },
         )
         .await?;
     Ok(())
@@ -411,46 +365,28 @@ pub async fn run_auto_suggestions() -> anyhow::Result<()> {
     let mut total_users_processed: u64 = 0;
     let mut total_suggested: u64 = 0;
 
-    match user::TABLE
-        .query(filters! {}, SearchFilters::default(), None)
-        .await
-    {
+    match user::TABLE.query(filters! {}, SearchFilters::default(), None).await {
         Ok(users) => {
-            let user_ids: Vec<String> = users
-                .iter()
-                .map(|user| {
-                    user.get("user_id")
-                        .and_then(Json::as_str)
-                        .unwrap_or_default()
-                        .to_string()
-                })
-                .collect();
+            let user_ids: Vec<String> =
+                users.iter().map(|user| user.get("user_id").and_then(Json::as_str).unwrap_or_default().to_string()).collect();
             for user_id in user_ids {
                 match process_user_suggestions(&user_id).await {
                     Ok(suggested) => {
                         total_suggested += suggested;
                         total_users_processed += 1;
                     }
-                    Err(error) => logger::error(
-                        "Auto-suggestion failed for user",
-                        Some(&crate::ctx! { "userId": user_id }),
-                        Some(&error),
-                    ),
+                    Err(error) => {
+                        logger::error("Auto-suggestion failed for user", Some(&crate::ctx! { "userId": user_id }), Some(&error))
+                    }
                 }
             }
         }
-        Err(error) => logger::error(
-            "Auto-suggestion job failed to fetch users",
-            Some(&Obj::new()),
-            Some(&error),
-        ),
+        Err(error) => logger::error("Auto-suggestion job failed to fetch users", Some(&Obj::new()), Some(&error)),
     }
 
     logger::info(
         "Auto-suggestion job completed",
-        Some(
-            &crate::ctx! { "usersProcessed": total_users_processed, "transactionsSuggested": total_suggested },
-        ),
+        Some(&crate::ctx! { "usersProcessed": total_users_processed, "transactionsSuggested": total_suggested }),
     );
     Ok(())
 }
@@ -508,10 +444,7 @@ async fn process_user_suggestions(user_id: &str) -> anyhow::Result<u64> {
     }
 
     if suggested > 0 {
-        logger::info(
-            "Auto-suggested categories for user",
-            Some(&crate::ctx! { "userId": user_id, "suggested": suggested }),
-        );
+        logger::info("Auto-suggested categories for user", Some(&crate::ctx! { "userId": user_id, "suggested": suggested }));
     }
 
     Ok(suggested)
@@ -523,23 +456,13 @@ async fn process_user_suggestions(user_id: &str) -> anyhow::Result<u64> {
 /// The fallback runs whenever the identity tier yields no applicable
 /// suggestion (no signal, or a signal that fails a gate), so anything the
 /// standard tier suggests on its own, the engine still suggests.
-async fn try_suggest(
-    user_id: &str,
-    features: &TargetFeatures,
-    target: Target<'_>,
-) -> anyhow::Result<bool> {
+async fn try_suggest(user_id: &str, features: &TargetFeatures, target: Target<'_>) -> anyhow::Result<bool> {
     for threshold in [IDENTITY_SCORE_THRESHOLD, ROW_SCORE_THRESHOLD] {
-        let Some(signal) = get_feature_signal(user_id, features, threshold).await? else {
-            continue;
-        };
-        let Some(capped_confidence) = evaluate_signal(&signal) else {
-            continue;
-        };
+        let Some(signal) = get_feature_signal(user_id, features, threshold).await? else { continue };
+        let Some(capped_confidence) = evaluate_signal(&signal) else { continue };
         match target {
             Target::Transaction(id) => apply_label(id, user_id, &signal, capped_confidence).await?,
-            Target::Split(id) => {
-                apply_label_to_split(id, user_id, &signal, capped_confidence).await?
-            }
+            Target::Split(id) => apply_label_to_split(id, user_id, &signal, capped_confidence).await?,
         }
         return Ok(true);
     }
@@ -1023,10 +946,7 @@ mod tests {
     #[test]
     fn the_confidence_is_the_quality_clamped_to_its_band() {
         // 750 / (10 × 107) ≈ 0.70.
-        assert_eq!(
-            evaluate_signal(&signal(750.0, 10.0, 0.0)).map(cents),
-            Some(0.7)
-        );
+        assert_eq!(evaluate_signal(&signal(750.0, 10.0, 0.0)).map(cents), Some(0.7));
         // A perfect match is capped at 0.98.
         assert_eq!(evaluate_signal(&signal(1070.0, 10.0, 0.0)), Some(0.98));
         // A borderline quality (≈ 0.31) ships at the 0.5 floor.
@@ -1076,25 +996,9 @@ mod tests {
 
     #[test]
     fn a_missing_amount_or_category_reads_as_zero_and_null() {
-        for raw in [
-            json!(null),
-            json!("text"),
-            json!([]),
-            json!({}),
-            json!({ "personal_finance_category": "x" }),
-        ] {
-            let f = features_from_row(&obj(
-                json!({ "account_id": "a", "amount": null, "date": "2026-03-31", "raw": raw }),
-            ));
-            assert_eq!(
-                (
-                    f.amount,
-                    f.amount_lo,
-                    f.amount_hi,
-                    f.plaid_pfc_primary.clone()
-                ),
-                (0.0, 0.0, 0.0, Json::Null)
-            );
+        for raw in [json!(null), json!("text"), json!([]), json!({}), json!({ "personal_finance_category": "x" })] {
+            let f = features_from_row(&obj(json!({ "account_id": "a", "amount": null, "date": "2026-03-31", "raw": raw })));
+            assert_eq!((f.amount, f.amount_lo, f.amount_hi, f.plaid_pfc_primary.clone()), (0.0, 0.0, 0.0, Json::Null));
             assert_eq!((f.day_lo, f.day_hi), (28, 34));
             assert_eq!(max_per_row_for(&f), 7.0);
         }

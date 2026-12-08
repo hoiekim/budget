@@ -1,23 +1,15 @@
 use serde_json::json;
 
 use crate::filters;
+use crate::server::postgres::database::shared_with;
 use crate::js::{to_js_string, Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::Executor;
-use crate::server::postgres::database::shared_with;
-use crate::server::postgres::database::{
-    error_result, success_result, SearchFilters, UpsertResult,
-};
+use crate::server::postgres::database::{error_result, success_result, SearchFilters, UpsertResult};
 use crate::server::postgres::models::{holding, MaskedUser};
 
 pub async fn get_holdings(user: &MaskedUser) -> anyhow::Result<Vec<Json>> {
-    let models = holding::TABLE
-        .query(
-            filters! { "user_id" => shared_with(user) },
-            SearchFilters::default(),
-            None,
-        )
-        .await?;
+    let models = holding::TABLE.query(filters! { "user_id" => shared_with(user) }, SearchFilters::default(), None).await?;
     Ok(models.iter().map(holding::to_json).collect())
 }
 
@@ -45,17 +37,10 @@ pub async fn upsert_holdings(user: &MaskedUser, holdings: &[Obj]) -> Vec<UpsertR
         let row = holding::from_json(holding, &user.user_id);
         // The row always carries the id: `from_json` derives one where the holding has none.
         let holding_id = row.get("holding_id").map(to_js_string).unwrap_or_default();
-        match holding::TABLE
-            .upsert(&row, Some(HOLDING_UPDATE_COLUMNS), None, None)
-            .await
-        {
+        match holding::TABLE.upsert(&row, Some(HOLDING_UPDATE_COLUMNS), None, None).await {
             Ok(_) => results.push(success_result(&holding_id, Some(1))),
             Err(error) => {
-                logger::error(
-                    "Failed to upsert holding",
-                    Some(&crate::ctx! { "holdingId": row.get("holding_id") }),
-                    Some(&error),
-                );
+                logger::error("Failed to upsert holding", Some(&crate::ctx! { "holdingId": row.get("holding_id") }), Some(&error));
                 results.push(error_result(&holding_id));
             }
         }
@@ -67,19 +52,8 @@ pub async fn upsert_holdings(user: &MaskedUser, holdings: &[Obj]) -> Vec<UpsertR
 /// swallowed error leaves Postgres aborted, and the COMMIT that follows rolls
 /// back without raising, so the caller would report a write that never
 /// happened.
-pub async fn upsert_holding_or_throw(
-    user: &MaskedUser,
-    holding: &Obj,
-    client: Option<&dyn Executor>,
-) -> anyhow::Result<()> {
-    holding::TABLE
-        .upsert(
-            &holding::from_json(holding, &user.user_id),
-            Some(HOLDING_UPDATE_COLUMNS),
-            client,
-            None,
-        )
-        .await?;
+pub async fn upsert_holding_or_throw(user: &MaskedUser, holding: &Obj, client: Option<&dyn Executor>) -> anyhow::Result<()> {
+    holding::TABLE.upsert(&holding::from_json(holding, &user.user_id), Some(HOLDING_UPDATE_COLUMNS), client, None).await?;
     Ok(())
 }
 
@@ -92,33 +66,19 @@ pub async fn delete_holdings(user: &MaskedUser, holding_ids: &[String]) -> anyho
     // fresh `quantity = 0` terminator snapshot for every removed holding
     // BEFORE calling this: that terminator is the deletion signal historical
     // readers (charts, performance calculations) consume.
-    let ids: Vec<Json> = holding_ids
-        .iter()
-        .map(|holding_id| json!(holding_id))
-        .collect();
-    holding::TABLE
-        .bulk_soft_delete(&ids, &[("user_id", shared_with(user))], None)
-        .await
+    let ids: Vec<Json> = holding_ids.iter().map(|holding_id| json!(holding_id)).collect();
+    holding::TABLE.bulk_soft_delete(&ids, &[("user_id", shared_with(user))], None).await
 }
 
-pub async fn search_holdings_by_account_id(
-    user: &MaskedUser,
-    account_ids: &[String],
-) -> anyhow::Result<Vec<Json>> {
+pub async fn search_holdings_by_account_id(user: &MaskedUser, account_ids: &[String]) -> anyhow::Result<Vec<Json>> {
     if account_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let ids: Vec<Json> = account_ids
-        .iter()
-        .map(|account_id| json!(account_id))
-        .collect();
+    let ids: Vec<Json> = account_ids.iter().map(|account_id| json!(account_id)).collect();
     let models = holding::TABLE
         .query(
             filters! { "user_id" => shared_with(user) },
-            SearchFilters {
-                in_filters: vec![("account_id".to_string(), ids)],
-                ..Default::default()
-            },
+            SearchFilters { in_filters: vec![("account_id".to_string(), ids)], ..Default::default() },
             None,
         )
         .await?;
@@ -136,10 +96,7 @@ mod tests {
     #[tokio::test]
     async fn empty_input_is_a_no_op() {
         assert_eq!(delete_holdings(&test_user(), &[]).await.unwrap(), 0);
-        assert!(search_holdings_by_account_id(&test_user(), &[])
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(search_holdings_by_account_id(&test_user(), &[]).await.unwrap().is_empty());
         assert!(upsert_holdings(&test_user(), &[]).await.is_empty());
     }
 

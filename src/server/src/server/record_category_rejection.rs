@@ -25,8 +25,7 @@ pub struct PrevLabel {
 }
 
 fn was_suggested(prev: &PrevLabel) -> bool {
-    prev.category_confidence
-        .is_some_and(|confidence| confidence > 0.0 && confidence < 1.0)
+    prev.category_confidence.is_some_and(|confidence| confidence > 0.0 && confidence < 1.0)
 }
 
 /// What a category change records: the category it rejects, and the one
@@ -39,12 +38,8 @@ pub struct RejectionChanges {
 
 /// The rules of [`record_category_rejection`], without the writes.
 pub fn rejection_changes(req_label: Option<&Json>, prev_label: &PrevLabel) -> RejectionChanges {
-    let Some(Json::Object(req_label)) = req_label else {
-        return RejectionChanges::default();
-    };
-    let Some(new_category_id) = req_label.get("category_id") else {
-        return RejectionChanges::default();
-    };
+    let Some(Json::Object(req_label)) = req_label else { return RejectionChanges::default() };
+    let Some(new_category_id) = req_label.get("category_id") else { return RejectionChanges::default() };
 
     let reject = match &prev_label.category_id {
         Some(prev_category_id)
@@ -94,17 +89,11 @@ pub async fn record_category_rejection(
 }
 
 fn prev_label_of(row: Option<&Obj>) -> PrevLabel {
-    let text = |column: &str| {
-        row.and_then(|row| row.get(column))
-            .and_then(|value| value.as_str())
-            .map(str::to_string)
-    };
+    let text = |column: &str| row.and_then(|row| row.get(column)).and_then(|value| value.as_str()).map(str::to_string);
     PrevLabel {
         category_id: text("label_category_id"),
         budget_id: text("label_budget_id"),
-        category_confidence: row
-            .and_then(|row| row.get("label_category_confidence"))
-            .and_then(|value| value.as_f64()),
+        category_confidence: row.and_then(|row| row.get("label_category_confidence")).and_then(|value| value.as_f64()),
     }
 }
 
@@ -154,11 +143,7 @@ mod tests {
     };
 
     fn prev(category_id: Option<&str>, category_confidence: Option<f64>) -> PrevLabel {
-        PrevLabel {
-            category_id: category_id.map(str::to_string),
-            budget_id: None,
-            category_confidence,
-        }
+        PrevLabel { category_id: category_id.map(str::to_string), budget_id: None, category_confidence }
     }
 
     fn changes(req_label: Option<Json>, prev_label: &PrevLabel) -> RejectionChanges {
@@ -166,129 +151,63 @@ mod tests {
     }
 
     fn change(reject: Option<&str>, clear: Option<&str>) -> RejectionChanges {
-        RejectionChanges {
-            reject: reject.map(str::to_string),
-            clear: clear.map(str::to_string),
-        }
+        RejectionChanges { reject: reject.map(str::to_string), clear: clear.map(str::to_string) }
     }
 
     // "body shape gating"
 
     #[test]
     fn no_category_in_the_request_records_nothing() {
-        assert_eq!(
-            changes(
-                Some(json!({ "memo": "groceries" })),
-                &prev(Some("cat-A"), Some(1.0))
-            ),
-            change(None, None)
-        );
-        assert_eq!(
-            changes(None, &prev(Some("cat-A"), Some(1.0))),
-            change(None, None)
-        );
+        assert_eq!(changes(Some(json!({ "memo": "groceries" })), &prev(Some("cat-A"), Some(1.0))), change(None, None));
+        assert_eq!(changes(None, &prev(Some("cat-A"), Some(1.0))), change(None, None));
     }
 
     // "rejection happens ONLY when prev was a SUGGESTION"
 
     #[test]
     fn clearing_a_suggestion_rejects_it_and_clearing_a_confirmation_does_not() {
-        assert_eq!(
-            changes(
-                Some(json!({ "category_id": null })),
-                &prev(Some("cat-A"), Some(0.7))
-            ),
-            change(Some("cat-A"), None)
-        );
-        assert_eq!(
-            changes(
-                Some(json!({ "category_id": null })),
-                &prev(Some("cat-A"), Some(1.0))
-            ),
-            change(None, None)
-        );
+        assert_eq!(changes(Some(json!({ "category_id": null })), &prev(Some("cat-A"), Some(0.7))), change(Some("cat-A"), None));
+        assert_eq!(changes(Some(json!({ "category_id": null })), &prev(Some("cat-A"), Some(1.0))), change(None, None));
     }
 
     #[test]
     fn picking_another_category_rejects_only_a_suggestion_and_always_clears_the_new_one() {
-        assert_eq!(
-            changes(
-                Some(json!({ "category_id": "cat-B" })),
-                &prev(Some("cat-A"), Some(0.7))
-            ),
-            change(Some("cat-A"), Some("cat-B"))
-        );
-        assert_eq!(
-            changes(
-                Some(json!({ "category_id": "cat-B" })),
-                &prev(Some("cat-A"), Some(1.0))
-            ),
-            change(None, Some("cat-B"))
-        );
+        assert_eq!(changes(Some(json!({ "category_id": "cat-B" })), &prev(Some("cat-A"), Some(0.7))), change(Some("cat-A"), Some("cat-B")));
+        assert_eq!(changes(Some(json!({ "category_id": "cat-B" })), &prev(Some("cat-A"), Some(1.0))), change(None, Some("cat-B")));
     }
 
     #[test]
     fn a_budget_switch_follows_the_same_rule() {
         let label = json!({ "budget_id": "budget-B", "category_id": null });
-        assert_eq!(
-            changes(Some(label.clone()), &prev(Some("cat-A"), Some(1.0))),
-            change(None, None)
-        );
-        assert_eq!(
-            changes(Some(label), &prev(Some("cat-X"), Some(0.7))),
-            change(Some("cat-X"), None)
-        );
+        assert_eq!(changes(Some(label.clone()), &prev(Some("cat-A"), Some(1.0))), change(None, None));
+        assert_eq!(changes(Some(label), &prev(Some("cat-X"), Some(0.7))), change(Some("cat-X"), None));
     }
 
     #[test]
     fn picking_the_same_category_rejects_nothing_and_clears_it() {
-        assert_eq!(
-            changes(
-                Some(json!({ "category_id": "cat-A" })),
-                &prev(Some("cat-A"), Some(0.7))
-            ),
-            change(None, Some("cat-A"))
-        );
+        assert_eq!(changes(Some(json!({ "category_id": "cat-A" })), &prev(Some("cat-A"), Some(0.7))), change(None, Some("cat-A")));
     }
 
     #[test]
     fn without_a_previous_category_there_is_nothing_to_reject() {
-        assert_eq!(
-            changes(Some(json!({ "category_id": null })), &prev(None, None)),
-            change(None, None)
-        );
-        assert_eq!(
-            changes(Some(json!({ "category_id": "cat-A" })), &prev(None, None)),
-            change(None, Some("cat-A"))
-        );
+        assert_eq!(changes(Some(json!({ "category_id": null })), &prev(None, None)), change(None, None));
+        assert_eq!(changes(Some(json!({ "category_id": "cat-A" })), &prev(None, None)), change(None, Some("cat-A")));
     }
 
     #[test]
     fn only_a_confidence_strictly_between_zero_and_one_is_a_suggestion() {
         let label = || Some(json!({ "category_id": null }));
         for confidence in [None, Some(0.0), Some(1.0), Some(-0.5), Some(1.5)] {
-            assert_eq!(
-                changes(label(), &prev(Some("cat-A"), confidence)),
-                change(None, None)
-            );
+            assert_eq!(changes(label(), &prev(Some("cat-A"), confidence)), change(None, None));
         }
         for confidence in [0.01, 0.5, 0.99] {
-            assert_eq!(
-                changes(label(), &prev(Some("cat-A"), Some(confidence))),
-                change(Some("cat-A"), None)
-            );
+            assert_eq!(changes(label(), &prev(Some("cat-A"), Some(confidence))), change(Some("cat-A"), None));
         }
     }
 
     #[test]
     fn a_category_that_is_not_a_string_clears_nothing() {
-        assert_eq!(
-            changes(
-                Some(json!({ "category_id": 5 })),
-                &prev(Some("cat-A"), Some(0.7))
-            ),
-            change(Some("cat-A"), None)
-        );
+        assert_eq!(changes(Some(json!({ "category_id": 5 })), &prev(Some("cat-A"), Some(0.7))), change(Some("cat-A"), None));
     }
 
     // "getPrevLabel"

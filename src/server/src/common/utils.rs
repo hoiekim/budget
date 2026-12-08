@@ -13,12 +13,8 @@ pub fn get_random_id() -> String {
 /// TypeScript `hash128`: four FNV-1a-style passes over the string's UTF-16
 /// code units.
 pub fn hash128(text: &str) -> String {
-    const PASSES: [(u32, u32); 4] = [
-        (0x811c9dc5, 0x01000193),
-        (0x6c62272e, 0x5bd1e995),
-        (0x07bb0142, 0x85ebca6b),
-        (0x9e3779b9, 0xc2b2ae35),
-    ];
+    const PASSES: [(u32, u32); 4] =
+        [(0x811c9dc5, 0x01000193), (0x6c62272e, 0x5bd1e995), (0x07bb0142, 0x85ebca6b), (0x9e3779b9, 0xc2b2ae35)];
     let units: Vec<u16> = text.encode_utf16().collect();
     PASSES
         .iter()
@@ -85,20 +81,10 @@ pub fn clamp(n: f64, min: f64, max: f64) -> f64 {
 pub fn is_equal(x: &Json, y: &Json, partial: bool) -> bool {
     match (x, y) {
         (Json::Array(a), Json::Array(b)) => {
-            (partial || a.len() == b.len())
-                && b.iter().enumerate().all(|(i, item)| {
-                    a.get(i)
-                        .map(|other| is_equal(other, item, partial))
-                        .unwrap_or(false)
-                })
+            (partial || a.len() == b.len()) && b.iter().enumerate().all(|(i, item)| a.get(i).map(|other| is_equal(other, item, partial)).unwrap_or(false))
         }
         (Json::Object(a), Json::Object(b)) => {
-            (partial || a.len() == b.len())
-                && b.iter().all(|(key, value)| {
-                    a.get(key)
-                        .map(|other| is_equal(other, value, partial))
-                        .unwrap_or(false)
-                })
+            (partial || a.len() == b.len()) && b.iter().all(|(key, value)| a.get(key).map(|other| is_equal(other, value, partial)).unwrap_or(false))
         }
         (Json::Number(a), Json::Number(b)) => a.as_f64() == b.as_f64(),
         _ => x == y,
@@ -114,14 +100,8 @@ mod tests {
         // Values produced by `hash128` in src/client/common/utils/hash.ts.
         assert_eq!(hash128(""), "811c1cd96c624b4c07bb06f99e37e78e");
         assert_eq!(hash128("abc"), "1a47f34c916f5e69d9932fe5689a01ef");
-        assert_eq!(
-            hash128("plan|2026-01-05|Vanguard 500|12.5|-3.25"),
-            "4c686b826c558e707db4af7ba8d9a287"
-        );
-        assert_eq!(
-            hash128("日本語🔐 mixed ASCII"),
-            "5f469689af5c6c487718bc4a737ea039"
-        );
+        assert_eq!(hash128("plan|2026-01-05|Vanguard 500|12.5|-3.25"), "4c686b826c558e707db4af7ba8d9a287");
+        assert_eq!(hash128("日本語🔐 mixed ASCII"), "5f469689af5c6c487718bc4a737ea039");
     }
 
     #[test]

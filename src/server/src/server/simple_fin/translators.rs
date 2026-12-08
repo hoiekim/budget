@@ -11,7 +11,7 @@ use regex::Regex;
 use serde_json::json;
 
 use crate::common::date::{get_date_string, get_date_time_string_of};
-use crate::js::{num, to_js_string, to_number, truthy, JsDate, Json, Obj};
+use crate::js::{num, to_js_string, to_number, truthy, Json, JsDate, Obj};
 
 /// JavaScript's unary plus: the number a value converts to.
 pub fn unary_plus(value: Option<&Json>) -> f64 {
@@ -21,9 +21,7 @@ pub fn unary_plus(value: Option<&Json>) -> f64 {
         Some(Json::Bool(b)) => f64::from(u8::from(*b)),
         Some(Json::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
         Some(Json::String(text)) => to_number(text),
-        Some(Json::Array(items)) if items.len() <= 1 => {
-            to_number(&to_js_string(&Json::Array(items.clone())))
-        }
+        Some(Json::Array(items)) if items.len() <= 1 => to_number(&to_js_string(&Json::Array(items.clone()))),
         Some(_) => f64::NAN,
     }
 }
@@ -38,9 +36,7 @@ fn put(object: &mut Obj, key: &str, value: Option<&Json>) {
 /// `object.<key>` where reading it from `null` or `undefined` throws.
 fn field<'a>(object: Option<&'a Json>, key: &str, of: &str) -> anyhow::Result<Option<&'a Json>> {
     match object {
-        None | Some(Json::Null) => {
-            anyhow::bail!("undefined is not an object (evaluating '{of}.{key}')")
-        }
+        None | Some(Json::Null) => anyhow::bail!("undefined is not an object (evaluating '{of}.{key}')"),
         Some(Json::Object(map)) => Ok(map.get(key)),
         Some(_) => Ok(None),
     }
@@ -57,9 +53,7 @@ fn lower_includes(value: Option<&Json>, word: &str, of: &str) -> anyhow::Result<
 /// `list.length > 0`; reading it from `null` or `undefined` throws.
 fn has_length(value: Option<&Json>, of: &str) -> anyhow::Result<bool> {
     match value {
-        None | Some(Json::Null) => {
-            anyhow::bail!("undefined is not an object (evaluating '{of}.length')")
-        }
+        None | Some(Json::Null) => anyhow::bail!("undefined is not an object (evaluating '{of}.length')"),
         Some(Json::Array(items)) => Ok(!items.is_empty()),
         Some(Json::String(text)) => Ok(!text.is_empty()),
         Some(_) => Ok(false),
@@ -81,28 +75,15 @@ pub struct TranslatedAccount {
 /// investment account when it holds anything or when its name or its
 /// institution's says so. `item_id`, `institution_id` and the user's settings
 /// are assigned by the sync, not here.
-pub fn translate_account(
-    simple_fin_account: &Json,
-    _item: &Json,
-) -> anyhow::Result<TranslatedAccount> {
+pub fn translate_account(simple_fin_account: &Json, _item: &Json) -> anyhow::Result<TranslatedAccount> {
     let account = Some(simple_fin_account);
     let org = field(account, "org", "simpleFinAccount")?;
     let name = field(account, "name", "simpleFinAccount")?;
     let currency = field(account, "currency", "simpleFinAccount")?;
 
     let mut balances = Obj::new();
-    balances.insert(
-        "available".into(),
-        num(unary_plus(field(
-            account,
-            "available-balance",
-            "simpleFinAccount",
-        )?)),
-    );
-    balances.insert(
-        "current".into(),
-        num(unary_plus(field(account, "balance", "simpleFinAccount")?)),
-    );
+    balances.insert("available".into(), num(unary_plus(field(account, "available-balance", "simpleFinAccount")?)));
+    balances.insert("current".into(), num(unary_plus(field(account, "balance", "simpleFinAccount")?)));
     balances.insert("limit".into(), Json::Null);
     put(&mut balances, "iso_currency_code", currency);
     put(&mut balances, "unofficial_currency_code", currency);
@@ -121,75 +102,34 @@ pub fn translate_account(
         || lower_includes(field(org, "name", "org")?, "investment", "org.name")?;
 
     let mut translated = Obj::new();
-    put(
-        &mut translated,
-        "account_id",
-        field(account, "id", "simpleFinAccount")?,
-    );
+    put(&mut translated, "account_id", field(account, "id", "simpleFinAccount")?);
     put(&mut translated, "name", name);
     translated.insert("balances".into(), Json::Object(balances));
-    translated.insert(
-        "type".into(),
-        json!(if is_investment { "investment" } else { "other" }),
-    );
+    translated.insert("type".into(), json!(if is_investment { "investment" } else { "other" }));
     translated.insert("mask".into(), Json::Null);
     translated.insert("official_name".into(), Json::Null);
     translated.insert("subtype".into(), Json::Null);
 
-    Ok(TranslatedAccount {
-        institution: Json::Object(institution),
-        account: Json::Object(translated),
-    })
+    Ok(TranslatedAccount { institution: Json::Object(institution), account: Json::Object(translated) })
 }
 
 /// A transaction of a SimpleFin account; its memo is kept in the label.
-pub fn translate_transaction(
-    simple_fin_transaction: &Json,
-    simple_fin_account: &Json,
-) -> anyhow::Result<Json> {
+pub fn translate_transaction(simple_fin_transaction: &Json, simple_fin_account: &Json) -> anyhow::Result<Json> {
     let transaction = Some(simple_fin_transaction);
     let posted = date_time_of_seconds(field(transaction, "posted", "simpleFinTransaction")?);
-    let transacted_at =
-        date_time_of_seconds(field(transaction, "transacted_at", "simpleFinTransaction")?);
+    let transacted_at = date_time_of_seconds(field(transaction, "transacted_at", "simpleFinTransaction")?);
 
     let mut label = Obj::new();
-    put(
-        &mut label,
-        "memo",
-        field(transaction, "memo", "simpleFinTransaction")?,
-    );
+    put(&mut label, "memo", field(transaction, "memo", "simpleFinTransaction")?);
 
     let mut translated = Obj::new();
-    put(
-        &mut translated,
-        "transaction_id",
-        field(transaction, "id", "simpleFinTransaction")?,
-    );
+    put(&mut translated, "transaction_id", field(transaction, "id", "simpleFinTransaction")?);
     translated.insert("date".into(), json!(posted));
     translated.insert("datetime".into(), json!(posted));
-    translated.insert(
-        "amount".into(),
-        num(unary_plus(field(
-            transaction,
-            "amount",
-            "simpleFinTransaction",
-        )?)),
-    );
-    put(
-        &mut translated,
-        "name",
-        field(transaction, "description", "simpleFinTransaction")?,
-    );
-    put(
-        &mut translated,
-        "account_id",
-        field(Some(simple_fin_account), "id", "simpleFinAccount")?,
-    );
-    put(
-        &mut translated,
-        "merchant_name",
-        field(transaction, "payee", "simpleFinTransaction")?,
-    );
+    translated.insert("amount".into(), num(unary_plus(field(transaction, "amount", "simpleFinTransaction")?)));
+    put(&mut translated, "name", field(transaction, "description", "simpleFinTransaction")?);
+    put(&mut translated, "account_id", field(Some(simple_fin_account), "id", "simpleFinAccount")?);
+    put(&mut translated, "merchant_name", field(transaction, "payee", "simpleFinTransaction")?);
     translated.insert("authorized_date".into(), json!(transacted_at));
     translated.insert("authorized_datetime".into(), json!(transacted_at));
     translated.insert("label".into(), Json::Object(label));
@@ -249,19 +189,12 @@ fn infer_cash_subtype(description: Option<&Json>, raw_amount: f64) -> &'static s
             }
         }
     }
-    if raw_amount >= 0.0 {
-        "deposit"
-    } else {
-        "withdrawal"
-    }
+    if raw_amount >= 0.0 { "deposit" } else { "withdrawal" }
 }
 
 /// A transaction of a SimpleFin account that holds securities, as cash moving
 /// in or out of it: SimpleFin does not say which security a row bought or sold.
-pub fn translate_investment_transaction(
-    simple_fin_transaction: &Json,
-    simple_fin_account: &Json,
-) -> anyhow::Result<Json> {
+pub fn translate_investment_transaction(simple_fin_transaction: &Json, simple_fin_account: &Json) -> anyhow::Result<Json> {
     let transaction = Some(simple_fin_transaction);
     // SimpleFin signs positive when money arrives; investment amounts are positive when money leaves.
     let raw_amount = unary_plus(field(transaction, "amount", "simpleFinTransaction")?);
@@ -269,35 +202,17 @@ pub fn translate_investment_transaction(
     let description = field(transaction, "description", "simpleFinTransaction")?;
 
     let mut translated = Obj::new();
-    put(
-        &mut translated,
-        "investment_transaction_id",
-        field(transaction, "id", "simpleFinTransaction")?,
-    );
-    translated.insert(
-        "date".into(),
-        json!(date_time_of_seconds(field(
-            transaction,
-            "posted",
-            "simpleFinTransaction"
-        )?)),
-    );
+    put(&mut translated, "investment_transaction_id", field(transaction, "id", "simpleFinTransaction")?);
+    translated.insert("date".into(), json!(date_time_of_seconds(field(transaction, "posted", "simpleFinTransaction")?)));
     translated.insert("amount".into(), num(amount));
     translated.insert("quantity".into(), json!(0));
     translated.insert("price".into(), json!(0));
     put(&mut translated, "name", description);
-    put(
-        &mut translated,
-        "account_id",
-        field(Some(simple_fin_account), "id", "simpleFinAccount")?,
-    );
+    put(&mut translated, "account_id", field(Some(simple_fin_account), "id", "simpleFinAccount")?);
     translated.insert("security_id".into(), Json::Null);
     translated.insert("cancel_transaction_id".into(), Json::Null);
     translated.insert("type".into(), json!("cash"));
-    translated.insert(
-        "subtype".into(),
-        json!(infer_cash_subtype(description, raw_amount)),
-    );
+    translated.insert("subtype".into(), json!(infer_cash_subtype(description, raw_amount)));
     translated.insert("fees".into(), Json::Null);
     translated.insert("iso_currency_code".into(), Json::Null);
     translated.insert("unofficial_currency_code".into(), Json::Null);
@@ -313,10 +228,7 @@ pub struct TranslatedHolding {
 
 /// A holding of a SimpleFin account, and a security for it with a new id. The
 /// price is the market value per share, as of the day the holding was created.
-pub fn translate_holding(
-    simple_fin_holding: &Json,
-    simple_fin_account: &Json,
-) -> anyhow::Result<TranslatedHolding> {
+pub fn translate_holding(simple_fin_holding: &Json, simple_fin_account: &Json) -> anyhow::Result<TranslatedHolding> {
     let holding = Some(simple_fin_holding);
     let currency = field(holding, "currency", "simpleFinHolding")?;
     let market_value = unary_plus(field(holding, "market_value", "simpleFinHolding")?);
@@ -333,16 +245,8 @@ pub fn translate_holding(
     let security_id = uuid::Uuid::new_v4().to_string();
     let mut security = Obj::new();
     security.insert("security_id".into(), json!(security_id));
-    put(
-        &mut security,
-        "ticker_symbol",
-        field(holding, "symbol", "simpleFinHolding")?,
-    );
-    put(
-        &mut security,
-        "name",
-        field(holding, "description", "simpleFinHolding")?,
-    );
+    put(&mut security, "ticker_symbol", field(holding, "symbol", "simpleFinHolding")?);
+    put(&mut security, "name", field(holding, "description", "simpleFinHolding")?);
     put(&mut security, "iso_currency_code", iso_currency_code);
     security.insert("close_price".into(), close_price.clone());
     security.insert("close_price_as_of".into(), json!(close_price_as_of));
@@ -367,36 +271,18 @@ pub fn translate_holding(
     }
 
     let mut translated = Obj::new();
-    put(
-        &mut translated,
-        "account_id",
-        field(Some(simple_fin_account), "id", "simpleFinAccount")?,
-    );
+    put(&mut translated, "account_id", field(Some(simple_fin_account), "id", "simpleFinAccount")?);
     translated.insert("security_id".into(), json!(security_id));
-    put(
-        &mut translated,
-        "holding_id",
-        field(holding, "id", "simpleFinHolding")?,
-    );
+    put(&mut translated, "holding_id", field(holding, "id", "simpleFinHolding")?);
     translated.insert("institution_price".into(), close_price);
     translated.insert("institution_price_as_of".into(), json!(close_price_as_of));
     translated.insert("institution_value".into(), num(market_value));
-    translated.insert(
-        "cost_basis".into(),
-        num(unary_plus(field(
-            holding,
-            "cost_basis",
-            "simpleFinHolding",
-        )?)),
-    );
+    translated.insert("cost_basis".into(), num(unary_plus(field(holding, "cost_basis", "simpleFinHolding")?)));
     translated.insert("quantity".into(), num(shares));
     put(&mut translated, "iso_currency_code", iso_currency_code);
     translated.insert("unofficial_currency_code".into(), Json::Null);
 
-    Ok(TranslatedHolding {
-        security: Json::Object(security),
-        holding: Json::Object(translated),
-    })
+    Ok(TranslatedHolding { security: Json::Object(security), holding: Json::Object(translated) })
 }
 
 #[cfg(test)]
@@ -471,10 +357,7 @@ mod tests {
 
     #[test]
     fn translates_a_basic_checking_account() {
-        let TranslatedAccount {
-            institution,
-            account,
-        } = translate_account(&account_with(json!({})), &item()).unwrap();
+        let TranslatedAccount { institution, account } = translate_account(&account_with(json!({})), &item()).unwrap();
         assert_eq!(
             institution,
             json!({
@@ -501,22 +384,13 @@ mod tests {
     #[test]
     fn identifies_an_investment_account_by_holdings_or_by_name() {
         let by_holdings = account_with(json!({ "holdings": [holding_with(json!({}))] }));
-        assert_eq!(
-            translate_account(&by_holdings, &item()).unwrap().account["type"],
-            json!("investment")
-        );
+        assert_eq!(translate_account(&by_holdings, &item()).unwrap().account["type"], json!("investment"));
         let by_name = account_with(json!({ "name": "My Investment Portfolio" }));
-        assert_eq!(
-            translate_account(&by_name, &item()).unwrap().account["type"],
-            json!("investment")
-        );
+        assert_eq!(translate_account(&by_name, &item()).unwrap().account["type"], json!("investment"));
         let mut by_org = org();
         by_org["name"] = json!("Global Investment Services");
         let by_org = account_with(json!({ "org": by_org }));
-        assert_eq!(
-            translate_account(&by_org, &item()).unwrap().account["type"],
-            json!("investment")
-        );
+        assert_eq!(translate_account(&by_org, &item()).unwrap().account["type"], json!("investment"));
     }
 
     #[test]
@@ -529,8 +403,7 @@ mod tests {
 
     #[test]
     fn translates_a_transaction() {
-        let transaction =
-            translate_transaction(&transaction_with(json!({})), &account_with(json!({}))).unwrap();
+        let transaction = translate_transaction(&transaction_with(json!({})), &account_with(json!({}))).unwrap();
         assert_eq!(transaction["transaction_id"], json!("txn-001"));
         assert_eq!(transaction["amount"], json!(-50));
         assert_eq!(transaction["name"], json!("Coffee Shop"));
@@ -550,22 +423,11 @@ mod tests {
 
     #[test]
     fn a_positive_amount_and_unreadable_fields_translate_as_javascript_does() {
-        let positive = translate_transaction(
-            &transaction_with(json!({ "amount": "100.00" })),
-            &account_with(json!({})),
-        )
-        .unwrap();
+        let positive = translate_transaction(&transaction_with(json!({ "amount": "100.00" })), &account_with(json!({}))).unwrap();
         assert_eq!(positive["amount"], json!(100));
-        let unreadable = translate_transaction(
-            &transaction_with(json!({ "amount": "abc", "posted": null })),
-            &account_with(json!({})),
-        )
-        .unwrap();
+        let unreadable = translate_transaction(&transaction_with(json!({ "amount": "abc", "posted": null })), &account_with(json!({}))).unwrap();
         assert_eq!(unreadable["amount"], Json::Null);
-        assert_eq!(
-            unreadable["date"],
-            json!(get_date_time_string_of(JsDate::from_ms(0.0)))
-        );
+        assert_eq!(unreadable["date"], json!(get_date_time_string_of(JsDate::from_ms(0.0))));
         let mut no_memo = transaction_with(json!({}));
         no_memo.as_object_mut().unwrap().remove("memo");
         no_memo.as_object_mut().unwrap().remove("posted");
@@ -575,19 +437,14 @@ mod tests {
     }
 
     fn investment_transaction_with(amount: &str, description: &str) -> Json {
-        let transaction = transaction_with(
-            json!({ "id": "inv-txn-001", "amount": amount, "description": description }),
-        );
+        let transaction = transaction_with(json!({ "id": "inv-txn-001", "amount": amount, "description": description }));
         translate_investment_transaction(&transaction, &account_with(json!({}))).unwrap()
     }
 
     #[test]
     fn translates_a_cash_in_row_as_a_cash_deposit_with_the_flipped_sign() {
         let translated = investment_transaction_with("500.00", "Transfer in");
-        assert_eq!(
-            translated["investment_transaction_id"],
-            json!("inv-txn-001")
-        );
+        assert_eq!(translated["investment_transaction_id"], json!("inv-txn-001"));
         assert_eq!(translated["amount"], json!(-500));
         assert_eq!(translated["quantity"], json!(0));
         assert_eq!(translated["price"], json!(0));
@@ -648,8 +505,7 @@ mod tests {
 
     #[test]
     fn translates_a_holding_and_creates_its_security() {
-        let TranslatedHolding { security, holding } =
-            translate_holding(&holding_with(json!({})), &account_with(json!({}))).unwrap();
+        let TranslatedHolding { security, holding } = translate_holding(&holding_with(json!({})), &account_with(json!({}))).unwrap();
         assert!(crate::server::validation::is_uuid(&security["security_id"]));
         assert_eq!(security["ticker_symbol"], json!("AAPL"));
         assert_eq!(security["name"], json!("Apple Inc."));
@@ -670,18 +526,10 @@ mod tests {
 
     #[test]
     fn a_holding_takes_its_own_currency_or_the_accounts() {
-        let eur = translate_holding(
-            &holding_with(json!({ "currency": "EUR" })),
-            &account_with(json!({ "currency": "USD" })),
-        )
-        .unwrap();
+        let eur = translate_holding(&holding_with(json!({ "currency": "EUR" })), &account_with(json!({ "currency": "USD" }))).unwrap();
         assert_eq!(eur.security["iso_currency_code"], json!("EUR"));
         assert_eq!(eur.holding["iso_currency_code"], json!("EUR"));
-        let gbp = translate_holding(
-            &holding_with(json!({ "currency": "" })),
-            &account_with(json!({ "currency": "GBP" })),
-        )
-        .unwrap();
+        let gbp = translate_holding(&holding_with(json!({ "currency": "" })), &account_with(json!({ "currency": "GBP" }))).unwrap();
         assert_eq!(gbp.security["iso_currency_code"], json!("GBP"));
         assert_eq!(gbp.holding["iso_currency_code"], json!("GBP"));
     }
@@ -689,19 +537,9 @@ mod tests {
     #[test]
     fn the_close_price_is_the_market_value_per_share() {
         let holding = holding_with(json!({ "market_value": "500.00", "shares": "20" }));
-        assert_eq!(
-            translate_holding(&holding, &account_with(json!({})))
-                .unwrap()
-                .security["close_price"],
-            json!(25)
-        );
+        assert_eq!(translate_holding(&holding, &account_with(json!({}))).unwrap().security["close_price"], json!(25));
         let no_shares = holding_with(json!({ "shares": "0" }));
-        assert_eq!(
-            translate_holding(&no_shares, &account_with(json!({})))
-                .unwrap()
-                .security["close_price"],
-            Json::Null
-        );
+        assert_eq!(translate_holding(&no_shares, &account_with(json!({}))).unwrap().security["close_price"], Json::Null);
     }
 
     #[test]
