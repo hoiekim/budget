@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::{interpolate, truthy_only, Literal};
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -7,22 +9,28 @@ pub static TABLE: Table = Table {
     name: "holdings",
     primary_key: "holding_id",
     schema: &[
-        ("holding_id", "VARCHAR(255) PRIMARY KEY"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("account_id", "VARCHAR(255) NOT NULL"),
-        ("security_id", "VARCHAR(255) NOT NULL"),
-        ("institution_price", "DECIMAL(15, 6)"),
-        ("institution_price_as_of", "DATE"),
-        ("institution_value", "DECIMAL(15, 2)"),
-        ("cost_basis", "DECIMAL(15, 2)"),
-        ("quantity", "DECIMAL(15, 6)"),
-        ("iso_currency_code", "VARCHAR(10)"),
-        ("raw", "JSONB"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::varchar("holding_id", 255).primary_key(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::varchar("account_id", 255).not_null(),
+        Column::varchar("security_id", 255).not_null(),
+        Column::decimal("institution_price", 15, 6),
+        Column::date("institution_price_as_of"),
+        Column::decimal("institution_value", 15, 2),
+        Column::decimal("cost_basis", 15, 2),
+        Column::decimal("quantity", 15, 6),
+        Column::varchar("iso_currency_code", 10),
+        Column::json("raw"),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
-    indexes: &[IndexDefinition::column("user_id"), IndexDefinition::column("account_id"), IndexDefinition::column("security_id")],
+    indexes: &[
+        IndexDefinition::column("user_id"),
+        IndexDefinition::column("account_id"),
+        IndexDefinition::column("security_id"),
+    ],
     model: "HoldingModel",
     checks: &[
         ("holding_id", Check::String),
@@ -54,7 +62,10 @@ pub fn to_json(row: &Row) -> Json {
         .opt("account_id", row.get("account_id"))
         .opt("security_id", row.get("security_id"))
         .opt("institution_price", row.get("institution_price"))
-        .opt("institution_price_as_of", row.get("institution_price_as_of"))
+        .opt(
+            "institution_price_as_of",
+            row.get("institution_price_as_of"),
+        )
         .opt("institution_value", row.get("institution_value"))
         .opt("cost_basis", row.get("cost_basis"))
         .opt("quantity", row.get("quantity"))
@@ -69,7 +80,11 @@ pub fn to_json(row: &Row) -> Json {
 pub fn from_json(h: &Obj, user_id: &str) -> QueryData {
     let holding_id = match truthy_only(h.get("holding_id")) {
         Some(holding_id) => holding_id.clone(),
-        None => Json::String(format!("{}-{}", interpolate(h.get("account_id")), interpolate(h.get("security_id")))),
+        None => Json::String(format!(
+            "{}-{}",
+            interpolate(h.get("account_id")),
+            interpolate(h.get("security_id"))
+        )),
     };
     Literal::new()
         .set("user_id", user_id)
@@ -187,6 +202,9 @@ mod tests {
             json!({ "user_id": "user-1", "holding_id": "acc-1-undefined", "account_id": "acc-1", "raw": { "holding_id": "", "account_id": "acc-1" } }),
         );
         let null_security = obj(json!({ "account_id": "acc-1", "security_id": null }));
-        assert_eq!(from_json(&null_security, "user-1")["holding_id"], json!("acc-1-null"));
+        assert_eq!(
+            from_json(&null_security, "user-1")["holding_id"],
+            json!("acc-1-null")
+        );
     }
 }

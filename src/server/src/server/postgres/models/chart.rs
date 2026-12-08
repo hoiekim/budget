@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::Literal;
 use crate::js::{json_parse, json_stringify, Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -7,13 +9,13 @@ pub static TABLE: Table = Table {
     name: "charts",
     primary_key: "chart_id",
     schema: &[
-        ("chart_id", "UUID PRIMARY KEY DEFAULT gen_random_uuid()"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT"),
-        ("name", "VARCHAR(255) DEFAULT 'Unnamed'"),
-        ("type", "VARCHAR(50)"),
-        ("configuration", "JSONB"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::uuid("chart_id").primary_key().default_random_uuid(),
+        Column::uuid("user_id").references("users", "user_id", OnDelete::Restrict),
+        Column::varchar("name", 255).default_text("Unnamed"),
+        Column::varchar("type", 50),
+        Column::json("configuration"),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
     indexes: &[IndexDefinition::column("user_id")],
@@ -41,7 +43,9 @@ pub fn columns() -> Vec<&'static str> {
 /// `null`.
 fn configuration_text(configuration: Option<&Json>) -> Option<Json> {
     match configuration {
-        Some(value @ (Json::Null | Json::Object(_) | Json::Array(_))) => Some(Json::String(json_stringify(value))),
+        Some(value @ (Json::Null | Json::Object(_) | Json::Array(_))) => {
+            Some(Json::String(json_stringify(value)))
+        }
         other => other.cloned(),
     }
 }
@@ -52,7 +56,10 @@ pub fn to_json(row: &Row) -> Json {
         .opt("chart_id", row.get("chart_id"))
         .opt("name", row.get("name"))
         .opt("type", row.get("type"))
-        .opt("configuration", configuration_text(row.get("configuration")).as_ref())
+        .opt(
+            "configuration",
+            configuration_text(row.get("configuration")).as_ref(),
+        )
         .into()
 }
 
@@ -62,9 +69,10 @@ pub fn to_json(row: &Row) -> Json {
 /// refused.
 pub fn from_json(c: &Obj, user_id: &str) -> anyhow::Result<QueryData> {
     let configuration = match c.get("configuration") {
-        Some(Json::String(text)) => {
-            Some(json_parse(text).ok_or_else(|| anyhow::anyhow!("The chart configuration is not valid JSON"))?)
-        }
+        Some(Json::String(text)) => Some(
+            json_parse(text)
+                .ok_or_else(|| anyhow::anyhow!("The chart configuration is not valid JSON"))?,
+        ),
         other => other.cloned(),
     };
     Ok(Literal::new()
@@ -145,16 +153,28 @@ mod tests {
     #[test]
     fn from_json_passes_a_configuration_that_is_not_text_through() {
         let parsed = obj(json!({ "configuration": { "account_ids": [] } }));
-        assert_row(&from_json(&parsed, "user-1").unwrap(), json!({ "user_id": "user-1", "configuration": { "account_ids": [] } }));
+        assert_row(
+            &from_json(&parsed, "user-1").unwrap(),
+            json!({ "user_id": "user-1", "configuration": { "account_ids": [] } }),
+        );
 
         // `null` is given, so it is written; an absent key is not.
         let cleared = obj(json!({ "name": "Renamed", "configuration": null }));
-        assert_row(&from_json(&cleared, "user-1").unwrap(), json!({ "user_id": "user-1", "name": "Renamed", "configuration": null }));
-        assert_row(&from_json(&obj(json!({ "name": "Renamed" })), "user-1").unwrap(), json!({ "user_id": "user-1", "name": "Renamed" }));
+        assert_row(
+            &from_json(&cleared, "user-1").unwrap(),
+            json!({ "user_id": "user-1", "name": "Renamed", "configuration": null }),
+        );
+        assert_row(
+            &from_json(&obj(json!({ "name": "Renamed" })), "user-1").unwrap(),
+            json!({ "user_id": "user-1", "name": "Renamed" }),
+        );
 
         // The text `null` parses to null as well.
         let null_text = obj(json!({ "configuration": "null" }));
-        assert_row(&from_json(&null_text, "user-1").unwrap(), json!({ "user_id": "user-1", "configuration": null }));
+        assert_row(
+            &from_json(&null_text, "user-1").unwrap(),
+            json!({ "user_id": "user-1", "configuration": null }),
+        );
     }
 
     #[test]

@@ -77,18 +77,25 @@ pub(super) fn prop<'a>(object: Option<&'a Json>, key: &str) -> Option<&'a Json> 
 
 /// `` `${value}` ``.
 pub(super) fn interpolate(value: Option<&Json>) -> String {
-    value.map(to_js_string).unwrap_or_else(|| "undefined".to_string())
+    value
+        .map(to_js_string)
+        .unwrap_or_else(|| "undefined".to_string())
 }
 
 /// `const { a, b, ...rest } = object`: `object` without the keys taken out of it.
 pub(super) fn rest(object: &Obj, taken: &[&str]) -> Obj {
-    object.iter().filter(|(key, _)| !taken.contains(&key.as_str())).map(|(key, value)| (key.clone(), value.clone())).collect()
+    object
+        .iter()
+        .filter(|(key, _)| !taken.contains(&key.as_str()))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
 }
 
 /// The number a key is when it is an array index (`"0"`, `"17"`), which is
 /// what makes an object list it ahead of its other keys.
 fn array_index(key: &str) -> Option<u32> {
-    let canonical = key == "0" || (!key.starts_with('0') && !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()));
+    let canonical = key == "0"
+        || (!key.starts_with('0') && !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()));
     if !canonical {
         return None;
     }
@@ -101,13 +108,23 @@ fn array_index(key: &str) -> Option<u32> {
 pub(super) fn entries(value: &Json) -> Vec<(String, &Json)> {
     match value {
         Json::Object(map) => {
-            let mut indexed: Vec<(u32, &String, &Json)> =
-                map.iter().filter_map(|(key, value)| array_index(key).map(|index| (index, key, value))).collect();
+            let mut indexed: Vec<(u32, &String, &Json)> = map
+                .iter()
+                .filter_map(|(key, value)| array_index(key).map(|index| (index, key, value)))
+                .collect();
             indexed.sort_by_key(|(index, _, _)| *index);
             let named = map.iter().filter(|(key, _)| array_index(key).is_none());
-            indexed.into_iter().map(|(_, key, value)| (key.clone(), value)).chain(named.map(|(key, value)| (key.clone(), value))).collect()
+            indexed
+                .into_iter()
+                .map(|(_, key, value)| (key.clone(), value))
+                .chain(named.map(|(key, value)| (key.clone(), value)))
+                .collect()
         }
-        Json::Array(items) => items.iter().enumerate().map(|(index, item)| (index.to_string(), item)).collect(),
+        Json::Array(items) => items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| (index.to_string(), item))
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -149,7 +166,11 @@ mod tests {
     #[test]
     fn a_literal_leaves_undefined_out_and_keeps_null() {
         let source = obj(json!({ "a": null, "c": 0 }));
-        let literal = Literal::new().opt("a", source.get("a")).opt("b", source.get("b")).set("d", "x").opt("c", source.get("c"));
+        let literal = Literal::new()
+            .opt("a", source.get("a"))
+            .opt("b", source.get("b"))
+            .set("d", "x")
+            .opt("c", source.get("c"));
         assert_json(&literal.into(), json!({ "a": null, "d": "x", "c": 0 }));
     }
 
@@ -161,7 +182,8 @@ mod tests {
 
     #[test]
     fn or_falls_through_every_falsy_value_and_nullish_only_through_two() {
-        let (empty, zero, no, null, text) = (json!(""), json!(0), json!(false), Json::Null, json!("x"));
+        let (empty, zero, no, null, text) =
+            (json!(""), json!(0), json!(false), Json::Null, json!("x"));
         for falsy in [&empty, &zero, &no, &null] {
             assert_eq!(truthy_only(Some(falsy)), None);
             assert_eq!(or(Some(falsy), Some(&text)), Some(&text));
@@ -199,17 +221,27 @@ mod tests {
     #[test]
     fn rest_keeps_the_remaining_keys_in_order() {
         let object = obj(json!({ "a": 1, "label": {}, "b": 2, "source": "x", "c": 3 }));
-        assert_json(&Json::Object(rest(&object, &["label", "source", "absent"])), json!({ "a": 1, "b": 2, "c": 3 }));
+        assert_json(
+            &Json::Object(rest(&object, &["label", "source", "absent"])),
+            json!({ "a": 1, "b": 2, "c": 3 }),
+        );
     }
 
     #[test]
     fn entries_list_array_index_keys_first() {
-        let value = json!({ "b": 1, "10": 2, "a": 3, "9": 4, "01": 5, "-1": 6, "4294967295": 7, "0": 8 });
+        let value =
+            json!({ "b": 1, "10": 2, "a": 3, "9": 4, "01": 5, "-1": 6, "4294967295": 7, "0": 8 });
         let keys: Vec<String> = entries(&value).into_iter().map(|(key, _)| key).collect();
         assert_eq!(keys, ["0", "9", "10", "b", "a", "01", "-1", "4294967295"]);
 
         let list = json!(["x", "y"]);
-        assert_eq!(entries(&list), vec![("0".to_string(), &json!("x")), ("1".to_string(), &json!("y"))]);
+        assert_eq!(
+            entries(&list),
+            vec![
+                ("0".to_string(), &json!("x")),
+                ("1".to_string(), &json!("y"))
+            ]
+        );
         assert!(entries(&json!("text")).is_empty());
     }
 }

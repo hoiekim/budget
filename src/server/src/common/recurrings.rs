@@ -26,7 +26,11 @@ fn cadence_step(cadence: &str) -> Option<Step> {
 /// taken from the anchor and clamped to the target month's last day, so a
 /// Jan 31 anchor yields Feb 28 then Mar 31.
 fn add_cadence(anchor: JsDate, step: &Step, periods: i64) -> JsDate {
-    let (year, month, day) = (anchor.get_full_year(), anchor.get_month(), anchor.get_date());
+    let (year, month, day) = (
+        anchor.get_full_year(),
+        anchor.get_month(),
+        anchor.get_date(),
+    );
     match step {
         Step::Days(days) => JsDate::from_local_ymd(year, month, day + days * periods),
         Step::Months(months) => {
@@ -67,16 +71,31 @@ mod tests {
     #[test]
     fn month_steps_clamp_to_the_month_end_without_drifting() {
         let latest = day(2026, 1, 31);
-        assert_eq!(get_date_string(get_next_recurring_date(latest, "monthly", day(2026, 2, 1)).unwrap()), "2026-02-28");
-        assert_eq!(get_date_string(get_next_recurring_date(latest, "monthly", day(2026, 3, 1)).unwrap()), "2026-03-31");
+        assert_eq!(
+            get_date_string(get_next_recurring_date(latest, "monthly", day(2026, 2, 1)).unwrap()),
+            "2026-02-28"
+        );
+        assert_eq!(
+            get_date_string(get_next_recurring_date(latest, "monthly", day(2026, 3, 1)).unwrap()),
+            "2026-03-31"
+        );
     }
 
     #[test]
     fn steps_until_today_or_later() {
         let latest = day(2026, 1, 5);
-        assert_eq!(get_date_string(get_next_recurring_date(latest, "weekly", day(2026, 1, 20)).unwrap()), "2026-01-26");
-        assert_eq!(get_date_string(get_next_recurring_date(latest, "biweekly", day(2026, 1, 19)).unwrap()), "2026-01-19");
-        assert_eq!(get_date_string(get_next_recurring_date(latest, "annual", day(2026, 1, 6)).unwrap()), "2027-01-05");
+        assert_eq!(
+            get_date_string(get_next_recurring_date(latest, "weekly", day(2026, 1, 20)).unwrap()),
+            "2026-01-26"
+        );
+        assert_eq!(
+            get_date_string(get_next_recurring_date(latest, "biweekly", day(2026, 1, 19)).unwrap()),
+            "2026-01-19"
+        );
+        assert_eq!(
+            get_date_string(get_next_recurring_date(latest, "annual", day(2026, 1, 6)).unwrap()),
+            "2027-01-05"
+        );
         assert!(get_next_recurring_date(JsDate::INVALID, "weekly", day(2026, 1, 1)).is_none());
     }
 }

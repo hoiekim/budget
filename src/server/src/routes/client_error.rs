@@ -21,7 +21,11 @@ async fn post_client_error(ctx: &mut Ctx) -> HandlerResult {
     let stack = field("stack").unwrap_or_default();
     let url = field("url").unwrap_or_default();
 
-    logger::error("Client error reported", Some(&crate::ctx! { "url": url, "message": message }), None);
+    logger::error(
+        "Client error reported",
+        Some(&crate::ctx! { "url": url, "message": message }),
+        None,
+    );
 
     let mut lines = Vec::new();
     if !url.is_empty() {
@@ -34,7 +38,13 @@ async fn post_client_error(ctx: &mut Ctx) -> HandlerResult {
 
     // A dedicated cooldown bucket, so client report volume is not charged to
     // the server-side alarm sources.
-    send_alarm("Client JS Error", &lines.join("\n"), Some("client-error"), false).await;
+    send_alarm(
+        "Client JS Error",
+        &lines.join("\n"),
+        Some("client-error"),
+        false,
+    )
+    .await;
 
     Ok(ApiResponse::success().into())
 }

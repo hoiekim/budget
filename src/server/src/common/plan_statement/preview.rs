@@ -23,11 +23,15 @@ use indexmap::{IndexMap, IndexSet};
 
 use super::parse::parse_plan_statement;
 use super::plan::{plan_import, PlanSource, Planned};
-use super::reinvest::{get_reinvestment_id, plan_reinvestments_of, Reinvestments, INFERRED_DIVIDEND_ID_PREFIX};
+use super::reinvest::{
+    get_reinvestment_id, plan_reinvestments_of, Reinvestments, INFERRED_DIVIDEND_ID_PREFIX,
+};
 use crate::common::holding_positions::value::{
     compare_text, gt, is_text, join_text, lt, sort_default, text, to_text, Key, Literal,
 };
-use crate::common::holding_positions::{derive_positions_of, is_derived_position_transaction_id, DerivedPositions, Movement};
+use crate::common::holding_positions::{
+    derive_positions_of, is_derived_position_transaction_id, DerivedPositions, Movement,
+};
 use crate::js::{self, JsDate, Json};
 
 /// Days of closes before a restated fund's first row, so a row dated on a holiday finds the prior close.
@@ -51,9 +55,15 @@ fn shift_date(date: Option<&Json>, days: i64) -> anyhow::Result<String> {
 fn plan_statement_days(account_rows: &[Json]) -> anyhow::Result<Vec<String>> {
     let mut days = Vec::new();
     for row in account_rows {
-        let id = text(row.get("investment_transaction_id"), "an account row's investment_transaction_id")?;
+        let id = text(
+            row.get("investment_transaction_id"),
+            "an account row's investment_transaction_id",
+        )?;
         if is_derived_position_transaction_id(id) {
-            days.push(js::js_slice_start(text(row.get("date"), "an account row's date")?, 10));
+            days.push(js::js_slice_start(
+                text(row.get("date"), "an account row's date")?,
+                10,
+            ));
         }
     }
     Ok(days)
@@ -61,16 +71,25 @@ fn plan_statement_days(account_rows: &[Json]) -> anyhow::Result<Vec<String>> {
 
 /// `inferencePeriod`'s answer: the day it starts after, if any, and its last day as the last row gives it.
 fn period(rows: &[Json], account_rows: &[Json]) -> anyhow::Result<(Option<String>, Option<Json>)> {
-    let (Some(first_row), Some(last_row)) = (rows.first(), rows.last()) else { bail!("a statement with no rows has no period") };
+    let (Some(first_row), Some(last_row)) = (rows.first(), rows.last()) else {
+        bail!("a statement with no rows has no period")
+    };
     let first = first_row.get("date");
     let mut after: Option<String> = None;
     for row in account_rows {
-        if !is_derived_position_transaction_id(text(row.get("investment_transaction_id"), "an account row's investment_transaction_id")?) {
+        if !is_derived_position_transaction_id(text(
+            row.get("investment_transaction_id"),
+            "an account row's investment_transaction_id",
+        )?) {
             continue;
         }
         let day = js::js_slice_start(text(row.get("date"), "an account row's date")?, 10);
         let before_first = lt(Some(&Json::String(day.clone())), first);
-        if before_first && after.as_ref().is_none_or(|after| compare_text(&day, after).is_gt()) {
+        if before_first
+            && after
+                .as_ref()
+                .is_none_or(|after| compare_text(&day, after).is_gt())
+        {
             after = Some(day);
         }
     }
@@ -87,16 +106,29 @@ fn period(rows: &[Json], account_rows: &[Json]) -> anyhow::Result<(Option<String
 /// a string, is an error.
 pub fn inference_period(rows: &[Json], account_rows: &[Json]) -> anyhow::Result<Json> {
     let (after, through) = period(rows, account_rows)?;
-    Ok(Literal::new().set("after", after.map(Json::String).unwrap_or(Json::Null)).opt("through", through).into())
+    Ok(Literal::new()
+        .set("after", after.map(Json::String).unwrap_or(Json::Null))
+        .opt("through", through)
+        .into())
 }
 
 /// The closes a restated fund needs: the statement's rows, the period whose payouts it infers, and
 /// the account's later plan-statement rows, whose reinvestments may need a top-up. `{ from, to }`.
 pub fn restatement_closes_range(rows: &[Json], account_rows: &[Json]) -> anyhow::Result<Json> {
     let (after, through) = period(rows, account_rows)?;
-    let later = plan_statement_days(account_rows)?.into_iter().map(Json::String).filter(|day| gt(Some(day), through.as_ref()));
-    let mut dates = vec![rows.first().and_then(|row| row.get("date")).cloned(), through.clone()];
-    dates.extend(after.filter(|after| !after.is_empty()).map(|after| Some(Json::String(after))));
+    let later = plan_statement_days(account_rows)?
+        .into_iter()
+        .map(Json::String)
+        .filter(|day| gt(Some(day), through.as_ref()));
+    let mut dates = vec![
+        rows.first().and_then(|row| row.get("date")).cloned(),
+        through.clone(),
+    ];
+    dates.extend(
+        after
+            .filter(|after| !after.is_empty())
+            .map(|after| Some(Json::String(after))),
+    );
     dates.extend(later.map(Some));
     range_of(dates)
 }
@@ -104,14 +136,22 @@ pub fn restatement_closes_range(rows: &[Json], account_rows: &[Json]) -> anyhow:
 fn range_of(mut dates: Vec<Option<Json>>) -> anyhow::Result<Json> {
     sort_default(&mut dates);
     let from = shift_date(dates.first().and_then(Option::as_ref), -CLOSES_LEAD_DAYS)?;
-    Ok(Literal::new().set("from", from).opt("to", dates.last().cloned().flatten()).into())
+    Ok(Literal::new()
+        .set("from", from)
+        .opt("to", dates.last().cloned().flatten())
+        .into())
 }
 
 /// The range of closes a restated fund's rows need: `{ from, to }`, from
 /// `CLOSES_LEAD_DAYS` before the earliest date through the latest. No dates,
 /// or an earliest one that is not a date, is an error.
 pub fn closes_range<S: AsRef<str>>(dates: &[S]) -> anyhow::Result<Json> {
-    range_of(dates.iter().map(|date| Some(Json::String(date.as_ref().to_string()))).collect())
+    range_of(
+        dates
+            .iter()
+            .map(|date| Some(Json::String(date.as_ref().to_string())))
+            .collect(),
+    )
 }
 
 /// A mapped holding's live transactions (`HeldMovement`s) and entered
@@ -235,20 +275,32 @@ fn restated_holdings<'a>(
         if !js::truthy_opt(of_mapping(mapping, "restated")?) {
             continue;
         }
-        let holding = holdings.entry(Key::of(mapping.get("security_id"))).or_insert_with(|| RestatedHolding {
-            investments: Vec::new(),
-            bars: None,
-            message: Json::String(String::new()),
-        });
+        let holding = holdings
+            .entry(Key::of(mapping.get("security_id")))
+            .or_insert_with(|| RestatedHolding {
+                investments: Vec::new(),
+                bars: None,
+                message: Json::String(String::new()),
+            });
         holding.investments.push(investment);
         if holding.bars.is_none() {
             holding.bars = closes.get(investment.as_str()).copied();
         }
         if !js::truthy(&holding.message) {
-            let message = close_errors.get(investment).and_then(|error| error.get("message")).filter(|message| !message.is_null());
+            let message = close_errors
+                .get(investment)
+                .and_then(|error| error.get("message"))
+                .filter(|message| !message.is_null());
             holding.message = message.cloned().unwrap_or_else(|| {
-                let ticker = mapping.get("ticker_symbol").filter(|ticker| !ticker.is_null());
-                Json::String(format!("No {} prices", ticker.map(|ticker| to_text(Some(ticker))).unwrap_or_else(|| "ticker".to_string())))
+                let ticker = mapping
+                    .get("ticker_symbol")
+                    .filter(|ticker| !ticker.is_null());
+                Json::String(format!(
+                    "No {} prices",
+                    ticker
+                        .map(|ticker| to_text(Some(ticker)))
+                        .unwrap_or_else(|| "ticker".to_string())
+                ))
             });
         }
     }
@@ -256,7 +308,10 @@ fn restated_holdings<'a>(
 }
 
 /// Securities whose entered positions are replaced, which any fund mapped to them can ask for.
-fn replaced_securities(mappings: &IndexMap<String, Json>, replace: &IndexSet<String>) -> anyhow::Result<IndexSet<Key>> {
+fn replaced_securities(
+    mappings: &IndexMap<String, Json>,
+    replace: &IndexSet<String>,
+) -> anyhow::Result<IndexSet<Key>> {
     let mut securities = IndexSet::new();
     for (investment, mapping) in mappings {
         if replace.contains(investment) {
@@ -297,7 +352,11 @@ fn reports_dividends(movements: &[Movement]) -> anyhow::Result<bool> {
 pub fn preview_plan_statement(input: &PreviewInput) -> anyhow::Result<PreviewOutcome> {
     let parsed = parse_plan_statement(input.csv);
     if parsed.rows.is_empty() {
-        let error = parsed.errors.first().cloned().unwrap_or_else(|| "The file has no statement rows.".to_string());
+        let error = parsed
+            .errors
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "The file has no statement rows.".to_string());
         return Ok(PreviewOutcome::Error { error });
     }
 
@@ -314,11 +373,19 @@ pub fn preview_plan_statement(input: &PreviewInput) -> anyhow::Result<PreviewOut
             Json::Object(_) | Json::Array(_) => {
                 close_errors.insert(investment.clone(), result.clone());
             }
-            other => bail!("the closes of {investment} are not an object: {}", to_text(Some(other))),
+            other => bail!(
+                "the closes of {investment} are not an object: {}",
+                to_text(Some(other))
+            ),
         }
     }
 
-    let known: IndexSet<String> = input.existing_ids.iter().chain(input.deleted_ids).cloned().collect();
+    let known: IndexSet<String> = input
+        .existing_ids
+        .iter()
+        .chain(input.deleted_ids)
+        .cloned()
+        .collect();
     let mut plan = plan_import(&PlanSource {
         account_id: input.account_id,
         iso_currency_code: input.iso_currency_code,
@@ -333,7 +400,10 @@ pub fn preview_plan_statement(input: &PreviewInput) -> anyhow::Result<PreviewOut
     let held_by = |security_id: &Key| security_id.as_str().map(input.holding).unwrap_or_default();
     let of_security = |transactions: &[Planned], security_id: &Key| -> Vec<Movement> {
         let movements = transactions.iter().map(|planned| &planned.movement);
-        movements.filter(|movement| Key::of(movement.security_id.as_ref()) == *security_id).cloned().collect()
+        movements
+            .filter(|movement| Key::of(movement.security_id.as_ref()) == *security_id)
+            .cloned()
+            .collect()
     };
 
     let (after, through) = period(&parsed.rows, input.account_rows)?;
@@ -345,7 +415,13 @@ pub fn preview_plan_statement(input: &PreviewInput) -> anyhow::Result<PreviewOut
         let writing: IndexSet<String> = plan
             .transactions
             .iter()
-            .filter_map(|planned| planned.movement.investment_transaction_id.as_ref().and_then(Json::as_str))
+            .filter_map(|planned| {
+                planned
+                    .movement
+                    .investment_transaction_id
+                    .as_ref()
+                    .and_then(Json::as_str)
+            })
             .map(str::to_string)
             .collect();
         // Each restated holding with something in it: what it held and what this import writes to it.
@@ -362,7 +438,11 @@ pub fn preview_plan_statement(input: &PreviewInput) -> anyhow::Result<PreviewOut
             if holding.bars.is_some() {
                 continue;
             }
-            plan.blockers.push(format!("{}: {}", holding.investments.join(" / "), to_text(Some(&holding.message))));
+            plan.blockers.push(format!(
+                "{}: {}",
+                holding.investments.join(" / "),
+                to_text(Some(&holding.message))
+            ));
             retry_closes = true;
         }
         if plan.blockers.is_empty() {
@@ -390,14 +470,21 @@ pub fn preview_plan_statement(input: &PreviewInput) -> anyhow::Result<PreviewOut
                         continue;
                     }
                     reinvested.insert(security_id.clone());
-                    let first_id = get_reinvestment_id(input.account_id, &join_text(security.as_ref()), &join_text(movement.date.as_ref()));
+                    let first_id = get_reinvestment_id(
+                        input.account_id,
+                        &join_text(security.as_ref()),
+                        &join_text(movement.date.as_ref()),
+                    );
                     reinvestments.push(
                         Literal::new()
                             .set("investment", holding.investments.join(" / "))
                             .opt("ex_date", movement.date.clone())
                             .opt("amount", movement.amount.json())
                             .opt("quantity", movement.quantity.json())
-                            .set("topUp", !is_text(movement.investment_transaction_id.as_ref(), &first_id))
+                            .set(
+                                "topUp",
+                                !is_text(movement.investment_transaction_id.as_ref(), &first_id),
+                            )
                             .into(),
                     );
                 }
@@ -425,22 +512,41 @@ pub fn preview_plan_statement(input: &PreviewInput) -> anyhow::Result<PreviewOut
             Literal::new()
                 .opt("security_id", security_id.value())
                 .opt("date", last.get("date").cloned())
-                .opt("quantity", position.and_then(|position| position.get("quantity")).cloned())
-                .opt("cost_basis", position.and_then(|position| position.get("costBasis")).cloned())
-                .opt("price", position.and_then(|position| position.get("price")).cloned())
+                .opt(
+                    "quantity",
+                    position
+                        .and_then(|position| position.get("quantity"))
+                        .cloned(),
+                )
+                .opt(
+                    "cost_basis",
+                    position
+                        .and_then(|position| position.get("costBasis"))
+                        .cloned(),
+                )
+                .opt(
+                    "price",
+                    position.and_then(|position| position.get("price")).cloned(),
+                )
                 .into(),
         );
     };
     let mut funds = plan.funds.clone();
     for fund in &mut funds {
-        let Some(mapping) = fund.get("mapping").filter(|mapping| js::truthy(mapping)) else { continue };
+        let Some(mapping) = fund.get("mapping").filter(|mapping| js::truthy(mapping)) else {
+            continue;
+        };
         let security_id = Key::of(mapping.get("security_id"));
-        let DerivedPositions { gaps, positions } = position_of(&security_id, replacing.contains(&security_id))?;
+        let DerivedPositions { gaps, positions } =
+            position_of(&security_id, replacing.contains(&security_id))?;
         if !gaps.is_empty() {
             let replace_positions = replacing.contains(&security_id);
             if let Json::Object(fund) = fund {
                 fund.insert("positionGaps".to_string(), Json::Array(gaps));
-                fund.insert("replacePositions".to_string(), Json::Bool(replace_positions));
+                fund.insert(
+                    "replacePositions".to_string(),
+                    Json::Bool(replace_positions),
+                );
             }
             if replace_positions && !replace.contains(&security_id) {
                 replace.push(security_id.clone());
@@ -452,9 +558,17 @@ pub fn preview_plan_statement(input: &PreviewInput) -> anyhow::Result<PreviewOut
         push_holding(security_id, &position_of(security_id, false)?.positions);
     }
 
-    let transactions: Vec<Json> = plan.transactions.iter().map(|planned| planned.json.clone()).collect();
+    let transactions: Vec<Json> = plan
+        .transactions
+        .iter()
+        .map(|planned| planned.json.clone())
+        .collect();
     let request = if plan.blockers.is_empty() {
-        let statement_funds: IndexSet<Key> = parsed.rows.iter().map(|row| Key::of(row.get("investment"))).collect();
+        let statement_funds: IndexSet<Key> = parsed
+            .rows
+            .iter()
+            .map(|row| Key::of(row.get("investment")))
+            .collect();
         let mut mappings: Vec<Json> = Vec::new();
         for (investment, mapping) in input.mappings {
             if !statement_funds.contains(&Key::text(investment)) {
@@ -469,7 +583,10 @@ pub fn preview_plan_statement(input: &PreviewInput) -> anyhow::Result<PreviewOut
             );
         }
         // An array writes `null` where it holds `undefined`.
-        let replace: Vec<Json> = replace.iter().map(|security_id| security_id.value().unwrap_or(Json::Null)).collect();
+        let replace: Vec<Json> = replace
+            .iter()
+            .map(|security_id| security_id.value().unwrap_or(Json::Null))
+            .collect();
         Some(
             Literal::new()
                 .set("account_id", input.account_id)
@@ -522,7 +639,10 @@ mod tests {
     }
 
     fn map(entries: &[(&str, Json)]) -> IndexMap<String, Json> {
-        entries.iter().map(|(name, value)| (name.to_string(), value.clone())).collect()
+        entries
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.clone()))
+            .collect()
     }
 
     fn ids(ids: &[&str]) -> IndexSet<String> {
@@ -589,12 +709,20 @@ mod tests {
 
         /// A statement of the default fund restated, over the bars with the 03-16 payout.
         fn restated() -> Case {
-            Case { mappings: map(&[(FUND, mapping(true))]), closes: map(&[(FUND, json!({ "bars": bars() }))]), ..Default::default() }
+            Case {
+                mappings: map(&[(FUND, mapping(true))]),
+                closes: map(&[(FUND, json!({ "bars": bars() }))]),
+                ..Default::default()
+            }
         }
     }
 
     fn statuses(preview: &PlanStatementPreview) -> Vec<&str> {
-        preview.rows.iter().map(|row| row["status"].as_str().unwrap()).collect()
+        preview
+            .rows
+            .iter()
+            .map(|row| row["status"].as_str().unwrap())
+            .collect()
     }
 
     fn request(preview: &PlanStatementPreview) -> &Json {
@@ -603,7 +731,14 @@ mod tests {
 
     fn transaction_ids(preview: &PlanStatementPreview) -> Vec<&str> {
         let transactions = request(preview)["transactions"].as_array().unwrap();
-        transactions.iter().map(|t| t["transaction"]["investment_transaction_id"].as_str().unwrap()).collect()
+        transactions
+            .iter()
+            .map(|t| {
+                t["transaction"]["investment_transaction_id"]
+                    .as_str()
+                    .unwrap()
+            })
+            .collect()
     }
 
     fn row_ids() -> Vec<String> {
@@ -644,8 +779,14 @@ mod tests {
     fn plans_the_rows_and_the_request_that_imports_them() {
         let result = Case::default().preview();
         assert_eq!(statuses(&result), ["new", "new"]);
-        assert_eq!(request(&result)["transactions"].as_array().unwrap().len(), 4);
-        assert_json(&request(&result)["mappings"], json!([{ "investment": FUND, "security_id": "sec-index", "restated": false }]));
+        assert_eq!(
+            request(&result)["transactions"].as_array().unwrap().len(),
+            4
+        );
+        assert_json(
+            &request(&result)["mappings"],
+            json!([{ "investment": FUND, "security_id": "sec-index", "restated": false }]),
+        );
         assert_json(&request(&result)["replace"], json!([]));
         assert_json(
             &request(&result)["holdings"],
@@ -653,31 +794,74 @@ mod tests {
         );
         let whole = result.to_json();
         let keys: Vec<&String> = whole.as_object().unwrap().keys().collect();
-        assert_eq!(keys, ["rows", "funds", "transactions", "blockers", "parseErrors", "reinvestments", "retryCloses", "request"]);
+        assert_eq!(
+            keys,
+            [
+                "rows",
+                "funds",
+                "transactions",
+                "blockers",
+                "parseErrors",
+                "reinvestments",
+                "retryCloses",
+                "request"
+            ]
+        );
         let keys: Vec<&String> = request(&result).as_object().unwrap().keys().collect();
-        assert_eq!(keys, ["account_id", "transactions", "mappings", "replace", "holdings"]);
-        assert_json(&request(&result)["transactions"], Json::Array(result.transactions.clone()));
+        assert_eq!(
+            keys,
+            [
+                "account_id",
+                "transactions",
+                "mappings",
+                "replace",
+                "holdings"
+            ]
+        );
+        assert_json(
+            &request(&result)["transactions"],
+            Json::Array(result.transactions.clone()),
+        );
     }
 
     #[test]
     fn saves_only_the_mappings_of_the_statements_own_funds() {
-        let other = json!({ "security_id": "sec-other", "restated": false, "ticker_symbol": "OTHR" });
-        let result = Case { mappings: map(&[(FUND, mapping(false)), ("ANOTHER FUND", other)]), ..Default::default() }.preview();
-        assert_json(&request(&result)["mappings"], json!([{ "investment": FUND, "security_id": "sec-index", "restated": false }]));
+        let other =
+            json!({ "security_id": "sec-other", "restated": false, "ticker_symbol": "OTHR" });
+        let result = Case {
+            mappings: map(&[(FUND, mapping(false)), ("ANOTHER FUND", other)]),
+            ..Default::default()
+        }
+        .preview();
+        assert_json(
+            &request(&result)["mappings"],
+            json!([{ "investment": FUND, "security_id": "sec-index", "restated": false }]),
+        );
     }
 
     #[test]
     fn a_row_already_in_the_account_is_listed_as_imported_and_not_sent_again() {
         let first = row_ids().remove(0);
-        let result = Case { existing_ids: ids(&[&first]), ..Default::default() }.preview();
+        let result = Case {
+            existing_ids: ids(&[&first]),
+            ..Default::default()
+        }
+        .preview();
         assert_eq!(statuses(&result), ["imported", "new"]);
         assert!(!transaction_ids(&result).contains(&first.as_str()));
     }
 
     #[test]
     fn an_entered_position_the_transactions_dont_explain_is_disclosed_and_kept_by_default() {
-        let result = Case { held: held(Vec::new(), vec![entered("2026-01-02", 100.0)]), ..Default::default() }.preview();
-        assert_json(&result.funds[0]["positionGaps"], json!([{ "date": "2026-01-02", "stored": 100, "explained": 0 }]));
+        let result = Case {
+            held: held(Vec::new(), vec![entered("2026-01-02", 100.0)]),
+            ..Default::default()
+        }
+        .preview();
+        assert_json(
+            &result.funds[0]["positionGaps"],
+            json!([{ "date": "2026-01-02", "stored": 100, "explained": 0 }]),
+        );
         assert_json(&result.funds[0]["replacePositions"], json!(false));
         assert_json(&request(&result)["replace"], json!([]));
         assert_json(&request(&result)["holdings"][0]["quantity"], json!(104));
@@ -685,7 +869,11 @@ mod tests {
 
     #[test]
     fn replacing_sends_the_security_to_retire_and_holds_only_the_transactions_shares() {
-        let case = Case { replace: ids(&[FUND]), held: held(Vec::new(), vec![entered("2026-01-02", 100.0)]), ..Default::default() };
+        let case = Case {
+            replace: ids(&[FUND]),
+            held: held(Vec::new(), vec![entered("2026-01-02", 100.0)]),
+            ..Default::default()
+        };
         let result = case.preview();
         assert_json(&result.funds[0]["replacePositions"], json!(true));
         assert_json(&request(&result)["replace"], json!(["sec-index"]));
@@ -694,21 +882,35 @@ mod tests {
 
     #[test]
     fn an_entered_position_the_statements_own_rows_explain_isnt_a_gap() {
-        let result = Case { held: held(Vec::new(), vec![entered("2026-03-02", 2.0)]), ..Default::default() }.preview();
+        let result = Case {
+            held: held(Vec::new(), vec![entered("2026-03-02", 2.0)]),
+            ..Default::default()
+        }
+        .preview();
         assert!(result.funds[0].get("positionGaps").is_none());
         assert!(result.funds[0].get("replacePositions").is_none());
     }
 
     #[test]
     fn the_accounts_other_transactions_on_the_holding_count_toward_its_position() {
-        let movements = vec![json!({ "date": "2026-02-01", "type": "buy", "quantity": 5, "amount": 250, "price": 50 })];
-        let result = Case { held: held(movements, Vec::new()), ..Default::default() }.preview();
+        let movements = vec![
+            json!({ "date": "2026-02-01", "type": "buy", "quantity": 5, "amount": 250, "price": 50 }),
+        ];
+        let result = Case {
+            held: held(movements, Vec::new()),
+            ..Default::default()
+        }
+        .preview();
         assert_json(&request(&result)["holdings"][0]["quantity"], json!(9));
     }
 
     #[test]
     fn a_blocker_leaves_no_request_to_send() {
-        let result = Case { mappings: IndexMap::new(), ..Default::default() }.preview();
+        let result = Case {
+            mappings: IndexMap::new(),
+            ..Default::default()
+        }
+        .preview();
         assert_eq!(result.blockers, ["Map EXAMPLE INDEX FUND to a security"]);
         assert!(result.request.is_none());
         assert_json(&result.to_json()["request"], Json::Null);
@@ -720,17 +922,31 @@ mod tests {
             { "date": "2026-03-02", "close": 100, "adjustedClose": 100 },
             { "date": "2026-04-01", "close": 100, "adjustedClose": 100 },
         ]);
-        let result = Case { closes: map(&[(FUND, json!({ "bars": flat }))]), ..Case::restated() }.preview();
+        let result = Case {
+            closes: map(&[(FUND, json!({ "bars": flat }))]),
+            ..Case::restated()
+        }
+        .preview();
         assert_json(&result.funds[0]["restatement"]["ok"], json!(true));
         let buy = &request(&result)["transactions"][0];
-        assert_json(&json!([buy["transaction"]["price"], buy["transaction"]["quantity"]]), json!([100, 1]));
-        assert_json(&buy["restated_from"], json!({ "investment": FUND, "units": 2, "unit_price": 50 }));
+        assert_json(
+            &json!([buy["transaction"]["price"], buy["transaction"]["quantity"]]),
+            json!([100, 1]),
+        );
+        assert_json(
+            &buy["restated_from"],
+            json!({ "investment": FUND, "units": 2, "unit_price": 50 }),
+        );
     }
 
     #[test]
     fn closes_still_loading_block_a_restated_fund_and_say_it_can_be_retried() {
         let loading = json!({ "message": "Prices for XIDX are still loading. Retry in a minute.", "retryable": true });
-        let result = Case { closes: map(&[(FUND, loading)]), ..Case::restated() }.preview();
+        let result = Case {
+            closes: map(&[(FUND, loading)]),
+            ..Case::restated()
+        }
+        .preview();
         assert_json(
             &result.funds[0]["restatement"],
             json!({ "ok": false, "spread": null, "message": "Prices for XIDX are still loading. Retry in a minute.", "retryable": true }),
@@ -761,13 +977,23 @@ mod tests {
             json!([{ "investment": FUND, "ex_date": "2026-03-16", "amount": 1, "quantity": 1.0 / 49.0, "topUp": false }]),
         );
         let ids = transaction_ids(&result);
-        assert!(ids.contains(&ex_id().as_str()) && ids.contains(&format!("{}-cash", ex_id()).as_str()));
-        assert_close(&request(&result)["holdings"][0]["quantity"], 4.0 + 1.0 / 49.0, 10);
+        assert!(
+            ids.contains(&ex_id().as_str()) && ids.contains(&format!("{}-cash", ex_id()).as_str())
+        );
+        assert_close(
+            &request(&result)["holdings"][0]["quantity"],
+            4.0 + 1.0 / 49.0,
+            10,
+        );
     }
 
     #[test]
     fn inferred_dividends_arent_inferred_for_a_fund_that_isnt_restated() {
-        let result = Case { closes: Case::restated().closes, ..Default::default() }.preview();
+        let result = Case {
+            closes: Case::restated().closes,
+            ..Default::default()
+        }
+        .preview();
         assert!(result.reinvestments.is_empty());
         assert!(!transaction_ids(&result).contains(&ex_id().as_str()));
     }
@@ -775,7 +1001,13 @@ mod tests {
     #[test]
     fn inferred_dividends_arent_inferred_when_the_statement_reports_the_funds_dividends_itself() {
         let csv = format!("{CSV}\n03/16/2026,EXAMPLE INDEX FUND,Dividend,\"2.00\",\"0.0404\"");
-        assert!(Case { csv, ..Case::restated() }.preview().reinvestments.is_empty());
+        assert!(Case {
+            csv,
+            ..Case::restated()
+        }
+        .preview()
+        .reinvestments
+        .is_empty());
     }
 
     #[test]
@@ -784,18 +1016,46 @@ mod tests {
         let mut reported = buy_of("2026-01-15", 0.1);
         reported["investment_transaction_id"] = json!(format!("plan-{}", "a".repeat(32)));
         reported["subtype"] = json!("dividend reinvestment");
-        assert!(Case { held: held(vec![reported.clone()], Vec::new()), ..Case::restated() }.preview().reinvestments.is_empty());
+        assert!(Case {
+            held: held(vec![reported.clone()], Vec::new()),
+            ..Case::restated()
+        }
+        .preview()
+        .reinvestments
+        .is_empty());
         let mut renamed = reported;
         renamed["investment_transaction_id"] = json!(format!("plan-dividend-{}", "b".repeat(32)));
         renamed["name"] = json!("My dividend");
-        assert_eq!(Case { held: held(vec![renamed], Vec::new()), ..Case::restated() }.preview().reinvestments.len(), 1);
+        assert_eq!(
+            Case {
+                held: held(vec![renamed], Vec::new()),
+                ..Case::restated()
+            }
+            .preview()
+            .reinvestments
+            .len(),
+            1
+        );
     }
 
     #[test]
     fn inferred_dividends_count_an_entered_position_unless_the_transactions_replace_it() {
         let ten = held(Vec::new(), vec![entered("2026-01-02", 10.0)]);
-        assert_json(&Case { held: ten.clone(), ..Case::restated() }.preview().reinvestments[0]["amount"], json!(6));
-        let replacing = Case { held: ten, replace: ids(&[FUND]), ..Case::restated() }.preview();
+        assert_json(
+            &Case {
+                held: ten.clone(),
+                ..Case::restated()
+            }
+            .preview()
+            .reinvestments[0]["amount"],
+            json!(6),
+        );
+        let replacing = Case {
+            held: ten,
+            replace: ids(&[FUND]),
+            ..Case::restated()
+        }
+        .preview();
         assert_json(&replacing.reinvestments[0]["amount"], json!(1));
     }
 
@@ -808,8 +1068,14 @@ mod tests {
         .join("\n");
         Case {
             csv,
-            mappings: map(&[(FUND, mapping(true)), ("EXAMPLE INDEX FUND B", mapping(true))]),
-            closes: map(&[(FUND, json!({ "bars": bars() })), ("EXAMPLE INDEX FUND B", json!({ "bars": bars() }))]),
+            mappings: map(&[
+                (FUND, mapping(true)),
+                ("EXAMPLE INDEX FUND B", mapping(true)),
+            ]),
+            closes: map(&[
+                (FUND, json!({ "bars": bars() })),
+                ("EXAMPLE INDEX FUND B", json!({ "bars": bars() })),
+            ]),
             ..Default::default()
         }
     }
@@ -830,7 +1096,11 @@ mod tests {
         let ids = transaction_ids(&result);
         assert_eq!(ids.iter().collect::<IndexSet<_>>().len(), ids.len());
         assert_eq!(request(&result)["holdings"].as_array().unwrap().len(), 1);
-        assert_close(&request(&result)["holdings"][0]["quantity"], 8.0 + 2.0 / 49.0, 10);
+        assert_close(
+            &request(&result)["holdings"][0]["quantity"],
+            8.0 + 2.0 / 49.0,
+            10,
+        );
     }
 
     #[test]
@@ -847,20 +1117,38 @@ mod tests {
             json!([{ "investment": "EXAMPLE TRUST", "ex_date": "2026-03-16", "amount": 1.5, "quantity": 1.5 / 49.0, "topUp": false }]),
         );
         let holdings = request(&result)["holdings"].as_array().unwrap();
-        let trust_holding = holdings.iter().find(|holding| holding["security_id"] == "sec-trust").unwrap();
+        let trust_holding = holdings
+            .iter()
+            .find(|holding| holding["security_id"] == "sec-trust")
+            .unwrap();
         assert_close(&trust_holding["quantity"], 3.0 + 1.5 / 49.0, 10);
-        assert_json(&request(&result)["mappings"], json!([{ "investment": FUND, "security_id": "sec-index", "restated": false }]));
+        assert_json(
+            &request(&result)["mappings"],
+            json!([{ "investment": FUND, "security_id": "sec-index", "restated": false }]),
+        );
     }
 
     #[test]
     fn replace_on_either_fund_of_one_security_applies_to_the_holding_as_a_whole() {
         for fund in [FUND, "EXAMPLE INDEX FUND B"] {
-            let case = Case { replace: ids(&[fund]), held: held(Vec::new(), vec![entered("2026-01-02", 10.0)]), ..two_funds() };
+            let case = Case {
+                replace: ids(&[fund]),
+                held: held(Vec::new(), vec![entered("2026-01-02", 10.0)]),
+                ..two_funds()
+            };
             let result = case.preview();
             assert_json(&result.reinvestments[0]["amount"], json!(2));
             assert_json(&request(&result)["replace"], json!(["sec-index"]));
-            assert_close(&request(&result)["holdings"][0]["quantity"], 8.0 + 2.0 / 49.0, 10);
-            let replaced: Json = result.funds.iter().map(|fund| fund["replacePositions"].clone()).collect();
+            assert_close(
+                &request(&result)["holdings"][0]["quantity"],
+                8.0 + 2.0 / 49.0,
+                10,
+            );
+            let replaced: Json = result
+                .funds
+                .iter()
+                .map(|fund| fund["replacePositions"].clone())
+                .collect();
             assert_json(&replaced, json!([true, true]));
         }
     }
@@ -868,16 +1156,24 @@ mod tests {
     fn with_a_loading_trust(held: Held) -> Case {
         Case {
             mappings: map(&[(FUND, mapping(false)), ("EXAMPLE TRUST", trust())]),
-            closes: map(&[("EXAMPLE TRUST", json!({ "message": "Prices for XTR are loading…" }))]),
+            closes: map(&[(
+                "EXAMPLE TRUST",
+                json!({ "message": "Prices for XTR are loading…" }),
+            )]),
             held,
             ..Default::default()
         }
     }
 
     #[test]
-    fn a_restated_holding_whose_prices_havent_loaded_blocks_the_import_and_says_it_can_be_retried() {
-        let result = with_a_loading_trust(held(vec![buy_of("2026-01-15", 3.0)], Vec::new())).preview();
-        assert_eq!(result.blockers, ["EXAMPLE TRUST: Prices for XTR are loading…"]);
+    fn a_restated_holding_whose_prices_havent_loaded_blocks_the_import_and_says_it_can_be_retried()
+    {
+        let result =
+            with_a_loading_trust(held(vec![buy_of("2026-01-15", 3.0)], Vec::new())).preview();
+        assert_eq!(
+            result.blockers,
+            ["EXAMPLE TRUST: Prices for XTR are loading…"]
+        );
         assert!(result.retry_closes);
         assert!(result.request.is_none());
         let nothing_held = with_a_loading_trust(Held::default()).preview();
@@ -904,18 +1200,28 @@ mod tests {
                 plan_row("2026-01-15"),
                 json!({ "investment_transaction_id": "manual-1", "date": "2026-02-10" }),
             ],
-            held: held(vec![buy_of("2026-01-10", 2.0), buy_of("2026-01-15", 2.0)], Vec::new()),
+            held: held(
+                vec![buy_of("2026-01-10", 2.0), buy_of("2026-01-15", 2.0)],
+                Vec::new(),
+            ),
             ..Case::restated()
         }
         .preview();
-        let ex_dates: Json = result.reinvestments.iter().map(|r| r["ex_date"].clone()).collect();
+        let ex_dates: Json = result
+            .reinvestments
+            .iter()
+            .map(|r| r["ex_date"].clone())
+            .collect();
         assert_json(&ex_dates, json!(["2026-02-03", "2026-03-16"]));
     }
 
     #[test]
     fn inference_period_starts_after_the_latest_plan_statement_row_before_the_statement() {
         let rows = parse_plan_statement(CSV).rows;
-        assert_json(&inference_period(&rows, &[]).unwrap(), json!({ "after": null, "through": "2026-04-01" }));
+        assert_json(
+            &inference_period(&rows, &[]).unwrap(),
+            json!({ "after": null, "through": "2026-04-01" }),
+        );
         let account_rows = [
             plan_row("2026-01-10"),
             plan_row("2026-02-20T00:00:00.000Z"),
@@ -923,17 +1229,31 @@ mod tests {
             plan_row("2026-03-02"),
             plan_row("2026-05-01"),
         ];
-        assert_json(&inference_period(&rows, &account_rows).unwrap(), json!({ "after": "2026-02-20", "through": "2026-04-01" }));
+        assert_json(
+            &inference_period(&rows, &account_rows).unwrap(),
+            json!({ "after": "2026-02-20", "through": "2026-04-01" }),
+        );
         assert!(inference_period(&[], &[]).is_err());
         assert!(inference_period(&rows, &[json!({ "date": "2026-01-10" })]).is_err());
-        assert!(inference_period(&rows, &[json!({ "investment_transaction_id": "plan-1", "date": null })]).is_err());
-        assert!(inference_period(&rows, &[json!({ "investment_transaction_id": "manual-1", "date": null })]).is_ok());
+        assert!(inference_period(
+            &rows,
+            &[json!({ "investment_transaction_id": "plan-1", "date": null })]
+        )
+        .is_err());
+        assert!(inference_period(
+            &rows,
+            &[json!({ "investment_transaction_id": "manual-1", "date": null })]
+        )
+        .is_ok());
     }
 
     #[test]
     fn restatement_closes_range_spans_that_period_and_the_statements_rows() {
         let rows = parse_plan_statement(CSV).rows;
-        assert_json(&restatement_closes_range(&rows, &[]).unwrap(), json!({ "from": "2026-02-20", "to": "2026-04-01" }));
+        assert_json(
+            &restatement_closes_range(&rows, &[]).unwrap(),
+            json!({ "from": "2026-02-20", "to": "2026-04-01" }),
+        );
         assert_json(
             &restatement_closes_range(&rows, &[plan_row("2026-01-09")]).unwrap(),
             json!({ "from": "2025-12-30", "to": "2026-04-01" }),
@@ -947,8 +1267,14 @@ mod tests {
 
     #[test]
     fn the_range_of_closes_starts_ten_days_before_the_earliest_date() {
-        assert_json(&closes_range(&["2026-03-10", "2026-01-05", "2026-02-01"]).unwrap(), json!({ "from": "2025-12-26", "to": "2026-03-10" }));
-        assert_json(&closes_range(&["2024-03-05".to_string()]).unwrap(), json!({ "from": "2024-02-24", "to": "2024-03-05" }));
+        assert_json(
+            &closes_range(&["2026-03-10", "2026-01-05", "2026-02-01"]).unwrap(),
+            json!({ "from": "2025-12-26", "to": "2026-03-10" }),
+        );
+        assert_json(
+            &closes_range(&["2024-03-05".to_string()]).unwrap(),
+            json!({ "from": "2024-02-24", "to": "2024-03-05" }),
+        );
         assert!(closes_range::<&str>(&[]).is_err());
         assert!(closes_range(&["soon"]).is_err());
         assert_eq!(CLOSES_LEAD_DAYS, 10);
@@ -956,7 +1282,11 @@ mod tests {
 
     #[test]
     fn a_reinvestment_found_deleted_isnt_planned_again() {
-        let deleted = Case { deleted_ids: ids(&[&ex_id()]), ..Case::restated() }.preview();
+        let deleted = Case {
+            deleted_ids: ids(&[&ex_id()]),
+            ..Case::restated()
+        }
+        .preview();
         assert!(deleted.reinvestments.is_empty());
         assert_json(&request(&deleted)["holdings"][0]["quantity"], json!(4));
     }
@@ -964,7 +1294,11 @@ mod tests {
     #[test]
     fn a_statement_row_found_deleted_stays_out_and_its_shares_earn_nothing() {
         let first = row_ids().remove(0);
-        let result = Case { deleted_ids: ids(&[&first]), ..Case::restated() }.preview();
+        let result = Case {
+            deleted_ids: ids(&[&first]),
+            ..Case::restated()
+        }
+        .preview();
         assert_eq!(statuses(&result), ["imported", "new"]);
         assert!(!transaction_ids(&result).contains(&first.as_str()));
         assert!(result.reinvestments.is_empty());
@@ -973,15 +1307,30 @@ mod tests {
 
     fn with_a_loading_trust_beside_the_restated_fund(csv: String, held: Held) -> Case {
         let mut closes = Case::restated().closes;
-        closes.insert("EXAMPLE TRUST".to_string(), json!({ "message": "Prices for XTR are loading…" }));
-        Case { csv, mappings: map(&[(FUND, mapping(true)), ("EXAMPLE TRUST", trust())]), closes, held, ..Default::default() }
+        closes.insert(
+            "EXAMPLE TRUST".to_string(),
+            json!({ "message": "Prices for XTR are loading…" }),
+        );
+        Case {
+            csv,
+            mappings: map(&[(FUND, mapping(true)), ("EXAMPLE TRUST", trust())]),
+            closes,
+            held,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn one_holdings_missing_prices_stop_inference_for_every_holding() {
-        let case = with_a_loading_trust_beside_the_restated_fund(CSV.to_string(), held(vec![buy_of("2026-01-15", 3.0)], Vec::new()));
+        let case = with_a_loading_trust_beside_the_restated_fund(
+            CSV.to_string(),
+            held(vec![buy_of("2026-01-15", 3.0)], Vec::new()),
+        );
         let result = case.preview();
-        assert_eq!(result.blockers, ["EXAMPLE TRUST: Prices for XTR are loading…"]);
+        assert_eq!(
+            result.blockers,
+            ["EXAMPLE TRUST: Prices for XTR are loading…"]
+        );
         assert!(result.reinvestments.is_empty());
     }
 
@@ -989,7 +1338,13 @@ mod tests {
     fn an_ex_date_already_in_the_account_isnt_sent_again() {
         let mut existing: IndexSet<String> = row_ids().into_iter().collect();
         existing.insert(ex_id());
-        assert!(Case { existing_ids: existing, ..Case::restated() }.preview().reinvestments.is_empty());
+        assert!(Case {
+            existing_ids: existing,
+            ..Case::restated()
+        }
+        .preview()
+        .reinvestments
+        .is_empty());
     }
 
     #[test]
@@ -1012,7 +1367,10 @@ mod tests {
             for date in dates {
                 let adjusted = 50.0 * flat.iter().find(|(day, _)| day == date).unwrap().1;
                 let (y, m, d) = (&date[..4], &date[5..7], &date[8..]);
-                lines.push(format!("{m}/{d}/{y},EXAMPLE INDEX FUND,Contributions,\"500.00\",\"{}\"", js::to_fixed(1000.0 / adjusted, 4)));
+                lines.push(format!(
+                    "{m}/{d}/{y},EXAMPLE INDEX FUND,Contributions,\"500.00\",\"{}\"",
+                    js::to_fixed(1000.0 / adjusted, 4)
+                ));
             }
             lines.join("\n")
         };
@@ -1023,23 +1381,48 @@ mod tests {
             let mut account: Vec<Json> = Vec::new();
             let mut top_ups = 0;
             for csv in csvs {
-                let id = |movement: &Json| movement["investment_transaction_id"].as_str().unwrap().to_string();
+                let id = |movement: &Json| {
+                    movement["investment_transaction_id"]
+                        .as_str()
+                        .unwrap()
+                        .to_string()
+                };
                 let result = Case {
                     csv: csv.to_string(),
                     closes: map(&[(FUND, json!({ "bars": trust_bars }))]),
                     existing_ids: account.iter().map(id).collect(),
-                    account_rows: account.iter().map(|m| json!({ "investment_transaction_id": id(m), "date": m["date"] })).collect(),
+                    account_rows: account
+                        .iter()
+                        .map(|m| json!({ "investment_transaction_id": id(m), "date": m["date"] }))
+                        .collect(),
                     through_month: "2026-03",
                     held: held(account.clone(), Vec::new()),
                     ..Case::restated()
                 }
                 .preview();
-                account.extend(request(&result)["transactions"].as_array().unwrap().iter().map(|t| t["transaction"].clone()));
-                top_ups += result.reinvestments.iter().filter(|r| r["topUp"] == true).count();
+                account.extend(
+                    request(&result)["transactions"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|t| t["transaction"].clone()),
+                );
+                top_ups += result
+                    .reinvestments
+                    .iter()
+                    .filter(|r| r["topUp"] == true)
+                    .count();
             }
             let figure = |movement: &Json, key: &str| movement[key].as_f64().unwrap();
-            let shares: f64 = account.iter().filter(|m| m["type"] == "buy").map(|m| figure(m, "quantity")).sum();
-            let dividends = account.iter().filter(|m| m["subtype"] == "dividend").fold(0.0, |sum, m| sum - figure(m, "amount"));
+            let shares: f64 = account
+                .iter()
+                .filter(|m| m["type"] == "buy")
+                .map(|m| figure(m, "quantity"))
+                .sum();
+            let dividends = account
+                .iter()
+                .filter(|m| m["subtype"] == "dividend")
+                .fold(0.0, |sum, m| sum - figure(m, "amount"));
             (shares, js::math_round(dividends * 100.0) / 100.0, top_ups)
         };
         let in_order = import_in_order(&[&a, &b]);
@@ -1052,7 +1435,11 @@ mod tests {
     #[test]
     fn a_blocker_leaves_nothing_inferred_even_on_shares_already_held() {
         let csv = format!("{CSV}\n04/02/2026,EXAMPLE INDEX FUND,Transfers,\"5.00\",\"0.100\"");
-        let result = with_a_loading_trust_beside_the_restated_fund(csv, held(vec![buy_of("2026-01-15", 2.0)], Vec::new())).preview();
+        let result = with_a_loading_trust_beside_the_restated_fund(
+            csv,
+            held(vec![buy_of("2026-01-15", 2.0)], Vec::new()),
+        )
+        .preview();
         // The statement's own blocker stands alone; held holdings' prices are only checked once nothing else blocks.
         assert_eq!(result.blockers, ["1 row needs a decision"]);
         assert!(result.reinvestments.is_empty());
@@ -1060,10 +1447,26 @@ mod tests {
 
     #[test]
     fn a_file_with_no_statement_rows_is_an_error_not_a_preview() {
-        let outcome = Case { csv: "no header here".to_string(), ..Default::default() }.outcome();
-        assert_json(&outcome.to_json(), json!({ "error": "No \"Date,Investment,Transaction Type,Amount,Shares/Unit\" header found." }));
-        let empty = Case { csv: "Date,Investment,Transaction Type,Amount,Shares/Unit\n".to_string(), ..Default::default() }.outcome();
-        assert_eq!(empty, PreviewOutcome::Error { error: "The file has no statement rows.".to_string() });
+        let outcome = Case {
+            csv: "no header here".to_string(),
+            ..Default::default()
+        }
+        .outcome();
+        assert_json(
+            &outcome.to_json(),
+            json!({ "error": "No \"Date,Investment,Transaction Type,Amount,Shares/Unit\" header found." }),
+        );
+        let empty = Case {
+            csv: "Date,Investment,Transaction Type,Amount,Shares/Unit\n".to_string(),
+            ..Default::default()
+        }
+        .outcome();
+        assert_eq!(
+            empty,
+            PreviewOutcome::Error {
+                error: "The file has no statement rows.".to_string()
+            }
+        );
     }
 
     #[test]
@@ -1091,10 +1494,21 @@ mod tests {
         assert!(asked.borrow().is_empty());
 
         // A mapping with no security to its name holds nothing, and the callback isn't asked about it.
-        let unnamed = Case { mappings: map(&[(FUND, json!({ "restated": false, "ticker_symbol": "XIDX" }))]), ..Default::default() };
+        let unnamed = Case {
+            mappings: map(&[(FUND, json!({ "restated": false, "ticker_symbol": "XIDX" }))]),
+            ..Default::default()
+        };
         let result = unnamed.preview();
-        assert_json(&request(&result)["mappings"], json!([{ "investment": FUND, "restated": false }]));
-        assert_json(&request(&result)["holdings"], json!([{ "date": "2026-04-01", "quantity": 4, "cost_basis": 200, "price": 50 }]));
-        assert!(result.transactions[0]["transaction"].get("security_id").is_none());
+        assert_json(
+            &request(&result)["mappings"],
+            json!([{ "investment": FUND, "restated": false }]),
+        );
+        assert_json(
+            &request(&result)["holdings"],
+            json!([{ "date": "2026-04-01", "quantity": 4, "cost_basis": 200, "price": 50 }]),
+        );
+        assert!(result.transactions[0]["transaction"]
+            .get("security_id")
+            .is_none());
     }
 }

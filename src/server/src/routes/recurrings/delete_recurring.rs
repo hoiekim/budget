@@ -1,7 +1,9 @@
 //! `DELETE /recurrings`.
 
 use crate::server::postgres::models::recurring;
-use crate::server::postgres::repositories::recurrings::{dismiss_recurring, RecurringConfirmResult};
+use crate::server::postgres::repositories::recurrings::{
+    dismiss_recurring, RecurringConfirmResult,
+};
 use crate::server::postgres::repositories::sharing::get_row_owner;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
@@ -23,7 +25,9 @@ async fn dismiss_recurring_route(ctx: &mut Ctx) -> HandlerResult {
         Err(message) => return Ok(validation_error(message).into()),
     };
 
-    let owner = get_row_owner(&user, &recurring::TABLE, &id).await?.unwrap_or(user);
+    let owner = get_row_owner(&user, &recurring::TABLE, &id)
+        .await?
+        .unwrap_or(user);
     Ok(match dismiss_recurring(&owner, &id).await? {
         RecurringConfirmResult::Ok => ApiResponse::success(),
         RecurringConfirmResult::Failed { error } => ApiResponse::failed(error),
@@ -32,5 +36,9 @@ async fn dismiss_recurring_route(ctx: &mut Ctx) -> HandlerResult {
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!("DELETE", "/recurrings", dismiss_recurring_route)]
+    vec![crate::route!(
+        "DELETE",
+        "/recurrings",
+        dismiss_recurring_route
+    )]
 }

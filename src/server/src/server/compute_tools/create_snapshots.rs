@@ -10,7 +10,9 @@ use serde_json::json;
 use crate::common::date::get_squashed_date_string;
 use crate::common::utils::is_equal;
 use crate::js::{self, JsDate, Json, Obj};
-use crate::server::compute_tools::refresh_security_snapshots::{get_seed_closes, is_anomalous_close};
+use crate::server::compute_tools::refresh_security_snapshots::{
+    get_seed_closes, is_anomalous_close,
+};
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::upsert_accounts;
@@ -20,7 +22,9 @@ use crate::server::postgres::repositories::snapshots::upsert_snapshots;
 
 /// A template literal's text for a value: `undefined` when it is absent.
 fn interpolate(value: Option<&Json>) -> String {
-    value.map(js::to_js_string).unwrap_or_else(|| "undefined".to_string())
+    value
+        .map(js::to_js_string)
+        .unwrap_or_else(|| "undefined".to_string())
 }
 
 /// `Map.get`/`Set.has` key equality (SameValueZero) between two possibly absent values.
@@ -63,13 +67,19 @@ fn into_obj(value: Json) -> Obj {
 
 /// The account-balance snapshots of a sync: one dated now for each incoming
 /// account that is new or whose balances changed.
-fn account_snapshots(user_id: &str, incoming_accounts: &[Obj], existing_accounts: &[Obj]) -> Vec<Obj> {
+fn account_snapshots(
+    user_id: &str,
+    incoming_accounts: &[Obj],
+    existing_accounts: &[Obj],
+) -> Vec<Obj> {
     incoming_accounts
         .iter()
-        .filter(|a| match last_by_key(existing_accounts, "account_id", a.get("account_id")) {
-            None => true,
-            Some(existing) => !equal(existing.get("balances"), a.get("balances")),
-        })
+        .filter(
+            |a| match last_by_key(existing_accounts, "account_id", a.get("account_id")) {
+                None => true,
+                Some(existing) => !equal(existing.get("balances"), a.get("balances")),
+            },
+        )
         .map(|a| {
             into_obj(json!({
                 "user": { "user_id": user_id },
@@ -82,7 +92,11 @@ fn account_snapshots(user_id: &str, incoming_accounts: &[Obj], existing_accounts
 
 /// Writes the accounts, and an account-balance snapshot dated now for each
 /// one that is new or whose balances changed.
-pub async fn upsert_accounts_with_snapshots(user: &MaskedUser, incoming_accounts: &[Obj], existing_accounts: &[Obj]) {
+pub async fn upsert_accounts_with_snapshots(
+    user: &MaskedUser,
+    incoming_accounts: &[Obj],
+    existing_accounts: &[Obj],
+) {
     let snapshots = account_snapshots(&user.user_id, incoming_accounts, existing_accounts);
     upsert_accounts(user, incoming_accounts, None).await;
     upsert_snapshots(&snapshots).await;
@@ -92,15 +106,28 @@ pub async fn upsert_accounts_with_snapshots(user: &MaskedUser, incoming_accounts
 /// snapshot dated now for each incoming holding that is new or changed, and,
 /// for each stored holding of a synced account the sync no longer reports, a
 /// `quantity = 0` terminator snapshot and its id among the removed.
-fn holding_snapshots(user_id: &str, incoming_holdings: &[Obj], existing_holdings: &[Obj]) -> (Vec<Obj>, Vec<String>) {
-    let account_ids: Vec<Option<&Json>> = incoming_holdings.iter().map(|h| h.get("account_id")).collect();
+fn holding_snapshots(
+    user_id: &str,
+    incoming_holdings: &[Obj],
+    existing_holdings: &[Obj],
+) -> (Vec<Obj>, Vec<String>) {
+    let account_ids: Vec<Option<&Json>> = incoming_holdings
+        .iter()
+        .map(|h| h.get("account_id"))
+        .collect();
 
     let mut snapshots: Vec<Obj> = incoming_holdings
         .iter()
-        .filter(|h| match last_by_key(existing_holdings, "holding_id", h.get("holding_id")) {
-            None => true,
-            Some(existing) => !is_equal(&Json::Object(existing.clone()), &Json::Object((*h).clone()), false),
-        })
+        .filter(
+            |h| match last_by_key(existing_holdings, "holding_id", h.get("holding_id")) {
+                None => true,
+                Some(existing) => !is_equal(
+                    &Json::Object(existing.clone()),
+                    &Json::Object((*h).clone()),
+                    false,
+                ),
+            },
+        )
         .map(|h| {
             into_obj(json!({
                 "user": { "user_id": user_id },
@@ -113,7 +140,9 @@ fn holding_snapshots(user_id: &str, incoming_holdings: &[Obj], existing_holdings
     let mut removed_holding_ids: Vec<String> = Vec::new();
 
     for h in existing_holdings.iter().filter(|h| {
-        account_ids.iter().any(|id| same_key(*id, h.get("account_id")))
+        account_ids
+            .iter()
+            .any(|id| same_key(*id, h.get("account_id")))
             && last_by_key(incoming_holdings, "holding_id", h.get("holding_id")).is_none()
     }) {
         removed_holding_ids.push(interpolate(h.get("holding_id")));
@@ -139,7 +168,8 @@ pub async fn upsert_and_delete_holdings_with_snapshots(
     incoming_holdings: &[Obj],
     existing_holdings: &[Obj],
 ) -> anyhow::Result<()> {
-    let (snapshots, removed_holding_ids) = holding_snapshots(&user.user_id, incoming_holdings, existing_holdings);
+    let (snapshots, removed_holding_ids) =
+        holding_snapshots(&user.user_id, incoming_holdings, existing_holdings);
     upsert_holdings(user, incoming_holdings).await;
     upsert_snapshots(&snapshots).await;
     delete_holdings(user, &removed_holding_ids).await?;
@@ -161,7 +191,8 @@ pub enum PriceSnapshotDate {
 // Crypto always uses `SyncTime`: it trades around the clock, so its price is
 // current as of the sync, whatever date the provider attaches to it.
 
-static PRICE_DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}").unwrap());
+static PRICE_DATE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}").unwrap());
 
 /// What `upsert_securities_with_snapshots` writes: the securities, their price
 /// snapshots, and the ids of the securities.
@@ -186,18 +217,23 @@ fn security_writes(securities: &[Obj], price_date: PriceSnapshotDate) -> Securit
 
         let new_security = s.clone();
         let security_id = interpolate(new_security.get("security_id"));
-        let snapshot = if price_date == PriceSnapshotDate::ClosePriceAsOf && s.get("type").and_then(Json::as_str) != Some("cryptocurrency")
+        let snapshot = if price_date == PriceSnapshotDate::ClosePriceAsOf
+            && s.get("type").and_then(Json::as_str) != Some("cryptocurrency")
         {
             // Built from the date string itself, in the daily refresh's
             // format, so no server time zone can move the row to a
             // neighbouring day.
             let as_of = interpolate(close_price_as_of);
-            let Some(day) = PRICE_DATE.find(&as_of).map(|day| day.as_str().to_string()) else { continue };
+            let Some(day) = PRICE_DATE.find(&as_of).map(|day| day.as_str().to_string()) else {
+                continue;
+            };
             json!({ "snapshot_id": format!("{security_id}-{}", day.replace('-', "")), "date": format!("{day}T12:00:00.000Z") })
         } else {
             snapshot_of_now(new_security.get("security_id"))
         };
-        writes.snapshots.push(into_obj(json!({ "snapshot": snapshot, "security": new_security })));
+        writes.snapshots.push(into_obj(
+            json!({ "snapshot": snapshot, "security": new_security }),
+        ));
 
         writes.securities.push(new_security);
         writes.ids.insert(security_id);
@@ -216,10 +252,17 @@ fn security_writes(securities: &[Obj], price_date: PriceSnapshotDate) -> Securit
 /// than 20x from the security's stored close of the last five days) is left
 /// out of the snapshots and logged. The security row is still written, so its
 /// holdings are kept.
-pub async fn upsert_securities_with_snapshots(securities: &[Obj], price_date: PriceSnapshotDate) -> anyhow::Result<HashSet<String>> {
+pub async fn upsert_securities_with_snapshots(
+    securities: &[Obj],
+    price_date: PriceSnapshotDate,
+) -> anyhow::Result<HashSet<String>> {
     let mut writes = security_writes(securities, price_date);
     // Every seed in one query: this runs on every hourly sync, for every item.
-    let ids: Vec<String> = writes.snapshots.iter().map(|s| js::to_js_string(&s["security"]["security_id"])).collect();
+    let ids: Vec<String> = writes
+        .snapshots
+        .iter()
+        .map(|s| js::to_js_string(&s["security"]["security_id"]))
+        .collect();
     let seeds = get_seed_closes(&ids, JsDate::now()).await?;
     let mut snapshots = Vec::with_capacity(writes.snapshots.len());
     for snapshot in std::mem::take(&mut writes.snapshots) {
@@ -283,7 +326,11 @@ mod tests {
     }
 
     fn snapshot_ids(writes: &SecurityWrites) -> Vec<String> {
-        writes.snapshots.iter().map(|s| s["snapshot"]["snapshot_id"].as_str().unwrap().to_string()).collect()
+        writes
+            .snapshots
+            .iter()
+            .map(|s| s["snapshot"]["snapshot_id"].as_str().unwrap().to_string())
+            .collect()
     }
 
     #[test]
@@ -297,7 +344,11 @@ mod tests {
         );
         assert_eq!(ids(&writes), ["manual-voo", "plaid-voo"]);
         // Each is written under its own id: nothing is looked up by ticker and rewritten.
-        let written: Vec<&Json> = writes.securities.iter().map(|s| &s["security_id"]).collect();
+        let written: Vec<&Json> = writes
+            .securities
+            .iter()
+            .map(|s| &s["security_id"])
+            .collect();
         assert_eq!(written, [&json!("manual-voo"), &json!("plaid-voo")]);
     }
 
@@ -332,13 +383,18 @@ mod tests {
     #[test]
     fn writes_nothing_when_there_is_nothing_to_upsert() {
         let writes = security_writes(&[], PriceSnapshotDate::SyncTime);
-        assert!(writes.ids.is_empty() && writes.securities.is_empty() && writes.snapshots.is_empty());
+        assert!(
+            writes.ids.is_empty() && writes.securities.is_empty() && writes.snapshots.is_empty()
+        );
     }
 
     #[test]
     fn the_security_is_written_whole_and_the_snapshot_carries_it() {
         let input = security(json!({}));
-        let writes = security_writes(std::slice::from_ref(&input), PriceSnapshotDate::ClosePriceAsOf);
+        let writes = security_writes(
+            std::slice::from_ref(&input),
+            PriceSnapshotDate::ClosePriceAsOf,
+        );
         assert_eq!(writes.securities, std::slice::from_ref(&input));
         assert_eq!(
             Json::Object(writes.snapshots[0].clone()),
@@ -350,14 +406,22 @@ mod tests {
 
     #[test]
     fn close_price_as_of_keys_the_snapshot_on_the_trading_day_the_close_is_for() {
-        let writes = security_writes(&[security(json!({ "close_price_as_of": "2026-07-06" }))], PriceSnapshotDate::ClosePriceAsOf);
-        assert_eq!(writes.snapshots[0]["snapshot"], json!({ "snapshot_id": "sec-a-20260706", "date": "2026-07-06T12:00:00.000Z" }));
+        let writes = security_writes(
+            &[security(json!({ "close_price_as_of": "2026-07-06" }))],
+            PriceSnapshotDate::ClosePriceAsOf,
+        );
+        assert_eq!(
+            writes.snapshots[0]["snapshot"],
+            json!({ "snapshot_id": "sec-a-20260706", "date": "2026-07-06T12:00:00.000Z" })
+        );
     }
 
     #[test]
     fn close_price_as_of_reads_the_calendar_date_as_written_whatever_time_and_offset_follow_it() {
         let writes = security_writes(
-            &[security(json!({ "security_id": "sec-b", "close_price_as_of": "2026-07-02T23:00:00-07:00" }))],
+            &[security(
+                json!({ "security_id": "sec-b", "close_price_as_of": "2026-07-02T23:00:00-07:00" }),
+            )],
             PriceSnapshotDate::ClosePriceAsOf,
         );
         assert_eq!(snapshot_ids(&writes), ["sec-b-20260702"]);
@@ -379,7 +443,9 @@ mod tests {
     #[test]
     fn crypto_stays_on_the_sync_date() {
         let writes = security_writes(
-            &[security(json!({ "security_id": "btc", "type": "cryptocurrency", "close_price_as_of": "2026-06-01" }))],
+            &[security(
+                json!({ "security_id": "btc", "type": "cryptocurrency", "close_price_as_of": "2026-06-01" }),
+            )],
             PriceSnapshotDate::ClosePriceAsOf,
         );
         assert_eq!(snapshot_ids(&writes), [format!("btc-{}", today())]);
@@ -387,8 +453,12 @@ mod tests {
 
     #[test]
     fn sync_time_the_default_files_the_price_under_the_sync_date() {
-        let writes =
-            security_writes(&[security(json!({ "security_id": "sfin", "close_price_as_of": "2024-01-01" }))], PriceSnapshotDate::default());
+        let writes = security_writes(
+            &[security(
+                json!({ "security_id": "sfin", "close_price_as_of": "2024-01-01" }),
+            )],
+            PriceSnapshotDate::default(),
+        );
         assert_eq!(snapshot_ids(&writes), [format!("sfin-{}", today())]);
         let date = writes.snapshots[0]["snapshot"]["date"].as_str().unwrap();
         assert!((JsDate::parse(date).get_time() - JsDate::now_ms()).abs() < 60_000.0);
@@ -397,12 +467,18 @@ mod tests {
     // `upsertAccountsWithSnapshots`.
 
     fn account(account_id: &str, current: f64) -> Obj {
-        obj(json!({ "account_id": account_id, "name": "Checking", "balances": { "current": current, "available": null } }))
+        obj(
+            json!({ "account_id": account_id, "name": "Checking", "balances": { "current": current, "available": null } }),
+        )
     }
 
     #[test]
     fn an_account_gets_a_snapshot_when_it_is_new_or_its_balances_changed() {
-        let incoming = [account("new", 1.0), account("same", 2.0), account("changed", 3.0)];
+        let incoming = [
+            account("new", 1.0),
+            account("same", 2.0),
+            account("changed", 3.0),
+        ];
         let mut renamed = account("same", 2.0);
         renamed.insert("name".into(), json!("Renamed"));
         let existing = [renamed, account("changed", 4.0), account("gone", 5.0)];
@@ -421,17 +497,33 @@ mod tests {
 
     #[test]
     fn the_last_stored_account_with_an_id_is_the_one_compared() {
-        let snapshots = account_snapshots("u", &[account("a", 1.0)], &[account("a", 1.0), account("a", 9.0)]);
+        let snapshots = account_snapshots(
+            "u",
+            &[account("a", 1.0)],
+            &[account("a", 1.0), account("a", 9.0)],
+        );
         assert_eq!(snapshots.len(), 1);
-        let snapshots = account_snapshots("u", &[account("a", 1.0)], &[account("a", 9.0), account("a", 1.0)]);
+        let snapshots = account_snapshots(
+            "u",
+            &[account("a", 1.0)],
+            &[account("a", 9.0), account("a", 1.0)],
+        );
         assert!(snapshots.is_empty());
     }
 
     #[test]
     fn balances_absent_on_both_sides_are_equal_and_on_one_side_are_not() {
         let bare = obj(json!({ "account_id": "a" }));
-        assert!(account_snapshots("u", std::slice::from_ref(&bare), std::slice::from_ref(&bare)).is_empty());
-        assert_eq!(account_snapshots("u", &[account("a", 1.0)], &[bare]).len(), 1);
+        assert!(account_snapshots(
+            "u",
+            std::slice::from_ref(&bare),
+            std::slice::from_ref(&bare)
+        )
+        .is_empty());
+        assert_eq!(
+            account_snapshots("u", &[account("a", 1.0)], &[bare]).len(),
+            1
+        );
     }
 
     // `upsertAndDeleteHoldingsWithSnapshots`.
@@ -447,8 +539,13 @@ mod tests {
     }
 
     #[test]
-    fn a_holding_gets_a_snapshot_when_new_or_changed_and_a_terminator_when_its_account_no_longer_reports_it() {
-        let incoming = [holding("h-new", "acc-1", 1.0), holding("h-same", "acc-1", 2.0), holding("h-changed", "acc-1", 3.0)];
+    fn a_holding_gets_a_snapshot_when_new_or_changed_and_a_terminator_when_its_account_no_longer_reports_it(
+    ) {
+        let incoming = [
+            holding("h-new", "acc-1", 1.0),
+            holding("h-same", "acc-1", 2.0),
+            holding("h-changed", "acc-1", 3.0),
+        ];
         let existing = [
             holding("h-same", "acc-1", 2.0),
             holding("h-changed", "acc-1", 4.0),
@@ -457,9 +554,19 @@ mod tests {
             holding("h-elsewhere", "acc-2", 6.0),
         ];
         let (snapshots, removed) = holding_snapshots("user-1", &incoming, &existing);
-        let snapshot_ids: Vec<&str> = snapshots.iter().map(|s| s["snapshot"]["snapshot_id"].as_str().unwrap()).collect();
+        let snapshot_ids: Vec<&str> = snapshots
+            .iter()
+            .map(|s| s["snapshot"]["snapshot_id"].as_str().unwrap())
+            .collect();
         let day = today();
-        assert_eq!(snapshot_ids, [format!("h-new-{day}"), format!("h-changed-{day}"), format!("h-sold-{day}")]);
+        assert_eq!(
+            snapshot_ids,
+            [
+                format!("h-new-{day}"),
+                format!("h-changed-{day}"),
+                format!("h-sold-{day}")
+            ]
+        );
         assert_eq!(snapshots[0]["holding"], Json::Object(incoming[0].clone()));
         assert_eq!(snapshots[0]["user"], json!({ "user_id": "user-1" }));
         assert_eq!(

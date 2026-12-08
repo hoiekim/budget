@@ -20,14 +20,21 @@ pub fn infer_label_confidence(input: &Obj) -> anyhow::Result<Obj> {
     let label = match label {
         Json::Object(label) => label,
         Json::Array(_) => return Ok(input.clone()),
-        _ => anyhow::bail!("Cannot use 'in' operator to search for 'category_id' in a non-object label"),
+        _ => anyhow::bail!(
+            "Cannot use 'in' operator to search for 'category_id' in a non-object label"
+        ),
     };
-    let Some(category_id) = label.get("category_id") else { return Ok(input.clone()) };
+    let Some(category_id) = label.get("category_id") else {
+        return Ok(input.clone());
+    };
     if label.contains_key("category_confidence") {
         return Ok(input.clone());
     }
     let mut label = label.clone();
-    label.insert("category_confidence".into(), num(if category_id.is_null() { 0.0 } else { 1.0 }));
+    label.insert(
+        "category_confidence".into(),
+        num(if category_id.is_null() { 0.0 } else { 1.0 }),
+    );
     let mut output = input.clone();
     output.insert("label".into(), Json::Object(label));
     Ok(output)
@@ -44,8 +51,14 @@ mod tests {
 
     #[test]
     fn a_chosen_category_is_confirmed_and_a_cleared_one_rejected() {
-        assert_eq!(infer(json!({ "label": { "category_id": "c" } })), json!({ "label": { "category_id": "c", "category_confidence": 1 } }));
-        assert_eq!(infer(json!({ "label": { "category_id": null } })), json!({ "label": { "category_id": null, "category_confidence": 0 } }));
+        assert_eq!(
+            infer(json!({ "label": { "category_id": "c" } })),
+            json!({ "label": { "category_id": "c", "category_confidence": 1 } })
+        );
+        assert_eq!(
+            infer(json!({ "label": { "category_id": null } })),
+            json!({ "label": { "category_id": null, "category_confidence": 0 } })
+        );
     }
 
     #[test]

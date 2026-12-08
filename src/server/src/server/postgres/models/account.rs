@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::{entries, nullish_or, prop, rest, truthy_only, Literal};
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -7,31 +9,37 @@ pub static TABLE: Table = Table {
     name: "accounts",
     primary_key: "account_id",
     schema: &[
-        ("account_id", "VARCHAR(255) PRIMARY KEY"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("item_id", "VARCHAR(255) NOT NULL"),
-        ("institution_id", "VARCHAR(255) NOT NULL"),
-        ("name", "VARCHAR(255)"),
-        ("type", "VARCHAR(50)"),
-        ("subtype", "VARCHAR(100)"),
-        ("balances_available", "DECIMAL(15, 2)"),
-        ("balances_current", "DECIMAL(15, 2)"),
-        ("balances_limit", "DECIMAL(15, 2)"),
-        ("balances_iso_currency_code", "VARCHAR(10)"),
-        ("custom_name", "TEXT"),
-        ("hide", "BOOLEAN DEFAULT FALSE"),
-        ("archived", "BOOLEAN DEFAULT FALSE"),
-        ("label_budget_id", "UUID"),
-        ("graph_options_use_snapshots", "BOOLEAN DEFAULT TRUE"),
-        ("graph_options_use_holding_snapshots", "BOOLEAN DEFAULT TRUE"),
-        ("graph_options_use_transactions", "BOOLEAN DEFAULT TRUE"),
-        ("plan_fund_mappings", "JSONB"),
-        ("raw", "JSONB"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::varchar("account_id", 255).primary_key(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::varchar("item_id", 255).not_null(),
+        Column::varchar("institution_id", 255).not_null(),
+        Column::varchar("name", 255),
+        Column::varchar("type", 50),
+        Column::varchar("subtype", 100),
+        Column::decimal("balances_available", 15, 2),
+        Column::decimal("balances_current", 15, 2),
+        Column::decimal("balances_limit", 15, 2),
+        Column::varchar("balances_iso_currency_code", 10),
+        Column::text("custom_name"),
+        Column::boolean("hide").default_bool(false),
+        Column::boolean("archived").default_bool(false),
+        Column::uuid("label_budget_id"),
+        Column::boolean("graph_options_use_snapshots").default_bool(true),
+        Column::boolean("graph_options_use_holding_snapshots").default_bool(true),
+        Column::boolean("graph_options_use_transactions").default_bool(true),
+        Column::json("plan_fund_mappings"),
+        Column::json("raw"),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
-    indexes: &[IndexDefinition::column("user_id"), IndexDefinition::column("item_id"), IndexDefinition::column("institution_id")],
+    indexes: &[
+        IndexDefinition::column("user_id"),
+        IndexDefinition::column("item_id"),
+        IndexDefinition::column("institution_id"),
+    ],
     model: "AccountModel",
     checks: &[
         ("account_id", Check::String),
@@ -50,7 +58,10 @@ pub static TABLE: Table = Table {
         ("archived", Check::NullableBoolean),
         ("label_budget_id", Check::NullableString),
         ("graph_options_use_snapshots", Check::NullableBoolean),
-        ("graph_options_use_holding_snapshots", Check::NullableBoolean),
+        (
+            "graph_options_use_holding_snapshots",
+            Check::NullableBoolean,
+        ),
         ("graph_options_use_transactions", Check::NullableBoolean),
         // Keyed by the statement's fund name; an object rather than an array so the driver writes it as JSON.
         ("plan_fund_mappings", Check::OptionalNullableObject),
@@ -94,12 +105,18 @@ pub fn to_json(row: &Row) -> Json {
         .opt("custom_name", row.get("custom_name"))
         .opt("hide", row.get("hide"))
         .set("archived", nullish_or(row.get("archived"), false))
-        .set("label", Literal::new().opt("budget_id", row.get("label_budget_id")))
+        .set(
+            "label",
+            Literal::new().opt("budget_id", row.get("label_budget_id")),
+        )
         .set(
             "graphOptions",
             Literal::new()
                 .opt("useSnapshots", row.get("graph_options_use_snapshots"))
-                .set("useHoldingSnapshots", nullish_or(row.get("graph_options_use_holding_snapshots"), true))
+                .set(
+                    "useHoldingSnapshots",
+                    nullish_or(row.get("graph_options_use_holding_snapshots"), true),
+                )
                 .opt("useTransactions", row.get("graph_options_use_transactions")),
         );
     if let Some(mappings) = truthy_only(row.get("plan_fund_mappings")) {
@@ -139,10 +156,22 @@ pub fn from_json(a: &Obj, user_id: &str) -> QueryData {
         .opt("balances_available", prop(balances, "available"))
         .opt("balances_current", prop(balances, "current"))
         .opt("balances_limit", prop(balances, "limit"))
-        .opt("balances_iso_currency_code", prop(balances, "iso_currency_code"))
-        .opt("graph_options_use_snapshots", prop(graph_options, "useSnapshots"))
-        .opt("graph_options_use_holding_snapshots", prop(graph_options, "useHoldingSnapshots"))
-        .opt("graph_options_use_transactions", prop(graph_options, "useTransactions"))
+        .opt(
+            "balances_iso_currency_code",
+            prop(balances, "iso_currency_code"),
+        )
+        .opt(
+            "graph_options_use_snapshots",
+            prop(graph_options, "useSnapshots"),
+        )
+        .opt(
+            "graph_options_use_holding_snapshots",
+            prop(graph_options, "useHoldingSnapshots"),
+        )
+        .opt(
+            "graph_options_use_transactions",
+            prop(graph_options, "useTransactions"),
+        )
         .set(
             "raw",
             rest(
@@ -208,7 +237,10 @@ mod tests {
         let mut without_raw = obj(row());
         without_raw.shift_remove("raw");
         let error = TABLE.validate(without_raw).unwrap_err().to_string();
-        assert_eq!(error, "AccountModel validation failed:\nraw: undefined (undefined)");
+        assert_eq!(
+            error,
+            "AccountModel validation failed:\nraw: undefined (undefined)"
+        );
     }
 
     #[test]
@@ -251,7 +283,10 @@ mod tests {
         let json = to_json(&row);
         assert_eq!(json["archived"], json!(false));
         assert_eq!(json["hide"], Json::Null);
-        assert_json(&json["graphOptions"], json!({ "useSnapshots": null, "useHoldingSnapshots": true, "useTransactions": null }));
+        assert_json(
+            &json["graphOptions"],
+            json!({ "useSnapshots": null, "useHoldingSnapshots": true, "useTransactions": null }),
+        );
     }
 
     #[test]
@@ -340,7 +375,9 @@ mod tests {
 
     #[test]
     fn from_json_sets_null_where_given_and_nothing_where_absent() {
-        let partial = obj(json!({ "account_id": "acc-1", "subtype": null, "label": { "budget_id": null }, "balances": {}, "graphOptions": null }));
+        let partial = obj(
+            json!({ "account_id": "acc-1", "subtype": null, "label": { "budget_id": null }, "balances": {}, "graphOptions": null }),
+        );
         assert_row(
             &from_json(&partial, "user-1"),
             json!({ "user_id": "user-1", "account_id": "acc-1", "subtype": null, "label_budget_id": null, "raw": { "account_id": "acc-1", "subtype": null, "balances": {} } }),
@@ -348,6 +385,9 @@ mod tests {
 
         // A label with no `budget_id` leaves the column alone.
         let unlabeled = obj(json!({ "account_id": "acc-1", "label": {} }));
-        assert_row(&from_json(&unlabeled, "user-1"), json!({ "user_id": "user-1", "account_id": "acc-1", "raw": { "account_id": "acc-1" } }));
+        assert_row(
+            &from_json(&unlabeled, "user-1"),
+            json!({ "user_id": "user-1", "account_id": "acc-1", "raw": { "account_id": "acc-1" } }),
+        );
     }
 }

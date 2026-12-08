@@ -58,7 +58,11 @@ pub struct SsoConfigError {
 
 impl fmt::Display for SsoConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let list: Vec<String> = self.problems.iter().map(|problem| format!("- {problem}")).collect();
+        let list: Vec<String> = self
+            .problems
+            .iter()
+            .map(|problem| format!("- {problem}"))
+            .collect();
         write!(f, "Single sign-on is misconfigured:\n{}", list.join("\n"))
     }
 }
@@ -70,7 +74,9 @@ const TRUE_VALUES: [&str; 4] = ["true", "1", "yes", "on"];
 const FALSE_VALUES: [&str; 4] = ["false", "0", "no", "off"];
 
 fn non_empty(raw: &Option<String>) -> Option<String> {
-    raw.as_ref().map(|value| crate::server::validation::js_trim(value).to_string()).filter(|value| !value.is_empty())
+    raw.as_ref()
+        .map(|value| crate::server::validation::js_trim(value).to_string())
+        .filter(|value| !value.is_empty())
 }
 
 /// `URL.hostname`: an IPv6 host keeps its brackets.
@@ -92,7 +98,8 @@ pub fn host_of(url: &Url) -> String {
 
 /// An https URL, or http on a loopback host, the way the identity provider registers them.
 fn is_secure_url(url: &Url) -> bool {
-    url.scheme() == "https" || (url.scheme() == "http" && LOOPBACK_HOSTS.contains(&hostname_of(url).as_str()))
+    url.scheme() == "https"
+        || (url.scheme() == "http" && LOOPBACK_HOSTS.contains(&hostname_of(url).as_str()))
 }
 
 /// `url.search` is non-empty: a bare `?` does not count.
@@ -105,9 +112,14 @@ fn has_hash(url: &Url) -> bool {
 }
 
 fn check_issuer(raw: &str, problems: &mut Vec<String>) {
-    let ok = Url::parse(raw).map(|url| is_secure_url(&url) && !has_search(&url) && !has_hash(&url)).unwrap_or(false);
+    let ok = Url::parse(raw)
+        .map(|url| is_secure_url(&url) && !has_search(&url) && !has_hash(&url))
+        .unwrap_or(false);
     if !ok {
-        problems.push("AUTH_ISSUER must be an https URL (http only for localhost) with no query or fragment".to_string());
+        problems.push(
+            "AUTH_ISSUER must be an https URL (http only for localhost) with no query or fragment"
+                .to_string(),
+        );
     }
 }
 
@@ -117,15 +129,23 @@ fn check_back_channel_url(raw: &Option<String>, problems: &mut Vec<String>) {
         .map(|url| matches!(url.scheme(), "http" | "https") && !has_search(&url) && !has_hash(&url))
         .unwrap_or(false);
     if !ok {
-        problems.push("AUTH_BACKCHANNEL_URL must be an http or https URL with no query or fragment".to_string());
+        problems.push(
+            "AUTH_BACKCHANNEL_URL must be an http or https URL with no query or fragment"
+                .to_string(),
+        );
     }
 }
 
 fn redirect_uri_of(env: &SsoEnv, problems: &mut Vec<String>) -> Option<String> {
     if let Some(explicit) = non_empty(&env.auth_redirect_uri) {
-        let ok = Url::parse(&explicit).map(|url| is_secure_url(&url) && !has_hash(&url)).unwrap_or(false);
+        let ok = Url::parse(&explicit)
+            .map(|url| is_secure_url(&url) && !has_hash(&url))
+            .unwrap_or(false);
         if !ok {
-            problems.push("AUTH_REDIRECT_URI must be an https URL (http only for localhost) with no fragment".to_string());
+            problems.push(
+                "AUTH_REDIRECT_URI must be an https URL (http only for localhost) with no fragment"
+                    .to_string(),
+            );
             return None;
         }
         return Some(explicit);
@@ -147,7 +167,9 @@ fn redirect_uri_of(env: &SsoEnv, problems: &mut Vec<String>) -> Option<String> {
 }
 
 fn parse_local_login(raw: &Option<String>, problems: &mut Vec<String>) -> bool {
-    let Some(value) = non_empty(raw).map(|v| v.to_lowercase()) else { return false };
+    let Some(value) = non_empty(raw).map(|v| v.to_lowercase()) else {
+        return false;
+    };
     if FALSE_VALUES.contains(&value.as_str()) {
         return false;
     }
@@ -172,13 +194,23 @@ fn parse_link_users(raw: &Option<String>, problems: &mut Vec<String>) -> IndexMa
         let auth_username = parts.get(1).copied().unwrap_or("");
         // `\s` in a JavaScript regular expression: Unicode white space, without
         // U+0085 (next line) and with the byte-order mark.
-        let has_space = parts.concat().chars().any(|c| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}');
+        let has_space = parts
+            .concat()
+            .chars()
+            .any(|c| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}');
         if parts.len() != 2 || local_account.is_empty() || auth_username.is_empty() || has_space {
             problems.push(format!("AUTH_LINK_USERS entry \"{trimmed}\" is not of the form <local account>=<auth username>"));
         } else if links.contains_key(auth_username) {
-            problems.push(format!("AUTH_LINK_USERS names auth username \"{auth_username}\" more than once"));
-        } else if local_accounts.iter().any(|account| account == local_account) {
-            problems.push(format!("AUTH_LINK_USERS names local account \"{local_account}\" more than once"));
+            problems.push(format!(
+                "AUTH_LINK_USERS names auth username \"{auth_username}\" more than once"
+            ));
+        } else if local_accounts
+            .iter()
+            .any(|account| account == local_account)
+        {
+            problems.push(format!(
+                "AUTH_LINK_USERS names local account \"{local_account}\" more than once"
+            ));
         } else {
             links.insert(auth_username.to_string(), local_account.to_string());
             local_accounts.push(local_account.to_string());
@@ -195,7 +227,9 @@ pub fn origin_of(url: &Url) -> String {
 /// Single sign-on's settings, or `None` when `AUTH_ISSUER` is unset or empty,
 /// which turns the feature off. Fails naming every problem at once.
 pub fn parse_sso_config(env: &SsoEnv) -> Result<Option<SsoConfig>, SsoConfigError> {
-    let Some(issuer) = non_empty(&env.auth_issuer) else { return Ok(None) };
+    let Some(issuer) = non_empty(&env.auth_issuer) else {
+        return Ok(None);
+    };
 
     let mut problems = Vec::new();
     check_issuer(&issuer, &mut problems);
@@ -215,7 +249,9 @@ pub fn parse_sso_config(env: &SsoEnv) -> Result<Option<SsoConfig>, SsoConfigErro
 
     match (client_id, client_secret, redirect_uri) {
         (Some(client_id), Some(client_secret), Some(redirect_uri)) if problems.is_empty() => {
-            let post_logout_redirect = Url::parse(&redirect_uri).map(|url| format!("{}/", origin_of(&url))).unwrap_or_default();
+            let post_logout_redirect = Url::parse(&redirect_uri)
+                .map(|url| format!("{}/", origin_of(&url)))
+                .unwrap_or_default();
             Ok(Some(SsoConfig {
                 issuer,
                 client_id,
@@ -258,13 +294,20 @@ mod tests {
     }
 
     fn config_of(env: SsoEnv) -> SsoConfig {
-        parse_sso_config(&env).expect("a valid configuration").expect("single sign-on to be on")
+        parse_sso_config(&env)
+            .expect("a valid configuration")
+            .expect("single sign-on to be on")
     }
 
     #[test]
     fn an_unset_empty_or_blank_issuer_turns_single_sign_on_off_whatever_else_is_set() {
         for issuer in [None, some(""), some("   ")] {
-            let env = SsoEnv { auth_issuer: issuer, auth_client_id: some(""), auth_local_login: some("maybe"), ..Default::default() };
+            let env = SsoEnv {
+                auth_issuer: issuer,
+                auth_client_id: some(""),
+                auth_local_login: some("maybe"),
+                ..Default::default()
+            };
             assert!(parse_sso_config(&env).expect("no error").is_none());
         }
     }
@@ -275,7 +318,10 @@ mod tests {
         assert_eq!(config.issuer, "https://auth.example.com");
         assert_eq!(config.client_id, "budget");
         assert_eq!(config.client_secret, "s3cret");
-        assert_eq!(config.redirect_uri, "https://budget.example.com/api/auth/callback");
+        assert_eq!(
+            config.redirect_uri,
+            "https://budget.example.com/api/auth/callback"
+        );
         assert_eq!(config.back_channel_url, None);
         assert_eq!(config.audience, None);
         assert!(!config.local_login);
@@ -291,9 +337,18 @@ mod tests {
             auth_audience: some("budget-service"),
             ..valid()
         });
-        assert_eq!(config.redirect_uri, "https://money.example.com:8443/api/auth/callback");
-        assert_eq!(config.post_logout_redirect, "https://money.example.com:8443/");
-        assert_eq!(config.back_channel_url.as_deref(), Some("http://auth.internal:3000"));
+        assert_eq!(
+            config.redirect_uri,
+            "https://money.example.com:8443/api/auth/callback"
+        );
+        assert_eq!(
+            config.post_logout_redirect,
+            "https://money.example.com:8443/"
+        );
+        assert_eq!(
+            config.back_channel_url.as_deref(),
+            Some("http://auth.internal:3000")
+        );
         assert_eq!(config.audience.as_deref(), Some("budget-service"));
     }
 
@@ -307,18 +362,35 @@ mod tests {
         });
         assert_eq!(config.issuer, "https://auth.example.com");
         assert_eq!(config.client_id, "budget");
-        assert_eq!(config.redirect_uri, "https://budget.example.com:8443/api/auth/callback");
-        assert_eq!(config.post_logout_redirect, "https://budget.example.com:8443/");
+        assert_eq!(
+            config.redirect_uri,
+            "https://budget.example.com:8443/api/auth/callback"
+        );
+        assert_eq!(
+            config.post_logout_redirect,
+            "https://budget.example.com:8443/"
+        );
     }
 
     #[test]
     fn the_redirect_uri_is_required_when_host_name_is_unset() {
-        assert_eq!(problems_of(SsoEnv { host_name: None, ..valid() }), ["AUTH_REDIRECT_URI is required when HOST_NAME is not set"]);
+        assert_eq!(
+            problems_of(SsoEnv {
+                host_name: None,
+                ..valid()
+            }),
+            ["AUTH_REDIRECT_URI is required when HOST_NAME is not set"]
+        );
     }
 
     #[test]
     fn a_host_name_that_is_not_a_bare_host_cannot_make_a_redirect_uri() {
-        for host_name in ["https://budget.example.com", "budget.example.com/app", "budget.example.com:443", "budget example"] {
+        for host_name in [
+            "https://budget.example.com",
+            "budget.example.com/app",
+            "budget.example.com:443",
+            "budget example",
+        ] {
             assert_eq!(
                 problems_of(SsoEnv { host_name: some(host_name), ..valid() }),
                 ["HOST_NAME must be a bare host name to derive AUTH_REDIRECT_URI from it; otherwise set AUTH_REDIRECT_URI"],
@@ -342,24 +414,51 @@ mod tests {
             (None, false),
         ];
         for (raw, expected) in cases {
-            assert_eq!(config_of(SsoEnv { auth_local_login: raw.clone(), ..valid() }).local_login, expected, "{raw:?}");
+            assert_eq!(
+                config_of(SsoEnv {
+                    auth_local_login: raw.clone(),
+                    ..valid()
+                })
+                .local_login,
+                expected,
+                "{raw:?}"
+            );
         }
     }
 
     #[test]
     fn auth_link_users_maps_each_sso_username_to_its_local_account() {
-        let config = config_of(SsoEnv { auth_link_users: some(" admin = alice, bob=bob ,"), ..valid() });
-        let links: Vec<(&str, &str)> = config.link_users.iter().map(|(sso, local)| (sso.as_str(), local.as_str())).collect();
+        let config = config_of(SsoEnv {
+            auth_link_users: some(" admin = alice, bob=bob ,"),
+            ..valid()
+        });
+        let links: Vec<(&str, &str)> = config
+            .link_users
+            .iter()
+            .map(|(sso, local)| (sso.as_str(), local.as_str()))
+            .collect();
         assert_eq!(links, [("alice", "admin"), ("bob", "bob")]);
     }
 
     #[test]
     fn a_next_line_character_is_part_of_a_name_as_it_is_in_javascript() {
-        let config = config_of(SsoEnv { auth_link_users: some("next\u{85}line=nel\u{85}"), ..valid() });
-        assert_eq!(config.link_users.get("nel\u{85}").map(String::as_str), Some("next\u{85}line"));
+        let config = config_of(SsoEnv {
+            auth_link_users: some("next\u{85}line=nel\u{85}"),
+            ..valid()
+        });
+        assert_eq!(
+            config.link_users.get("nel\u{85}").map(String::as_str),
+            Some("next\u{85}line")
+        );
         // A byte-order mark is white space there, and so trimmed.
-        let config = config_of(SsoEnv { auth_link_users: some("\u{feff}admin=alice\u{feff}"), ..valid() });
-        assert_eq!(config.link_users.get("alice").map(String::as_str), Some("admin"));
+        let config = config_of(SsoEnv {
+            auth_link_users: some("\u{feff}admin=alice\u{feff}"),
+            ..valid()
+        });
+        assert_eq!(
+            config.link_users.get("alice").map(String::as_str),
+            Some("admin")
+        );
     }
 
     #[test]
@@ -394,20 +493,43 @@ mod tests {
 
     #[test]
     fn the_error_message_lists_the_problems() {
-        let error = parse_sso_config(&SsoEnv { auth_client_secret: some(""), ..valid() }).expect_err("a refusal");
+        let error = parse_sso_config(&SsoEnv {
+            auth_client_secret: some(""),
+            ..valid()
+        })
+        .expect_err("a refusal");
         assert_eq!(error.to_string(), "Single sign-on is misconfigured:\n- AUTH_CLIENT_SECRET is required when AUTH_ISSUER is set");
     }
 
     #[test]
     fn issuers_on_https_or_on_localhost_are_accepted() {
-        for issuer in ["http://localhost:4000", "http://127.0.0.1:4000", "http://[::1]:4000", "https://auth.example.com/tenant", "https://auth.example.com/?"] {
-            assert_eq!(config_of(SsoEnv { auth_issuer: some(issuer), ..valid() }).issuer, issuer);
+        for issuer in [
+            "http://localhost:4000",
+            "http://127.0.0.1:4000",
+            "http://[::1]:4000",
+            "https://auth.example.com/tenant",
+            "https://auth.example.com/?",
+        ] {
+            assert_eq!(
+                config_of(SsoEnv {
+                    auth_issuer: some(issuer),
+                    ..valid()
+                })
+                .issuer,
+                issuer
+            );
         }
     }
 
     #[test]
     fn other_issuers_are_refused() {
-        for issuer in ["https://auth.example.com/?x=1", "https://auth.example.com/#x", "not a url", "http://auth.example.com", "ftp://localhost"] {
+        for issuer in [
+            "https://auth.example.com/?x=1",
+            "https://auth.example.com/#x",
+            "not a url",
+            "http://auth.example.com",
+            "ftp://localhost",
+        ] {
             assert_eq!(
                 problems_of(SsoEnv { auth_issuer: some(issuer), ..valid() }),
                 ["AUTH_ISSUER must be an https URL (http only for localhost) with no query or fragment"],

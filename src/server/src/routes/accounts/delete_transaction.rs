@@ -27,7 +27,10 @@ async fn delete_transaction(ctx: &mut Ctx) -> HandlerResult {
         return Ok(ApiResponse::failed("Transaction not found.").into());
     };
     if tx.get("source").and_then(|source| source.as_str()) != Some("manual") {
-        return Ok(ApiResponse::failed("Only manual transactions can be deleted from the detail page.").into());
+        return Ok(ApiResponse::failed(
+            "Only manual transactions can be deleted from the detail page.",
+        )
+        .into());
     }
 
     let deleted = delete_transactions(&user, std::slice::from_ref(&transaction_id), None).await?;

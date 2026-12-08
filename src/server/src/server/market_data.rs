@@ -14,7 +14,9 @@
 
 use crate::js::JsDate;
 use crate::server::logger;
-use crate::server::polygon::{self, Close, DateOrString, LookupOptions, PolygonErrorKind, PolygonResult, TickerDetail};
+use crate::server::polygon::{
+    self, Close, DateOrString, LookupOptions, PolygonErrorKind, PolygonResult, TickerDetail,
+};
 use crate::server::yahoo;
 
 fn note_fallback(function: &str, ticker_symbol: &str) {
@@ -60,7 +62,12 @@ pub async fn get_latest_close_price_on_or_before_with_fallback(
     options: &LookupOptions,
 ) -> anyhow::Result<PolygonResult<Close>> {
     let date_or_string = date_or_string.into();
-    let primary = polygon::get_latest_close_price_on_or_before(ticker_symbol, date_or_string.clone(), options).await?;
+    let primary = polygon::get_latest_close_price_on_or_before(
+        ticker_symbol,
+        date_or_string.clone(),
+        options,
+    )
+    .await?;
     if !falls_back(&primary) {
         return Ok(primary);
     }
@@ -105,12 +112,27 @@ mod tests {
     async fn an_unconfigured_polygon_surfaces_as_is() {
         with_env(&[("POLYGON_API_KEY", None)], async {
             let options = LookupOptions::default();
-            let detail = get_ticker_detail_with_fallback("VFIAX", &options).await.unwrap();
+            let detail = get_ticker_detail_with_fallback("VFIAX", &options)
+                .await
+                .unwrap();
             assert_eq!(detail.unwrap_err().error, PolygonErrorKind::NoApiKey);
-            let price = get_close_price_with_fallback("VFIAX", JsDate::parse("2026-10-06T12:00:00Z"), &options).await;
-            assert_eq!(price.unwrap().unwrap_err().error, PolygonErrorKind::NoApiKey);
-            let latest = get_latest_close_price_on_or_before_with_fallback("VFIAX", "2026-10-08", &options).await;
-            assert_eq!(latest.unwrap().unwrap_err().error, PolygonErrorKind::NoApiKey);
+            let price = get_close_price_with_fallback(
+                "VFIAX",
+                JsDate::parse("2026-10-06T12:00:00Z"),
+                &options,
+            )
+            .await;
+            assert_eq!(
+                price.unwrap().unwrap_err().error,
+                PolygonErrorKind::NoApiKey
+            );
+            let latest =
+                get_latest_close_price_on_or_before_with_fallback("VFIAX", "2026-10-08", &options)
+                    .await;
+            assert_eq!(
+                latest.unwrap().unwrap_err().error,
+                PolygonErrorKind::NoApiKey
+            );
         })
         .await;
     }

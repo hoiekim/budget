@@ -6,11 +6,14 @@ use serde_json::json;
 
 use super::securities::search_securities_by_id;
 use crate::filters;
-use crate::server::postgres::database::shared_with;
 use crate::js::{to_js_string, truthy_opt, Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::Executor;
-use crate::server::postgres::database::{error_result, success_result, DateRange, Filters, QueryData, SearchFilters, UpsertResult};
+use crate::server::postgres::database::shared_with;
+use crate::server::postgres::database::{
+    error_result, success_result, DateRange, Filter, Filters, QueryData, SearchFilters,
+    UpsertResult,
+};
 use crate::server::postgres::models::snapshot::{self, SnapshotType};
 use crate::server::postgres::models::{MaskedUser, Row, STREAM_BATCH_SIZE};
 
@@ -52,13 +55,19 @@ fn given(value: &Option<String>) -> bool {
 
 /// `start || end ? { column, start, end } : undefined`.
 fn date_range(column: &str, start: &Option<String>, end: &Option<String>) -> Option<DateRange> {
-    (given(start) || given(end)).then(|| DateRange { column: column.to_string(), start: start.clone(), end: end.clone() })
+    (given(start) || given(end)).then(|| DateRange {
+        column: column.to_string(),
+        start: start.clone(),
+        end: end.clone(),
+    })
 }
 
 /// The ids as an `IN` filter on `column`; no filter for an absent or empty list.
 fn in_filter(column: &str, ids: &Option<Vec<String>>) -> Vec<(String, Vec<Json>)> {
     match ids {
-        Some(ids) if !ids.is_empty() => vec![(column.to_string(), ids.iter().map(|id| json!(id)).collect())],
+        Some(ids) if !ids.is_empty() => {
+            vec![(column.to_string(), ids.iter().map(|id| json!(id)).collect())]
+        }
         _ => Vec::new(),
     }
 }
@@ -86,7 +95,10 @@ fn snapshot_reads(user: Option<&MaskedUser>, options: &SearchSnapshotsOptions) -
     let date_range = date_range("updated", &options.start_date, &options.end_date);
     let exclude_deleted = Some(!options.include_deleted);
     let user_id = user.map(shared_with);
-    let has_account_ids = options.account_ids.as_ref().is_some_and(|ids| !ids.is_empty());
+    let has_account_ids = options
+        .account_ids
+        .as_ref()
+        .is_some_and(|ids| !ids.is_empty());
 
     let mut filters = Filters::new();
     if let Some(snapshot_type) = options.snapshot_type {
@@ -119,8 +131,9 @@ fn snapshot_reads(user: Option<&MaskedUser>, options: &SearchSnapshotsOptions) -
     // per account, month-sliced), which silently breaks Holdings Composition,
     // Investment Performance's snapshot anchor, and the holding-snapshot
     // balance fallback.
-    let wants_holding_by_account = matches!(options.snapshot_type, None | Some(SnapshotType::Holding))
-        && (given(&options.account_id) || has_account_ids);
+    let wants_holding_by_account =
+        matches!(options.snapshot_type, None | Some(SnapshotType::Holding))
+            && (given(&options.account_id) || has_account_ids);
     let holdings_by_account = wants_holding_by_account.then(|| {
         let mut filters = filters! { "snapshot_type" => SnapshotType::Holding.as_str() };
         if let Some(account_id) = &options.account_id {
@@ -155,10 +168,21 @@ fn snapshot_reads(user: Option<&MaskedUser>, options: &SearchSnapshotsOptions) -
         if let Some(security_id) = &options.security_id {
             filters.extend(filters! { "security_id" => security_id.as_str() });
         }
-        (filters, SearchFilters { date_range: date_range.clone(), exclude_deleted, ..Default::default() })
+        (
+            filters,
+            SearchFilters {
+                date_range: date_range.clone(),
+                exclude_deleted,
+                ..Default::default()
+            },
+        )
     });
 
-    SnapshotReads { owned, holdings_by_account, securities }
+    SnapshotReads {
+        owned,
+        holdings_by_account,
+        securities,
+    }
 }
 
 fn read_in_batches((filters, options): Read) -> RowBatches {
@@ -167,14 +191,18 @@ fn read_in_batches((filters, options): Read) -> RowBatches {
 
 /// Every batch of snapshot rows as their JSON.
 fn to_json_batches(batches: RowBatches) -> SnapshotBatches {
-    Box::pin(batches.map(|batch| batch.map(|models| models.iter().map(snapshot::to_json).collect())))
+    Box::pin(
+        batches.map(|batch| batch.map(|models| models.iter().map(snapshot::to_json).collect())),
+    )
 }
 
 /// The securities of `models` that `known` lacks, each once, in the order met.
 fn missing_security_ids(models: &[Row], known: &HashMap<String, Obj>) -> Vec<String> {
     let mut missing: Vec<String> = Vec::new();
     for model in models {
-        let Some(id) = model.get("security_id").and_then(|id| id.as_str()) else { continue };
+        let Some(id) = model.get("security_id").and_then(|id| id.as_str()) else {
+            continue;
+        };
         if !id.is_empty() && !known.contains_key(id) && !missing.iter().any(|seen| seen == id) {
             missing.push(id.to_string());
         }
@@ -186,8 +214,16 @@ fn missing_security_ids(models: &[Row], known: &HashMap<String, Obj>) -> Vec<Str
 /// has it. The snapshot keeps its own historical `close_price` (per
 /// `snapshot_date`): the securities table only holds the latest price.
 fn with_security(mut snap: Json, known: &HashMap<String, Obj>) -> Json {
-    let Some(security) = snap.get_mut("security") else { return snap };
-    let Some(record) = security.get("security_id").and_then(|id| id.as_str()).and_then(|id| known.get(id)) else { return snap };
+    let Some(security) = snap.get_mut("security") else {
+        return snap;
+    };
+    let Some(record) = security
+        .get("security_id")
+        .and_then(|id| id.as_str())
+        .and_then(|id| known.get(id))
+    else {
+        return snap;
+    };
     let mut enriched = record.clone();
     match security.get("close_price") {
         Some(close_price) => enriched.insert("close_price".to_string(), close_price.clone()),
@@ -207,39 +243,59 @@ fn with_securities(batches: RowBatches) -> SnapshotBatches {
         batches: RowBatches,
         securities: HashMap<String, Obj>,
     }
-    Box::pin(stream::unfold(State { batches, securities: HashMap::new() }, |mut state| async move {
-        let models = match state.batches.next().await? {
-            Ok(models) => models,
-            Err(error) => return Some((Err(error), state)),
-        };
-        let missing_ids = missing_security_ids(&models, &state.securities);
-        if !missing_ids.is_empty() {
-            match search_securities_by_id(&missing_ids).await {
-                Ok(found) => {
-                    for security in found {
-                        let Json::Object(security) = security else { continue };
-                        let Some(id) = security.get("security_id").and_then(|id| id.as_str()).map(str::to_string) else { continue };
-                        state.securities.insert(id, security);
-                    }
-                }
+    Box::pin(stream::unfold(
+        State {
+            batches,
+            securities: HashMap::new(),
+        },
+        |mut state| async move {
+            let models = match state.batches.next().await? {
+                Ok(models) => models,
                 Err(error) => return Some((Err(error), state)),
+            };
+            let missing_ids = missing_security_ids(&models, &state.securities);
+            if !missing_ids.is_empty() {
+                match search_securities_by_id(&missing_ids).await {
+                    Ok(found) => {
+                        for security in found {
+                            let Json::Object(security) = security else {
+                                continue;
+                            };
+                            let Some(id) = security
+                                .get("security_id")
+                                .and_then(|id| id.as_str())
+                                .map(str::to_string)
+                            else {
+                                continue;
+                            };
+                            state.securities.insert(id, security);
+                        }
+                    }
+                    Err(error) => return Some((Err(error), state)),
+                }
             }
-        }
-        let batch = models.iter().map(|model| with_security(snapshot::to_json(model), &state.securities)).collect();
-        Some((Ok(batch), state))
-    }))
+            let batch = models
+                .iter()
+                .map(|model| with_security(snapshot::to_json(model), &state.securities))
+                .collect();
+            Some((Ok(batch), state))
+        },
+    ))
 }
 
 /// Ends `batches` at its first error, the way a generator that throws yields nothing more.
 fn until_error(batches: SnapshotBatches) -> SnapshotBatches {
-    Box::pin(stream::unfold((batches, false), |(mut batches, failed)| async move {
-        if failed {
-            return None;
-        }
-        let batch = batches.next().await?;
-        let failed = batch.is_err();
-        Some((batch, (batches, failed)))
-    }))
+    Box::pin(stream::unfold(
+        (batches, false),
+        |(mut batches, failed)| async move {
+            if failed {
+                return None;
+            }
+            let batch = batches.next().await?;
+            let failed = batch.is_err();
+            Some((batch, (batches, failed)))
+        },
+    ))
 }
 
 /// The snapshots `options` ask for, one batch of `JSONSnapshotData` at a
@@ -255,7 +311,10 @@ fn until_error(batches: SnapshotBatches) -> SnapshotBatches {
 /// single `user_id`, so it can't express the `user_id = $1 OR user_id IS NULL`
 /// union that surfacing shared security rows alongside the user's own
 /// requires. The scoped reads are yielded one after the other.
-pub fn search_snapshots(user: Option<&MaskedUser>, options: SearchSnapshotsOptions) -> SnapshotBatches {
+pub fn search_snapshots(
+    user: Option<&MaskedUser>,
+    options: SearchSnapshotsOptions,
+) -> SnapshotBatches {
     let reads = snapshot_reads(user, &options);
     let mut batches = to_json_batches(read_in_batches(reads.owned));
     if let Some(read) = reads.holdings_by_account {
@@ -289,7 +348,9 @@ fn copy(object: &mut Obj, row: &Row, column: &str) {
     }
 }
 
-pub async fn get_security_snapshots(options: SecuritySnapshotsOptions) -> anyhow::Result<Vec<SecuritySnapshot>> {
+pub async fn get_security_snapshots(
+    options: SecuritySnapshotsOptions,
+) -> anyhow::Result<Vec<SecuritySnapshot>> {
     let mut filters = filters! { "snapshot_type" => SnapshotType::Security.as_str() };
     if let Some(security_id) = &options.security_id {
         filters.extend(filters! { "security_id" => security_id.as_str() });
@@ -320,7 +381,10 @@ pub async fn get_security_snapshots(options: SecuritySnapshotsOptions) -> anyhow
 }
 
 /// The security's latest close on or before `date`, from its price snapshots.
-pub async fn get_latest_security_close_price(security_id: &str, date: &str) -> anyhow::Result<Option<f64>> {
+pub async fn get_latest_security_close_price(
+    security_id: &str,
+    date: &str,
+) -> anyhow::Result<Option<f64>> {
     let latest = snapshot::TABLE
         .query(
             filters! { "snapshot_type" => SnapshotType::Security.as_str(), "security_id" => security_id },
@@ -333,7 +397,10 @@ pub async fn get_latest_security_close_price(security_id: &str, date: &str) -> a
             None,
         )
         .await?;
-    Ok(latest.first().and_then(|row| row.get("close_price")).and_then(Json::as_f64))
+    Ok(latest
+        .first()
+        .and_then(|row| row.get("close_price"))
+        .and_then(Json::as_f64))
 }
 
 /// Row to `HoldingSnapshot`, the field conversions every holding-snapshot
@@ -361,12 +428,23 @@ pub struct HoldingSnapshotsOptions {
     pub end_date: Option<String>,
 }
 
-pub async fn get_holding_snapshots(user: &MaskedUser, options: HoldingSnapshotsOptions) -> anyhow::Result<Vec<HoldingSnapshot>> {
+pub async fn get_holding_snapshots(
+    user: &MaskedUser,
+    options: HoldingSnapshotsOptions,
+) -> anyhow::Result<Vec<HoldingSnapshot>> {
     let mut filters = filters! { "snapshot_type" => SnapshotType::Holding.as_str() };
-    if let Some(account_id) = options.account_id.as_deref().filter(|account_id| !account_id.is_empty()) {
+    if let Some(account_id) = options
+        .account_id
+        .as_deref()
+        .filter(|account_id| !account_id.is_empty())
+    {
         filters.extend(filters! { "holding_account_id" => account_id });
     }
-    if let Some(security_id) = options.security_id.as_deref().filter(|security_id| !security_id.is_empty()) {
+    if let Some(security_id) = options
+        .security_id
+        .as_deref()
+        .filter(|security_id| !security_id.is_empty())
+    {
         filters.extend(filters! { "holding_security_id" => security_id });
     }
 
@@ -390,11 +468,14 @@ pub async fn get_holding_snapshots(user: &MaskedUser, options: HoldingSnapshotsO
 /// by the database (which, as for `query`, leaves out soft-deleted rows), so
 /// a lookup that finds nothing answers `None`: the caller's "not found or
 /// access denied". The id is bound as the value it is: a route passes on
-/// whatever its body named.
-pub async fn get_holding_snapshot_by_id(user: &MaskedUser, snapshot_id: impl Into<Json>) -> anyhow::Result<Option<HoldingSnapshot>> {
+/// whatever its body named, and an id that isn't text fails the read.
+pub async fn get_holding_snapshot_by_id(
+    user: &MaskedUser,
+    snapshot_id: impl Into<Json>,
+) -> anyhow::Result<Option<HoldingSnapshot>> {
     let row = snapshot::TABLE
         .query_one(filters! {
-            "snapshot_id" => snapshot_id.into(),
+            "snapshot_id" => Filter::AsGiven(snapshot_id.into()),
             "snapshot_type" => SnapshotType::Holding.as_str(),
             "user_id" => shared_with(user),
         })
@@ -452,13 +533,22 @@ fn holding_snapshot_row(user: &MaskedUser, snapshot: &HoldingSnapshot) -> QueryD
 
 /// Writes each holding snapshot as the user's, reporting one result per
 /// snapshot: a failed write is logged and answers 500 for that snapshot alone.
-pub async fn upsert_holding_snapshots(user: &MaskedUser, snapshots: &[HoldingSnapshot]) -> Vec<UpsertResult> {
+pub async fn upsert_holding_snapshots(
+    user: &MaskedUser,
+    snapshots: &[HoldingSnapshot],
+) -> Vec<UpsertResult> {
     let mut results = Vec::new();
 
     for snapshot in snapshots {
-        let snapshot_id = snapshot.get("snapshot_id").map(to_js_string).unwrap_or_default();
+        let snapshot_id = snapshot
+            .get("snapshot_id")
+            .map(to_js_string)
+            .unwrap_or_default();
         let row = holding_snapshot_row(user, snapshot);
-        match snapshot::TABLE.upsert(&row, Some(HOLDING_SNAPSHOT_UPDATE_COLUMNS), None, None).await {
+        match snapshot::TABLE
+            .upsert(&row, Some(HOLDING_SNAPSHOT_UPDATE_COLUMNS), None, None)
+            .await
+        {
             Ok(_) => results.push(success_result(&snapshot_id, Some(1))),
             Err(error) => {
                 logger::error(
@@ -514,8 +604,13 @@ pub async fn soft_delete_holding_snapshots(
     if snapshot_ids.is_empty() {
         return Ok(());
     }
-    let ids: Vec<Json> = snapshot_ids.iter().map(|snapshot_id| json!(snapshot_id)).collect();
-    snapshot::TABLE.bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client).await?;
+    let ids: Vec<Json> = snapshot_ids
+        .iter()
+        .map(|snapshot_id| json!(snapshot_id))
+        .collect();
+    snapshot::TABLE
+        .bulk_soft_delete(&ids, &[("user_id", shared_with(user))], client)
+        .await?;
     Ok(())
 }
 
@@ -541,7 +636,9 @@ fn prop<'a>(object: Option<&'a Json>, key: &str) -> Option<&'a Json> {
 /// property of `null` is in JavaScript.
 fn part<'a>(d: &'a Obj, key: &str, first_read: &str) -> anyhow::Result<Option<&'a Json>> {
     match d.get(key) {
-        Some(Json::Null) => anyhow::bail!("null is not an object (evaluating '{key}.{first_read}')"),
+        Some(Json::Null) => {
+            anyhow::bail!("null is not an object (evaluating '{key}.{first_read}')")
+        }
         part => Ok(part),
     }
 }
@@ -572,7 +669,10 @@ fn snapshot_write(d: &Obj) -> anyhow::Result<Option<SnapshotWrite>> {
             .opt("balances_available", prop(balances, "available"))
             .opt("balances_current", prop(balances, "current"))
             .opt("balances_limit", prop(balances, "limit"))
-            .opt("balances_iso_currency_code", prop(balances, "iso_currency_code"));
+            .opt(
+                "balances_iso_currency_code",
+                prop(balances, "iso_currency_code"),
+            );
         Ok(Some((row.0, Some(ACCOUNT_SNAPSHOT_UPDATE_COLUMNS))))
     } else if snapshot::is_security_snapshot(d) {
         let security = part(d, "security", "security_id")?;
@@ -617,14 +717,20 @@ pub async fn upsert_snapshots(snapshots: &[Obj]) -> Vec<UpsertResult> {
 
         let written = async {
             if let Some((row, update_columns)) = snapshot_write(snapshot_data)? {
-                snapshot::TABLE.upsert(&row, update_columns, None, None).await?;
+                snapshot::TABLE
+                    .upsert(&row, update_columns, None, None)
+                    .await?;
             }
             anyhow::Ok(())
         };
         match written.await {
             Ok(()) => results.push(success_result(&snapshot_id, Some(1))),
             Err(error) => {
-                logger::error("Failed to upsert snapshot", Some(&crate::ctx! { "snapshotId": id }), Some(&error));
+                logger::error(
+                    "Failed to upsert snapshot",
+                    Some(&crate::ctx! { "snapshotId": id }),
+                    Some(&error),
+                );
                 results.push(error_result(&snapshot_id));
             }
         }
@@ -633,25 +739,37 @@ pub async fn upsert_snapshots(snapshots: &[Obj]) -> Vec<UpsertResult> {
 }
 
 pub async fn delete_snapshot_by_id(user: &MaskedUser, snapshot_id: &str) -> anyhow::Result<bool> {
-    snapshot::TABLE.soft_delete(&json!(snapshot_id), Some(shared_with(user))).await
+    snapshot::TABLE
+        .soft_delete(&json!(snapshot_id), Some(shared_with(user)))
+        .await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::items::testing::{obj, test_user, update_columns_of, FakeExecutor};
-    use super::*;
-    use crate::server::postgres::database::build_select_with_filters;
+    use std::sync::Mutex;
 
-    /// The first statement `Table::query_in_batches` issues for a read.
-    fn batch_sql((filters, options): Read) -> (String, Vec<Json>) {
-        let search = SearchFilters {
-            filters,
-            order_by: Some("snapshot_id".to_string()),
-            limit: Some(STREAM_BATCH_SIZE as i64),
-            ..options
-        };
-        let query = build_select_with_filters("snapshots", "*", &search);
-        (query.sql, query.values)
+    use async_trait::async_trait;
+
+    use super::*;
+    use crate::server::postgres::client::{
+        test_database, with_transaction, QueryResult, Statement,
+    };
+    use crate::server::postgres::models::security;
+
+    /// The user the tests that touch no database run as.
+    fn test_user() -> MaskedUser {
+        MaskedUser {
+            user_id: "usr-1".to_string(),
+            username: "hoie".to_string(),
+        }
+    }
+
+    /// The object a `json!` literal wrote.
+    fn obj(value: Json) -> Obj {
+        match value {
+            Json::Object(map) => map,
+            other => panic!("not an object: {other}"),
+        }
     }
 
     fn reads(options: SearchSnapshotsOptions) -> SnapshotReads {
@@ -662,40 +780,118 @@ mod tests {
         Some(value.to_string())
     }
 
+    /// A read's conditions, in the order `Table::select` applies them: the
+    /// owner, the equality filters, the `in` lists, the date range and the
+    /// live rows.
+    fn conditions((filters, options): &Read) -> Vec<String> {
+        let condition = |column: &str, filter: &Filter| match filter {
+            Filter::Value(value) | Filter::AsGiven(value) => {
+                format!("{column} = {}", to_js_string(value))
+            }
+            Filter::IsNotNull => format!("{column} is not null"),
+            Filter::SharedWith(viewer) => format!("{column} shared with {viewer}"),
+        };
+        let mut conditions: Vec<String> = options
+            .user_id
+            .iter()
+            .map(|owner| condition("user_id", owner))
+            .collect();
+        conditions.extend(
+            filters
+                .iter()
+                .map(|(column, filter)| condition(column, filter)),
+        );
+        for (column, values) in options
+            .in_filters
+            .iter()
+            .filter(|(_, values)| !values.is_empty())
+        {
+            conditions.push(format!(
+                "{column} in {}",
+                values
+                    .iter()
+                    .map(to_js_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        if let Some(range) = &options.date_range {
+            conditions.extend(
+                range
+                    .start
+                    .iter()
+                    .filter(|start| !start.is_empty())
+                    .map(|start| format!("{} >= {start}", range.column)),
+            );
+            conditions.extend(
+                range
+                    .end
+                    .iter()
+                    .filter(|end| !end.is_empty())
+                    .map(|end| format!("{} <= {end}", range.column)),
+            );
+        }
+        if options.exclude_deleted.unwrap_or(true) {
+            conditions.push("live".to_string());
+        }
+        conditions
+    }
+
+    fn has(conditions: &[String], condition: &str) -> bool {
+        conditions.iter().any(|c| c == condition)
+    }
+
     #[test]
     fn the_unfiltered_fetch_reads_the_users_rows_and_then_the_shared_security_rows() {
-        let reads = reads(SearchSnapshotsOptions { start_date: text("2026-01-01"), ..Default::default() });
+        let reads = reads(SearchSnapshotsOptions {
+            start_date: text("2026-01-01"),
+            ..Default::default()
+        });
         assert!(reads.holdings_by_account.is_none());
-
-        let (sql, values) = batch_sql(reads.owned);
         assert_eq!(
-            sql,
-            "SELECT * FROM snapshots WHERE user_id = ANY(sharing_user_ids($1)) AND updated >= $2 AND (is_deleted IS NULL OR is_deleted = FALSE) ORDER BY snapshot_id LIMIT $3"
+            conditions(&reads.owned),
+            ["user_id shared with usr-1", "updated >= 2026-01-01", "live"]
         );
-        assert_eq!(values, vec![json!("usr-1"), json!("2026-01-01"), json!(STREAM_BATCH_SIZE)]);
-
-        let (sql, values) = batch_sql(reads.securities.unwrap());
-        assert!(!sql.contains("user_id = "));
-        assert!(sql.contains("snapshot_type = $1"));
-        assert_eq!(values, vec![json!("security"), json!("2026-01-01"), json!(STREAM_BATCH_SIZE)]);
+        // The security rows belong to no user.
+        assert_eq!(
+            conditions(&reads.securities.unwrap()),
+            ["snapshot_type = security", "updated >= 2026-01-01", "live"]
+        );
     }
 
     #[test]
     fn narrowing_to_an_account_skips_the_security_read_and_adds_the_holding_account_read() {
-        let reads = reads(SearchSnapshotsOptions { account_id: text("acc-7"), ..Default::default() });
+        let reads = reads(SearchSnapshotsOptions {
+            account_id: text("acc-7"),
+            ..Default::default()
+        });
         assert!(reads.securities.is_none());
-        assert!(batch_sql(reads.owned).1.contains(&json!("acc-7")));
-        assert!(batch_sql(reads.holdings_by_account.unwrap()).0.contains("holding_account_id = "));
+        assert_eq!(
+            conditions(&reads.owned),
+            ["user_id shared with usr-1", "account_id = acc-7", "live"]
+        );
+        assert!(has(
+            &conditions(&reads.holdings_by_account.unwrap()),
+            "holding_account_id = acc-7"
+        ));
     }
 
     #[test]
     fn asking_for_holding_snapshots_alone_makes_one_read() {
-        let reads = reads(SearchSnapshotsOptions { snapshot_type: Some(SnapshotType::Holding), ..Default::default() });
+        let reads = reads(SearchSnapshotsOptions {
+            snapshot_type: Some(SnapshotType::Holding),
+            ..Default::default()
+        });
         assert!(reads.holdings_by_account.is_none());
         assert!(reads.securities.is_none());
-        let (sql, values) = batch_sql(reads.owned);
-        assert!(sql.contains("snapshot_type = "));
-        assert!(values.contains(&json!("holding")));
+        assert_eq!(
+            conditions(&reads.owned),
+            [
+                "user_id shared with usr-1",
+                "snapshot_type = holding",
+                "live"
+            ]
+        );
     }
 
     #[test]
@@ -705,78 +901,127 @@ mod tests {
             ..Default::default()
         });
         assert!(reads.securities.is_none());
-        let (sql, values) = batch_sql(reads.holdings_by_account.unwrap());
-        assert!(sql.contains("holding_account_id IN ($3, $4)"));
-        assert!(values.contains(&json!("acc-1")) && values.contains(&json!("acc-2")));
-        assert!(batch_sql(reads.owned).0.contains("account_id IN ($2, $3)"));
+        assert_eq!(
+            conditions(&reads.holdings_by_account.unwrap()),
+            [
+                "user_id shared with usr-1",
+                "snapshot_type = holding",
+                "holding_account_id in acc-1, acc-2",
+                "live"
+            ]
+        );
+        assert_eq!(
+            conditions(&reads.owned),
+            [
+                "user_id shared with usr-1",
+                "account_id in acc-1, acc-2",
+                "live"
+            ]
+        );
     }
 
     #[test]
     fn an_empty_list_of_accounts_narrows_nothing() {
-        let reads = reads(SearchSnapshotsOptions { account_ids: Some(Vec::new()), ..Default::default() });
+        let reads = reads(SearchSnapshotsOptions {
+            account_ids: Some(Vec::new()),
+            ..Default::default()
+        });
         assert!(reads.holdings_by_account.is_none());
         assert!(reads.securities.is_some());
-        assert!(!batch_sql(reads.owned).0.contains(" IN "));
+        assert_eq!(
+            conditions(&reads.owned),
+            ["user_id shared with usr-1", "live"]
+        );
     }
 
     #[test]
     fn asking_for_security_snapshots_reads_them_too() {
-        let reads = reads(SearchSnapshotsOptions { snapshot_type: Some(SnapshotType::Security), ..Default::default() });
+        let reads = reads(SearchSnapshotsOptions {
+            snapshot_type: Some(SnapshotType::Security),
+            ..Default::default()
+        });
         assert!(reads.holdings_by_account.is_none());
         assert!(reads.securities.is_some());
     }
 
     #[test]
     fn the_date_range_reaches_every_read() {
-        let options = SearchSnapshotsOptions { start_date: text("2026-01-01"), end_date: text("2026-06-30"), ..Default::default() };
+        let options = SearchSnapshotsOptions {
+            start_date: text("2026-01-01"),
+            end_date: text("2026-06-30"),
+            ..Default::default()
+        };
         let all = reads(options.clone());
-        let narrowed = reads(SearchSnapshotsOptions { account_id: text("acc-x"), ..options });
-        for read in [all.owned, all.securities.unwrap(), narrowed.holdings_by_account.unwrap()] {
-            let (sql, values) = batch_sql(read);
-            assert!(sql.contains("updated >= ") && sql.contains("updated <= "));
-            assert!(values.contains(&json!("2026-01-01")) && values.contains(&json!("2026-06-30")));
+        let narrowed = reads(SearchSnapshotsOptions {
+            account_id: text("acc-x"),
+            ..options
+        });
+        for read in [
+            all.owned,
+            all.securities.unwrap(),
+            narrowed.holdings_by_account.unwrap(),
+        ] {
+            let conditions = conditions(&read);
+            assert!(
+                has(&conditions, "updated >= 2026-01-01")
+                    && has(&conditions, "updated <= 2026-06-30"),
+                "{conditions:?}"
+            );
         }
     }
 
     #[test]
     fn the_security_id_filter_reaches_the_shared_security_read() {
-        let reads = reads(SearchSnapshotsOptions { security_id: text("sec-aapl"), ..Default::default() });
-        let (sql, values) = batch_sql(reads.securities.unwrap());
-        assert!(sql.contains("security_id = "));
-        assert!(values.contains(&json!("sec-aapl")));
+        let reads = reads(SearchSnapshotsOptions {
+            security_id: text("sec-aapl"),
+            ..Default::default()
+        });
+        assert_eq!(
+            conditions(&reads.securities.unwrap()),
+            ["snapshot_type = security", "security_id = sec-aapl", "live"]
+        );
     }
 
     #[test]
     fn tombstones_are_read_only_when_asked_for() {
         let live = reads(SearchSnapshotsOptions::default());
-        assert!(batch_sql(live.owned).0.contains("(is_deleted IS NULL OR is_deleted = FALSE)"));
-        assert!(batch_sql(live.securities.unwrap()).0.contains("(is_deleted IS NULL OR is_deleted = FALSE)"));
+        assert!(has(&conditions(&live.owned), "live"));
+        assert!(has(&conditions(&live.securities.unwrap()), "live"));
 
-        let all = reads(SearchSnapshotsOptions { include_deleted: true, ..Default::default() });
-        assert_eq!(batch_sql(all.owned).0, "SELECT * FROM snapshots WHERE user_id = ANY(sharing_user_ids($1)) ORDER BY snapshot_id LIMIT $2");
+        let all = reads(SearchSnapshotsOptions {
+            include_deleted: true,
+            ..Default::default()
+        });
+        assert_eq!(conditions(&all.owned), ["user_id shared with usr-1"]);
         assert_eq!(
-            batch_sql(all.securities.unwrap()).0,
-            "SELECT * FROM snapshots WHERE snapshot_type = $1 ORDER BY snapshot_id LIMIT $2"
+            conditions(&all.securities.unwrap()),
+            ["snapshot_type = security"]
         );
     }
 
     #[test]
     fn no_user_reads_every_owners_rows() {
         let reads = snapshot_reads(None, &SearchSnapshotsOptions::default());
-        assert!(!batch_sql(reads.owned).0.contains("user_id"));
+        assert_eq!(conditions(&reads.owned), ["live"]);
     }
 
     // The `holding_account_id` fallback.
 
     #[test]
     fn with_an_account_the_holding_read_is_keyed_on_holding_account_id_and_scoped_to_the_user() {
-        let reads = reads(SearchSnapshotsOptions { account_id: text("acc-brokerage"), ..Default::default() });
-        let (sql, values) = batch_sql(reads.holdings_by_account.unwrap());
+        let reads = reads(SearchSnapshotsOptions {
+            account_id: text("acc-brokerage"),
+            ..Default::default()
+        });
         assert_eq!(
-            sql,
-            "SELECT * FROM snapshots WHERE user_id = ANY(sharing_user_ids($1)) AND snapshot_type = $2 AND holding_account_id = $3 AND (is_deleted IS NULL OR is_deleted = FALSE) ORDER BY snapshot_id LIMIT $4"
+            conditions(&reads.holdings_by_account.unwrap()),
+            [
+                "user_id shared with usr-1",
+                "snapshot_type = holding",
+                "holding_account_id = acc-brokerage",
+                "live"
+            ]
         );
-        assert_eq!(values, vec![json!("usr-1"), json!("holding"), json!("acc-brokerage"), json!(STREAM_BATCH_SIZE)]);
     }
 
     #[test]
@@ -786,7 +1031,10 @@ mod tests {
             account_id: text("acc-x"),
             ..Default::default()
         });
-        assert!(batch_sql(reads.holdings_by_account.unwrap()).0.contains("holding_account_id = "));
+        assert!(has(
+            &conditions(&reads.holdings_by_account.unwrap()),
+            "holding_account_id = acc-x"
+        ));
     }
 
     #[test]
@@ -805,11 +1053,14 @@ mod tests {
         // Holding rows store the security in `holding_security_id`; the
         // `security_id` column is NULL for them. Filtering the holding read
         // by `security_id =` would always match no rows.
-        let reads = reads(SearchSnapshotsOptions { account_id: text("acc-x"), security_id: text("sec-voo"), ..Default::default() });
-        let (sql, values) = batch_sql(reads.holdings_by_account.unwrap());
-        let security_segment = sql.split(" AND ").find(|segment| segment.contains("security_id =")).unwrap();
-        assert!(security_segment.contains("holding_security_id"));
-        assert!(values.contains(&json!("sec-voo")));
+        let reads = reads(SearchSnapshotsOptions {
+            account_id: text("acc-x"),
+            security_id: text("sec-voo"),
+            ..Default::default()
+        });
+        let conditions = conditions(&reads.holdings_by_account.unwrap());
+        assert!(has(&conditions, "holding_security_id = sec-voo"));
+        assert!(!has(&conditions, "security_id = sec-voo"));
     }
 
     // The enrichment cases of `search_snapshots`.
@@ -840,8 +1091,18 @@ mod tests {
     }
 
     fn known(securities: Json) -> HashMap<String, Obj> {
-        let Json::Array(securities) = securities else { panic!("not a list") };
-        securities.into_iter().map(|security| (security["security_id"].as_str().unwrap().to_string(), obj(security))).collect()
+        let Json::Array(securities) = securities else {
+            panic!("not a list")
+        };
+        securities
+            .into_iter()
+            .map(|security| {
+                (
+                    security["security_id"].as_str().unwrap().to_string(),
+                    obj(security),
+                )
+            })
+            .collect()
     }
 
     #[test]
@@ -854,7 +1115,10 @@ mod tests {
             "close_price": 200,
             "close_price_as_of": "2026-05-13",
         }]));
-        let snap = with_security(snapshot::to_json(&security_row("snap-sec-1", json!("sec-aapl"))), &securities);
+        let snap = with_security(
+            snapshot::to_json(&security_row("snap-sec-1", json!("sec-aapl"))),
+            &securities,
+        );
         assert_eq!(
             crate::js::json_stringify(&snap),
             concat!(
@@ -867,8 +1131,14 @@ mod tests {
 
     #[test]
     fn a_security_snapshot_with_no_matching_security_is_left_as_it_is() {
-        let snap = with_security(snapshot::to_json(&security_row("snap-sec-1", json!("sec-orphan"))), &HashMap::new());
-        assert_eq!(snap["security"], json!({ "security_id": "sec-orphan", "close_price": 195.5 }));
+        let snap = with_security(
+            snapshot::to_json(&security_row("snap-sec-1", json!("sec-orphan"))),
+            &HashMap::new(),
+        );
+        assert_eq!(
+            snap["security"],
+            json!({ "security_id": "sec-orphan", "close_price": 195.5 })
+        );
     }
 
     #[test]
@@ -879,7 +1149,10 @@ mod tests {
             security_row("snap-3", json!("sec-msft")),
             security_row("snap-4", Json::Null),
         ];
-        assert_eq!(missing_security_ids(&batch, &HashMap::new()), ["sec-aapl", "sec-msft"]);
+        assert_eq!(
+            missing_security_ids(&batch, &HashMap::new()),
+            ["sec-aapl", "sec-msft"]
+        );
 
         // A later batch asks only for what the earlier ones did not find.
         let found = known(json!([{ "security_id": "sec-aapl" }]));
@@ -900,133 +1173,15 @@ mod tests {
         assert_eq!(yielded[1].as_ref().unwrap_err().to_string(), "read failed");
     }
 
-    // The upserts' conflicts: the statement `Table::upsert` builds from the
-    // row and the allowlist each function hands it.
-
-    async fn upsert_sql(row: &QueryData, update_columns: Option<&[&str]>) -> String {
-        let client = FakeExecutor::default();
-        snapshot::TABLE.upsert(row, update_columns, Some(&client), None).await.unwrap();
-        client.statements().remove(0)
-    }
-
-    fn attacker() -> MaskedUser {
-        MaskedUser { user_id: "attacker".to_string(), username: "attacker".to_string() }
-    }
-
-    async fn holding_snapshot_sql() -> String {
-        let snapshot = obj(json!({
-            "snapshot_id": "holding-acct-A-sec-1-20260701",
-            "snapshot_date": "2026-07-01",
-            "holding_account_id": "acct-A",
-            "holding_security_id": "sec-1",
-            "quantity": 999,
-            "cost_basis": 1,
-            "institution_price": 1,
-            "institution_value": 999,
-        }));
-        upsert_sql(&holding_snapshot_row(&attacker(), &snapshot), Some(HOLDING_SNAPSHOT_UPDATE_COLUMNS)).await
-    }
-
-    const POSITION_COLUMNS: [&str; 7] =
-        ["snapshot_date", "is_deleted", "holding_security_id", "institution_price", "institution_value", "cost_basis", "quantity"];
-
-    #[tokio::test]
-    async fn a_holding_snapshot_conflict_rewrites_the_position_and_never_the_owner_the_account_or_the_type() {
-        let sql = holding_snapshot_sql().await;
-        let columns = update_columns_of(&sql);
-        for column in ["user_id", "holding_account_id", "snapshot_type"] {
-            assert!(!columns.contains(&column.to_string()), "{column}");
-        }
-        // The position is rewritten and the tombstone cleared.
-        for column in POSITION_COLUMNS {
-            assert!(columns.contains(&column.to_string()), "{column}");
-        }
-        // The owner is inserted on a first write.
-        assert!(sql.split("DO UPDATE SET").next().unwrap().contains("user_id"));
-    }
-
     #[test]
     fn a_holding_snapshot_writes_null_where_given_and_nothing_where_absent() {
-        let snapshot = obj(json!({ "snapshot_id": "s-1", "snapshot_date": "2026-07-01", "cost_basis": null, "quantity": 0 }));
+        let snapshot = obj(
+            json!({ "snapshot_id": "s-1", "snapshot_date": "2026-07-01", "cost_basis": null, "quantity": 0 }),
+        );
         let row = holding_snapshot_row(&test_user(), &snapshot);
         assert_eq!(
             crate::js::json_stringify(&Json::Object(row)),
             r#"{"snapshot_id":"s-1","user_id":"usr-1","snapshot_date":"2026-07-01","snapshot_type":"holding","is_deleted":false,"cost_basis":null,"quantity":0}"#
-        );
-    }
-
-    async fn snapshot_data_sql(data: Json) -> String {
-        let (row, update_columns) = snapshot_write(&obj(data)).unwrap().unwrap();
-        upsert_sql(&row, update_columns).await
-    }
-
-    fn account_snapshot(balances: Json) -> Json {
-        json!({
-            "user": { "user_id": "attacker" },
-            "snapshot": { "snapshot_id": "acct-A-20260701", "date": "2026-07-01" },
-            "account": { "account_id": "acct-A", "balances": balances },
-        })
-    }
-
-    #[tokio::test]
-    async fn an_account_snapshot_conflict_rewrites_the_balances_given_and_never_the_owner_or_the_account() {
-        let sql = snapshot_data_sql(account_snapshot(json!({ "current": 1, "available": 1, "iso_currency_code": "USD" }))).await;
-        let columns = update_columns_of(&sql);
-        for column in ["user_id", "account_id", "snapshot_type"] {
-            assert!(!columns.contains(&column.to_string()), "{column}");
-        }
-        for column in ["balances_available", "balances_current", "balances_iso_currency_code", "is_deleted", "snapshot_date"] {
-            assert!(columns.contains(&column.to_string()), "{column}");
-        }
-        // The fixture supplies no `limit`, so `balances_limit` never reaches the
-        // INSERT column list. A SET entry for it would resolve `EXCLUDED` to the
-        // column default and wipe the stored value.
-        assert!(!columns.contains(&"balances_limit".to_string()));
-        assert!(sql.split("DO UPDATE SET").next().unwrap().contains("user_id"));
-    }
-
-    #[tokio::test]
-    async fn an_account_snapshot_conflict_rewrites_a_balance_the_caller_did_supply() {
-        let sql =
-            snapshot_data_sql(account_snapshot(json!({ "current": 1, "available": 1, "limit": 5, "iso_currency_code": "USD" }))).await;
-        assert!(update_columns_of(&sql).contains(&"balances_limit".to_string()));
-    }
-
-    #[tokio::test]
-    async fn a_holding_snapshot_data_conflict_rewrites_the_position_and_never_the_owner_the_account_or_the_type() {
-        let sql = snapshot_data_sql(json!({
-            "user": { "user_id": "attacker" },
-            "snapshot": { "snapshot_id": "holding-acct-A-sec-1-20260701", "date": "2026-07-01" },
-            "holding": {
-                "account_id": "acct-A",
-                "security_id": "sec-1",
-                "quantity": 999,
-                "cost_basis": 1,
-                "institution_price": 1,
-                "institution_value": 999,
-            },
-        }))
-        .await;
-        let columns = update_columns_of(&sql);
-        for column in ["user_id", "holding_account_id", "snapshot_type"] {
-            assert!(!columns.contains(&column.to_string()), "{column}");
-        }
-        for column in POSITION_COLUMNS {
-            assert!(columns.contains(&column.to_string()), "{column}");
-        }
-        assert!(sql.split("DO UPDATE SET").next().unwrap().contains("user_id"));
-    }
-
-    #[tokio::test]
-    async fn a_security_snapshot_belongs_to_no_user_and_rewrites_every_column_it_carries() {
-        let sql = snapshot_data_sql(json!({
-            "snapshot": { "snapshot_id": "security-sec-1-20260701", "date": "2026-07-01" },
-            "security": { "security_id": "sec-1", "close_price": 195.5 },
-        }))
-        .await;
-        assert_eq!(
-            sql,
-            "INSERT INTO snapshots (updated, snapshot_id, snapshot_date, snapshot_type, security_id, close_price) VALUES (CURRENT_TIMESTAMP, $1, $2, $3, $4, $5) ON CONFLICT (snapshot_id) DO UPDATE SET snapshot_date = EXCLUDED.snapshot_date, snapshot_type = EXCLUDED.snapshot_type, security_id = EXCLUDED.security_id, close_price = EXCLUDED.close_price, updated = CURRENT_TIMESTAMP RETURNING *"
         );
     }
 
@@ -1042,48 +1197,11 @@ mod tests {
         );
 
         // An account that is not an object has no properties: the row has no account.
-        let odd_account = obj(json!({ "snapshot": { "snapshot_id": "s-1" }, "account": "acct-A", "user": null }));
+        let odd_account =
+            obj(json!({ "snapshot": { "snapshot_id": "s-1" }, "account": "acct-A", "user": null }));
         let (row, _) = snapshot_write(&odd_account).unwrap().unwrap();
         let columns: Vec<&str> = row.keys().map(|column| column.as_str()).collect();
         assert_eq!(columns, ["snapshot_id", "snapshot_type", "is_deleted"]);
-    }
-
-    #[tokio::test]
-    async fn empty_input_is_a_no_op() {
-        let user = test_user();
-        assert!(upsert_snapshots(&[]).await.is_empty());
-        assert!(upsert_holding_snapshots(&user, &[]).await.is_empty());
-        // Data with no snapshot id is skipped without a write or a result.
-        let skipped = [obj(json!({ "account": { "account_id": "a" } })), obj(json!({ "snapshot": { "snapshot_id": "" }, "account": {} }))];
-        assert!(upsert_snapshots(&skipped).await.is_empty());
-
-        let client = FakeExecutor::default();
-        let options = HoldingSnapshotsForSecuritiesOptions { client: Some(&client) };
-        assert!(get_holding_snapshots_for_securities(&user, "acc-1", &[], options).await.unwrap().is_empty());
-        soft_delete_holding_snapshots(&user, &[], Some(&client)).await.unwrap();
-        assert!(client.calls().is_empty());
-    }
-
-    #[tokio::test]
-    async fn the_holding_snapshots_of_some_securities_are_read_and_deleted_on_the_client_given() {
-        let user = test_user();
-        let client = FakeExecutor::default();
-        let security_ids = ["sec-1".to_string(), "sec-2".to_string()];
-        let options = HoldingSnapshotsForSecuritiesOptions { client: Some(&client) };
-        get_holding_snapshots_for_securities(&user, "acc-1", &security_ids, options).await.unwrap();
-        soft_delete_holding_snapshots(&user, &["snap-1".to_string()], Some(&client)).await.unwrap();
-
-        let calls = client.calls();
-        assert_eq!(
-            calls[0].0,
-            "SELECT * FROM snapshots WHERE user_id = ANY(sharing_user_ids($1)) AND snapshot_type = $2 AND holding_account_id = $3 AND holding_security_id IN ($4, $5) AND (is_deleted IS NULL OR is_deleted = FALSE) ORDER BY snapshot_date, snapshot_id"
-        );
-        assert_eq!(calls[0].1, vec![json!("usr-1"), json!("holding"), json!("acc-1"), json!("sec-1"), json!("sec-2")]);
-        assert_eq!(
-            calls[1].0,
-            "UPDATE snapshots SET is_deleted = TRUE, updated = CURRENT_TIMESTAMP WHERE snapshot_id IN ($1) AND user_id = ANY(sharing_user_ids($2)) RETURNING snapshot_id"
-        );
-        assert_eq!(calls[1].1, vec![json!("snap-1"), json!("usr-1")]);
     }
 
     #[test]
@@ -1098,5 +1216,556 @@ mod tests {
             crate::js::json_stringify(&Json::Object(to_holding_snapshot(&row))),
             r#"{"snapshot_id":"holding-1","snapshot_date":"2026-05-10","holding_account_id":"acc-1","holding_security_id":"sec-1","cost_basis":12.5,"quantity":0}"#
         );
+    }
+
+    /// An executor that answers every statement with nothing and counts them.
+    #[derive(Default)]
+    struct Counting(Mutex<usize>);
+
+    #[async_trait]
+    impl Executor for Counting {
+        async fn run(&self, _statement: Statement) -> anyhow::Result<QueryResult> {
+            *self.0.lock().unwrap() += 1;
+            Ok(QueryResult {
+                rows: Vec::new(),
+                row_count: Some(0),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn empty_input_is_a_no_op() {
+        let user = test_user();
+        assert!(upsert_snapshots(&[]).await.is_empty());
+        assert!(upsert_holding_snapshots(&user, &[]).await.is_empty());
+        // Data with no snapshot id is skipped without a write or a result.
+        let skipped = [
+            obj(json!({ "account": { "account_id": "a" } })),
+            obj(json!({ "snapshot": { "snapshot_id": "" }, "account": {} })),
+        ];
+        assert!(upsert_snapshots(&skipped).await.is_empty());
+
+        let client = Counting::default();
+        let options = HoldingSnapshotsForSecuritiesOptions {
+            client: Some(&client),
+        };
+        assert!(
+            get_holding_snapshots_for_securities(&user, "acc-1", &[], options)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        soft_delete_holding_snapshots(&user, &[], Some(&client))
+            .await
+            .unwrap();
+        assert_eq!(*client.0.lock().unwrap(), 0);
+    }
+
+    // Against the database (see `client::test_database`; skipped, passing,
+    // without `TEST_DATABASE_URL`). Every test writes ids of its own.
+
+    /// A user of the test's own. A snapshot names its owner by uuid, with no
+    /// reference to `users`, and a user in no sharing group reaches only
+    /// their own rows.
+    fn new_user() -> MaskedUser {
+        MaskedUser {
+            user_id: uuid::Uuid::new_v4().to_string(),
+            username: "hoie".to_string(),
+        }
+    }
+
+    /// A prefix for a test's ids.
+    fn tag() -> String {
+        uuid::Uuid::new_v4().simple().to_string()
+    }
+
+    async fn put(row: Json) {
+        snapshot::TABLE
+            .upsert(&obj(row), None, None, None)
+            .await
+            .unwrap();
+    }
+
+    /// A stored snapshot row, deleted or not.
+    async fn stored(snapshot_id: &str) -> Row {
+        let rows = snapshot::TABLE
+            .query(
+                filters! { "snapshot_id" => snapshot_id },
+                SearchFilters {
+                    exclude_deleted: Some(false),
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        rows.into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("no snapshot {snapshot_id}"))
+    }
+
+    /// Every snapshot of `batches`, in order.
+    async fn all_of(batches: SnapshotBatches) -> Vec<Json> {
+        let batches: Vec<Vec<Json>> = batches.map(|batch| batch.unwrap()).collect().await;
+        batches.into_iter().flatten().collect()
+    }
+
+    /// The ids among `snapshots` that start with `tag`, in order.
+    fn ids_tagged(snapshots: &[Json], tag: &str) -> Vec<String> {
+        snapshots
+            .iter()
+            .filter_map(|snap| snap["snapshot"]["snapshot_id"].as_str())
+            .filter(|id| id.starts_with(tag))
+            .map(str::to_string)
+            .collect()
+    }
+
+    #[test]
+    fn a_search_reads_the_users_rows_their_holdings_by_account_and_the_shared_prices() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (owner, other, t) = (new_user(), new_user(), tag());
+            let (account, security) = (format!("{t}-acc"), format!("{t}-sec"));
+            let id = |name: &str| format!("{t}-{name}");
+            let security_record = obj(
+                json!({ "security_id": security, "ticker_symbol": "TCKR", "name": "Ticker Inc." }),
+            );
+            security::TABLE
+                .insert(&security_record, None, false)
+                .await
+                .unwrap();
+            put(json!({
+                "snapshot_id": id("1-balance"), "user_id": owner.user_id, "snapshot_date": "2026-07-01",
+                "snapshot_type": "account_balance", "account_id": account, "balances_current": 10,
+            }))
+            .await;
+            for (name, user, deleted) in [
+                ("2-holding", &owner, false),
+                ("3-gone", &owner, true),
+                ("4-theirs", &other, false),
+            ] {
+                put(json!({
+                    "snapshot_id": id(name), "user_id": user.user_id, "snapshot_date": "2026-07-01", "snapshot_type": "holding",
+                    "holding_account_id": account, "holding_security_id": security, "quantity": 2, "is_deleted": deleted,
+                }))
+                .await;
+            }
+            put(json!({
+                "snapshot_id": id("5-price"), "snapshot_date": "2026-07-01", "snapshot_type": "security",
+                "security_id": security, "close_price": 195.5,
+            }))
+            .await;
+
+            // Narrowed to the account: its balance, then the holdings stored
+            // under `holding_account_id`; no prices.
+            let by_account = || SearchSnapshotsOptions {
+                account_id: Some(account.clone()),
+                ..Default::default()
+            };
+            let found = all_of(search_snapshots(Some(&owner), by_account())).await;
+            assert_eq!(ids_tagged(&found, &t), [id("1-balance"), id("2-holding")]);
+            let found = all_of(search_snapshots(
+                Some(&owner),
+                SearchSnapshotsOptions {
+                    include_deleted: true,
+                    ..by_account()
+                },
+            ))
+            .await;
+            assert_eq!(
+                ids_tagged(&found, &t),
+                [id("1-balance"), id("2-holding"), id("3-gone")]
+            );
+
+            // Not narrowed: the user's rows, then the prices, each with its
+            // security's record and its own close.
+            let found = all_of(search_snapshots(
+                Some(&owner),
+                SearchSnapshotsOptions::default(),
+            ))
+            .await;
+            assert_eq!(
+                ids_tagged(&found, &t),
+                [id("1-balance"), id("2-holding"), id("5-price")]
+            );
+            let price = found
+                .iter()
+                .find(|snap| snap["snapshot"]["snapshot_id"] == json!(id("5-price")))
+                .unwrap();
+            assert_eq!(
+                (
+                    price["security"]["ticker_symbol"].clone(),
+                    price["security"]["name"].clone(),
+                    price["security"]["close_price"].clone()
+                ),
+                (json!("TCKR"), json!("Ticker Inc."), json!(195.5))
+            );
+            assert_eq!(price["snapshot"]["date"], json!("2026-07-01T00:00:00.000Z"));
+
+            // A later cursor than every write finds nothing of the user's.
+            let later = SearchSnapshotsOptions {
+                start_date: text("2999-01-01"),
+                ..Default::default()
+            };
+            assert!(
+                ids_tagged(&all_of(search_snapshots(Some(&owner), later)).await, &t).is_empty()
+            );
+        })
+    }
+
+    // The upserts' conflicts: a write whose snapshot id is taken rewrites the
+    // snapshot's figures and never whose it is.
+
+    /// The columns of a holding position, as stored.
+    fn position(row: &Row) -> Json {
+        let columns = [
+            "snapshot_date",
+            "is_deleted",
+            "holding_security_id",
+            "institution_price",
+            "institution_value",
+            "cost_basis",
+            "quantity",
+        ];
+        Json::Object(
+            columns
+                .iter()
+                .map(|column| (column.to_string(), row[*column].clone()))
+                .collect(),
+        )
+    }
+
+    fn rewritten_position() -> Json {
+        json!({
+            "snapshot_date": "2026-07-02T00:00:00.000Z", "is_deleted": false, "holding_security_id": "sec-2",
+            "institution_price": 1, "institution_value": 999, "cost_basis": 1, "quantity": 999,
+        })
+    }
+
+    #[test]
+    fn a_holding_snapshot_conflict_rewrites_the_position_and_never_the_owner_the_account_or_the_type(
+    ) {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (owner, attacker, id) = (new_user(), new_user(), format!("{}-holding", tag()));
+            let snapshot = |date: &str, account: &str, security: &str, amount: i64, price: i64| {
+                obj(json!({
+                    "snapshot_id": id, "snapshot_date": date, "holding_account_id": account, "holding_security_id": security,
+                    "quantity": amount, "cost_basis": price, "institution_price": price, "institution_value": amount,
+                }))
+            };
+            let first = upsert_holding_snapshots(
+                &owner,
+                &[snapshot("2026-07-01", "acct-A", "sec-1", 10, 10)],
+            )
+            .await;
+            assert_eq!(first[0].status, 200);
+            // The owner is inserted on a first write.
+            assert_eq!(stored(&id).await["user_id"], json!(owner.user_id));
+            soft_delete_holding_snapshots(&owner, std::slice::from_ref(&id), None)
+                .await
+                .unwrap();
+            assert_eq!(stored(&id).await["is_deleted"], json!(true));
+
+            let second = upsert_holding_snapshots(
+                &attacker,
+                &[snapshot("2026-07-02", "acct-B", "sec-2", 999, 1)],
+            )
+            .await;
+            assert_eq!(second[0].status, 200);
+            let row = stored(&id).await;
+            assert_eq!(
+                (
+                    row["user_id"].clone(),
+                    row["holding_account_id"].clone(),
+                    row["snapshot_type"].clone()
+                ),
+                (json!(owner.user_id), json!("acct-A"), json!("holding"))
+            );
+            // The position is rewritten and the tombstone cleared.
+            assert_eq!(position(&row), rewritten_position());
+        })
+    }
+
+    #[test]
+    fn a_holding_snapshot_data_conflict_rewrites_the_position_and_never_the_owner_the_account_or_the_type(
+    ) {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (owner, attacker, id) = (new_user(), new_user(), format!("{}-holding", tag()));
+            let data = |user: &MaskedUser,
+                        date: &str,
+                        account: &str,
+                        security: &str,
+                        amount: i64,
+                        price: i64| {
+                obj(json!({
+                    "user": { "user_id": user.user_id },
+                    "snapshot": { "snapshot_id": id, "date": date },
+                    "holding": {
+                        "account_id": account, "security_id": security, "quantity": amount, "cost_basis": price,
+                        "institution_price": price, "institution_value": amount,
+                    },
+                }))
+            };
+            assert_eq!(
+                upsert_snapshots(&[data(&owner, "2026-07-01", "acct-A", "sec-1", 10, 10)]).await[0]
+                    .status,
+                200
+            );
+            assert!(delete_snapshot_by_id(&owner, &id).await.unwrap());
+
+            assert_eq!(
+                upsert_snapshots(&[data(&attacker, "2026-07-02", "acct-B", "sec-2", 999, 1)]).await
+                    [0]
+                .status,
+                200
+            );
+            let row = stored(&id).await;
+            assert_eq!(
+                (
+                    row["user_id"].clone(),
+                    row["holding_account_id"].clone(),
+                    row["snapshot_type"].clone()
+                ),
+                (json!(owner.user_id), json!("acct-A"), json!("holding"))
+            );
+            assert_eq!(position(&row), rewritten_position());
+        })
+    }
+
+    #[test]
+    fn an_account_snapshot_conflict_rewrites_the_balances_given_and_never_the_owner_or_the_account()
+    {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (owner, attacker, id) = (new_user(), new_user(), format!("{}-balance", tag()));
+            let data = |user: &MaskedUser, date: &str, account: &str, balances: Json| {
+                obj(json!({
+                    "user": { "user_id": user.user_id },
+                    "snapshot": { "snapshot_id": id, "date": date },
+                    "account": { "account_id": account, "balances": balances },
+                }))
+            };
+            let balances =
+                json!({ "current": 5, "available": 5, "limit": 50, "iso_currency_code": "USD" });
+            assert_eq!(
+                upsert_snapshots(&[data(&owner, "2026-07-01", "acct-A", balances)]).await[0].status,
+                200
+            );
+            assert!(delete_snapshot_by_id(&owner, &id).await.unwrap());
+
+            // The write supplies no `limit`: the stored one is kept, where a
+            // rewrite of every column would have wiped it.
+            let balances = json!({ "current": 1, "available": 1, "iso_currency_code": "EUR" });
+            assert_eq!(
+                upsert_snapshots(&[data(&attacker, "2026-07-02", "acct-B", balances)]).await[0]
+                    .status,
+                200
+            );
+            let row = stored(&id).await;
+            assert_eq!(
+                (
+                    row["user_id"].clone(),
+                    row["account_id"].clone(),
+                    row["snapshot_type"].clone()
+                ),
+                (
+                    json!(owner.user_id),
+                    json!("acct-A"),
+                    json!("account_balance")
+                )
+            );
+            let columns = [
+                "snapshot_date",
+                "is_deleted",
+                "balances_current",
+                "balances_available",
+                "balances_iso_currency_code",
+                "balances_limit",
+            ];
+            assert_eq!(
+                columns.map(|column| row[column].clone()),
+                [
+                    json!("2026-07-02T00:00:00.000Z"),
+                    json!(false),
+                    json!(1),
+                    json!(1),
+                    json!("EUR"),
+                    json!(50)
+                ]
+            );
+
+            // A balance the caller does supply is rewritten.
+            upsert_snapshots(&[data(
+                &attacker,
+                "2026-07-02",
+                "acct-B",
+                json!({ "current": 1, "limit": 7 }),
+            )])
+            .await;
+            assert_eq!(stored(&id).await["balances_limit"], json!(7));
+        })
+    }
+
+    #[test]
+    fn a_security_snapshot_belongs_to_no_user_and_rewrites_every_column_it_carries() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (someone, t) = (new_user(), tag());
+            let id = format!("{t}-price");
+            let data = |date: &str, security: &str, close: f64| {
+                obj(json!({
+                    "user": { "user_id": someone.user_id },
+                    "snapshot": { "snapshot_id": id, "date": date },
+                    "security": { "security_id": security, "close_price": close },
+                }))
+            };
+            let columns = [
+                "user_id",
+                "snapshot_date",
+                "snapshot_type",
+                "security_id",
+                "close_price",
+            ];
+            assert_eq!(
+                upsert_snapshots(&[data("2026-07-01", &format!("{t}-sec-1"), 195.5)]).await[0]
+                    .status,
+                200
+            );
+            let row = stored(&id).await;
+            assert_eq!(
+                columns.map(|column| row[column].clone()),
+                [
+                    Json::Null,
+                    json!("2026-07-01T00:00:00.000Z"),
+                    json!("security"),
+                    json!(format!("{t}-sec-1")),
+                    json!(195.5)
+                ]
+            );
+            assert_eq!(
+                upsert_snapshots(&[data("2026-07-02", &format!("{t}-sec-2"), 200.25)]).await[0]
+                    .status,
+                200
+            );
+            let row = stored(&id).await;
+            assert_eq!(
+                columns.map(|column| row[column].clone()),
+                [
+                    Json::Null,
+                    json!("2026-07-02T00:00:00.000Z"),
+                    json!("security"),
+                    json!(format!("{t}-sec-2")),
+                    json!(200.25)
+                ]
+            );
+        })
+    }
+
+    #[test]
+    fn the_holding_snapshots_of_some_securities_are_read_and_deleted_on_the_client_given() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (user, other, t) = (new_user(), new_user(), tag());
+            let id = |name: &str| format!("{t}-{name}");
+            let (account, asked) = (id("acc"), vec![id("sec-1"), id("sec-2")]);
+            // (snapshot, owner, account, security, date, deleted)
+            let rows: Vec<Json> = [
+                ("c", &user, id("acc"), id("sec-1"), "2026-07-02", false),
+                ("b", &user, id("acc"), id("sec-2"), "2026-07-01", false),
+                ("a", &user, id("acc"), id("sec-1"), "2026-07-01", false),
+                ("not-asked", &user, id("acc"), id("sec-3"), "2026-07-01", false),
+                ("other-account", &user, id("acc-2"), id("sec-1"), "2026-07-01", false),
+                ("other-user", &other, id("acc"), id("sec-1"), "2026-07-01", false),
+                ("deleted", &user, id("acc"), id("sec-1"), "2026-07-01", true),
+            ]
+            .into_iter()
+            .map(|(name, owner, account, security, date, deleted)| {
+                json!({
+                    "snapshot_id": id(name), "user_id": owner.user_id, "snapshot_date": date, "snapshot_type": "holding",
+                    "holding_account_id": account, "holding_security_id": security, "quantity": 1, "is_deleted": deleted,
+                })
+            })
+            .collect();
+            let deleted = vec![id("a"), id("other-user")];
+
+            let (as_user, reader) = (user.clone(), user.clone());
+            let (read_account, read_asked) = (account.clone(), asked.clone());
+            let (before, on_pool, after) = with_transaction(move |tx| {
+                Box::pin(async move {
+                    for row in rows {
+                        snapshot::TABLE
+                            .upsert(&obj(row), None, Some(tx), None)
+                            .await?;
+                    }
+                    let on_tx = HoldingSnapshotsForSecuritiesOptions { client: Some(tx) };
+                    let before = get_holding_snapshots_for_securities(
+                        &as_user,
+                        &read_account,
+                        &read_asked,
+                        on_tx,
+                    )
+                    .await?;
+                    // The pool does not see what the transaction has not committed.
+                    let on_pool = get_holding_snapshots_for_securities(
+                        &as_user,
+                        &read_account,
+                        &read_asked,
+                        Default::default(),
+                    )
+                    .await?;
+                    // Through the pool this would wait for the transaction.
+                    soft_delete_holding_snapshots(&as_user, &deleted, Some(tx)).await?;
+                    let after = get_holding_snapshots_for_securities(
+                        &as_user,
+                        &read_account,
+                        &read_asked,
+                        on_tx,
+                    )
+                    .await?;
+                    Ok((before, on_pool, after))
+                })
+            })
+            .await
+            .unwrap();
+            let ids_of = |snapshots: &[HoldingSnapshot]| {
+                snapshots
+                    .iter()
+                    .map(|s| s["snapshot_id"].as_str().unwrap().to_string())
+                    .collect::<Vec<_>>()
+            };
+            // In date order, then by id.
+            assert_eq!(ids_of(&before), [id("a"), id("b"), id("c")]);
+            assert!(on_pool.is_empty());
+            assert_eq!(ids_of(&after), [id("b"), id("c")]);
+            // Committed; another user's snapshot was out of the caller's reach.
+            assert_eq!(
+                ids_of(
+                    &get_holding_snapshots_for_securities(
+                        &reader,
+                        &account,
+                        &asked,
+                        Default::default()
+                    )
+                    .await
+                    .unwrap()
+                ),
+                [id("b"), id("c")]
+            );
+            assert_eq!(stored(&id("other-user")).await["is_deleted"], json!(false));
+        })
     }
 }

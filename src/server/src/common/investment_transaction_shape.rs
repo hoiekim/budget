@@ -78,7 +78,9 @@ impl IntentField {
     }
 
     pub fn parse(text: &str) -> Option<IntentField> {
-        [IntentField::Quantity, IntentField::Type, IntentField::Price].into_iter().find(|intent| intent.as_str() == text)
+        [IntentField::Quantity, IntentField::Type, IntentField::Price]
+            .into_iter()
+            .find(|intent| intent.as_str() == text)
     }
 }
 
@@ -135,7 +137,12 @@ pub fn normalize_share_movement(row: &Json, intent: IntentField) -> Json {
 ///
 /// Only what moved: a field the writer did not touch, and that reconciliation
 /// agrees with, is left out so a concurrent edit of it is not overwritten.
-pub fn shape_patch_for(source: Option<&str>, current: &Json, intent: IntentField, edited: &Json) -> Json {
+pub fn shape_patch_for(
+    source: Option<&str>,
+    current: &Json,
+    intent: IntentField,
+    edited: &Json,
+) -> Json {
     let merged: Json = Literal::new().spread(current).spread(edited).into();
 
     // Both halves here rather than split with the caller: four of the six types
@@ -183,7 +190,8 @@ mod tests {
     // a rule that speaks for two still has to be correct about the other four.
     const TYPES: [&str; 6] = ["buy", "sell", "cancel", "cash", "fee", "transfer"];
     const SHARE_TYPES: [&str; 2] = [BUY, SELL];
-    const INTENTS: [IntentField; 3] = [IntentField::Quantity, IntentField::Type, IntentField::Price];
+    const INTENTS: [IntentField; 3] =
+        [IntentField::Quantity, IntentField::Type, IntentField::Price];
 
     // Enumerated rather than case-by-case: the editor persists one field group
     // at a time with no cross-field constraint, so every sign combination below
@@ -211,7 +219,12 @@ mod tests {
                             }
                         };
                         if !is_canonical(&result, Some(meant)) {
-                            offenders.push(format!("{kind} q={} p={} intent={}", input["quantity"], input["price"], intent.as_str()));
+                            offenders.push(format!(
+                                "{kind} q={} p={} intent={}",
+                                input["quantity"],
+                                input["price"],
+                                intent.as_str()
+                            ));
                         }
                     }
                 }
@@ -227,10 +240,18 @@ mod tests {
             for q_sign in SIGNS {
                 for p_sign in SIGNS {
                     for intent in INTENTS {
-                        let once = normalize_share_movement(&row(kind, q_sign * 5.0, p_sign * 30.0, -999.0), intent);
+                        let once = normalize_share_movement(
+                            &row(kind, q_sign * 5.0, p_sign * 30.0, -999.0),
+                            intent,
+                        );
                         let twice = normalize_share_movement(&once, intent);
                         if js::json_stringify(&once) != js::json_stringify(&twice) {
-                            unstable.push(format!("{kind} q={} p={} intent={}", q_sign * 5.0, p_sign * 30.0, intent.as_str()));
+                            unstable.push(format!(
+                                "{kind} q={} p={} intent={}",
+                                q_sign * 5.0,
+                                p_sign * 30.0,
+                                intent.as_str()
+                            ));
                         }
                     }
                 }
@@ -244,7 +265,10 @@ mod tests {
     #[test]
     fn a_quantity_edit_decides_direction_which_is_what_the_reconciliation_mint_needs() {
         let result = normalize_share_movement(&row(BUY, -5.0, 30.0, -150.0), IntentField::Quantity);
-        assert_json(&result, json!({ "type": "sell", "quantity": -5, "price": 30, "amount": -150 }));
+        assert_json(
+            &result,
+            json!({ "type": "sell", "quantity": -5, "price": 30, "amount": -150 }),
+        );
     }
 
     #[test]
@@ -282,10 +306,23 @@ mod tests {
     // has to ask `moves_shares` first rather than this silently coping.
     #[test]
     fn only_a_purchase_and_a_sale_are_types_this_rule_can_speak_for() {
-        let covered: Vec<&str> = TYPES.into_iter().filter(|kind| moves_shares(Some(&json!(kind)))).collect();
+        let covered: Vec<&str> = TYPES
+            .into_iter()
+            .filter(|kind| moves_shares(Some(&json!(kind))))
+            .collect();
         assert_eq!(covered, SHARE_TYPES);
-        assert_eq!(TYPES.into_iter().filter(|kind| !moves_shares(Some(&json!(kind)))).count(), 4);
-        assert!(!moves_shares(None) && !moves_shares(Some(&Json::Null)) && !moves_shares(Some(&json!(1))));
+        assert_eq!(
+            TYPES
+                .into_iter()
+                .filter(|kind| !moves_shares(Some(&json!(kind))))
+                .count(),
+            4
+        );
+        assert!(
+            !moves_shares(None)
+                && !moves_shares(Some(&Json::Null))
+                && !moves_shares(Some(&json!(1)))
+        );
     }
 
     // A price edit must not move direction. Both readings agree on an already
@@ -299,8 +336,14 @@ mod tests {
 
     #[test]
     fn only_a_hand_entered_purchase_or_sale_is_rewritten() {
-        assert!(is_normalizable_row(Some("manual"), &json!({ "type": "buy" })));
-        assert!(is_normalizable_row(Some("manual"), &json!({ "type": "sell" })));
+        assert!(is_normalizable_row(
+            Some("manual"),
+            &json!({ "type": "buy" })
+        ));
+        assert!(is_normalizable_row(
+            Some("manual"),
+            &json!({ "type": "sell" })
+        ));
     }
 
     // One provider mints every movement as a `buy` of one unit priced at the
@@ -319,7 +362,10 @@ mod tests {
     #[test]
     fn never_a_manual_row_that_moves_no_shares() {
         for kind in ["cash", "fee", "transfer", "cancel"] {
-            assert!(!is_normalizable_row(Some("manual"), &json!({ "type": kind })));
+            assert!(!is_normalizable_row(
+                Some("manual"),
+                &json!({ "type": kind })
+            ));
         }
     }
 
@@ -335,15 +381,28 @@ mod tests {
 
     #[test]
     fn picking_a_type_that_moves_no_shares_stores_that_type_not_a_sale() {
-        for kind in TYPES.into_iter().filter(|kind| !moves_shares(Some(&json!(kind)))) {
-            let patch = shape_patch_for(Some("manual"), &canonical_buy(), IntentField::Type, &json!({ "type": kind }));
+        for kind in TYPES
+            .into_iter()
+            .filter(|kind| !moves_shares(Some(&json!(kind))))
+        {
+            let patch = shape_patch_for(
+                Some("manual"),
+                &canonical_buy(),
+                IntentField::Type,
+                &json!({ "type": kind }),
+            );
             assert_json(&patch, json!({ "type": kind }));
         }
     }
 
     #[test]
     fn editing_a_number_on_a_row_that_moves_no_shares_leaves_its_type_alone() {
-        let patch = shape_patch_for(Some("manual"), &fee_row(), IntentField::Price, &json!({ "price": 40 }));
+        let patch = shape_patch_for(
+            Some("manual"),
+            &fee_row(),
+            IntentField::Price,
+            &json!({ "price": 40 }),
+        );
         assert_json(&patch, json!({ "price": 40, "amount": 40 }));
     }
 
@@ -351,7 +410,12 @@ mod tests {
     // it out of the transaction list's zero-amount filter.
     #[test]
     fn a_quantity_edit_on_a_row_that_moves_no_shares_still_derives_the_amount() {
-        let patch = shape_patch_for(Some("manual"), &fee_row(), IntentField::Quantity, &json!({ "quantity": 2 }));
+        let patch = shape_patch_for(
+            Some("manual"),
+            &fee_row(),
+            IntentField::Quantity,
+            &json!({ "quantity": 2 }),
+        );
         assert_json(&patch, json!({ "quantity": 2, "amount": 50 }));
     }
 
@@ -360,32 +424,63 @@ mod tests {
     #[test]
     fn a_provider_row_is_never_reconciled_whatever_shape_it_is_in() {
         for source in [Some("plaid"), Some("simple_fin"), None] {
-            let patch = shape_patch_for(source, &canonical_buy(), IntentField::Type, &json!({ "type": "sell" }));
+            let patch = shape_patch_for(
+                source,
+                &canonical_buy(),
+                IntentField::Type,
+                &json!({ "type": "sell" }),
+            );
             assert_json(&patch, json!({ "type": "sell" }));
         }
     }
 
     #[test]
     fn picking_sell_corrects_the_quantity_and_the_amount_with_it() {
-        let patch = shape_patch_for(Some("manual"), &canonical_buy(), IntentField::Type, &json!({ "type": "sell" }));
-        assert_json(&patch, json!({ "type": "sell", "quantity": -5, "amount": -150 }));
+        let patch = shape_patch_for(
+            Some("manual"),
+            &canonical_buy(),
+            IntentField::Type,
+            &json!({ "type": "sell" }),
+        );
+        assert_json(
+            &patch,
+            json!({ "type": "sell", "quantity": -5, "amount": -150 }),
+        );
     }
 
     #[test]
     fn a_negative_quantity_is_stored_as_a_sale() {
-        let patch = shape_patch_for(Some("manual"), &canonical_buy(), IntentField::Quantity, &json!({ "quantity": -4 }));
-        assert_json(&patch, json!({ "type": "sell", "quantity": -4, "amount": -120 }));
+        let patch = shape_patch_for(
+            Some("manual"),
+            &canonical_buy(),
+            IntentField::Quantity,
+            &json!({ "quantity": -4 }),
+        );
+        assert_json(
+            &patch,
+            json!({ "type": "sell", "quantity": -4, "amount": -120 }),
+        );
     }
 
     #[test]
     fn a_field_the_edit_agrees_with_is_not_written() {
-        let patch = shape_patch_for(Some("manual"), &canonical_buy(), IntentField::Price, &json!({ "price": 40 }));
+        let patch = shape_patch_for(
+            Some("manual"),
+            &canonical_buy(),
+            IntentField::Price,
+            &json!({ "price": 40 }),
+        );
         assert_json(&patch, json!({ "price": 40, "amount": 200 }));
     }
 
     #[test]
     fn an_edit_that_changes_nothing_writes_nothing() {
-        let patch = shape_patch_for(Some("manual"), &canonical_buy(), IntentField::Price, &json!({ "price": 30 }));
+        let patch = shape_patch_for(
+            Some("manual"),
+            &canonical_buy(),
+            IntentField::Price,
+            &json!({ "price": 30 }),
+        );
         assert_json(&patch, json!({}));
     }
 
@@ -393,17 +488,31 @@ mod tests {
     fn a_missing_or_null_figure_is_read_as_javascript_reads_it() {
         // `null >= 0` holds and `undefined >= 0` does not; NaN is written as null.
         let null_quantity = json!({ "type": "sell", "quantity": null, "price": 2, "amount": 0 });
-        assert_json(&normalize_share_movement(&null_quantity, IntentField::Quantity), json!({ "type": "buy", "quantity": 0, "price": 2, "amount": 0 }));
+        assert_json(
+            &normalize_share_movement(&null_quantity, IntentField::Quantity),
+            json!({ "type": "buy", "quantity": 0, "price": 2, "amount": 0 }),
+        );
         let no_quantity = json!({ "type": "buy", "price": 2 });
         assert_json(
             &normalize_share_movement(&no_quantity, IntentField::Quantity),
             json!({ "type": "sell", "quantity": null, "price": 2, "amount": null }),
         );
         // A patch names every field the canonical row disagrees with, a NaN one included.
-        let patch = shape_patch_for(Some("manual"), &no_quantity, IntentField::Price, &json!({ "price": 3 }));
-        assert_json(&patch, json!({ "quantity": null, "price": 3, "amount": null }));
+        let patch = shape_patch_for(
+            Some("manual"),
+            &no_quantity,
+            IntentField::Price,
+            &json!({ "price": 3 }),
+        );
+        assert_json(
+            &patch,
+            json!({ "quantity": null, "price": 3, "amount": null }),
+        );
         assert!(!is_canonical(&no_quantity, None));
-        assert!(is_canonical(&json!({ "type": "cash", "quantity": 0, "price": 0, "amount": 0 }), Some(true)));
+        assert!(is_canonical(
+            &json!({ "type": "cash", "quantity": 0, "price": 0, "amount": 0 }),
+            Some(true)
+        ));
         assert_eq!(IntentField::parse("price"), Some(IntentField::Price));
         assert_eq!(IntentField::parse("amount"), None);
     }

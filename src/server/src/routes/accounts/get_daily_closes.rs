@@ -4,7 +4,9 @@ use crate::common::date::is_calendar_date;
 use crate::js::{Json, Obj};
 use crate::server::plan_statement::get_restatement_closes;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Request, Route};
-use crate::server::validation::{require_query_string, require_ticker_symbol, validation_error, Validation};
+use crate::server::validation::{
+    require_query_string, require_ticker_symbol, validation_error, Validation,
+};
 
 /// `GET /daily-closes?ticker=&from=YYYY-MM-DD&to=YYYY-MM-DD`
 /// A public fund's daily closes, as traded and dividend-adjusted, for pricing
@@ -41,7 +43,8 @@ async fn get_daily_closes(ctx: &mut Ctx) -> HandlerResult {
     // The lookup runs as a task of its own: a caller who hangs up mid-fetch
     // ends this handler, and the fetch must still land in memory for the next
     // ask.
-    let lookup = tokio::spawn(async move { get_restatement_closes(&user, &ticker, &from, &to).await });
+    let lookup =
+        tokio::spawn(async move { get_restatement_closes(&user, &ticker, &from, &to).await });
     Ok(ApiResponse::success_with(lookup.await??).into())
 }
 

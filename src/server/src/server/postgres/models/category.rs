@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::{truthy_only, Literal};
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -7,18 +9,29 @@ pub static TABLE: Table = Table {
     name: "categories",
     primary_key: "category_id",
     schema: &[
-        ("category_id", "UUID PRIMARY KEY DEFAULT gen_random_uuid()"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("section_id", "UUID REFERENCES sections(section_id) ON DELETE RESTRICT NOT NULL"),
-        ("name", "VARCHAR(255) DEFAULT 'Unnamed'"),
-        ("roll_over", "BOOLEAN DEFAULT FALSE"),
-        ("roll_over_start_date", "DATE"),
-        ("capacities", "JSONB"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::uuid("category_id")
+            .primary_key()
+            .default_random_uuid(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::uuid("section_id").not_null().references(
+            "sections",
+            "section_id",
+            OnDelete::Restrict,
+        ),
+        Column::varchar("name", 255).default_text("Unnamed"),
+        Column::boolean("roll_over").default_bool(false),
+        Column::date("roll_over_start_date"),
+        Column::json("capacities"),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
-    indexes: &[IndexDefinition::column("user_id"), IndexDefinition::column("section_id")],
+    indexes: &[
+        IndexDefinition::column("user_id"),
+        IndexDefinition::column("section_id"),
+    ],
     model: "CategoryModel",
     checks: &[
         ("category_id", Check::String),
@@ -46,7 +59,10 @@ pub fn to_json(row: &Row) -> Json {
         .opt("section_id", row.get("section_id"))
         .opt("name", row.get("name"))
         .opt("roll_over", row.get("roll_over"))
-        .opt("roll_over_start_date", truthy_only(row.get("roll_over_start_date")))
+        .opt(
+            "roll_over_start_date",
+            truthy_only(row.get("roll_over_start_date")),
+        )
         .opt("capacities", row.get("capacities"))
         .into()
 }
@@ -139,6 +155,9 @@ mod tests {
     #[test]
     fn from_json_writes_null_but_not_undefined() {
         let partial = obj(json!({ "name": null, "capacities": null }));
-        assert_row(&from_json(&partial, "user-1"), json!({ "user_id": "user-1", "name": null, "capacities": null }));
+        assert_row(
+            &from_json(&partial, "user-1"),
+            json!({ "user_id": "user-1", "name": null, "capacities": null }),
+        );
     }
 }

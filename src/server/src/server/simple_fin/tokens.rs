@@ -18,23 +18,24 @@ use crate::server::alarm::build_client;
 /// SSRF: loopback, link-local, private networks and cloud metadata endpoints.
 static PRIVATE_IP_PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     [
-        r"^127\.",                                 // Loopback (127.0.0.0/8)
-        r"^0\.",                                   // This network (0.0.0.0/8)
-        r"^10\.",                                  // Private network (10.0.0.0/8)
-        r"^172\.(1[6-9]|2\d|3[01])\.",             // Private network (172.16.0.0/12)
-        r"^192\.168\.",                            // Private network (192.168.0.0/16)
-        r"^169\.254\.",                            // Link-local / AWS metadata (169.254.0.0/16)
+        r"^127\.",                                   // Loopback (127.0.0.0/8)
+        r"^0\.",                                     // This network (0.0.0.0/8)
+        r"^10\.",                                    // Private network (10.0.0.0/8)
+        r"^172\.(1[6-9]|2\d|3[01])\.",               // Private network (172.16.0.0/12)
+        r"^192\.168\.",                              // Private network (192.168.0.0/16)
+        r"^169\.254\.",                              // Link-local / AWS metadata (169.254.0.0/16)
         r"^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.", // Shared address space (100.64.0.0/10)
-        r"^::1?$",                                 // IPv6 loopback and unspecified
-        r"^f[cd][0-9a-f]{2}:",                     // IPv6 unique local (fc00::/7)
-        r"^fe[89ab][0-9a-f]:",                     // IPv6 link-local (fe80::/10)
+        r"^::1?$",                                   // IPv6 loopback and unspecified
+        r"^f[cd][0-9a-f]{2}:",                       // IPv6 unique local (fc00::/7)
+        r"^fe[89ab][0-9a-f]:",                       // IPv6 link-local (fe80::/10)
     ]
     .iter()
     .map(|pattern| Regex::new(pattern).unwrap())
     .collect()
 });
 
-static IPV4_MAPPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$").unwrap());
+static IPV4_MAPPED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$").unwrap());
 
 const BLOCKED_HOSTNAMES: [&str; 2] = [
     "localhost",
@@ -50,7 +51,9 @@ fn normalize_host(hostname: &str) -> String {
     let unbracketed = lower.strip_prefix('[').unwrap_or(&lower);
     let unbracketed = unbracketed.strip_suffix(']').unwrap_or(unbracketed);
     let host = unbracketed.trim_end_matches('.').to_string();
-    let Some(mapped) = IPV4_MAPPED.captures(&host) else { return host };
+    let Some(mapped) = IPV4_MAPPED.captures(&host) else {
+        return host;
+    };
     let part = |i: usize| u32::from_str_radix(&mapped[i], 16).unwrap_or(0);
     let (high, low) = (part(1), part(2));
     format!("{}.{}.{}.{}", high >> 8, high & 255, low >> 8, low & 255)
@@ -66,7 +69,10 @@ pub fn validate_simple_fin_url(raw_url: &str, label: &str) -> anyhow::Result<Url
     };
 
     if parsed.scheme() != "https" {
-        anyhow::bail!("Invalid SimpleFin {label}: URL must use HTTPS (got {}:)", parsed.scheme());
+        anyhow::bail!(
+            "Invalid SimpleFin {label}: URL must use HTTPS (got {}:)",
+            parsed.scheme()
+        );
     }
 
     let hostname = normalize_host(parsed.host_str().unwrap_or(""));
@@ -76,8 +82,13 @@ pub fn validate_simple_fin_url(raw_url: &str, label: &str) -> anyhow::Result<Url
     }
 
     // Bare IP addresses in private ranges.
-    if PRIVATE_IP_PATTERNS.iter().any(|pattern| pattern.is_match(&hostname)) {
-        anyhow::bail!("Invalid SimpleFin {label}: IP address '{hostname}' is in a private/reserved range");
+    if PRIVATE_IP_PATTERNS
+        .iter()
+        .any(|pattern| pattern.is_match(&hostname))
+    {
+        anyhow::bail!(
+            "Invalid SimpleFin {label}: IP address '{hostname}' is in a private/reserved range"
+        );
     }
 
     Ok(parsed)
@@ -113,8 +124,11 @@ pub fn decode_base64_leniently(text: &str) -> String {
 /// redirect, whose target would skip the allowlist (and receive the
 /// credentials).
 pub(super) fn http_client() -> anyhow::Result<&'static reqwest::Client> {
-    static CLIENT: LazyLock<Result<reqwest::Client, String>> =
-        LazyLock::new(|| build_client("SimpleFin", |builder| builder.redirect(reqwest::redirect::Policy::none())));
+    static CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
+        build_client("SimpleFin", |builder| {
+            builder.redirect(reqwest::redirect::Policy::none())
+        })
+    });
     CLIENT.as_ref().map_err(anyhow::Error::msg)
 }
 
@@ -139,10 +153,18 @@ pub(super) fn status_text(response: &reqwest::Response) -> &'static str {
 pub async fn exchange_setup_token(setup_token: &str) -> anyhow::Result<String> {
     let raw_url = decode_base64_leniently(setup_token);
     let setup_url = validate_simple_fin_url(&raw_url, "setup token")?;
-    let response = http_client()?.post(setup_url.as_str()).header("Content-Length", "0").send().await?;
+    let response = http_client()?
+        .post(setup_url.as_str())
+        .header("Content-Length", "0")
+        .send()
+        .await?;
     refuse_redirect(&response, setup_url.as_str())?;
     if !response.status().is_success() {
-        anyhow::bail!("SimpleFin token exchange failed: {} {}", response.status().as_u16(), status_text(&response));
+        anyhow::bail!(
+            "SimpleFin token exchange failed: {} {}",
+            response.status().as_u16(),
+            status_text(&response)
+        );
     }
     let body = response.text().await?;
     validate_simple_fin_url(&body, "access URL")?;
@@ -162,12 +184,18 @@ pub struct SimpleFinCredentials {
 /// raw string: an extra "@" would otherwise check one host and fetch another.
 pub fn decode_access_url(access_url: &str) -> anyhow::Result<SimpleFinCredentials> {
     let parsed = validate_simple_fin_url(access_url, "access URL")?;
-    let decode = |text: &str| decode_uri_component(text).ok_or_else(|| anyhow::anyhow!("URI error"));
+    let decode =
+        |text: &str| decode_uri_component(text).ok_or_else(|| anyhow::anyhow!("URI error"));
     let username = decode(parsed.username())?;
     let password = decode(parsed.password().unwrap_or(""))?;
-    let credentials = base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
+    let credentials =
+        base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
     let path = parsed.path();
-    let url = format!("{}{}", parsed.origin().ascii_serialization(), path.strip_suffix('/').unwrap_or(path));
+    let url = format!(
+        "{}{}",
+        parsed.origin().ascii_serialization(),
+        path.strip_suffix('/').unwrap_or(path)
+    );
     Ok(SimpleFinCredentials { url, credentials })
 }
 
@@ -206,7 +234,11 @@ mod tests {
             "https://[::ffff:192.168.1.1]/x",
             "http://bridge.example.com/x",
         ];
-        let allowed: Vec<&str> = refused.iter().copied().filter(|url| verdict(url) != "refused").collect();
+        let allowed: Vec<&str> = refused
+            .iter()
+            .copied()
+            .filter(|url| verdict(url) != "refused")
+            .collect();
         assert!(allowed.is_empty(), "{allowed:?}");
     }
 
@@ -220,38 +252,74 @@ mod tests {
             "https://[::ffff:203.0.113.10]/x",
             "https://203.0.113.10/x",
         ];
-        let refused: Vec<&str> = allowed.iter().copied().filter(|url| verdict(url) != "allowed").collect();
+        let refused: Vec<&str> = allowed
+            .iter()
+            .copied()
+            .filter(|url| verdict(url) != "allowed")
+            .collect();
         assert!(refused.is_empty(), "{refused:?}");
     }
 
     #[test]
     fn names_what_is_wrong_with_the_url() {
-        let message = |url: &str, label: &str| validate_simple_fin_url(url, label).unwrap_err().to_string();
-        assert_eq!(message("not a url", "setup token"), "Invalid SimpleFin setup token: URL is malformed");
-        assert_eq!(message("http://bridge.example.com/x", "access URL"), "Invalid SimpleFin access URL: URL must use HTTPS (got http:)");
-        assert_eq!(message("https://LocalHost./x", "setup token"), "Invalid SimpleFin setup token: hostname 'localhost' is not allowed");
+        let message =
+            |url: &str, label: &str| validate_simple_fin_url(url, label).unwrap_err().to_string();
+        assert_eq!(
+            message("not a url", "setup token"),
+            "Invalid SimpleFin setup token: URL is malformed"
+        );
+        assert_eq!(
+            message("http://bridge.example.com/x", "access URL"),
+            "Invalid SimpleFin access URL: URL must use HTTPS (got http:)"
+        );
+        assert_eq!(
+            message("https://LocalHost./x", "setup token"),
+            "Invalid SimpleFin setup token: hostname 'localhost' is not allowed"
+        );
         assert_eq!(
             message("https://[::ffff:169.254.169.254]/x", "access URL"),
             "Invalid SimpleFin access URL: IP address '169.254.169.254' is in a private/reserved range"
         );
-        assert_eq!(message("https://[::1]/x", "access URL"), "Invalid SimpleFin access URL: IP address '::1' is in a private/reserved range");
+        assert_eq!(
+            message("https://[::1]/x", "access URL"),
+            "Invalid SimpleFin access URL: IP address '::1' is in a private/reserved range"
+        );
     }
 
     #[tokio::test]
     async fn a_setup_url_outside_the_allowlist_is_never_fetched() {
         let token_for = |url: &str| base64::engine::general_purpose::STANDARD.encode(url);
-        for url in ["http://bridge.example.com/claim/abc", "https://169.254.169.254/claim", "https://localhost/claim"] {
-            let error = exchange_setup_token(&token_for(url)).await.unwrap_err().to_string();
-            assert!(error.starts_with("Invalid SimpleFin setup token"), "{error}");
+        for url in [
+            "http://bridge.example.com/claim/abc",
+            "https://169.254.169.254/claim",
+            "https://localhost/claim",
+        ] {
+            let error = exchange_setup_token(&token_for(url))
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.starts_with("Invalid SimpleFin setup token"),
+                "{error}"
+            );
         }
     }
 
     #[test]
     fn decodes_a_setup_token_as_node_does() {
-        assert_eq!(decode_base64_leniently("aHR0cHM6Ly9icmlkZ2UuZXhhbXBsZS5jb20vY2xhaW0vYWJj"), "https://bridge.example.com/claim/abc");
+        assert_eq!(
+            decode_base64_leniently("aHR0cHM6Ly9icmlkZ2UuZXhhbXBsZS5jb20vY2xhaW0vYWJj"),
+            "https://bridge.example.com/claim/abc"
+        );
         // White space and stray characters are skipped, and decoding stops at padding.
-        assert_eq!(decode_base64_leniently("aHR0cHM6Ly9 icmlkZ2UuZXhhbXBsZS5jb20vY2xhaW0vYWJj!!"), "https://bridge.example.com/claim/abc");
-        assert_eq!(decode_base64_leniently("aHR0cHM6Ly9icm!lkZ2U"), "https://bridge");
+        assert_eq!(
+            decode_base64_leniently("aHR0cHM6Ly9 icmlkZ2UuZXhhbXBsZS5jb20vY2xhaW0vYWJj!!"),
+            "https://bridge.example.com/claim/abc"
+        );
+        assert_eq!(
+            decode_base64_leniently("aHR0cHM6Ly9icm!lkZ2U"),
+            "https://bridge"
+        );
         assert_eq!(decode_base64_leniently("YQ==YQ=="), "a");
         assert_eq!(decode_base64_leniently("YQ"), "a");
         assert_eq!(decode_base64_leniently("aHR0-_").as_bytes()[..3], *b"htt");
@@ -272,10 +340,17 @@ mod tests {
     #[test]
     fn fetches_the_host_the_allowlist_checked_however_many_at_signs_the_url_has() {
         assert_eq!(
-            decode_access_url("https://user:pass@10.0.0.5@bridge.example.com/simplefin").unwrap().url,
+            decode_access_url("https://user:pass@10.0.0.5@bridge.example.com/simplefin")
+                .unwrap()
+                .url,
             "https://bridge.example.com/simplefin"
         );
-        assert_eq!(decode_access_url("https://bridge.example.com/@10.0.0.5").unwrap().url, "https://bridge.example.com/@10.0.0.5");
+        assert_eq!(
+            decode_access_url("https://bridge.example.com/@10.0.0.5")
+                .unwrap()
+                .url,
+            "https://bridge.example.com/@10.0.0.5"
+        );
     }
 
     #[test]
@@ -287,12 +362,25 @@ mod tests {
                 credentials: base64::engine::general_purpose::STANDARD.encode("us@er:p:ss"),
             }
         );
-        assert_eq!(decode_access_url("https://user:pw@bridge.example.com:8443/").unwrap().url, "https://bridge.example.com:8443");
+        assert_eq!(
+            decode_access_url("https://user:pw@bridge.example.com:8443/")
+                .unwrap()
+                .url,
+            "https://bridge.example.com:8443"
+        );
     }
 
     #[test]
     fn refuses_an_access_url_outside_the_allowlist() {
-        assert!(decode_access_url("http://user:secret@bridge.example.com/simplefin").unwrap_err().to_string().contains("must use HTTPS"));
-        assert!(decode_access_url("https://user:secret@10.0.0.5/simplefin").unwrap_err().to_string().contains("private/reserved range"));
+        assert!(
+            decode_access_url("http://user:secret@bridge.example.com/simplefin")
+                .unwrap_err()
+                .to_string()
+                .contains("must use HTTPS")
+        );
+        assert!(decode_access_url("https://user:secret@10.0.0.5/simplefin")
+            .unwrap_err()
+            .to_string()
+            .contains("private/reserved range"));
     }
 }

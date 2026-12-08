@@ -23,7 +23,9 @@ use crate::common::date::is_calendar_date;
 use crate::common::plan_statement::plan::{KIND_SPECS, PLAN_STATEMENT_ID_PATTERN};
 use crate::filters;
 use crate::js::{self, Json, Obj};
-use crate::server::compute_tools::backfill_snapshots::{backfill_monthly_security_snapshots_forward, BackfillOptions, BackfillSecurityRef};
+use crate::server::compute_tools::backfill_snapshots::{
+    backfill_monthly_security_snapshots_forward, BackfillOptions, BackfillSecurityRef,
+};
 use crate::server::logger;
 use crate::server::postgres::client::{with_transaction, Executor};
 use crate::server::postgres::database::{QueryData, SearchFilters};
@@ -35,7 +37,8 @@ use crate::server::postgres::repositories::items::get_item;
 use crate::server::postgres::repositories::securities::search_securities_by_id;
 use crate::server::postgres::repositories::sharing::get_row_owner;
 use crate::server::postgres::repositories::snapshots::{
-    get_holding_snapshots_for_securities, soft_delete_holding_snapshots, HoldingSnapshotsForSecuritiesOptions,
+    get_holding_snapshots_for_securities, soft_delete_holding_snapshots,
+    HoldingSnapshotsForSecuritiesOptions,
 };
 
 /// Rows per INSERT. Each row binds 14 parameters and Postgres takes at most
@@ -46,14 +49,20 @@ const MAX_CURRENCY_LENGTH: usize = 10;
 
 /// `SHARE_SUBTYPES.has(subtype ?? "")`: the subtype of some statement kind's share movement.
 fn is_share_subtype(subtype: Option<&Json>) -> bool {
-    let Some(Json::String(subtype)) = subtype else { return false };
+    let Some(Json::String(subtype)) = subtype else {
+        return false;
+    };
     KIND_SPECS.iter().any(|(_, spec)| spec.subtype == subtype)
 }
 
 /// `CASH_SUBTYPES.has(subtype ?? "")`: the subtype of some statement kind's cash leg.
 fn is_cash_subtype(subtype: Option<&Json>) -> bool {
-    let Some(Json::String(subtype)) = subtype else { return false };
-    KIND_SPECS.iter().any(|(_, spec)| spec.cash.is_some_and(|cash| cash.subtype == subtype))
+    let Some(Json::String(subtype)) = subtype else {
+        return false;
+    };
+    KIND_SPECS
+        .iter()
+        .any(|(_, spec)| spec.cash.is_some_and(|cash| cash.subtype == subtype))
 }
 
 fn is_finite_number(value: Option<&Json>) -> bool {
@@ -68,7 +77,9 @@ fn is_calendar_date_value(value: Option<&Json>) -> bool {
 /// `object.key` on a value that may be anything: a primitive, an array or
 /// `undefined` has none of the keys read here.
 fn prop<'a>(object: Option<&'a Json>, key: &str) -> Option<&'a Json> {
-    object.and_then(|object| object.as_object()).and_then(|object| object.get(key))
+    object
+        .and_then(|object| object.as_object())
+        .and_then(|object| object.get(key))
 }
 
 /// A value that is present, `undefined` dropped: what `JSON.stringify` keeps of a property.
@@ -104,7 +115,10 @@ async fn get_existing_ids(user: &MaskedUser, ids: &[String]) -> anyhow::Result<E
         .query(
             filters! { "user_id" => user.user_id.as_str() },
             SearchFilters {
-                in_filters: vec![("investment_transaction_id".to_string(), ids.iter().map(|id| json!(id)).collect())],
+                in_filters: vec![(
+                    "investment_transaction_id".to_string(),
+                    ids.iter().map(|id| json!(id)).collect(),
+                )],
                 exclude_deleted: Some(false),
                 ..Default::default()
             },
@@ -142,7 +156,9 @@ fn to_row(user: &MaskedUser, account_id: &str, planned: &Json) -> Result<QueryDa
     let is_cash_leg = id.ends_with("-cash");
     let kind = field("type").and_then(Json::as_str);
     let type_fits = if is_cash_leg {
-        kind == Some("cash") && is_cash_subtype(field("subtype")) && field("security_id") == Some(&Json::Null)
+        kind == Some("cash")
+            && is_cash_subtype(field("subtype"))
+            && field("security_id") == Some(&Json::Null)
     } else {
         matches!(kind, Some("buy" | "sell"))
             && is_share_subtype(field("subtype"))
@@ -151,7 +167,10 @@ fn to_row(user: &MaskedUser, account_id: &str, planned: &Json) -> Result<QueryDa
     if !type_fits {
         return Err(format!("{id} has the wrong type, subtype or security"));
     }
-    if !["amount", "quantity", "price"].iter().all(|key| is_finite_number(field(key))) {
+    if !["amount", "quantity", "price"]
+        .iter()
+        .all(|key| is_finite_number(field(key)))
+    {
         return Err(format!("{id} has a figure that isn't a number"));
     }
     if !matches!(field("name"), Some(Json::String(_))) {
@@ -177,7 +196,9 @@ fn to_row(user: &MaskedUser, account_id: &str, planned: &Json) -> Result<QueryDa
     {
         return Err(format!("{id} has an unreadable restatement"));
     }
-    let d = planned.get(REINVESTED_DISTRIBUTION).filter(|d| js::truthy(d));
+    let d = planned
+        .get(REINVESTED_DISTRIBUTION)
+        .filter(|d| js::truthy(d));
     if d.is_some()
         && (is_cash_leg
             || !is_calendar_date_value(prop(d, "ex_date"))
@@ -219,7 +240,11 @@ fn to_row(user: &MaskedUser, account_id: &str, planned: &Json) -> Result<QueryDa
 
 /// The array a checked request field holds.
 fn list_of<'a>(request: &'a Obj, key: &str) -> &'a [Json] {
-    request.get(key).and_then(Json::as_array).map(Vec::as_slice).unwrap_or_default()
+    request
+        .get(key)
+        .and_then(Json::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
 }
 
 /// The holdings row of a holding's position after the import.
@@ -227,14 +252,20 @@ fn holding_of(account_id: &str, h: &Json) -> Obj {
     let amount = |key: &str| h.get(key).and_then(Json::as_f64).unwrap_or(f64::NAN);
     let security_id = text_of(h, "security_id");
     let mut holding = Obj::new();
-    holding.insert("holding_id".into(), json!(format!("{account_id}-{security_id}")));
+    holding.insert(
+        "holding_id".into(),
+        json!(format!("{account_id}-{security_id}")),
+    );
     holding.insert("account_id".into(), json!(account_id));
     holding.insert("security_id".into(), json!(security_id));
     put(&mut holding, "quantity", h.get("quantity"));
     put(&mut holding, "cost_basis", h.get("cost_basis"));
     put(&mut holding, "institution_price", h.get("price"));
     put(&mut holding, "institution_price_as_of", h.get("date"));
-    holding.insert("institution_value".into(), js::num(amount("quantity") * amount("price")));
+    holding.insert(
+        "institution_value".into(),
+        js::num(amount("quantity") * amount("price")),
+    );
     holding.insert("iso_currency_code".into(), Json::Null);
     holding.insert("unofficial_currency_code".into(), Json::Null);
     holding
@@ -242,28 +273,46 @@ fn holding_of(account_id: &str, h: &Json) -> Obj {
 
 /// The id of a planned row; the route only lets non-empty strings through.
 fn planned_id(planned: &Json) -> &str {
-    transaction_of(planned).and_then(|t| t.get("investment_transaction_id")).and_then(Json::as_str).unwrap_or_default()
+    transaction_of(planned)
+        .and_then(|t| t.get("investment_transaction_id"))
+        .and_then(Json::as_str)
+        .unwrap_or_default()
 }
 
 /// Stores what the import page planned from a plan statement, as the
 /// account's owner. `Ok(Err(message))` is a refusal, with its message for
 /// the user; `Err` is any other failure.
-pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> anyhow::Result<Result<Json, String>> {
+pub async fn import_plan_statement(
+    requester: &MaskedUser,
+    request: &Obj,
+) -> anyhow::Result<Result<Json, String>> {
     let not_found = || Ok(Err("Account not found.".to_string()));
-    let request_account_id = request.get("account_id").and_then(Json::as_str).unwrap_or_default();
+    let request_account_id = request
+        .get("account_id")
+        .and_then(Json::as_str)
+        .unwrap_or_default();
     let transactions = list_of(request, "transactions");
     let request_mappings = list_of(request, "mappings");
-    let replace: Vec<String> = list_of(request, "replace").iter().map(js::to_js_string).collect();
+    let replace: Vec<String> = list_of(request, "replace")
+        .iter()
+        .map(js::to_js_string)
+        .collect();
     let holdings = list_of(request, "holdings");
 
     // Everything the import stores belongs to the account's owner.
-    let Some(user) = get_row_owner(requester, &account::TABLE, request_account_id).await? else { return not_found() };
-    let Some(account) = get_account(&user, request_account_id).await? else { return not_found() };
+    let Some(user) = get_row_owner(requester, &account::TABLE, request_account_id).await? else {
+        return not_found();
+    };
+    let Some(account) = get_account(&user, request_account_id).await? else {
+        return not_found();
+    };
     let item = get_item(&user, text_of(&account, "item_id")).await?;
     if account.get("type").and_then(Json::as_str) != Some("investment")
         || prop(item.as_ref(), "provider").and_then(Json::as_str) != Some("manual")
     {
-        return Ok(Err("Plan statements can only be imported into a manual investment account.".to_string()));
+        return Ok(Err(
+            "Plan statements can only be imported into a manual investment account.".to_string(),
+        ));
     }
     let account_id = text_of(&account, "account_id").to_string();
 
@@ -278,35 +327,70 @@ pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> any
 
     let mut security_ids: IndexSet<String> = IndexSet::new();
     for planned in transactions {
-        if let Some(security_id) = transaction_of(planned).and_then(|t| t.get("security_id")).filter(|id| js::truthy(id)) {
+        if let Some(security_id) = transaction_of(planned)
+            .and_then(|t| t.get("security_id"))
+            .filter(|id| js::truthy(id))
+        {
             security_ids.insert(js::to_js_string(security_id));
         }
     }
-    security_ids.extend(request_mappings.iter().map(|m| text_of(m, "security_id").to_string()));
+    security_ids.extend(
+        request_mappings
+            .iter()
+            .map(|m| text_of(m, "security_id").to_string()),
+    );
     security_ids.extend(replace.iter().cloned());
-    security_ids.extend(holdings.iter().map(|h| text_of(h, "security_id").to_string()));
+    security_ids.extend(
+        holdings
+            .iter()
+            .map(|h| text_of(h, "security_id").to_string()),
+    );
     let security_ids: Vec<String> = security_ids.into_iter().collect();
     let found: IndexSet<String> = search_securities_by_id(&security_ids)
         .await?
         .iter()
-        .map(|security| security.get("security_id").map(js::to_js_string).unwrap_or_default())
+        .map(|security| {
+            security
+                .get("security_id")
+                .map(js::to_js_string)
+                .unwrap_or_default()
+        })
         .collect();
     if let Some(missing) = security_ids.iter().find(|id| !found.contains(*id)) {
         return Ok(Err(format!("Security {missing} not found.")));
     }
 
-    let planned_ids: Vec<String> = transactions.iter().map(|planned| planned_id(planned).to_string()).collect();
+    let planned_ids: Vec<String> = transactions
+        .iter()
+        .map(|planned| planned_id(planned).to_string())
+        .collect();
     let existing = get_existing_ids(&user, &planned_ids).await?;
     // The page holds only live rows, so it planned these as new: the shares and payouts it
     // derived from them are wrong. It plans again around them before anything is written.
     if !existing.deleted.is_empty() {
-        return Ok(Ok(json!({ "written": 0, "alreadyImported": 0, "deleted": existing.deleted })));
+        return Ok(Ok(
+            json!({ "written": 0, "alreadyImported": 0, "deleted": existing.deleted }),
+        ));
     }
-    let rows: Vec<QueryData> = built.into_iter().filter(|(id, _)| !existing.live.contains(id)).map(|(_, row)| row).collect();
+    let rows: Vec<QueryData> = built
+        .into_iter()
+        .filter(|(id, _)| !existing.live.contains(id))
+        .map(|(_, row)| row)
+        .collect();
 
     let mut mappings: IndexMap<String, Json> = IndexMap::new();
-    for m in account.get("plan_fund_mappings").and_then(Json::as_array).map(Vec::as_slice).unwrap_or_default() {
-        mappings.insert(m.get("investment").map(js::to_js_string).unwrap_or_else(|| "undefined".to_string()), m.clone());
+    for m in account
+        .get("plan_fund_mappings")
+        .and_then(Json::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    {
+        mappings.insert(
+            m.get("investment")
+                .map(js::to_js_string)
+                .unwrap_or_else(|| "undefined".to_string()),
+            m.clone(),
+        );
     }
     for m in request_mappings {
         mappings.insert(text_of(m, "investment").to_string(), m.clone());
@@ -325,7 +409,9 @@ pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> any
         Box::pin(async move {
             let client: &dyn Executor = client;
             for chunk in rows.chunks(INSERT_CHUNK_ROWS) {
-                investment_transaction::TABLE.upsert_many(chunk, Some(&[]), Some(client)).await?;
+                investment_transaction::TABLE
+                    .upsert_many(chunk, Some(&[]), Some(client))
+                    .await?;
             }
             let mut data = QueryData::new();
             data.insert("plan_fund_mappings".into(), Json::Object(saved));
@@ -333,7 +419,11 @@ pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> any
                 .update(
                     &json!(into_account),
                     &data,
-                    UpdateArgs { user_id: Some(owner.user_id.as_str().into()), client: Some(client), ..Default::default() },
+                    UpdateArgs {
+                        user_id: Some(owner.user_id.as_str().into()),
+                        client: Some(client),
+                        ..Default::default()
+                    },
                 )
                 .await?;
             if !replace.is_empty() {
@@ -341,14 +431,20 @@ pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> any
                     &owner,
                     &into_account,
                     &replace,
-                    HoldingSnapshotsForSecuritiesOptions { client: Some(client) },
+                    HoldingSnapshotsForSecuritiesOptions {
+                        client: Some(client),
+                    },
                 )
                 .await?;
-                let snapshot_ids: Vec<String> = entered.iter().map(|s| str_of(s, "snapshot_id").to_string()).collect();
+                let snapshot_ids: Vec<String> = entered
+                    .iter()
+                    .map(|s| str_of(s, "snapshot_id").to_string())
+                    .collect();
                 soft_delete_holding_snapshots(&owner, &snapshot_ids, Some(client)).await?;
             }
             for h in &holdings {
-                upsert_holding_or_throw(&owner, &holding_of(&into_account, h), Some(client)).await?;
+                upsert_holding_or_throw(&owner, &holding_of(&into_account, h), Some(client))
+                    .await?;
             }
             anyhow::Ok(())
         })
@@ -357,8 +453,12 @@ pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> any
 
     let mut first_dates: IndexMap<String, String> = IndexMap::new();
     for planned in transactions {
-        let Some(t) = transaction_of(planned) else { continue };
-        let Some(security_id) = t.get("security_id").filter(|id| js::truthy(id)) else { continue };
+        let Some(t) = transaction_of(planned) else {
+            continue;
+        };
+        let Some(security_id) = t.get("security_id").filter(|id| js::truthy(id)) else {
+            continue;
+        };
         let security_id = js::to_js_string(security_id);
         let date = t.get("date").map(js::to_js_string).unwrap_or_default();
         match first_dates.get(&security_id) {
@@ -368,10 +468,17 @@ pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> any
             }
         }
     }
-    let refs: Vec<BackfillSecurityRef> =
-        first_dates.into_iter().map(|(security_id, from_date)| BackfillSecurityRef { security_id, from_date }).collect();
+    let refs: Vec<BackfillSecurityRef> = first_dates
+        .into_iter()
+        .map(|(security_id, from_date)| BackfillSecurityRef {
+            security_id,
+            from_date,
+        })
+        .collect();
     tokio::spawn(async move {
-        if let Err(error) = backfill_monthly_security_snapshots_forward(&refs, BackfillOptions::default()).await {
+        if let Err(error) =
+            backfill_monthly_security_snapshots_forward(&refs, BackfillOptions::default()).await
+        {
             logger::error(
                 "backfillMonthlySecuritySnapshotsForward failed (plan statement)",
                 Some(&crate::ctx! { "account_id": account_id }),
@@ -380,7 +487,9 @@ pub async fn import_plan_statement(requester: &MaskedUser, request: &Obj) -> any
         }
     });
 
-    Ok(Ok(json!({ "written": written, "alreadyImported": existing.live.len() })))
+    Ok(Ok(
+        json!({ "written": written, "alreadyImported": existing.live.len() }),
+    ))
 }
 
 #[cfg(test)]
@@ -394,7 +503,10 @@ mod tests {
     const ROW_ID: &str = "plan-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     fn owner() -> MaskedUser {
-        MaskedUser { user_id: "usr-1".to_string(), username: "owner".to_string() }
+        MaskedUser {
+            user_id: "usr-1".to_string(),
+            username: "owner".to_string(),
+        }
     }
 
     fn with(mut value: Json, extra: Json) -> Json {
@@ -454,8 +566,9 @@ mod tests {
 
     #[test]
     fn stores_only_the_checked_fields_of_a_row_as_a_manual_row_of_the_owner() {
-        let mut leg =
-            share_leg(json!({ "source": "plaid", "label_memo": "x-memo", "label": { "budget_id": "x-budget" }, "raw": { "x": 1 } }));
+        let mut leg = share_leg(
+            json!({ "source": "plaid", "label_memo": "x-memo", "label": { "budget_id": "x-budget" }, "raw": { "x": 1 } }),
+        );
         leg["restated_from"] = json!({ "investment": "T", "units": 2, "unit_price": 50, "x": 9 });
         let row = to_row(&owner(), "acct-1", &leg).unwrap();
         assert_eq!(
@@ -477,7 +590,12 @@ mod tests {
                 "raw": { "restated_from": { "investment": "T", "units": 2, "unit_price": 50 } },
             })
         );
-        let cash = to_row(&owner(), "acct-1", &cash_leg(json!({ "iso_currency_code": null }))).unwrap();
+        let cash = to_row(
+            &owner(),
+            "acct-1",
+            &cash_leg(json!({ "iso_currency_code": null })),
+        )
+        .unwrap();
         assert_eq!(cash.get("security_id"), Some(&Json::Null));
         assert_eq!(cash.get("iso_currency_code"), Some(&Json::Null));
         assert_eq!(cash.get("raw"), Some(&Json::Null));
@@ -485,28 +603,42 @@ mod tests {
 
     #[test]
     fn stores_what_a_reinvestment_was_inferred_from_on_its_share_leg() {
-        let mut leg = share_leg(json!({ "subtype": "dividend reinvestment", "name": "Buy (dividend reinvestment)" }));
+        let mut leg = share_leg(
+            json!({ "subtype": "dividend reinvestment", "name": "Buy (dividend reinvestment)" }),
+        );
         leg["reinvested_distribution"] = json!({ "ex_date": "2026-03-02", "cash_amount_per_share": 0.5, "shares_held": 40, "x": 9 });
         let row = to_row(&owner(), "acct-1", &leg).unwrap();
         assert_eq!(
             row.get("raw"),
-            Some(&json!({ "reinvested_distribution": { "ex_date": "2026-03-02", "cash_amount_per_share": 0.5, "shares_held": 40 } }))
+            Some(
+                &json!({ "reinvested_distribution": { "ex_date": "2026-03-02", "cash_amount_per_share": 0.5, "shares_held": 40 } })
+            )
         );
         // A falsy record is no record.
         for falsy in [json!(0), json!(""), json!(false), Json::Null] {
             let mut leg = share_leg(json!({}));
             leg["reinvested_distribution"] = falsy;
-            assert_eq!(to_row(&owner(), "acct-1", &leg).unwrap().get("raw"), Some(&Json::Null));
+            assert_eq!(
+                to_row(&owner(), "acct-1", &leg).unwrap().get("raw"),
+                Some(&Json::Null)
+            );
         }
     }
 
     #[test]
     fn refuses_a_reinvestment_record_on_a_cash_leg_or_dated_off_its_row() {
-        let record = json!({ "ex_date": "2026-03-02", "cash_amount_per_share": 0.5, "shares_held": 40 });
+        let record =
+            json!({ "ex_date": "2026-03-02", "cash_amount_per_share": 0.5, "shares_held": 40 });
         let cases = [
             (cash_leg(json!({})), record.clone()),
-            (share_leg(json!({})), with(record.clone(), json!({ "ex_date": "2026-03-03" }))),
-            (share_leg(json!({})), with(record.clone(), json!({ "shares_held": "40" }))),
+            (
+                share_leg(json!({})),
+                with(record.clone(), json!({ "ex_date": "2026-03-03" })),
+            ),
+            (
+                share_leg(json!({})),
+                with(record.clone(), json!({ "shares_held": "40" })),
+            ),
             (share_leg(json!({})), json!("2026-03-02")),
         ];
         for (mut leg, reinvested) in cases {
@@ -518,17 +650,50 @@ mod tests {
     #[test]
     fn refuses_a_row_the_account_cannot_take() {
         for (leg, message) in [
-            (share_leg(json!({ "investment_transaction_id": "manual-123" })), "manual-123 is not a plan statement row id".to_string()),
-            (share_leg(json!({ "account_id": "acct-2" })), format!("{ROW_ID} belongs to another account")),
-            (share_leg(json!({ "type": "cash" })), format!("{ROW_ID} has the wrong type, subtype or security")),
-            (cash_leg(json!({ "security_id": "sec-index" })), format!("{ROW_ID}-cash has the wrong type, subtype or security")),
-            (share_leg(json!({ "quantity": "20" })), format!("{ROW_ID} has a figure that isn't a number")),
-            (share_leg(json!({ "subtype": "stock split" })), format!("{ROW_ID} has the wrong type, subtype or security")),
-            (share_leg(json!({ "date": "2026-02-30" })), format!("{ROW_ID} has no valid date")),
-            (share_leg(json!({ "date": "2026-13-01" })), format!("{ROW_ID} has no valid date")),
-            (cash_leg(json!({ "subtype": "dividend reinvestment" })), format!("{ROW_ID}-cash has the wrong type, subtype or security")),
-            (share_leg(json!({ "iso_currency_code": "DOLLARS-USD" })), format!("{ROW_ID} has an unreadable currency")),
-            (share_leg(json!({ "name": null })), format!("{ROW_ID} has an unreadable name")),
+            (
+                share_leg(json!({ "investment_transaction_id": "manual-123" })),
+                "manual-123 is not a plan statement row id".to_string(),
+            ),
+            (
+                share_leg(json!({ "account_id": "acct-2" })),
+                format!("{ROW_ID} belongs to another account"),
+            ),
+            (
+                share_leg(json!({ "type": "cash" })),
+                format!("{ROW_ID} has the wrong type, subtype or security"),
+            ),
+            (
+                cash_leg(json!({ "security_id": "sec-index" })),
+                format!("{ROW_ID}-cash has the wrong type, subtype or security"),
+            ),
+            (
+                share_leg(json!({ "quantity": "20" })),
+                format!("{ROW_ID} has a figure that isn't a number"),
+            ),
+            (
+                share_leg(json!({ "subtype": "stock split" })),
+                format!("{ROW_ID} has the wrong type, subtype or security"),
+            ),
+            (
+                share_leg(json!({ "date": "2026-02-30" })),
+                format!("{ROW_ID} has no valid date"),
+            ),
+            (
+                share_leg(json!({ "date": "2026-13-01" })),
+                format!("{ROW_ID} has no valid date"),
+            ),
+            (
+                cash_leg(json!({ "subtype": "dividend reinvestment" })),
+                format!("{ROW_ID}-cash has the wrong type, subtype or security"),
+            ),
+            (
+                share_leg(json!({ "iso_currency_code": "DOLLARS-USD" })),
+                format!("{ROW_ID} has an unreadable currency"),
+            ),
+            (
+                share_leg(json!({ "name": null })),
+                format!("{ROW_ID} has an unreadable name"),
+            ),
         ] {
             assert_eq!(problem(leg), message);
         }
@@ -536,9 +701,22 @@ mod tests {
 
     #[test]
     fn counts_a_currency_in_utf16_units_as_the_page_does() {
-        assert!(to_row(&owner(), "acct-1", &share_leg(json!({ "iso_currency_code": "€€€€€€€€€€" }))).is_ok());
-        assert!(to_row(&owner(), "acct-1", &share_leg(json!({ "iso_currency_code": "😀😀😀😀😀" }))).is_ok());
-        assert_eq!(problem(share_leg(json!({ "iso_currency_code": "😀😀😀😀😀😀" }))), format!("{ROW_ID} has an unreadable currency"));
+        assert!(to_row(
+            &owner(),
+            "acct-1",
+            &share_leg(json!({ "iso_currency_code": "€€€€€€€€€€" }))
+        )
+        .is_ok());
+        assert!(to_row(
+            &owner(),
+            "acct-1",
+            &share_leg(json!({ "iso_currency_code": "😀😀😀😀😀" }))
+        )
+        .is_ok());
+        assert_eq!(
+            problem(share_leg(json!({ "iso_currency_code": "😀😀😀😀😀😀" }))),
+            format!("{ROW_ID} has an unreadable currency")
+        );
     }
 
     #[test]

@@ -3,7 +3,9 @@
 use crate::js::{Json, Obj};
 use crate::server::logger;
 use crate::server::plaid;
-use crate::server::postgres::repositories::institutions::{search_institutions_by_id, upsert_institutions};
+use crate::server::postgres::repositories::institutions::{
+    search_institutions_by_id, upsert_institutions,
+};
 use crate::server::rate_limit::INSTITUTION_FALLBACK_RATE_LIMITER;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{js_trim, require_query_string, validation_error};
@@ -37,9 +39,16 @@ async fn get_institutions(ctx: &mut Ctx) -> HandlerResult {
         Err(message) => return Ok(validation_error(message).into()),
     };
 
-    let parsed: Vec<&str> = ids.split(',').map(js_trim).filter(|id| !id.is_empty() && *id != "Unknown").collect();
+    let parsed: Vec<&str> = ids
+        .split(',')
+        .map(js_trim)
+        .filter(|id| !id.is_empty() && *id != "Unknown")
+        .collect();
     if parsed.len() > MAX_REQUESTED_IDS {
-        return Ok(validation_error(format!("Parameter ids accepts at most {MAX_REQUESTED_IDS} institution ids per request")).into());
+        return Ok(validation_error(format!(
+            "Parameter ids accepts at most {MAX_REQUESTED_IDS} institution ids per request"
+        ))
+        .into());
     }
 
     // Deduplicated before the miss set, not only inside the repository: a
@@ -55,11 +64,17 @@ async fn get_institutions(ctx: &mut Ctx) -> HandlerResult {
     }
 
     let stored = search_institutions_by_id(&requested).await?;
-    let stored_ids: Vec<&Json> = stored.iter().filter_map(|institution| institution.get("institution_id")).collect();
+    let stored_ids: Vec<&Json> = stored
+        .iter()
+        .filter_map(|institution| institution.get("institution_id"))
+        .collect();
     let missing: Vec<String> = requested
         .into_iter()
         .filter(|id| {
-            !stored_ids.iter().any(|stored| stored.as_str() == Some(id.as_str())) && !plaid::is_unresolvable_institution(id)
+            !stored_ids
+                .iter()
+                .any(|stored| stored.as_str() == Some(id.as_str()))
+                && !plaid::is_unresolvable_institution(id)
         })
         .collect();
 
@@ -73,12 +88,16 @@ async fn get_institutions(ctx: &mut Ctx) -> HandlerResult {
         return Ok(ApiResponse::success_with(Json::Array(stored)).into());
     }
 
-    let budget = INSTITUTION_FALLBACK_RATE_LIMITER.remaining(&user.user_id).max(0) as usize;
+    let budget = INSTITUTION_FALLBACK_RATE_LIMITER
+        .remaining(&user.user_id)
+        .max(0) as usize;
     let fetchable: Vec<String> = missing.iter().take(budget).cloned().collect();
     if fetchable.len() < missing.len() {
         logger::warn(
             "Institution Plaid-fallback capped by the per-user rate limit",
-            Some(&crate::ctx! { "userId": user.user_id, "missing": missing.len(), "allowed": fetchable.len() }),
+            Some(
+                &crate::ctx! { "userId": user.user_id, "missing": missing.len(), "allowed": fetchable.len() },
+            ),
             None,
         );
     }
@@ -89,12 +108,17 @@ async fn get_institutions(ctx: &mut Ctx) -> HandlerResult {
     }
 
     INSTITUTION_FALLBACK_RATE_LIMITER.consume(&user.user_id, fetchable.len() as i64);
-    let fetched = plaid::get_institutions_by_ids(&user, &fetchable, Some(plaid::PLAID_FOREGROUND_WAIT_MS)).await?;
+    let fetched =
+        plaid::get_institutions_by_ids(&user, &fetchable, Some(plaid::PLAID_FOREGROUND_WAIT_MS))
+            .await?;
 
     if !fetched.is_empty() {
         // Off the latency path: only the next request's read depends on the
         // rows landing. A failed write is logged by `upsert_institutions`.
-        let rows: Vec<Obj> = fetched.iter().filter_map(|institution| institution.as_object().cloned()).collect();
+        let rows: Vec<Obj> = fetched
+            .iter()
+            .filter_map(|institution| institution.as_object().cloned())
+            .collect();
         tokio::spawn(async move {
             upsert_institutions(&rows, None).await;
         });

@@ -54,7 +54,9 @@ impl IdleTimeout {
     /// From now on the connection may stay silent `seconds` long; 0 lets it
     /// stay silent forever. Capped at 255 seconds.
     pub fn set(&self, seconds: u64) {
-        self.0.timeout_seconds.store(seconds.min(MAX_IDLE_TIMEOUT_SECONDS), Ordering::Relaxed);
+        self.0
+            .timeout_seconds
+            .store(seconds.min(MAX_IDLE_TIMEOUT_SECONDS), Ordering::Relaxed);
         self.touch();
     }
 
@@ -70,7 +72,8 @@ impl IdleTimeout {
         if timeout_ms == 0 {
             return None;
         }
-        let silent_ms = (self.0.started.elapsed().as_millis() as u64).saturating_sub(self.0.last_ms.load(Ordering::Relaxed));
+        let silent_ms = (self.0.started.elapsed().as_millis() as u64)
+            .saturating_sub(self.0.last_ms.load(Ordering::Relaxed));
         Some(Duration::from_millis(timeout_ms.saturating_sub(silent_ms)))
     }
 
@@ -80,7 +83,9 @@ impl IdleTimeout {
         tokio::pin!(connection);
         loop {
             // A connection with no timeout looks again later: a route may set one.
-            let wait = self.remaining().unwrap_or(Duration::from_secs(MAX_IDLE_TIMEOUT_SECONDS));
+            let wait = self
+                .remaining()
+                .unwrap_or(Duration::from_secs(MAX_IDLE_TIMEOUT_SECONDS));
             if wait.is_zero() {
                 return;
             }
@@ -106,7 +111,11 @@ impl<T> Tracked<T> {
 }
 
 impl<T: AsyncRead + Unpin> AsyncRead for Tracked<T> {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
         let before = buf.filled().len();
         let result = Pin::new(&mut self.inner).poll_read(cx, buf);
         if matches!(result, Poll::Ready(Ok(()))) && buf.filled().len() > before {
@@ -117,7 +126,11 @@ impl<T: AsyncRead + Unpin> AsyncRead for Tracked<T> {
 }
 
 impl<T: AsyncWrite + Unpin> AsyncWrite for Tracked<T> {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
         let result = Pin::new(&mut self.inner).poll_write(cx, buf);
         if matches!(result, Poll::Ready(Ok(written)) if written > 0) {
             self.idle.touch();
@@ -125,7 +138,11 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for Tracked<T> {
         result
     }
 
-    fn poll_write_vectored(mut self: Pin<&mut Self>, cx: &mut Context<'_>, bufs: &[io::IoSlice<'_>]) -> Poll<io::Result<usize>> {
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
         let result = Pin::new(&mut self.inner).poll_write_vectored(cx, bufs);
         if matches!(result, Poll::Ready(Ok(written)) if written > 0) {
             self.idle.touch();
@@ -238,7 +255,11 @@ mod tests {
     async fn no_timeout_never_closes_on_its_own() {
         let idle = IdleTimeout::default();
         idle.set(0);
-        let finished = tokio::time::timeout(Duration::from_secs(3600), idle.serve(std::future::pending::<()>())).await;
+        let finished = tokio::time::timeout(
+            Duration::from_secs(3600),
+            idle.serve(std::future::pending::<()>()),
+        )
+        .await;
         assert!(finished.is_err());
     }
 

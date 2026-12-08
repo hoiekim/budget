@@ -5,10 +5,15 @@ use std::sync::{Arc, Mutex};
 use futures::future::BoxFuture;
 use serde_json::json;
 
-use super::accounts::{extend_flat, has_investments, item_with_error, member, status_reason_of, INVESTMENTS};
-use super::util::{error_code_of, get_client, is_ignorable_error_code, is_item_error, logged_value, plaid_error_of, PlaidClient};
+use super::accounts::{
+    extend_flat, has_investments, item_with_error, member, status_reason_of, INVESTMENTS,
+};
+use super::util::{
+    error_code_of, get_client, is_ignorable_error_code, is_item_error, logged_value,
+    plaid_error_of, PlaidClient,
+};
 use crate::common::date::{get_date_string, local_date};
-use crate::js::{to_number, truthy, Json, JsDate, Obj};
+use crate::js::{to_number, truthy, JsDate, Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::items::{update_item_status, upsert_items};
@@ -35,7 +40,11 @@ pub struct PlaidInvestmentTransactionsResponse {
 /// Both run in the background; a failure is logged.
 pub trait ItemWrites: Send + Sync {
     /// `upsertItems(user, items)`.
-    fn upsert_items(&self, user: MaskedUser, items: Vec<Obj>) -> BoxFuture<'static, anyhow::Result<()>>;
+    fn upsert_items(
+        &self,
+        user: MaskedUser,
+        items: Vec<Obj>,
+    ) -> BoxFuture<'static, anyhow::Result<()>>;
     /// `updateItemStatus(user, item_id, status, status_reason)`.
     fn update_item_status(
         &self,
@@ -50,7 +59,11 @@ pub trait ItemWrites: Send + Sync {
 pub struct RepositoryItemWrites;
 
 impl ItemWrites for RepositoryItemWrites {
-    fn upsert_items(&self, user: MaskedUser, items: Vec<Obj>) -> BoxFuture<'static, anyhow::Result<()>> {
+    fn upsert_items(
+        &self,
+        user: MaskedUser,
+        items: Vec<Obj>,
+    ) -> BoxFuture<'static, anyhow::Result<()>> {
         Box::pin(async move {
             // Reports a failed write per item and never fails itself.
             upsert_items(&user, &items, None).await;
@@ -73,14 +86,23 @@ impl ItemWrites for RepositoryItemWrites {
 }
 
 /// Marks the item `bad` in the background with the error's code as the reason.
-fn mark_item_bad(writes: &Arc<dyn ItemWrites>, user: &MaskedUser, item_id: &Json, plaid_error: &Json) {
+fn mark_item_bad(
+    writes: &Arc<dyn ItemWrites>,
+    user: &MaskedUser,
+    item_id: &Json,
+    plaid_error: &Json,
+) {
     let item_id_text = item_id.as_str().unwrap_or_default().to_string();
     let reason = status_reason_of(plaid_error.get("error_code"));
     let write = writes.update_item_status(user.clone(), item_id_text, "bad", reason);
     let item_id = item_id.clone();
     tokio::spawn(async move {
         if let Err(error) = write.await {
-            logger::error("Failed to update item status to BAD", Some(&crate::ctx! { "itemId": item_id }), Some(&error));
+            logger::error(
+                "Failed to update item status to BAD",
+                Some(&crate::ctx! { "itemId": item_id }),
+                Some(&error),
+            );
         }
     });
 }
@@ -88,7 +110,11 @@ fn mark_item_bad(writes: &Arc<dyn ItemWrites>, user: &MaskedUser, item_id: &Json
 /// The item with Investments removed from its products, written in the background.
 fn drop_investments(writes: &Arc<dyn ItemWrites>, user: &MaskedUser, item: &Obj, item_id: &Json) {
     let updated_products: Vec<Json> = match item.get("available_products") {
-        Some(Json::Array(products)) => products.iter().filter(|product| product.as_str() != Some(INVESTMENTS)).cloned().collect(),
+        Some(Json::Array(products)) => products
+            .iter()
+            .filter(|product| product.as_str() != Some(INVESTMENTS))
+            .cloned()
+            .collect(),
         _ => Vec::new(),
     };
     let mut updated = item.clone();
@@ -97,7 +123,11 @@ fn drop_investments(writes: &Arc<dyn ItemWrites>, user: &MaskedUser, item: &Obj,
     let item_id = item_id.clone();
     tokio::spawn(async move {
         if let Err(error) = write.await {
-            logger::error("Failed to update available_products for item", Some(&crate::ctx! { "itemId": item_id }), Some(&error));
+            logger::error(
+                "Failed to update available_products for item",
+                Some(&crate::ctx! { "itemId": item_id }),
+                Some(&error),
+            );
         }
     });
 }
@@ -105,7 +135,10 @@ fn drop_investments(writes: &Arc<dyn ItemWrites>, user: &MaskedUser, item: &Obj,
 /// Pages through `/transactions/sync` for each item from its cursor, all items
 /// at once. A failed page ends that item's sync where it was, carrying the
 /// error (`plaidError`); an item error marks the item `bad`.
-pub async fn get_transactions(user: &MaskedUser, items: &[Json]) -> anyhow::Result<PlaidTransactionsResponse> {
+pub async fn get_transactions(
+    user: &MaskedUser,
+    items: &[Json],
+) -> anyhow::Result<PlaidTransactionsResponse> {
     let client = get_client(Some(user))?;
     let writes: Arc<dyn ItemWrites> = Arc::new(RepositoryItemWrites);
 
@@ -133,7 +166,9 @@ pub async fn get_transactions(user: &MaskedUser, items: &[Json]) -> anyhow::Resu
                 }
 
                 let page = async {
-                    let response = client.call("/transactions/sync", &Json::Object(request)).await?;
+                    let response = client
+                        .call("/transactions/sync", &Json::Object(request))
+                        .await?;
                     member(&response, "added")?;
                     anyhow::Ok(response)
                 };
@@ -161,9 +196,16 @@ pub async fn get_transactions(user: &MaskedUser, items: &[Json]) -> anyhow::Resu
                                 Some(data) => logged_value(data),
                                 None => error,
                             };
-                            logger::error("Failed to get transactions data", Some(&crate::ctx! { "itemId": item_id }), Some(&logged));
+                            logger::error(
+                                "Failed to get transactions data",
+                                Some(&crate::ctx! { "itemId": item_id }),
+                                Some(&logged),
+                            );
                         }
-                        if let Some(plaid_error) = plaid_error.as_ref().filter(|data| is_item_error(Some(data))) {
+                        if let Some(plaid_error) = plaid_error
+                            .as_ref()
+                            .filter(|data| is_item_error(Some(data)))
+                        {
                             mark_item_bad(writes, user, &item_id, plaid_error);
                         }
                         has_more = false;
@@ -227,8 +269,14 @@ fn below(offset: f64, total: &Json) -> bool {
 
 /// Pages through `/investments/transactions/get` for each item with the
 /// Investments product, all items at once.
-pub async fn get_investment_transactions(user: &MaskedUser, items: &[Json]) -> anyhow::Result<PlaidInvestmentTransactionsResponse> {
-    let deps = InvestmentTransactionDeps { client: get_client(Some(user))?, item_writes: Arc::new(RepositoryItemWrites) };
+pub async fn get_investment_transactions(
+    user: &MaskedUser,
+    items: &[Json],
+) -> anyhow::Result<PlaidInvestmentTransactionsResponse> {
+    let deps = InvestmentTransactionDeps {
+        client: get_client(Some(user))?,
+        item_writes: Arc::new(RepositoryItemWrites),
+    };
     get_investment_transactions_with(user, items, &deps).await
 }
 
@@ -378,18 +426,31 @@ mod tests {
     }
 
     impl ItemWrites for FakeWrites {
-        fn upsert_items(&self, _: MaskedUser, _: Vec<Obj>) -> BoxFuture<'static, anyhow::Result<()>> {
+        fn upsert_items(
+            &self,
+            _: MaskedUser,
+            _: Vec<Obj>,
+        ) -> BoxFuture<'static, anyhow::Result<()>> {
             self.upserts.fetch_add(1, Ordering::SeqCst);
             Box::pin(async { Ok(()) })
         }
-        fn update_item_status(&self, _: MaskedUser, _: String, _: &'static str, _: Option<String>) -> BoxFuture<'static, anyhow::Result<()>> {
+        fn update_item_status(
+            &self,
+            _: MaskedUser,
+            _: String,
+            _: &'static str,
+            _: Option<String>,
+        ) -> BoxFuture<'static, anyhow::Result<()>> {
             self.status_updates.fetch_add(1, Ordering::SeqCst);
             Box::pin(async { Ok(()) })
         }
     }
 
     fn user() -> MaskedUser {
-        MaskedUser { user_id: "u".to_string(), username: "u".to_string() }
+        MaskedUser {
+            user_id: "u".to_string(),
+            username: "u".to_string(),
+        }
     }
 
     fn item() -> Json {
@@ -397,22 +458,35 @@ mod tests {
     }
 
     fn ok_response(offset: u64, count: u64, total: u64) -> Result<Json, PlaidError> {
-        let page: Vec<Json> = (0..count).map(|i| json!({ "investment_transaction_id": format!("inv-{}", offset + i) })).collect();
+        let page: Vec<Json> = (0..count)
+            .map(|i| json!({ "investment_transaction_id": format!("inv-{}", offset + i) }))
+            .collect();
         Ok(json!({ "investment_transactions": page, "total_investment_transactions": total }))
     }
 
     fn plaid_failure(code: &str) -> PlaidError {
-        PlaidError::from_response(400, json!({ "error_code": code, "error_type": "API_ERROR" }))
+        PlaidError::from_response(
+            400,
+            json!({ "error_code": code, "error_type": "API_ERROR" }),
+        )
     }
 
     fn offset_of(body: &Json) -> u64 {
         body["options"]["offset"].as_u64().unwrap()
     }
 
-    fn deps(answer: impl Fn(u64) -> Result<Json, PlaidError> + Send + Sync + 'static) -> (InvestmentTransactionDeps, Arc<FakeWrites>) {
+    fn deps(
+        answer: impl Fn(u64) -> Result<Json, PlaidError> + Send + Sync + 'static,
+    ) -> (InvestmentTransactionDeps, Arc<FakeWrites>) {
         let client = PlaidClient::answering(move |_, body| answer(offset_of(body)));
         let writes = Arc::new(FakeWrites::default());
-        (InvestmentTransactionDeps { client, item_writes: writes.clone() }, writes)
+        (
+            InvestmentTransactionDeps {
+                client,
+                item_writes: writes.clone(),
+            },
+            writes,
+        )
     }
 
     fn paged(total: u64) -> impl Fn(u64) -> Result<Json, PlaidError> {
@@ -423,10 +497,15 @@ mod tests {
     async fn pushes_the_item_exactly_once_and_advances_the_watermark_on_a_clean_multi_page_run() {
         let (deps, _) = deps(paged(250));
         let item = item();
-        let data = get_investment_transactions_with(&user(), std::slice::from_ref(&item), &deps).await.unwrap();
+        let data = get_investment_transactions_with(&user(), std::slice::from_ref(&item), &deps)
+            .await
+            .unwrap();
         assert_eq!(data.items.len(), 1);
         assert_eq!(data.investment_transactions.len(), 250);
-        assert_eq!(data.items[0]["updated"], json!(get_date_string(JsDate::now())));
+        assert_eq!(
+            data.items[0]["updated"],
+            json!(get_date_string(JsDate::now()))
+        );
         // The caller's object is not changed.
         assert_eq!(item["updated"], json!("2020-01-01"));
     }
@@ -434,10 +513,21 @@ mod tests {
     #[tokio::test]
     async fn does_not_advance_the_watermark_when_a_mid_pagination_page_fails() {
         let page = paged(250);
-        let (deps, _) = deps(move |offset| if offset == 100 { Err(plaid_failure("INTERNAL_SERVER_ERROR")) } else { page(offset) });
-        let data = get_investment_transactions_with(&user(), &[item()], &deps).await.unwrap();
+        let (deps, _) = deps(move |offset| {
+            if offset == 100 {
+                Err(plaid_failure("INTERNAL_SERVER_ERROR"))
+            } else {
+                page(offset)
+            }
+        });
+        let data = get_investment_transactions_with(&user(), &[item()], &deps)
+            .await
+            .unwrap();
         assert_eq!(data.items.len(), 1);
-        assert_eq!(data.items[0]["plaidError"]["error_code"], json!("INTERNAL_SERVER_ERROR"));
+        assert_eq!(
+            data.items[0]["plaidError"]["error_code"],
+            json!("INTERNAL_SERVER_ERROR")
+        );
         assert_eq!(data.items[0]["updated"], json!("2020-01-01"));
         assert_eq!(data.investment_transactions.len(), 100);
     }
@@ -445,8 +535,16 @@ mod tests {
     #[tokio::test]
     async fn does_not_advance_the_watermark_when_a_page_fails_without_a_plaid_response_payload() {
         let page = paged(250);
-        let (deps, _) = deps(move |offset| if offset == 100 { Err(PlaidError::transport("socket hangup")) } else { page(offset) });
-        let data = get_investment_transactions_with(&user(), &[item()], &deps).await.unwrap();
+        let (deps, _) = deps(move |offset| {
+            if offset == 100 {
+                Err(PlaidError::transport("socket hangup"))
+            } else {
+                page(offset)
+            }
+        });
+        let data = get_investment_transactions_with(&user(), &[item()], &deps)
+            .await
+            .unwrap();
         assert_eq!(data.items.len(), 1);
         assert!(data.items[0].get("plaidError").is_none());
         assert_eq!(data.items[0]["updated"], json!("2020-01-01"));
@@ -456,7 +554,9 @@ mod tests {
     #[tokio::test]
     async fn pushes_the_item_without_a_plaid_error_when_the_first_page_fails_without_a_payload() {
         let (deps, _) = deps(|_| Err(PlaidError::transport("socket hangup")));
-        let data = get_investment_transactions_with(&user(), &[item()], &deps).await.unwrap();
+        let data = get_investment_transactions_with(&user(), &[item()], &deps)
+            .await
+            .unwrap();
         assert_eq!(data.items.len(), 1);
         assert!(data.items[0].get("plaidError").is_none());
         assert_eq!(data.items[0]["updated"], json!("2020-01-01"));
@@ -464,10 +564,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pushes_the_item_without_advancing_the_watermark_when_products_not_supported_follows_a_page() {
-        let (deps, writes) =
-            deps(|offset| if offset == 100 { Err(plaid_failure("PRODUCTS_NOT_SUPPORTED")) } else { ok_response(offset, 100, 250) });
-        let data = get_investment_transactions_with(&user(), &[item()], &deps).await.unwrap();
+    async fn pushes_the_item_without_advancing_the_watermark_when_products_not_supported_follows_a_page(
+    ) {
+        let (deps, writes) = deps(|offset| {
+            if offset == 100 {
+                Err(plaid_failure("PRODUCTS_NOT_SUPPORTED"))
+            } else {
+                ok_response(offset, 100, 250)
+            }
+        });
+        let data = get_investment_transactions_with(&user(), &[item()], &deps)
+            .await
+            .unwrap();
         assert_eq!(data.items.len(), 1);
         assert_eq!(data.items[0]["updated"], json!("2020-01-01"));
         assert_eq!(data.investment_transactions.len(), 100);
@@ -477,7 +585,9 @@ mod tests {
     #[tokio::test]
     async fn pushes_nothing_and_leaves_the_watermark_alone_on_products_not_supported() {
         let (deps, writes) = deps(|_| Err(plaid_failure("PRODUCTS_NOT_SUPPORTED")));
-        let data = get_investment_transactions_with(&user(), &[item()], &deps).await.unwrap();
+        let data = get_investment_transactions_with(&user(), &[item()], &deps)
+            .await
+            .unwrap();
         assert!(data.items.is_empty());
         assert_eq!(writes.upserts.load(Ordering::SeqCst), 1);
     }
@@ -490,7 +600,9 @@ mod tests {
             counter.fetch_add(1, Ordering::SeqCst);
             Err(plaid_failure("NO_INVESTMENT_ACCOUNTS"))
         });
-        let data = get_investment_transactions_with(&user(), &[item()], &deps).await.unwrap();
+        let data = get_investment_transactions_with(&user(), &[item()], &deps)
+            .await
+            .unwrap();
         assert!(data.items.is_empty());
         assert!(calls.load(Ordering::SeqCst) > 0);
         assert_eq!(writes.status_updates.load(Ordering::SeqCst), 0);
@@ -498,8 +610,15 @@ mod tests {
 
     #[tokio::test]
     async fn an_item_error_marks_the_item_bad() {
-        let (deps, writes) = deps(|_| Err(PlaidError::from_response(400, json!({ "error_code": "ITEM_LOGIN_REQUIRED", "error_type": "ITEM_ERROR" }))));
-        let data = get_investment_transactions_with(&user(), &[item()], &deps).await.unwrap();
+        let (deps, writes) = deps(|_| {
+            Err(PlaidError::from_response(
+                400,
+                json!({ "error_code": "ITEM_LOGIN_REQUIRED", "error_type": "ITEM_ERROR" }),
+            ))
+        });
+        let data = get_investment_transactions_with(&user(), &[item()], &deps)
+            .await
+            .unwrap();
         assert_eq!(data.items.len(), 1);
         tokio::task::yield_now().await;
         assert_eq!(writes.status_updates.load(Ordering::SeqCst), 1);
@@ -509,7 +628,9 @@ mod tests {
     async fn an_item_without_investments_is_skipped() {
         let (deps, _) = deps(paged(1));
         let item = json!({ "item_id": "i", "available_products": ["transactions"] });
-        let data = get_investment_transactions_with(&user(), &[item], &deps).await.unwrap();
+        let data = get_investment_transactions_with(&user(), &[item], &deps)
+            .await
+            .unwrap();
         assert!(data.items.is_empty());
     }
 

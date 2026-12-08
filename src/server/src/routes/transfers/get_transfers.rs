@@ -3,9 +3,13 @@
 use serde_json::json;
 
 use crate::js::{Json, Obj};
-use crate::server::postgres::repositories::transfers::{get_transfer_pairs, GetTransferPairsOptions};
+use crate::server::postgres::repositories::transfers::{
+    get_transfer_pairs, GetTransferPairsOptions,
+};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
-use crate::server::validation::{optional_query_string, validate_fields, validation_error, FieldSpec, FieldType};
+use crate::server::validation::{
+    optional_query_string, validate_fields, validation_error, FieldSpec, FieldType,
+};
 
 /// The transfer pairs of the user and of everyone sharing data with them.
 async fn get_transfers(ctx: &mut Ctx) -> HandlerResult {
@@ -34,13 +38,19 @@ async fn get_transfers(ctx: &mut Ctx) -> HandlerResult {
     if let Some(start) = &start {
         date_check.insert("start-date".into(), Json::String(start.clone()));
     }
-    if let Err(message) = validate_fields(&date_check, &[FieldSpec::new("start-date", FieldType::Date)]) {
+    if let Err(message) = validate_fields(
+        &date_check,
+        &[FieldSpec::new("start-date", FieldType::Date)],
+    ) {
         return Ok(validation_error(message).into());
     }
 
     let pairs = get_transfer_pairs(
         &user,
-        GetTransferPairsOptions { include_deleted: include_deleted.as_deref() == Some("true"), start_date: start },
+        GetTransferPairsOptions {
+            include_deleted: include_deleted.as_deref() == Some("true"),
+            start_date: start,
+        },
     )
     .await?;
     Ok(ApiResponse::success_with(json!(pairs)).into())

@@ -16,7 +16,10 @@ pub enum AuthError {
     InvalidToken(String),
     /// The callback can't complete this sign-in; start a new one. `code` is one of
     /// `no_login_cookie`, `login_expired`, `state_mismatch`, `authorization_error`, `missing_code`.
-    Login { code: &'static str, error: Option<String> },
+    Login {
+        code: &'static str,
+        error: Option<String>,
+    },
     /// Anything else: a misconfiguration or an answer the client cannot use.
     Other(String),
 }
@@ -28,7 +31,10 @@ impl fmt::Display for AuthError {
             | AuthError::Unavailable(message)
             | AuthError::InvalidToken(message)
             | AuthError::Other(message) => write!(f, "{message}"),
-            AuthError::Login { code, error: Some(error) } => write!(f, "{code}: {error}"),
+            AuthError::Login {
+                code,
+                error: Some(error),
+            } => write!(f, "{code}: {error}"),
             AuthError::Login { code, error: None } => write!(f, "{code}"),
         }
     }

@@ -6,7 +6,8 @@ use crate::server::logger;
 use crate::server::postgres::repositories::accounts::update_accounts;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
-    require_body_object, require_string_field, validate_fields, validation_error, FieldSpec, FieldType, DECIMAL_15_2_MAX,
+    require_body_object, require_string_field, validate_fields, validation_error, FieldSpec,
+    FieldType, DECIMAL_15_2_MAX,
 };
 
 /// The typed fields an edit can set, mirroring their column types in
@@ -16,17 +17,31 @@ use crate::server::validation::{
 /// `institution_id` are absent because `update_accounts` strips them, not
 /// because they are nullable: both columns are `NOT NULL`.
 const ACCOUNT_BODY_SPEC: &[FieldSpec] = &[
-    FieldSpec::new("name", FieldType::String).nullable().max_length(255),
-    FieldSpec::new("type", FieldType::String).nullable().max_length(50),
-    FieldSpec::new("subtype", FieldType::String).nullable().max_length(100),
+    FieldSpec::new("name", FieldType::String)
+        .nullable()
+        .max_length(255),
+    FieldSpec::new("type", FieldType::String)
+        .nullable()
+        .max_length(50),
+    FieldSpec::new("subtype", FieldType::String)
+        .nullable()
+        .max_length(100),
     FieldSpec::new("custom_name", FieldType::String).nullable(),
     FieldSpec::new("hide", FieldType::Boolean).nullable(),
     FieldSpec::new("archived", FieldType::Boolean).nullable(),
     FieldSpec::new("label.budget_id", FieldType::Uuid).nullable(),
-    FieldSpec::new("balances.available", FieldType::Number).nullable().max(DECIMAL_15_2_MAX),
-    FieldSpec::new("balances.current", FieldType::Number).nullable().max(DECIMAL_15_2_MAX),
-    FieldSpec::new("balances.limit", FieldType::Number).nullable().max(DECIMAL_15_2_MAX),
-    FieldSpec::new("balances.iso_currency_code", FieldType::String).nullable().max_length(10),
+    FieldSpec::new("balances.available", FieldType::Number)
+        .nullable()
+        .max(DECIMAL_15_2_MAX),
+    FieldSpec::new("balances.current", FieldType::Number)
+        .nullable()
+        .max(DECIMAL_15_2_MAX),
+    FieldSpec::new("balances.limit", FieldType::Number)
+        .nullable()
+        .max(DECIMAL_15_2_MAX),
+    FieldSpec::new("balances.iso_currency_code", FieldType::String)
+        .nullable()
+        .max_length(10),
     FieldSpec::new("graphOptions.useSnapshots", FieldType::Boolean).nullable(),
     FieldSpec::new("graphOptions.useHoldingSnapshots", FieldType::Boolean).nullable(),
     FieldSpec::new("graphOptions.useTransactions", FieldType::Boolean).nullable(),
@@ -61,11 +76,19 @@ async fn post_account(ctx: &mut Ctx) -> HandlerResult {
             }
             anyhow::anyhow!("Account ID is missing after write")
         }
-        Some(updated) if updated.status == 304 => return Ok(ApiResponse::failed("Account not found.").into()),
-        Some(updated) => anyhow::anyhow!("Account update did not persist, status {}", updated.status),
+        Some(updated) if updated.status == 304 => {
+            return Ok(ApiResponse::failed("Account not found.").into())
+        }
+        Some(updated) => {
+            anyhow::anyhow!("Account update did not persist, status {}", updated.status)
+        }
         None => anyhow::anyhow!("Account update did not persist, status missing"),
     };
-    logger::error("Failed to update account", Some(&crate::ctx! { "accountId": account_id }), Some(&error));
+    logger::error(
+        "Failed to update account",
+        Some(&crate::ctx! { "accountId": account_id }),
+        Some(&error),
+    );
     Err(error)
 }
 

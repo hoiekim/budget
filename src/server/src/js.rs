@@ -26,7 +26,9 @@ pub fn num(value: f64) -> Json {
     if value.fract() == 0.0 && value.abs() < 9.0e18 && !(value == 0.0 && value.is_sign_negative()) {
         return Json::Number(Number::from(value as i64));
     }
-    Number::from_f64(value).map(Json::Number).unwrap_or(Json::Null)
+    Number::from_f64(value)
+        .map(Json::Number)
+        .unwrap_or(Json::Null)
 }
 
 /// Rewrites every number in `value` the way `JSON.parse` would hold it: one
@@ -47,7 +49,8 @@ pub fn normalize_numbers(value: &mut Json) {
 
 /// The number a property key is when it is an array index (`"0"`, `"17"`).
 fn array_index(key: &str) -> Option<u32> {
-    let canonical = key == "0" || (!key.starts_with('0') && !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()));
+    let canonical = key == "0"
+        || (!key.starts_with('0') && !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()));
     if !canonical {
         return None;
     }
@@ -72,7 +75,12 @@ fn normalize_key_order(value: &mut Json) {
                     }
                 }
                 indexed.sort_by_key(|(index, _, _)| *index);
-                map.extend(indexed.into_iter().map(|(_, key, member)| (key, member)).chain(named));
+                map.extend(
+                    indexed
+                        .into_iter()
+                        .map(|(_, key, member)| (key, member))
+                        .chain(named),
+                );
             }
         }
         _ => {}
@@ -82,9 +90,15 @@ fn normalize_key_order(value: &mut Json) {
 /// `JSON.parse`, or `None` where it would throw.
 pub fn json_parse(text: &str) -> Option<Json> {
     let mut value: Json = serde_json::from_str(text).ok()?;
-    normalize_numbers(&mut value);
-    normalize_key_order(&mut value);
+    normalize_parsed(&mut value);
     Some(value)
+}
+
+/// Holds a JSON value as `JSON.parse` would have read it: every number one
+/// double, every object's keys in JS order. For json read from the database.
+pub fn normalize_parsed(value: &mut Json) {
+    normalize_numbers(value);
+    normalize_key_order(value);
 }
 
 /// Appends `text` as a JSON string literal, escaped as `JSON.stringify`
@@ -203,7 +217,11 @@ pub fn number_to_string(value: f64) -> String {
         return "NaN".to_string();
     }
     if value.is_infinite() {
-        return if value > 0.0 { "Infinity".to_string() } else { "-Infinity".to_string() };
+        return if value > 0.0 {
+            "Infinity".to_string()
+        } else {
+            "-Infinity".to_string()
+        };
     }
     if value == 0.0 {
         return "0".to_string();
@@ -232,7 +250,11 @@ pub fn number_to_string(value: f64) -> String {
             out.push('.');
             out.push_str(&digits[1..]);
         }
-        out.push_str(&format!("e{}{}", if n > 0 { "+" } else { "-" }, (n - 1).abs()));
+        out.push_str(&format!(
+            "e{}{}",
+            if n > 0 { "+" } else { "-" },
+            (n - 1).abs()
+        ));
     }
     out
 }
@@ -254,7 +276,10 @@ fn shortest_digits(value: f64) -> (String, i32) {
         let mut lower = digits.clone();
         lower.pop();
         lower.push((last - 1) as char);
-        let reads_back = format!("{}.{}e{exponent}", &lower[..1], &lower[1..]).parse::<f64>().ok() == Some(value);
+        let reads_back = format!("{}.{}e{exponent}", &lower[..1], &lower[1..])
+            .parse::<f64>()
+            .ok()
+            == Some(value);
         if reads_back {
             // A double's exact decimal expansion has at most 767 significant digits.
             let exact = format!("{value:.800e}");
@@ -281,7 +306,13 @@ pub fn to_js_string(value: &Json) -> String {
         Json::String(s) => s.clone(),
         Json::Array(items) => items
             .iter()
-            .map(|item| if item.is_null() { String::new() } else { to_js_string(item) })
+            .map(|item| {
+                if item.is_null() {
+                    String::new()
+                } else {
+                    to_js_string(item)
+                }
+            })
             .collect::<Vec<_>>()
             .join(","),
         Json::Object(_) => "[object Object]".to_string(),
@@ -319,8 +350,16 @@ pub fn to_fixed(value: f64, digits: usize) -> String {
     // The exact decimal expansion of a double has at most 1074 fraction digits.
     let exact = format!("{:.1100}", value.abs());
     let (whole, fraction) = exact.split_once('.').unwrap_or((&exact, ""));
-    let mut digits_out: Vec<u8> = whole.bytes().chain(fraction.bytes().take(digits)).map(|b| b - b'0').collect();
-    let round_up = fraction.as_bytes().get(digits).map(|b| *b >= b'5').unwrap_or(false);
+    let mut digits_out: Vec<u8> = whole
+        .bytes()
+        .chain(fraction.bytes().take(digits))
+        .map(|b| b - b'0')
+        .collect();
+    let round_up = fraction
+        .as_bytes()
+        .get(digits)
+        .map(|b| *b >= b'5')
+        .unwrap_or(false);
     if round_up {
         let mut i = digits_out.len();
         loop {
@@ -362,7 +401,11 @@ pub fn parse_float(text: &str) -> f64 {
         i += 1;
     }
     if trimmed[i..].starts_with("Infinity") {
-        return if bytes.first() == Some(&b'-') { f64::NEG_INFINITY } else { f64::INFINITY };
+        return if bytes.first() == Some(&b'-') {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        };
     }
     let mut seen_digit = false;
     while i < bytes.len() && bytes[i].is_ascii_digit() {
@@ -423,11 +466,16 @@ pub fn to_number(text: &str) -> f64 {
     }
     // Hexadecimal, octal and binary integer literals, digits only (no sign).
     for (prefixes, radix) in [(["0x", "0X"], 16), (["0o", "0O"], 8), (["0b", "0B"], 2)] {
-        if let Some(digits) = prefixes.iter().find_map(|prefix| trimmed.strip_prefix(prefix)) {
+        if let Some(digits) = prefixes
+            .iter()
+            .find_map(|prefix| trimmed.strip_prefix(prefix))
+        {
             if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
                 return f64::NAN;
             }
-            return u64::from_str_radix(digits, radix).map(|n| n as f64).unwrap_or(f64::NAN);
+            return u64::from_str_radix(digits, radix)
+                .map(|n| n as f64)
+                .unwrap_or(f64::NAN);
         }
     }
     match trimmed {
@@ -564,7 +612,11 @@ const MAX_TIME_I64: i64 = 8_640_000_000_000_000;
 /// night in Los Angeles is 10:30Z (03:30 PDT), and a time that happens twice
 /// is its first occurrence, so 01:30 on a fall-back night is 08:30Z (PDT).
 fn local_time_offset_ms(local_ms: i64) -> i64 {
-    let local_ms = if (-MAX_TIME_I64..=MAX_TIME_I64).contains(&local_ms) { local_ms } else { equivalent_time(local_ms) };
+    let local_ms = if (-MAX_TIME_I64..=MAX_TIME_I64).contains(&local_ms) {
+        local_ms
+    } else {
+        equivalent_time(local_ms)
+    };
     // ICU compares whole seconds against transitions, which fall on whole seconds.
     former_offset_seconds(local_ms.div_euclid(1000), utc_offset_seconds) * 1000
 }
@@ -604,7 +656,10 @@ fn utc_offset_seconds(utc_seconds: i64) -> i64 {
         seconds += ((LOW - 1 - seconds) / CYCLE + 1) * CYCLE;
     }
     match DateTime::from_timestamp(seconds, 0) {
-        Some(dt) => chrono::Local.offset_from_utc_datetime(&dt.naive_utc()).fix().local_minus_utc() as i64,
+        Some(dt) => chrono::Local
+            .offset_from_utc_datetime(&dt.naive_utc())
+            .fix()
+            .local_minus_utc() as i64,
         None => 0,
     }
 }
@@ -707,7 +762,15 @@ impl JsDate {
     }
 
     /// `new Date(year, month, day, hour, minute, second, ms)` in local time; `month` is 0-based and any field may overflow.
-    pub fn from_local(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, ms: i64) -> JsDate {
+    pub fn from_local(
+        year: i64,
+        month: i64,
+        day: i64,
+        hour: i64,
+        minute: i64,
+        second: i64,
+        ms: i64,
+    ) -> JsDate {
         let local = days_from_civil(year, month, day) * MS_PER_DAY
             + make_time(hour as f64, minute as f64, second as f64, ms as f64);
         JsDate(time_clip(local_to_utc_ms(local)))
@@ -719,10 +782,23 @@ impl JsDate {
     }
 
     /// `new Date(Date.UTC(year, month, day, …))`. A year from 0 to 99 is 1900 to 1999, as `Date.UTC` reads it.
-    pub fn from_utc(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, ms: i64) -> JsDate {
-        let year = if (0..=99).contains(&year) { 1900 + year } else { year };
+    pub fn from_utc(
+        year: i64,
+        month: i64,
+        day: i64,
+        hour: i64,
+        minute: i64,
+        second: i64,
+        ms: i64,
+    ) -> JsDate {
+        let year = if (0..=99).contains(&year) {
+            1900 + year
+        } else {
+            year
+        };
         JsDate(time_clip(
-            days_from_civil(year, month, day) * MS_PER_DAY + make_time(hour as f64, minute as f64, second as f64, ms as f64),
+            days_from_civil(year, month, day) * MS_PER_DAY
+                + make_time(hour as f64, minute as f64, second as f64, ms as f64),
         ))
     }
 
@@ -758,7 +834,12 @@ impl JsDate {
     pub fn get_timezone_offset(&self) -> f64 {
         match self.utc_naive() {
             Some((naive, _)) => {
-                -(chrono::Local.from_utc_datetime(&naive).offset().fix().local_minus_utc() as f64) / 60.0
+                -(chrono::Local
+                    .from_utc_datetime(&naive)
+                    .offset()
+                    .fix()
+                    .local_minus_utc() as f64)
+                    / 60.0
             }
             None => f64::NAN,
         }
@@ -818,7 +899,9 @@ impl JsDate {
         second: Option<i64>,
         ms: Option<i64>,
     ) -> JsDate {
-        let Some(f) = self.local_fields() else { return JsDate::INVALID };
+        let Some(f) = self.local_fields() else {
+            return JsDate::INVALID;
+        };
         JsDate::from_local(
             year.unwrap_or(f.year),
             month.unwrap_or(f.month),
@@ -844,7 +927,15 @@ impl JsDate {
     }
     /// `setHours(hour, minute, second, ms)`.
     pub fn set_hours(&self, hour: i64, minute: i64, second: i64, ms: i64) -> JsDate {
-        self.with_local(None, None, None, Some(hour), Some(minute), Some(second), Some(ms))
+        self.with_local(
+            None,
+            None,
+            None,
+            Some(hour),
+            Some(minute),
+            Some(second),
+            Some(ms),
+        )
     }
     /// `setMilliseconds(ms)`.
     pub fn set_milliseconds(&self, ms: i64) -> JsDate {
@@ -1018,7 +1109,11 @@ struct InputReader<'a> {
 
 impl<'a> InputReader<'a> {
     fn new(buffer: &'a [u8]) -> Self {
-        let mut reader = InputReader { buffer, index: 0, ch: 0 };
+        let mut reader = InputReader {
+            buffer,
+            index: 0,
+            ch: 0,
+        };
         reader.next();
         reader
     }
@@ -1185,11 +1280,17 @@ impl TimeZoneComposer {
             self.minute = 0;
         }
         // Unsigned arithmetic, wrapping, as V8 does it to dodge signed overflow.
-        let total = (self.hour as u32).wrapping_mul(3600).wrapping_add((self.minute as u32).wrapping_mul(60));
+        let total = (self.hour as u32)
+            .wrapping_mul(3600)
+            .wrapping_add((self.minute as u32).wrapping_mul(60));
         if total > i32::MAX as u32 {
             return None;
         }
-        let total = if self.sign < 0 { -(total as i32) } else { total as i32 };
+        let total = if self.sign < 0 {
+            -(total as i32)
+        } else {
+            total as i32
+        };
         Some(total as f64)
     }
 }
@@ -1206,7 +1307,9 @@ impl TimeComposer {
         self.index == 0
     }
     fn is_expecting(&self, n: i32) -> bool {
-        (self.index == 1 && Self::is_minute(n)) || (self.index == 2 && Self::is_second(n)) || (self.index == 3 && Self::is_millisecond(n))
+        (self.index == 1 && Self::is_minute(n))
+            || (self.index == 2 && Self::is_second(n))
+            || (self.index == 3 && Self::is_millisecond(n))
     }
     fn add(&mut self, n: i32) -> bool {
         if self.index < 4 {
@@ -1255,7 +1358,11 @@ impl TimeComposer {
             hour %= 12;
             hour += self.hour_offset;
         }
-        if !Self::is_hour(hour) || !Self::is_minute(minute) || !Self::is_second(second) || !Self::is_millisecond(millisecond) {
+        if !Self::is_hour(hour)
+            || !Self::is_minute(minute)
+            || !Self::is_second(second)
+            || !Self::is_millisecond(millisecond)
+        {
             // 24:00:00.000 is allowed.
             if hour != 24 || minute != 0 || second != 0 || millisecond != 0 {
                 return None;
@@ -1351,7 +1458,9 @@ impl DayComposer {
 /// `DateParser::ReadMilliseconds`: the first three significant digits of the
 /// numeral, judged by its length, so leading zeros count.
 fn read_milliseconds(token: DateToken) -> i32 {
-    let DateToken::Number(mut number, mut length) = token else { return 0 };
+    let DateToken::Number(mut number, mut length) = token else {
+        return 0;
+    };
     if length == 1 {
         number *= 100;
     } else if length == 2 {
@@ -1396,12 +1505,16 @@ fn parse_es5_date_time(
         return scanner.next();
     }
     if scanner.skip_symbol(b'-') {
-        if !scanner.peek().is_fixed_length_number(2) || !DayComposer::is_month(scanner.peek().number()) {
+        if !scanner.peek().is_fixed_length_number(2)
+            || !DayComposer::is_month(scanner.peek().number())
+        {
             return scanner.next();
         }
         day.add(scanner.next().number());
         if scanner.skip_symbol(b'-') {
-            if !scanner.peek().is_fixed_length_number(2) || !DayComposer::is_day(scanner.peek().number()) {
+            if !scanner.peek().is_fixed_length_number(2)
+                || !DayComposer::is_day(scanner.peek().number())
+            {
                 return scanner.next();
             }
             day.add(scanner.next().number());
@@ -1450,7 +1563,11 @@ fn parse_es5_date_time(
             scanner.next();
             tz.set(0);
         } else if scanner.peek().is_symbol(b'+') || scanner.peek().is_symbol(b'-') {
-            tz.set_sign(if scanner.next().is_symbol(b'+') { 1 } else { -1 });
+            tz.set_sign(if scanner.next().is_symbol(b'+') {
+                1
+            } else {
+                -1
+            });
             if scanner.peek().is_fixed_length_number(4) {
                 // hhmm
                 let hourmin = scanner.next().number();
@@ -1462,14 +1579,18 @@ fn parse_es5_date_time(
                 tz.minute = minute;
             } else {
                 // hh:mm
-                if !scanner.peek().is_fixed_length_number(2) || !TimeComposer::is_hour(scanner.peek().number()) {
+                if !scanner.peek().is_fixed_length_number(2)
+                    || !TimeComposer::is_hour(scanner.peek().number())
+                {
                     return DateToken::Invalid;
                 }
                 tz.hour = scanner.next().number();
                 if !scanner.skip_symbol(b':') {
                     return DateToken::Invalid;
                 }
-                if !scanner.peek().is_fixed_length_number(2) || !TimeComposer::is_minute(scanner.peek().number()) {
+                if !scanner.peek().is_fixed_length_number(2)
+                    || !TimeComposer::is_minute(scanner.peek().number())
+                {
                     return DateToken::Invalid;
                 }
                 tz.minute = scanner.next().number();
@@ -1491,9 +1612,22 @@ fn parse_es5_date_time(
 /// UTC offset in seconds or NaN), or `None` when the text is not a date.
 fn parse_date_fields(bytes: &[u8]) -> Option<[f64; 8]> {
     let mut scanner = DateStringTokenizer::new(bytes);
-    let mut tz = TimeZoneComposer { sign: NONE, hour: NONE, minute: NONE };
-    let mut time = TimeComposer { comp: [0; 4], index: 0, hour_offset: NONE };
-    let mut day = DayComposer { comp: [0; 3], index: 0, named_month: NONE, is_iso_date: false };
+    let mut tz = TimeZoneComposer {
+        sign: NONE,
+        hour: NONE,
+        minute: NONE,
+    };
+    let mut time = TimeComposer {
+        comp: [0; 4],
+        index: 0,
+        hour_offset: NONE,
+    };
+    let mut day = DayComposer {
+        comp: [0; 3],
+        index: 0,
+        named_month: NONE,
+        is_iso_date: false,
+    };
 
     // As far as the text goes as the ECMAScript format, then the legacy rules:
     // an unsigned number followed by ':' is a time field ('::' adds a zero
@@ -1543,7 +1677,10 @@ fn parse_date_fields(bytes: &[u8]) -> Option<[f64; 8]> {
                 time.add_final(n);
                 // The end, white space, "Z", "+" or "-" must follow a finished time.
                 let peek = scanner.peek();
-                if !matches!(peek, DateToken::EndOfInput | DateToken::WhiteSpace) && !peek.is_keyword_z() && !peek.is_ascii_sign() {
+                if !matches!(peek, DateToken::EndOfInput | DateToken::WhiteSpace)
+                    && !peek.is_keyword_z()
+                    && !peek.is_ascii_sign()
+                {
                     return None;
                 }
             } else {
@@ -1614,7 +1751,10 @@ fn parse_date_fields(bytes: &[u8]) -> Option<[f64; 8]> {
 
 /// V8's `MakeDay`, for the integral fields the parser produces.
 fn v8_make_day(year: f64, month: f64, date: f64) -> f64 {
-    if !(-1_000_000.0..=1_000_000.0).contains(&year) || !(-10_000_000.0..=10_000_000.0).contains(&month) || !date.is_finite() {
+    if !(-1_000_000.0..=1_000_000.0).contains(&year)
+        || !(-10_000_000.0..=10_000_000.0).contains(&month)
+        || !date.is_finite()
+    {
         return f64::NAN;
     }
     let mut y = year as i64;
@@ -1626,10 +1766,12 @@ fn v8_make_day(year: f64, month: f64, date: f64) -> f64 {
         y -= 1;
     }
     const YEAR_DELTA: i64 = 399_999;
-    const BASE_DAY: i64 =
-        365 * (1970 + YEAR_DELTA) + (1970 + YEAR_DELTA) / 4 - (1970 + YEAR_DELTA) / 100 + (1970 + YEAR_DELTA) / 400;
-    let mut day_from_year =
-        365 * (y + YEAR_DELTA) + (y + YEAR_DELTA) / 4 - (y + YEAR_DELTA) / 100 + (y + YEAR_DELTA) / 400 - BASE_DAY;
+    const BASE_DAY: i64 = 365 * (1970 + YEAR_DELTA) + (1970 + YEAR_DELTA) / 4
+        - (1970 + YEAR_DELTA) / 100
+        + (1970 + YEAR_DELTA) / 400;
+    let mut day_from_year = 365 * (y + YEAR_DELTA) + (y + YEAR_DELTA) / 4 - (y + YEAR_DELTA) / 100
+        + (y + YEAR_DELTA) / 400
+        - BASE_DAY;
     const DAY_FROM_MONTH: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
     const DAY_FROM_MONTH_LEAP: [i64; 12] = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
     if y % 4 != 0 || (y % 100 == 0 && y % 400 != 0) {
@@ -1662,7 +1804,8 @@ pub fn date_parse(text: &str) -> f64 {
             .map(|c| {
                 let white = matches!(
                     c,
-                    '\u{0009}' | '\u{000B}' | '\u{000C}' | '\u{FEFF}' | '\u{1680}' | '\u{2000}'..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
+                    '\u{0009}' | '\u{000B}' | '\u{000C}' | '\u{FEFF}' | '\u{1680}' | '\u{2000}'
+                        ..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
                 );
                 if c == '\u{00A0}' || (wide && white) {
                     ' '
@@ -1673,11 +1816,17 @@ pub fn date_parse(text: &str) -> f64 {
             .collect::<String>();
         folded.as_bytes()
     };
-    let Some(fields) = parse_date_fields(bytes) else { return f64::NAN };
+    let Some(fields) = parse_date_fields(bytes) else {
+        return f64::NAN;
+    };
     // V8's `ParseDateTimeString`.
     let day = v8_make_day(fields[0], fields[1], fields[2]);
     let time = make_time(fields[3], fields[4], fields[5], fields[6]);
-    let mut date = if day.is_finite() { time + day * MS_PER_DAY } else { f64::NAN };
+    let mut date = if day.is_finite() {
+        time + day * MS_PER_DAY
+    } else {
+        f64::NAN
+    };
     if fields[7].is_nan() {
         if !(-MAX_TIME_BEFORE_UTC..=MAX_TIME_BEFORE_UTC).contains(&date) {
             return f64::NAN;
@@ -1700,7 +1849,10 @@ mod tests {
         assert_eq!(number_to_string(1e21), "1e+21");
         assert_eq!(number_to_string(1.5e-7), "1.5e-7");
         assert_eq!(number_to_string(-0.0), "0");
-        assert_eq!(number_to_string(123456789012345680000.0), "123456789012345680000");
+        assert_eq!(
+            number_to_string(123456789012345680000.0),
+            "123456789012345680000"
+        );
         assert_eq!(number_to_string(0.000001), "0.000001");
         assert_eq!(number_to_string(-1.2345e25), "-1.2345e+25");
         assert_eq!(number_to_string(1e300), "1e+300");
@@ -1773,9 +1925,18 @@ mod tests {
         assert!(date_parse("2026-13-01").is_nan());
         assert_eq!(date_parse("2024-01-05T10:11:12-0800"), 1_704_478_272_000.0);
         assert_eq!(date_parse("2024-01-05Z"), 1_704_412_800_000.0);
-        assert_eq!(date_parse("2024-01-05T10:11:12.123456789Z"), 1_704_449_472_123.0);
-        assert_eq!(date_parse("Fri, 05 Jan 2024 10:11:12 GMT"), 1_704_449_472_000.0);
-        assert_eq!(date_parse("2024-01-05 10:11:12 +02:00"), 1_704_442_272_000.0);
+        assert_eq!(
+            date_parse("2024-01-05T10:11:12.123456789Z"),
+            1_704_449_472_123.0
+        );
+        assert_eq!(
+            date_parse("Fri, 05 Jan 2024 10:11:12 GMT"),
+            1_704_449_472_000.0
+        );
+        assert_eq!(
+            date_parse("2024-01-05 10:11:12 +02:00"),
+            1_704_442_272_000.0
+        );
         assert!(date_parse("2024-01-05T10:11:12+02").is_nan());
         assert!(date_parse("2024-01-05T24:00:01").is_nan());
         assert!(date_parse("2024-01-05Tgarbage").is_nan());
@@ -1789,8 +1950,14 @@ mod tests {
         assert!(date_parse("2024-01-05T10:11:12Z ").is_nan());
         assert!(date_parse("\t2024-01-05T10:11:12.123+02:00\n").is_nan());
         // The legacy forms skip it.
-        assert_eq!(date_parse(" Fri, 05 Jan 2024 10:11:12 GMT "), 1_704_449_472_000.0);
-        assert_eq!(date_parse("  2024-01-05 10:11:12 +02:00 "), 1_704_442_272_000.0);
+        assert_eq!(
+            date_parse(" Fri, 05 Jan 2024 10:11:12 GMT "),
+            1_704_449_472_000.0
+        );
+        assert_eq!(
+            date_parse("  2024-01-05 10:11:12 +02:00 "),
+            1_704_442_272_000.0
+        );
     }
 
     /// Equal, NaN included.
@@ -1818,7 +1985,10 @@ mod tests {
         assert!(date_parse("2024-02-32").is_nan());
         // Six-digit years, to the ends of the time range.
         assert_eq!(date_parse("+275760-09-13"), 8.64e15);
-        assert_eq!(date_parse("+275760-09-13T00:00:00+01:00"), 8_639_999_996_400_000.0);
+        assert_eq!(
+            date_parse("+275760-09-13T00:00:00+01:00"),
+            8_639_999_996_400_000.0
+        );
         assert!(date_parse("+275760-09-13T00:00:00.001Z").is_nan());
         assert_eq!(date_parse("-271821-04-20"), -8.64e15);
         assert_eq!(date_parse("-271821-04-20T00:00:00Z"), -8.64e15);
@@ -1828,25 +1998,58 @@ mod tests {
 
     #[test]
     fn parses_the_legacy_forms_as_recorded() {
-        assert_eq!(date_parse("Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)"), 0.0);
-        assert_eq!(date_parse("Fri, 05 Jan 2024 10:11:12 GMT+0530"), 1_704_429_672_000.0);
-        assert_eq!(date_parse("Fri, 05 Jan 2024 10:11:12 UTC+05:30"), 1_704_429_672_000.0);
-        assert_eq!(date_parse("Fri, 05 Jan 2024 10:11:12 GMT-8"), 1_704_478_272_000.0);
+        assert_eq!(
+            date_parse("Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)"),
+            0.0
+        );
+        assert_eq!(
+            date_parse("Fri, 05 Jan 2024 10:11:12 GMT+0530"),
+            1_704_429_672_000.0
+        );
+        assert_eq!(
+            date_parse("Fri, 05 Jan 2024 10:11:12 UTC+05:30"),
+            1_704_429_672_000.0
+        );
+        assert_eq!(
+            date_parse("Fri, 05 Jan 2024 10:11:12 GMT-8"),
+            1_704_478_272_000.0
+        );
         assert_eq!(date_parse("Jan 5 2024 10:11:12 PST"), 1_704_478_272_000.0);
         assert_eq!(date_parse("Jan 5 2024 10:11:12 EDT"), 1_704_463_872_000.0);
         assert_eq!(date_parse("Jan 5 2024 10:00 UT"), 1_704_448_800_000.0);
         assert_eq!(date_parse("Jan 5 2024 10:00 Z"), 1_704_448_800_000.0);
-        assert_eq!(date_parse("Mon Jan 5 2024 10:00 GMT-08:00"), 1_704_477_600_000.0);
-        assert_eq!(date_parse("Jan 5 2024 10:00 GMT-0800 (PST)"), 1_704_477_600_000.0);
-        assert_eq!(date_parse("Jan 5 2024 10:00 GMT (comment (nested)) "), 1_704_448_800_000.0);
-        assert_eq!(date_parse("Jan 5, 2024, 10:00:00 AM GMT"), 1_704_448_800_000.0);
+        assert_eq!(
+            date_parse("Mon Jan 5 2024 10:00 GMT-08:00"),
+            1_704_477_600_000.0
+        );
+        assert_eq!(
+            date_parse("Jan 5 2024 10:00 GMT-0800 (PST)"),
+            1_704_477_600_000.0
+        );
+        assert_eq!(
+            date_parse("Jan 5 2024 10:00 GMT (comment (nested)) "),
+            1_704_448_800_000.0
+        );
+        assert_eq!(
+            date_parse("Jan 5, 2024, 10:00:00 AM GMT"),
+            1_704_448_800_000.0
+        );
         assert_eq!(date_parse("Jan 5 2024 10:11 pm GMT"), 1_704_492_660_000.0);
         assert_eq!(date_parse("Jan 5 2024 12:00 am GMT"), 1_704_412_800_000.0);
-        assert_eq!(date_parse("Jan 5 2024 10:00:00.1234 GMT"), 1_704_448_800_123.0);
+        assert_eq!(
+            date_parse("Jan 5 2024 10:00:00.1234 GMT"),
+            1_704_448_800_123.0
+        );
         assert_eq!(date_parse("Jan 5 2024 10:: GMT"), 1_704_448_800_000.0);
         assert_eq!(date_parse("12:00 Jan 5 2024 GMT"), 1_704_456_000_000.0);
-        assert_eq!(date_parse("Sat, 01-Jan-2000 08:00:00 GMT"), 946_713_600_000.0);
-        assert_eq!(date_parse("Tuesday, 09-Nov-99 23:12:40 GMT"), 942_189_160_000.0);
+        assert_eq!(
+            date_parse("Sat, 01-Jan-2000 08:00:00 GMT"),
+            946_713_600_000.0
+        );
+        assert_eq!(
+            date_parse("Tuesday, 09-Nov-99 23:12:40 GMT"),
+            942_189_160_000.0
+        );
         assert_eq!(date_parse("2024/01/05 10:00 GMT"), 1_704_448_800_000.0);
         assert_eq!(date_parse("01/05/2024 GMT"), 1_704_412_800_000.0);
         assert_eq!(date_parse("2024-01-05 10:11:12Z"), 1_704_449_472_000.0);
@@ -1858,7 +2061,10 @@ mod tests {
         assert_eq!(date_parse("Jan 5 2024 10:00 GMT+0099"), 1_704_442_860_000.0);
         assert_eq!(date_parse("Jan 5 2024 10:00 GMT+123:"), 1_704_006_000_000.0);
         // A later zone word wins over an offset.
-        assert_eq!(date_parse("Jan 5 2024 10:00 +05:30 GMT"), 1_704_448_800_000.0);
+        assert_eq!(
+            date_parse("Jan 5 2024 10:00 +05:30 GMT"),
+            1_704_448_800_000.0
+        );
         // Any word starting with a month's three letters names it: "junk" is June.
         assert_eq!(date_parse("Jan 5 2024 10:00 GMT junk"), 1_717_581_600_000.0);
         assert!(date_parse("Jan 5 2024 10:00 CET").is_nan());
@@ -1872,9 +2078,15 @@ mod tests {
         // A no-break space is a space; a vertical tab only in a string with a character past Latin-1.
         assert_eq!(date_parse("Jan\u{a0}5\u{a0}2024 GMT"), 1_704_412_800_000.0);
         assert!(date_parse("Jan 5 2024 10:20:30\u{b}GMT").is_nan());
-        assert_eq!(date_parse("Jan 5 2024 10:20:30\u{b}GMT(\u{100})"), 1_704_450_030_000.0);
+        assert_eq!(
+            date_parse("Jan 5 2024 10:20:30\u{b}GMT(\u{100})"),
+            1_704_450_030_000.0
+        );
         // NUL ends the text.
-        assert!(same(date_parse("Jan 1 2024\u{0}garbage"), date_parse("Jan 1 2024")));
+        assert!(same(
+            date_parse("Jan 1 2024\u{0}garbage"),
+            date_parse("Jan 1 2024")
+        ));
     }
 
     #[test]
@@ -1906,7 +2118,13 @@ mod tests {
     #[test]
     fn a_wall_clock_time_in_a_gap_or_repeated_takes_the_earlier_offset() {
         // A zone with Los Angeles' 2024 transitions: PDT from 2024-03-10T10:00Z, PST again from 2024-11-03T09:00Z.
-        let los_angeles = |utc: i64| if (1_710_064_800..1_730_624_400).contains(&utc) { -7 * 3600 } else { -8 * 3600 };
+        let los_angeles = |utc: i64| {
+            if (1_710_064_800..1_730_624_400).contains(&utc) {
+                -7 * 3600
+            } else {
+                -8 * 3600
+            }
+        };
         let utc_of = |wall: i64| wall - former_offset_seconds(wall, los_angeles);
         // JavaScriptCore under TZ=America/Los_Angeles: 02:30 and 03:30 on 2024-03-10 are both 10:30Z.
         assert_eq!(utc_of(1_710_037_800), 1_710_066_600);
@@ -1916,7 +2134,13 @@ mod tests {
         assert_eq!(utc_of(1_730_597_400), 1_730_622_600);
         assert_eq!(utc_of(1_730_601_000), 1_730_629_800);
         // Lord Howe's half-hour shifts: +11:00 from 2024-10-05T15:30Z, +10:30 from 2024-04-06T15:00Z.
-        let lord_howe = |utc: i64| if (1_712_415_600..1_728_142_200).contains(&utc) { 37_800 } else { 39_600 };
+        let lord_howe = |utc: i64| {
+            if (1_712_415_600..1_728_142_200).contains(&utc) {
+                37_800
+            } else {
+                39_600
+            }
+        };
         let utc_of = |wall: i64| wall - former_offset_seconds(wall, lord_howe);
         // JavaScriptCore under TZ=Australia/Lord_Howe: 2024-10-06T02:15 is 15:45Z, 2024-04-07T01:45 is 14:45Z.
         assert_eq!(utc_of(1_728_180_900), 1_728_143_100);
@@ -1940,14 +2164,23 @@ mod tests {
 
     #[test]
     fn iso_string_round_trips() {
-        assert_eq!(JsDate(1_704_449_472_123.0).to_iso_string().unwrap(), "2024-01-05T10:11:12.123Z");
-        assert_eq!(JsDate(-1.0).to_iso_string().unwrap(), "1969-12-31T23:59:59.999Z");
+        assert_eq!(
+            JsDate(1_704_449_472_123.0).to_iso_string().unwrap(),
+            "2024-01-05T10:11:12.123Z"
+        );
+        assert_eq!(
+            JsDate(-1.0).to_iso_string().unwrap(),
+            "1969-12-31T23:59:59.999Z"
+        );
         assert!(JsDate::INVALID.to_iso_string().is_none());
     }
 
     #[test]
     fn uri_component_matches_js() {
-        assert_eq!(encode_uri_component("a b&c/d:é'()*!~"), "a%20b%26c%2Fd%3A%C3%A9'()*!~");
+        assert_eq!(
+            encode_uri_component("a b&c/d:é'()*!~"),
+            "a%20b%26c%2Fd%3A%C3%A9'()*!~"
+        );
         assert_eq!(decode_uri_component("a%20b").as_deref(), Some("a b"));
         assert!(decode_uri_component("%E0%A4%A").is_none());
         assert!(decode_uri_component("%+1").is_none());
@@ -1959,9 +2192,22 @@ mod tests {
     fn numbers_normalize_to_doubles() {
         let mut value = serde_json::json!({ "a": 5.0, "b": 9007199254740993u64, "c": 1.5 });
         normalize_numbers(&mut value);
-        assert_eq!(json_stringify(&value), r#"{"a":5,"b":9007199254740992,"c":1.5}"#);
-        let odd = serde_json::json!([0.0000015, 9000000000000000000u64, 1234567890123456789u64, -0.0, 1e21, "a\"b\n"]);
-        assert_eq!(json_stringify(&odd), r#"[0.0000015,9000000000000000000,1234567890123456800,0,1e+21,"a\"b\n"]"#);
+        assert_eq!(
+            json_stringify(&value),
+            r#"{"a":5,"b":9007199254740992,"c":1.5}"#
+        );
+        let odd = serde_json::json!([
+            0.0000015,
+            9000000000000000000u64,
+            1234567890123456789u64,
+            -0.0,
+            1e21,
+            "a\"b\n"
+        ]);
+        assert_eq!(
+            json_stringify(&odd),
+            r#"[0.0000015,9000000000000000000,1234567890123456800,0,1e+21,"a\"b\n"]"#
+        );
     }
 
     #[test]
@@ -1970,19 +2216,44 @@ mod tests {
         text.push_str("é€😀\u{2028}\u{2029}\u{7f}\u{80}\u{9f}ab\"c\\");
         for sample in [text.as_str(), "", "plain", "\"", "\\", "\u{1}x", "x\u{1f}"] {
             let value = Json::String(sample.to_string());
-            assert_eq!(json_stringify(&value), serde_json::to_string(&value).unwrap(), "{sample:?}");
+            assert_eq!(
+                json_stringify(&value),
+                serde_json::to_string(&value).unwrap(),
+                "{sample:?}"
+            );
             let object = serde_json::json!({ sample: 1 });
-            assert_eq!(json_stringify(&object), serde_json::to_string(&object).unwrap(), "{sample:?}");
+            assert_eq!(
+                json_stringify(&object),
+                serde_json::to_string(&object).unwrap(),
+                "{sample:?}"
+            );
         }
     }
 
     #[test]
     fn integers_print_as_number_to_string_does() {
-        let edges = [0i64, 1, -1, 42, 9_007_199_254_740_991, -9_007_199_254_740_991, 9_007_199_254_740_992, i64::MAX, i64::MIN];
+        let edges = [
+            0i64,
+            1,
+            -1,
+            42,
+            9_007_199_254_740_991,
+            -9_007_199_254_740_991,
+            9_007_199_254_740_992,
+            i64::MAX,
+            i64::MIN,
+        ];
         for integer in edges {
             let value = Json::Number(Number::from(integer));
-            assert_eq!(json_stringify(&value), number_to_string(integer as f64), "{integer}");
+            assert_eq!(
+                json_stringify(&value),
+                number_to_string(integer as f64),
+                "{integer}"
+            );
         }
-        assert_eq!(json_stringify(&Json::Number(Number::from(u64::MAX))), number_to_string(u64::MAX as f64));
+        assert_eq!(
+            json_stringify(&Json::Number(Number::from(u64::MAX))),
+            number_to_string(u64::MAX as f64)
+        );
     }
 }

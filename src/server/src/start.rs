@@ -34,33 +34,55 @@ use crate::server::alarm::send_alarm;
 use crate::server::bearer_auth::resolve_bearer_auth;
 use crate::server::connection::{self, IdleTimeout, Tracked};
 use crate::server::logger;
-use crate::server::postgres::{initialize_postgres, pool};
-use crate::server::rate_limit::{get_client_ip, pre_session_shed_message, start_rate_limit_cleanup};
-use crate::server::realtime::{self, mutation_emit_domain, mutation_side_effect_domains, origin_tab_payload, spawn_emit_to_sharing_group};
+use crate::server::postgres::client::configure_pool;
+use crate::server::postgres::{initialize_database, pool};
+use crate::server::rate_limit::{
+    get_client_ip, pre_session_shed_message, start_rate_limit_cleanup,
+};
+use crate::server::realtime::{
+    self, mutation_emit_domain, mutation_side_effect_domains, origin_tab_payload,
+    spawn_emit_to_sharing_group,
+};
 use crate::server::request_limits::MAX_REQUEST_BODY_SIZE;
 use crate::server::route::{ApiResponse, Ctx, QueryValue, RawBody, Reply, Request, Route, Session};
 use crate::server::security_headers::{response_security_headers, SECURITY_HEADERS};
 use crate::server::session::{
-    build_session_cookie, load_session_data, parse_cookies, save_session, SESSION_COOKIE_NAME, SESSION_MAX_AGE_S,
+    build_session_cookie, load_session_data, parse_cookies, save_session, SESSION_COOKIE_NAME,
+    SESSION_MAX_AGE_S,
 };
-use crate::server::sso::{get_sso, initialize_sso, sso_public_path_methods, AUTH_CALLBACK_PATH, AUTH_EVENTS_PATH};
+use crate::server::sso::{
+    get_sso, initialize_sso, sso_public_path_methods, AUTH_CALLBACK_PATH, AUTH_EVENTS_PATH,
+};
 
 type Body = UnsyncBoxBody<Bytes, anyhow::Error>;
 type HttpResponse = Response<Body>;
 
 fn full(bytes: impl Into<Bytes>) -> Body {
-    Full::new(bytes.into()).map_err(|never: Infallible| match never {}).boxed_unsync()
+    Full::new(bytes.into())
+        .map_err(|never: Infallible| match never {})
+        .boxed_unsync()
 }
 
 fn empty() -> Body {
-    Empty::new().map_err(|never: Infallible| match never {}).boxed_unsync()
+    Empty::new()
+        .map_err(|never: Infallible| match never {})
+        .boxed_unsync()
 }
 
 fn set_header(response: &mut HttpResponse, name: &str, value: &str) {
     // A header value is a byte string: each character up to U+00FF is sent as
     // its one byte.
-    let Some(bytes) = value.chars().map(|c| u8::try_from(u32::from(c)).ok()).collect::<Option<Vec<u8>>>() else { return };
-    if let (Ok(name), Ok(value)) = (HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_bytes(&bytes)) {
+    let Some(bytes) = value
+        .chars()
+        .map(|c| u8::try_from(u32::from(c)).ok())
+        .collect::<Option<Vec<u8>>>()
+    else {
+        return;
+    };
+    if let (Ok(name), Ok(value)) = (
+        HeaderName::from_bytes(name.as_bytes()),
+        HeaderValue::from_bytes(&bytes),
+    ) {
         response.headers_mut().append(name, value);
     }
 }
@@ -68,7 +90,8 @@ fn set_header(response: &mut HttpResponse, name: &str, value: &str) {
 /// A JSON answer from the HTTP layer itself, with the baseline security headers.
 fn json_response(data: &Json, status: u16) -> HttpResponse {
     let mut response = Response::new(full(json_stringify(data)));
-    *response.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    *response.status_mut() =
+        StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     set_header(&mut response, "Content-Type", "application/json");
     for (name, value) in SECURITY_HEADERS {
         set_header(&mut response, name, value);
@@ -89,7 +112,10 @@ async fn load_session(headers: &HashMap<String, String>) -> Session {
     let cookie_header = headers.get("cookie").map(String::as_str).unwrap_or("");
     let cookies = parse_cookies(cookie_header);
     // An empty session id is never looked up.
-    if let Some(sid) = cookies.get(SESSION_COOKIE_NAME).filter(|sid| !sid.is_empty()) {
+    if let Some(sid) = cookies
+        .get(SESSION_COOKIE_NAME)
+        .filter(|sid| !sid.is_empty())
+    {
         if let Ok(Some(data)) = load_session_data(sid).await {
             return Session {
                 id: sid.clone(),
@@ -101,7 +127,14 @@ async fn load_session(headers: &HashMap<String, String>) -> Session {
             };
         }
     }
-    Session { id: uuid::Uuid::new_v4().to_string(), user: None, auth: None, destroyed: false, stored: false, bearer: false }
+    Session {
+        id: uuid::Uuid::new_v4().to_string(),
+        user: None,
+        auth: None,
+        destroyed: false,
+        stored: false,
+        bearer: false,
+    }
 }
 
 /// The `Set-Cookie` value for the session after the route ran, if any.
@@ -115,13 +148,18 @@ async fn persist_session(session: &Session) -> anyhow::Result<Option<String>> {
     if session.bearer {
         return Ok(None);
     }
-    let Some(user) = &session.user else { return Ok(None) };
+    let Some(user) = &session.user else {
+        return Ok(None);
+    };
     save_session(&session.id, user, session.stored).await?;
     Ok(Some(build_session_cookie(&session.id, SESSION_MAX_AGE_S)))
 }
 
 /// Persists the session and assembles the headers every route response carries.
-async fn final_response_headers(session: &Session, content_type: Option<&str>) -> Vec<(String, String)> {
+async fn final_response_headers(
+    session: &Session,
+    content_type: Option<&str>,
+) -> Vec<(String, String)> {
     // Best-effort: the route already produced its response, and a dead
     // database must not replace it.
     let set_cookie = match persist_session(session).await {
@@ -131,8 +169,9 @@ async fn final_response_headers(session: &Session, content_type: Option<&str>) -
             None
         }
     };
-    let mut headers: Vec<(String, String)> =
-        response_security_headers().map(|(name, value)| (name.to_string(), value.to_string())).collect();
+    let mut headers: Vec<(String, String)> = response_security_headers()
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect();
     if let Some(cookie) = set_cookie {
         headers.push(("Set-Cookie".to_string(), cookie));
     }
@@ -152,15 +191,22 @@ fn all_routes() -> &'static [Route] {
 }
 
 /// Paths that answer without a session; `None` allows every method.
-const PUBLIC_PATH_METHODS: [(&str, Option<&str>); 3] =
-    [("/login", None), ("/plaid-hook", Some("POST")), ("/health", Some("GET"))];
+const PUBLIC_PATH_METHODS: [(&str, Option<&str>); 3] = [
+    ("/login", None),
+    ("/plaid-hook", Some("POST")),
+    ("/health", Some("GET")),
+];
 
 fn is_public(method: &str, path: &str) -> bool {
     // The first entry for the path decides, as `Array.prototype.find` does.
     if let Some((_, allowed)) = PUBLIC_PATH_METHODS.iter().find(|(p, _)| *p == path) {
         return allowed.map(|m| m == method).unwrap_or(true);
     }
-    sso_public_path_methods().iter().find(|(p, _)| *p == path).map(|(_, m)| *m == method).unwrap_or(false)
+    sso_public_path_methods()
+        .iter()
+        .find(|(p, _)| *p == path)
+        .map(|(_, m)| *m == method)
+        .unwrap_or(false)
 }
 
 /// The body's field names only, never values, which can carry credentials.
@@ -191,8 +237,19 @@ async fn read_text(body: Incoming) -> anyhow::Result<String> {
     Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_string())
 }
 
-async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj) -> anyhow::Result<HttpResponse> {
-    let IncomingParts { method, url, headers, body: incoming, socket_ip, idle_timeout } = parts;
+async fn handle_api_request(
+    parts: IncomingParts,
+    api_path: &str,
+    log: &mut Obj,
+) -> anyhow::Result<HttpResponse> {
+    let IncomingParts {
+        method,
+        url,
+        headers,
+        body: incoming,
+        socket_ip,
+        idle_timeout,
+    } = parts;
     let ip = get_client_ip(&headers, Some(&socket_ip));
     log.insert("ip".into(), json!(ip));
 
@@ -203,7 +260,10 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
     // Parse the body for JSON requests.
     let mut body: Option<Json> = None;
     let mut raw_body: Option<String> = None;
-    let content_type = headers.get("content-type").map(String::as_str).unwrap_or("");
+    let content_type = headers
+        .get("content-type")
+        .map(String::as_str)
+        .unwrap_or("");
     if content_type.contains("application/json") {
         let text = read_text(incoming).await?;
         // A body that does not parse leaves `body` undefined.
@@ -224,7 +284,9 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
         match query.get_mut(&key) {
             Some(QueryValue::Many(values)) => values.push(value),
             Some(existing @ QueryValue::One(_)) => {
-                let QueryValue::One(first) = existing.clone() else { unreachable!() };
+                let QueryValue::One(first) = existing.clone() else {
+                    unreachable!()
+                };
                 *existing = QueryValue::Many(vec![first, value]);
             }
             None => {
@@ -234,17 +296,28 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
     }
     // The callback's query carries a one-time authorization code.
     if !query.is_empty() && api_path != AUTH_CALLBACK_PATH {
-        let logged: Obj = query.iter().map(|(key, value)| (key.clone(), value.to_json())).collect();
+        let logged: Obj = query
+            .iter()
+            .map(|(key, value)| (key.clone(), value.to_json()))
+            .collect();
         log.insert("query".into(), Json::Object(logged));
     }
 
     let mut session = load_session(&headers).await;
-    let username = |session: &Session| session.user.as_ref().map(|u| u.username.clone()).unwrap_or_else(|| "anonymous".into());
+    let username = |session: &Session| {
+        session
+            .user
+            .as_ref()
+            .map(|u| u.username.clone())
+            .unwrap_or_else(|| "anonymous".into())
+    };
     log.insert("user".into(), json!(username(&session)));
 
     // Look the route up first: its required scope decides whether a bearer
     // credential is consulted at all.
-    let matched_route = all_routes().iter().find(|route| route.path == api_path && route.method == method);
+    let matched_route = all_routes()
+        .iter()
+        .find(|route| route.path == api_path && route.method == method);
 
     // Bearer auth: only on a route that declares a scope, and only when no
     // cookie session is present.
@@ -258,7 +331,8 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
     match bearer {
         Err(_unavailable) => {
             return Ok(json_response(
-                &ApiResponse::failed("Cannot check the API key right now. Try again later.").to_json(),
+                &ApiResponse::failed("Cannot check the API key right now. Try again later.")
+                    .to_json(),
                 503,
             ));
         }
@@ -273,11 +347,17 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
 
     // Reject unauthenticated requests except on public paths.
     if !is_public(&method, api_path) && session.user.is_none() {
-        return Ok(json_response(&ApiResponse::failed("Not authenticated.").to_json(), 401));
+        return Ok(json_response(
+            &ApiResponse::failed("Not authenticated.").to_json(),
+            401,
+        ));
     }
 
     let Some(route) = matched_route else {
-        return Ok(json_response(&ApiResponse::error("Not Found").to_json(), 404));
+        return Ok(json_response(
+            &ApiResponse::error("Not Found").to_json(),
+            404,
+        ));
     };
 
     let disconnected = CancellationToken::new();
@@ -316,7 +396,8 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
                 }
             };
             let mut response = Response::new(body);
-            *response.status_mut() = StatusCode::from_u16(raw.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            *response.status_mut() =
+                StatusCode::from_u16(raw.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
             for (name, value) in &raw.headers {
                 set_header(&mut response, name, value);
             }
@@ -338,22 +419,34 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
                     Err(error)
                 }
             });
-            (BodyExt::boxed_unsync(StreamBody::new(frames)), Some("application/json"))
+            (
+                BodyExt::boxed_unsync(StreamBody::new(frames)),
+                Some("application/json"),
+            )
         }
         Reply::Api(result) => {
             // A successful mutation tells the open tabs of the acting user and
             // of everyone sharing data with them to re-sync. The caller's
             // `X-Tab-Id` is echoed so the tab that made the change can skip
             // its own event.
-            if let (Some(domain), "success", Some(user)) =
-                (mutation_emit_domain(&method, api_path), result.status, &ctx.session.user)
-            {
-                spawn_emit_to_sharing_group(&user.user_id, domain, origin_tab_payload(&ctx.req.headers));
+            if let (Some(domain), "success", Some(user)) = (
+                mutation_emit_domain(&method, api_path),
+                result.status,
+                &ctx.session.user,
+            ) {
+                spawn_emit_to_sharing_group(
+                    &user.user_id,
+                    domain,
+                    origin_tab_payload(&ctx.req.headers),
+                );
                 for side_effect in mutation_side_effect_domains(&method, api_path) {
                     spawn_emit_to_sharing_group(&user.user_id, side_effect, None);
                 }
             }
-            (full(json_stringify(&result.to_json())), Some("application/json"))
+            (
+                full(json_stringify(&result.to_json())),
+                Some("application/json"),
+            )
         }
         Reply::None => (empty(), None),
     };
@@ -374,22 +467,37 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
 /// next to the directory holding the executable, the layout `build/` has.
 fn client_dir() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| match std::env::var("CLIENT_DIR").ok().filter(|dir| !dir.is_empty()) {
-        Some(dir) => PathBuf::from(dir),
-        None => std::env::current_exe()
+    DIR.get_or_init(|| {
+        match std::env::var("CLIENT_DIR")
             .ok()
-            .and_then(|exe| exe.parent().and_then(Path::parent).map(|root| root.join("client")))
-            .unwrap_or_else(|| PathBuf::from("client")),
+            .filter(|dir| !dir.is_empty())
+        {
+            Some(dir) => PathBuf::from(dir),
+            None => std::env::current_exe()
+                .ok()
+                .and_then(|exe| {
+                    exe.parent()
+                        .and_then(Path::parent)
+                        .map(|root| root.join("client"))
+                })
+                .unwrap_or_else(|| PathBuf::from("client")),
+        }
     })
 }
 
 /// The content type a client file is served with, by its extension.
 /// `conformance/tests/http.test.ts` pins the labels.
 fn content_type_of(path: &Path) -> &'static str {
-    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     match extension.as_str() {
         "html" | "htm" => "text/html;charset=utf-8",
-        "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" | "mts" | "cts" => "text/javascript;charset=utf-8",
+        "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" | "mts" | "cts" => {
+            "text/javascript;charset=utf-8"
+        }
         "css" => "text/css;charset=utf-8",
         "json" | "map" => "application/json;charset=utf-8",
         "webmanifest" => "application/manifest+json",
@@ -424,20 +532,28 @@ fn content_type_of(path: &Path) -> &'static str {
 /// A single `bytes=` range against a body of `size` bytes: `Ok(None)` serves
 /// the whole body (no range, several ranges, another unit), `Err` is unsatisfiable.
 fn parse_range(header: Option<&String>, size: u64) -> Result<Option<(u64, u64)>, ()> {
-    let Some(spec) = header.and_then(|value| value.trim().strip_prefix("bytes=")) else { return Ok(None) };
+    let Some(spec) = header.and_then(|value| value.trim().strip_prefix("bytes=")) else {
+        return Ok(None);
+    };
     if spec.contains(',') {
         return Ok(None);
     }
-    let Some((start, end)) = spec.split_once('-') else { return Ok(None) };
+    let Some((start, end)) = spec.split_once('-') else {
+        return Ok(None);
+    };
     let (start, end) = (start.trim(), end.trim());
     if start.is_empty() {
-        let Ok(suffix) = end.parse::<u64>() else { return Ok(None) };
+        let Ok(suffix) = end.parse::<u64>() else {
+            return Ok(None);
+        };
         if suffix == 0 || size == 0 {
             return Err(());
         }
         return Ok(Some((size.saturating_sub(suffix), size - 1)));
     }
-    let Ok(start) = start.parse::<u64>() else { return Ok(None) };
+    let Ok(start) = start.parse::<u64>() else {
+        return Ok(None);
+    };
     if start >= size {
         return Err(());
     }
@@ -456,7 +572,11 @@ fn parse_range(header: Option<&String>, size: u64) -> Result<Option<(u64, u64)>,
 /// routes. The document is the response a browser enforces CSP and
 /// X-Frame-Options from, so every answer carries the security headers the
 /// API's do.
-async fn serve_static(method: &str, full_path: &str, headers: &HashMap<String, String>) -> HttpResponse {
+async fn serve_static(
+    method: &str,
+    full_path: &str,
+    headers: &HashMap<String, String>,
+) -> HttpResponse {
     let mut response = read_static(method, full_path, headers).await;
     for (name, value) in response_security_headers() {
         set_header(&mut response, name, value);
@@ -464,12 +584,20 @@ async fn serve_static(method: &str, full_path: &str, headers: &HashMap<String, S
     response
 }
 
-async fn read_static(method: &str, full_path: &str, headers: &HashMap<String, String>) -> HttpResponse {
+async fn read_static(
+    method: &str,
+    full_path: &str,
+    headers: &HashMap<String, String>,
+) -> HttpResponse {
     let root = client_dir();
     let index = root.join("index.html");
     // The path is used as written: nothing is percent-decoded, and the URL
     // parser has already resolved every `..`.
-    let candidate = if full_path == "/" { index.clone() } else { root.join(full_path.trim_start_matches('/')) };
+    let candidate = if full_path == "/" {
+        index.clone()
+    } else {
+        root.join(full_path.trim_start_matches('/'))
+    };
     let is_file = |path: PathBuf| async move {
         match tokio::fs::metadata(&path).await {
             Ok(meta) if meta.is_file() => Some(path),
@@ -502,7 +630,11 @@ async fn read_static(method: &str, full_path: &str, headers: &HashMap<String, St
             let length = slice.len();
             let mut response = Response::new(if is_head { empty() } else { full(slice) });
             *response.status_mut() = StatusCode::PARTIAL_CONTENT;
-            set_header(&mut response, "content-range", &format!("bytes {start}-{end}/{size}"));
+            set_header(
+                &mut response,
+                "content-range",
+                &format!("bytes {start}-{end}/{size}"),
+            );
             set_header(&mut response, "accept-ranges", "bytes");
             set_header(&mut response, "content-length", &length.to_string());
             response
@@ -547,7 +679,10 @@ fn listen(port: u16) -> std::io::Result<TcpListener> {
             socket.set_only_v6(false)?;
             (socket, SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)))
         }
-        Err(_) => (Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?, SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))),
+        Err(_) => (
+            Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?,
+            SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)),
+        ),
     };
     socket.set_reuse_address(true)?;
     socket.bind(&address.into())?;
@@ -556,13 +691,24 @@ fn listen(port: u16) -> std::io::Result<TcpListener> {
     TcpListener::from_std(socket.into())
 }
 
-async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeout: IdleTimeout) -> Result<HttpResponse, Infallible> {
+async fn handle(
+    request: hyper::Request<Incoming>,
+    peer: SocketAddr,
+    idle_timeout: IdleTimeout,
+) -> Result<HttpResponse, Infallible> {
     let (head, body) = request.into_parts();
     let method = head.method.as_str().to_string();
 
     // An over-limit body is refused before anything reads it.
-    let declared_length = head.headers.get(hyper::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
-    if declared_length.map(|length| length > MAX_REQUEST_BODY_SIZE as u64).unwrap_or(false) {
+    let declared_length = head
+        .headers
+        .get(hyper::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    if declared_length
+        .map(|length| length > MAX_REQUEST_BODY_SIZE as u64)
+        .unwrap_or(false)
+    {
         return Ok(payload_too_large());
     }
 
@@ -570,7 +716,11 @@ async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeou
     let mut headers: HashMap<String, String> = HashMap::new();
     for (name, value) in &head.headers {
         // A header value is a byte string: each byte is one character.
-        let value: String = value.as_bytes().iter().map(|&byte| char::from(byte)).collect();
+        let value: String = value
+            .as_bytes()
+            .iter()
+            .map(|&byte| char::from(byte))
+            .collect();
         headers
             .entry(name.as_str().to_string())
             .and_modify(|existing| {
@@ -580,8 +730,15 @@ async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeou
             .or_insert(value);
     }
 
-    let host = headers.get("host").cloned().unwrap_or_else(|| "localhost".to_string());
-    let target = head.uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("/");
+    let host = headers
+        .get("host")
+        .cloned()
+        .unwrap_or_else(|| "localhost".to_string());
+    let target = head
+        .uri
+        .path_and_query()
+        .map(|pq| pq.as_str())
+        .unwrap_or("/");
     let Ok(url) = url::Url::parse(&format!("http://{host}{target}")) else {
         return Ok(internal_error());
     };
@@ -593,7 +750,10 @@ async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeou
         if declared_length.is_none()
             && head.method != Method::GET
             && head.method != Method::HEAD
-            && Limited::new(body, MAX_REQUEST_BODY_SIZE).collect().await.is_err()
+            && Limited::new(body, MAX_REQUEST_BODY_SIZE)
+                .collect()
+                .await
+                .is_err()
         {
             return Ok(payload_too_large());
         }
@@ -612,7 +772,14 @@ async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeou
     log.insert("path".into(), json!(full_path));
 
     let is_head = head.method == Method::HEAD;
-    let parts = IncomingParts { method, url, headers, body, socket_ip: peer.ip().to_string(), idle_timeout };
+    let parts = IncomingParts {
+        method,
+        url,
+        headers,
+        body,
+        socket_ip: peer.ip().to_string(),
+        idle_timeout,
+    };
     let mut response = match handle_api_request(parts, &api_path, &mut log).await {
         Ok(response) => response,
         Err(error) if error.to_string().contains("length limit exceeded") => payload_too_large(),
@@ -625,14 +792,21 @@ async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeou
     // /health is polled constantly by uptime checks: keep it out of the log.
     if api_path != "/health" {
         log.insert("status".into(), json!(response.status().as_u16()));
-        log.insert("durationMs".into(), json!(started.elapsed().as_millis() as u64));
+        log.insert(
+            "durationMs".into(),
+            json!(started.elapsed().as_millis() as u64),
+        );
         logger::info("API request", Some(&log));
     }
 
     if is_head {
         // A HEAD response describes the body without carrying it.
         let (parts, body) = response.into_parts();
-        let length = body.collect().await.map(|collected| collected.to_bytes().len()).unwrap_or(0);
+        let length = body
+            .collect()
+            .await
+            .map(|collected| collected.to_bytes().len())
+            .unwrap_or(0);
         response = Response::from_parts(parts, empty());
         set_header(&mut response, "content-length", &length.to_string());
     }
@@ -641,7 +815,8 @@ async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeou
 
 async fn shutdown_signal() -> &'static str {
     use tokio::signal::unix::{signal, SignalKind};
-    let mut terminate = signal(SignalKind::terminate()).expect("a SIGTERM handler can be installed");
+    let mut terminate =
+        signal(SignalKind::terminate()).expect("a SIGTERM handler can be installed");
     let mut interrupt = signal(SignalKind::interrupt()).expect("a SIGINT handler can be installed");
     tokio::select! {
         _ = terminate.recv() => "SIGTERM",
@@ -659,29 +834,43 @@ pub async fn run() -> anyhow::Result<()> {
     // Settings only: nothing here contacts the identity provider, so the app
     // starts whether or not it is reachable. A bad setting stops the start.
     initialize_sso()?;
+    // DATABASE_URL, checked as the other settings are: a bad one stops the start.
+    configure_pool()?;
     if let Some(sso) = get_sso() {
         logger::info(
             "Single sign-on is on",
-            Some(&crate::ctx! { "issuer": sso.config.issuer, "localLogin": sso.config.local_login }),
+            Some(
+                &crate::ctx! { "issuer": sso.config.issuer, "localLogin": sso.config.local_login },
+            ),
         );
     }
 
     crate::server::plaid::util::warn_if_not_configured();
     realtime::initialize();
-    initialize_postgres().await?;
+    initialize_database().await?;
     start_rate_limit_cleanup();
     crate::server::compute_tools::schedule::scheduled_sync();
 
-    let port: u16 = std::env::var("PORT").ok().and_then(|port| port.parse().ok()).unwrap_or(3005);
+    let port: u16 = std::env::var("PORT")
+        .ok()
+        .and_then(|port| port.parse().ok())
+        .unwrap_or(3005);
     let listener = listen(port)?;
-    logger::info("Budget app server is up", Some(&crate::ctx! { "port": listener.local_addr()?.port() }));
+    logger::info(
+        "Budget app server is up",
+        Some(&crate::ctx! { "port": listener.local_addr()?.port() }),
+    );
 
     let accept = async {
         loop {
             let (stream, peer) = match listener.accept().await {
                 Ok(accepted) => accepted,
                 Err(error) => {
-                    logger::warn("Failed to accept a connection", None, Some(&anyhow::Error::new(error)));
+                    logger::warn(
+                        "Failed to accept a connection",
+                        None,
+                        Some(&anyhow::Error::new(error)),
+                    );
                     continue;
                 }
             };
@@ -692,7 +881,11 @@ pub async fn run() -> anyhow::Result<()> {
                 let service = {
                     let idle_timeout = idle_timeout.clone();
                     service_fn(move |request| {
-                        let handled = connection::run_to_completion(handle(request, peer, idle_timeout.clone()));
+                        let handled = connection::run_to_completion(handle(
+                            request,
+                            peer,
+                            idle_timeout.clone(),
+                        ));
                         async move {
                             Ok::<_, Infallible>(match handled.await {
                                 Some(Ok(response)) => response,
@@ -706,7 +899,9 @@ pub async fn run() -> anyhow::Result<()> {
                     })
                 };
                 // A connection that fails mid-flight has nobody left to answer.
-                idle_timeout.serve(http1::Builder::new().serve_connection(io, service)).await;
+                idle_timeout
+                    .serve(http1::Builder::new().serve_connection(io, service))
+                    .await;
             });
         }
     };
@@ -715,7 +910,10 @@ pub async fn run() -> anyhow::Result<()> {
         signal = shutdown_signal() => signal,
         _ = accept => unreachable!("the accept loop never ends"),
     };
-    logger::info(&format!("{signal} received — shutting down gracefully"), None);
+    logger::info(
+        &format!("{signal} received — shutting down gracefully"),
+        None,
+    );
     crate::server::compute_tools::schedule::stop_scheduled_sync();
     logger::info("HTTP server closed", None);
     // Requests already being handled finish their writes before the pool closes.

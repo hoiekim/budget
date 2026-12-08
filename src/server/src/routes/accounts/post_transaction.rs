@@ -9,7 +9,8 @@ use crate::server::postgres::repositories::transactions::update_transactions;
 use crate::server::record_category_rejection::{get_prev_label, record_category_rejection};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
-    require_body_object, require_string_field, validate_fields, validation_error, FieldSpec, FieldType, DECIMAL_15_2_MAX,
+    require_body_object, require_string_field, validate_fields, validation_error, FieldSpec,
+    FieldType, DECIMAL_15_2_MAX,
 };
 
 /// Typed fields `transaction::from_json` copies into a row
@@ -57,7 +58,11 @@ async fn post_transaction(ctx: &mut Ctx) -> HandlerResult {
             Some(Json::Object(label)) => label.contains_key("category_id"),
             _ => false,
         };
-        let prev_label = if will_touch_category && !tx_id.is_empty() { Some(get_prev_label(&user, &tx_id).await?) } else { None };
+        let prev_label = if will_touch_category && !tx_id.is_empty() {
+            Some(get_prev_label(&user, &tx_id).await?)
+        } else {
+            None
+        };
 
         let response = update_transactions(&user, std::slice::from_ref(&transaction)).await?;
         let result = response.first();
@@ -71,11 +76,16 @@ async fn post_transaction(ctx: &mut Ctx) -> HandlerResult {
 
         // The rejected_categories mirror runs off the latency path: the
         // answer doesn't depend on whether it succeeds.
-        if let (true, Some(prev_label), false) = (will_touch_category, prev_label, transaction_id.is_empty()) {
+        if let (true, Some(prev_label), false) =
+            (will_touch_category, prev_label, transaction_id.is_empty())
+        {
             let user = user.clone();
             let mirrored_id = transaction_id.clone();
             tokio::spawn(async move {
-                if let Err(error) = record_category_rejection(&user, &mirrored_id, req_label.as_ref(), &prev_label).await {
+                if let Err(error) =
+                    record_category_rejection(&user, &mirrored_id, req_label.as_ref(), &prev_label)
+                        .await
+                {
                     logger::warn(
                         "Failed to mirror category change into rejected_categories",
                         Some(&crate::ctx! { "transactionId": mirrored_id }),
@@ -85,13 +95,19 @@ async fn post_transaction(ctx: &mut Ctx) -> HandlerResult {
             });
         }
 
-        anyhow::Ok(ApiResponse::success_with(json!({ "transaction_id": transaction_id })))
+        anyhow::Ok(ApiResponse::success_with(
+            json!({ "transaction_id": transaction_id }),
+        ))
     };
 
     match updated.await {
         Ok(response) => Ok(response.into()),
         Err(error) => {
-            logger::error("Failed to update transaction", Some(&crate::ctx! { "transactionId": tx_id }), Some(&error));
+            logger::error(
+                "Failed to update transaction",
+                Some(&crate::ctx! { "transactionId": tx_id }),
+                Some(&error),
+            );
             Err(error)
         }
     }

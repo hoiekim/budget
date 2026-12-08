@@ -13,9 +13,15 @@ pub fn get_client_ip(headers: &HashMap<String, String>, socket_ip: Option<&str>)
     }
     if let Some(forwarded) = headers.get("x-forwarded-for") {
         // `"".split(",")[0]?.trim()` is `""`, which `??` keeps.
-        return forwarded.split(',').next().map(|first| first.trim().to_string()).unwrap_or_default();
+        return forwarded
+            .split(',')
+            .next()
+            .map(|first| first.trim().to_string())
+            .unwrap_or_default();
     }
-    socket_ip.map(str::to_string).unwrap_or_else(|| "unknown".to_string())
+    socket_ip
+        .map(str::to_string)
+        .unwrap_or_else(|| "unknown".to_string())
 }
 
 struct Record {
@@ -24,7 +30,8 @@ struct Record {
 }
 
 /// One record per (bucket, key). Buckets share this map and its cleanup but never counters.
-static ATTEMPTS: LazyLock<Mutex<HashMap<String, Record>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static ATTEMPTS: LazyLock<Mutex<HashMap<String, Record>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -36,7 +43,10 @@ pub fn start_rate_limit_cleanup() {
         loop {
             ticker.tick().await;
             let now = JsDate::now_ms();
-            ATTEMPTS.lock().unwrap().retain(|_, record| now < record.reset_at);
+            ATTEMPTS
+                .lock()
+                .unwrap()
+                .retain(|_, record| now < record.reset_at);
         }
     });
 }
@@ -49,7 +59,11 @@ pub struct RateLimiter {
 
 impl RateLimiter {
     pub const fn new(bucket: &'static str, max_attempts: i64, window_ms: f64) -> Self {
-        RateLimiter { bucket, max_attempts, window_ms }
+        RateLimiter {
+            bucket,
+            max_attempts,
+            window_ms,
+        }
     }
 
     fn key(&self, subject: &str) -> String {
@@ -69,7 +83,9 @@ impl RateLimiter {
     pub fn remaining(&self, subject: &str) -> i64 {
         let attempts = ATTEMPTS.lock().unwrap();
         match attempts.get(&self.key(subject)) {
-            Some(record) if JsDate::now_ms() < record.reset_at => (self.max_attempts - record.count).max(0),
+            Some(record) if JsDate::now_ms() < record.reset_at => {
+                (self.max_attempts - record.count).max(0)
+            }
             _ => self.max_attempts,
         }
     }
@@ -80,7 +96,13 @@ impl RateLimiter {
         match attempts.get_mut(&self.key(subject)) {
             Some(record) if now < record.reset_at => record.count += slots,
             _ => {
-                attempts.insert(self.key(subject), Record { count: slots, reset_at: now + self.window_ms });
+                attempts.insert(
+                    self.key(subject),
+                    Record {
+                        count: slots,
+                        reset_at: now + self.window_ms,
+                    },
+                );
             }
         }
     }
@@ -105,21 +127,26 @@ const MINUTE: f64 = 60.0 * 1000.0;
 pub static LOGIN_RATE_LIMITER: RateLimiter = RateLimiter::new("login", 5, 15.0 * MINUTE);
 
 /// Kept under the alarm cooldown's own ceiling.
-pub static CLIENT_ERROR_RATE_LIMITER: RateLimiter = RateLimiter::new("client-error", 12, 15.0 * MINUTE);
+pub static CLIENT_ERROR_RATE_LIMITER: RateLimiter =
+    RateLimiter::new("client-error", 12, 15.0 * MINUTE);
 
 /// Keyed by user id: one bucket for every route that can reach the Polygon gate on caller-supplied input.
-pub static POLYGON_LOOKUP_RATE_LIMITER: RateLimiter = RateLimiter::new("polygon-lookup", 10, MINUTE);
+pub static POLYGON_LOOKUP_RATE_LIMITER: RateLimiter =
+    RateLimiter::new("polygon-lookup", 10, MINUTE);
 
 pub const POLYGON_LOOKUP_SHED_MESSAGE: &str = "Too many ticker lookups, try again in a minute.";
 
 /// Keyed by user id; the unit charged is the Plaid round trip.
-pub static INSTITUTION_FALLBACK_RATE_LIMITER: RateLimiter = RateLimiter::new("institution-fallback", 20, MINUTE);
+pub static INSTITUTION_FALLBACK_RATE_LIMITER: RateLimiter =
+    RateLimiter::new("institution-fallback", 20, MINUTE);
 
 /// One bucket for the whole process: it protects the production Plaid credential's quota.
-pub static PLAID_KEY_FETCH_RATE_LIMITER: RateLimiter = RateLimiter::new("plaid-key-fetch", 10, MINUTE);
+pub static PLAID_KEY_FETCH_RATE_LIMITER: RateLimiter =
+    RateLimiter::new("plaid-key-fetch", 10, MINUTE);
 
 /// Keyed by item id.
-pub static PLAID_ITEM_KEY_FETCH_RATE_LIMITER: RateLimiter = RateLimiter::new("plaid-item-key-fetch", 6, 60.0 * MINUTE);
+pub static PLAID_ITEM_KEY_FETCH_RATE_LIMITER: RateLimiter =
+    RateLimiter::new("plaid-item-key-fetch", 6, 60.0 * MINUTE);
 
 struct PreSessionLimit {
     method: &'static str,

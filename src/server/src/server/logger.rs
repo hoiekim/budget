@@ -3,7 +3,7 @@
 
 use serde_json::json;
 
-use crate::js::{json_stringify, Json, JsDate, Obj};
+use crate::js::{json_stringify, JsDate, Json, Obj};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
@@ -25,7 +25,11 @@ impl Level {
 }
 
 fn current_level() -> Level {
-    match std::env::var("LOG_LEVEL").ok().map(|v| v.to_lowercase()).as_deref() {
+    match std::env::var("LOG_LEVEL")
+        .ok()
+        .map(|v| v.to_lowercase())
+        .as_deref()
+    {
         Some("debug") => Level::Debug,
         Some("info") => Level::Info,
         Some("warn") => Level::Warn,
@@ -89,13 +93,20 @@ fn stack_of(error: &anyhow::Error) -> Option<String> {
             // `  12: budget_server::server::plaid::institutions::get_institution::{{closure}}`
             let (number, symbol) = line.trim().split_once(": ")?;
             number.parse::<usize>().ok()?;
-            symbol.starts_with("budget_server::").then(|| format!("    at {symbol}"))
+            symbol
+                .starts_with("budget_server::")
+                .then(|| format!("    at {symbol}"))
         })
         .collect();
     if frames.is_empty() {
         return None;
     }
-    Some(format!("{}: {:#}\n{}", error_name(error), error, frames.join("\n")))
+    Some(format!(
+        "{}: {:#}\n{}",
+        error_name(error),
+        error,
+        frames.join("\n")
+    ))
 }
 
 /// `{ message, stack, name }`: how the log writes an error.
@@ -174,11 +185,15 @@ mod tests {
 
     #[test]
     fn errors_carry_the_name_of_their_kind() {
-        let plaid = anyhow::Error::new(PlaidError::from_response(400, json!({}))).context("Failed to get institution data");
+        let plaid = anyhow::Error::new(PlaidError::from_response(400, json!({})))
+            .context("Failed to get institution data");
         assert_eq!(error_name(&plaid), "AxiosError");
-        let reported = anyhow::Error::new(DbError { code: Some("23505".into()), message: "duplicate key".into() });
+        let reported = anyhow::Error::new(DbError::new("23505", "duplicate key"));
         assert_eq!(error_name(&reported), "error");
-        let unreachable = anyhow::Error::new(DbError { code: None, message: "connection refused".into() });
+        let unreachable = anyhow::Error::new(DbError::from(hoie_database_client::DbError::new(
+            hoie_database_client::ErrorCode::Connection,
+            "connection refused",
+        )));
         assert_eq!(error_name(&unreachable), "Error");
         assert_eq!(error_name(&anyhow::anyhow!("plain")), "Error");
     }
@@ -186,13 +201,21 @@ mod tests {
     #[test]
     fn an_error_entry_lists_message_then_stack_then_name() {
         let entry = error_entry(&anyhow::anyhow!("boom"));
-        let keys: Vec<&str> = entry.as_object().unwrap().keys().map(String::as_str).collect();
+        let keys: Vec<&str> = entry
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
         assert_eq!(keys.first(), Some(&"message"));
         assert_eq!(keys.last(), Some(&"name"));
         assert_eq!(entry["message"], json!("boom"));
         if let Some(stack) = entry.get("stack") {
             let stack = stack.as_str().unwrap();
-            assert!(stack.starts_with("Error: boom\n    at budget_server::"), "{stack}");
+            assert!(
+                stack.starts_with("Error: boom\n    at budget_server::"),
+                "{stack}"
+            );
         }
     }
 }

@@ -5,14 +5,14 @@ use serde_json::json;
 use crate::common::constants::{SHARING_INVITATIONS, SHARING_MEMBERS};
 use crate::js::Obj;
 use crate::server::postgres::repositories::sharing::{
-    accept_sharing_invitation, delete_sharing_invitation, get_sharing, invite_by_email, invite_to_share, remove_sharing_member,
-    SharingInvitee, SharingOutcome,
+    accept_sharing_invitation, delete_sharing_invitation, get_sharing, invite_by_email,
+    invite_to_share, remove_sharing_member, SharingInvitee, SharingOutcome,
 };
 use crate::server::realtime::{emit_to_user, origin_tab_payload, spawn_emit_to_sharing_group};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
-    is_email_address, js_trim, require_body_object, require_query_string, require_string_field, validate_fields, validation_error,
-    FieldSpec, FieldType,
+    is_email_address, js_trim, require_body_object, require_query_string, require_string_field,
+    validate_fields, validation_error, FieldSpec, FieldType,
 };
 
 fn unauthenticated() -> HandlerResult {
@@ -21,7 +21,9 @@ fn unauthenticated() -> HandlerResult {
 
 /// `GET /sharing`: who the caller shares data with, and the open invitations.
 async fn get_sharing_route(ctx: &mut Ctx) -> HandlerResult {
-    let Some(user) = ctx.user().cloned() else { return unauthenticated() };
+    let Some(user) = ctx.user().cloned() else {
+        return unauthenticated();
+    };
     Ok(ApiResponse::success_with(get_sharing(&user).await?).into())
 }
 
@@ -30,7 +32,9 @@ async fn get_sharing_route(ctx: &mut Ctx) -> HandlerResult {
 /// address, now or before the invitation lapses, and answers alike whether
 /// anyone has the address yet.
 async fn post_sharing_invitation(ctx: &mut Ctx) -> HandlerResult {
-    let Some(user) = ctx.user().cloned() else { return unauthenticated() };
+    let Some(user) = ctx.user().cloned() else {
+        return unauthenticated();
+    };
     let body = match require_body_object(&ctx.req) {
         Ok(body) => body,
         Err(message) => return Ok(validation_error(message).into()),
@@ -46,7 +50,10 @@ async fn post_sharing_invitation(ctx: &mut Ctx) -> HandlerResult {
         let email = js_trim(&email).to_lowercase();
         let mut measured = Obj::new();
         measured.insert("email".into(), json!(email));
-        if let Err(message) = validate_fields(&measured, &[FieldSpec::new("email", FieldType::String).max_length(255)]) {
+        if let Err(message) = validate_fields(
+            &measured,
+            &[FieldSpec::new("email", FieldType::String).max_length(255)],
+        ) {
             return Ok(validation_error(message).into());
         }
         if !is_email_address(&json!(email)) {
@@ -62,7 +69,9 @@ async fn post_sharing_invitation(ctx: &mut Ctx) -> HandlerResult {
         if let Some(invitee_user_id) = sent.invitee_user_id.as_deref().filter(|id| !id.is_empty()) {
             emit_to_user(invitee_user_id, SHARING_INVITATIONS, payload.as_deref());
         }
-        return Ok(ApiResponse::success_with(json!({ "invitation": sent.invitation.to_json() })).into());
+        return Ok(
+            ApiResponse::success_with(json!({ "invitation": sent.invitation.to_json() })).into(),
+        );
     }
 
     let username = match require_string_field(body, "username") {
@@ -86,12 +95,17 @@ async fn post_sharing_invitation(ctx: &mut Ctx) -> HandlerResult {
 /// `DELETE /sharing/invitation?id=` declines an invitation sent to the caller,
 /// or withdraws one sent by the caller or someone sharing data with them.
 async fn delete_sharing_invitation_route(ctx: &mut Ctx) -> HandlerResult {
-    let Some(user) = ctx.user().cloned() else { return unauthenticated() };
+    let Some(user) = ctx.user().cloned() else {
+        return unauthenticated();
+    };
     let id = match require_query_string(&ctx.req, "id") {
         Ok(id) => id,
         Err(message) => return Ok(validation_error(message).into()),
     };
-    if let Err(message) = validate_fields(&ctx.req.query_json(), &[FieldSpec::new("id", FieldType::Uuid).required()]) {
+    if let Err(message) = validate_fields(
+        &ctx.req.query_json(),
+        &[FieldSpec::new("id", FieldType::Uuid).required()],
+    ) {
         return Ok(validation_error(message).into());
     }
 
@@ -109,7 +123,9 @@ async fn delete_sharing_invitation_route(ctx: &mut Ctx) -> HandlerResult {
 /// `POST /sharing/member { invitation_id }` accepts an invitation sent to the
 /// caller, who joins the inviter's sharing group.
 async fn post_sharing_member(ctx: &mut Ctx) -> HandlerResult {
-    let Some(user) = ctx.user().cloned() else { return unauthenticated() };
+    let Some(user) = ctx.user().cloned() else {
+        return unauthenticated();
+    };
     let body: Obj = match require_body_object(&ctx.req) {
         Ok(body) => body.clone(),
         Err(message) => return Ok(validation_error(message).into()),
@@ -118,7 +134,10 @@ async fn post_sharing_member(ctx: &mut Ctx) -> HandlerResult {
         Ok(id) => id,
         Err(message) => return Ok(validation_error(message).into()),
     };
-    if let Err(message) = validate_fields(&body, &[FieldSpec::new("invitation_id", FieldType::Uuid).required()]) {
+    if let Err(message) = validate_fields(
+        &body,
+        &[FieldSpec::new("invitation_id", FieldType::Uuid).required()],
+    ) {
         return Ok(validation_error(message).into());
     }
 
@@ -137,12 +156,17 @@ async fn post_sharing_member(ctx: &mut Ctx) -> HandlerResult {
 /// `DELETE /sharing/member?user_id=` takes a user out of the caller's sharing
 /// group: the caller, to stop sharing, or anyone else in the group.
 async fn delete_sharing_member(ctx: &mut Ctx) -> HandlerResult {
-    let Some(user) = ctx.user().cloned() else { return unauthenticated() };
+    let Some(user) = ctx.user().cloned() else {
+        return unauthenticated();
+    };
     let member_user_id = match require_query_string(&ctx.req, "user_id") {
         Ok(id) => id,
         Err(message) => return Ok(validation_error(message).into()),
     };
-    if let Err(message) = validate_fields(&ctx.req.query_json(), &[FieldSpec::new("user_id", FieldType::Uuid).required()]) {
+    if let Err(message) = validate_fields(
+        &ctx.req.query_json(),
+        &[FieldSpec::new("user_id", FieldType::Uuid).required()],
+    ) {
         return Ok(validation_error(message).into());
     }
 
@@ -162,7 +186,11 @@ pub fn routes() -> Vec<Route> {
     vec![
         crate::route!("GET", "/sharing", get_sharing_route),
         crate::route!("POST", "/sharing/invitation", post_sharing_invitation),
-        crate::route!("DELETE", "/sharing/invitation", delete_sharing_invitation_route),
+        crate::route!(
+            "DELETE",
+            "/sharing/invitation",
+            delete_sharing_invitation_route
+        ),
         crate::route!("POST", "/sharing/member", post_sharing_member),
         crate::route!("DELETE", "/sharing/member", delete_sharing_member),
     ]

@@ -1,27 +1,34 @@
 use serde_json::json;
 
-use super::base::{value_of, Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{value_of, Check, Column, IndexDefinition, Row, Table};
 use crate::js::Json;
 
 pub static TABLE: Table = Table {
     name: "api_keys",
     primary_key: "key_id",
     schema: &[
-        ("key_id", "UUID PRIMARY KEY DEFAULT gen_random_uuid()"),
-        ("user_id", "UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE"),
-        ("name", "VARCHAR(255) NOT NULL"),
-        ("key_hash", "VARCHAR(64) UNIQUE NOT NULL"),
-        ("key_prefix", "VARCHAR(16) NOT NULL"),
-        ("scopes", "TEXT[] NOT NULL DEFAULT '{}'"),
-        ("created_at", "TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP"),
-        ("last_used_at", "TIMESTAMPTZ"),
-        ("revoked_at", "TIMESTAMPTZ"),
-        ("expires_at", "TIMESTAMPTZ"),
+        Column::uuid("key_id").primary_key().default_random_uuid(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Cascade),
+        Column::varchar("name", 255).not_null(),
+        Column::varchar("key_hash", 64).not_null().unique(),
+        Column::varchar("key_prefix", 16).not_null(),
+        Column::text_array("scopes").not_null().default_empty_list(),
+        Column::timestamp("created_at").not_null().default_now(),
+        Column::timestamp("last_used_at"),
+        Column::timestamp("revoked_at"),
+        Column::timestamp("expires_at"),
         // Framework-required: the insert and update builders always touch this column.
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
+        Column::timestamp("updated").default_now(),
     ],
     constraints: &[],
-    indexes: &[IndexDefinition::column("user_id"), IndexDefinition::column("key_hash")],
+    indexes: &[
+        IndexDefinition::column("user_id"),
+        IndexDefinition::column("key_hash"),
+    ],
     model: "ApiKeyModel",
     checks: &[
         ("key_id", Check::String),

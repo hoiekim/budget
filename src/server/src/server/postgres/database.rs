@@ -1,17 +1,47 @@
-//! Generic query builders. A column's value is a JSON value;
-//! a key absent from the data is `undefined` and is skipped, `null` is
-//! written (or matched with `IS NULL`).
+//! The generic pieces statements are made of: filters, the live-row
+//! predicate, sharing groups, search options and write results. A column's
+//! value is a JSON value; a key absent from the data is `undefined` and is
+//! skipped, `null` is written (or matched with `is_null`).
+//!
+//! What replaced the SQL-carrying items of the Postgres version:
+//!
+//! - `SOFT_DELETE_CONDITION` → [`live()`] (and [`live_in`] for a joined alias);
+//! - `SHARING_USER_IDS` / `shared_with_sql(column, "$N")` → [`shared_with_expr`]
+//!   (one statement, a subquery: right where the statement already reaches its
+//!   rows by key) or [`sharing_ids`] then `col(column).in_list(ids)` (two
+//!   round trips, but the owner column's index is used);
+//! - `sharing_lock_key_sql`, `SHARING_MEMBERSHIP_LOCK_KEY` → nothing: an
+//!   exclusive transaction is the database's only writer, so work that took
+//!   those advisory locks needs none;
+//! - `equality_condition` → [`condition`];
+//! - `PreparedQuery`, `build_select_with_filters` → `Table::select`, a client
+//!   `Query`; `build_insert`, `build_update`, `build_upsert`,
+//!   `build_upsert_many`, `build_soft_delete`, `UpdateOptions` →
+//!   `Table::insert_statement`, `Table::update_statement`, … (client
+//!   builders), see `models/base.rs`;
+//! - `build_create_table`, `build_create_index`, `build_select_duplicate_keys`
+//!   → `schema.rs`.
+
+use std::collections::HashMap;
+
+use hoie::{col, list, list_of, val, Expr, KeyRange, Order, Query, Type, Value};
+use hoie_database_client as hoie;
 
 use crate::js::{Json, Obj};
-
-pub const SOFT_DELETE_CONDITION: &str = "(is_deleted IS NULL OR is_deleted = FALSE)";
+use crate::server::postgres::client::{to_value, to_value_as_given, Executor};
 
 /// Column values keyed by column name, in insertion order.
 pub type QueryData = Obj;
 
-pub struct PreparedQuery {
-    pub sql: String,
-    pub values: Vec<Json>,
+/// The rows not soft-deleted: `is_deleted IS NULL OR is_deleted = FALSE`.
+pub fn live() -> Expr {
+    col("is_deleted").is_null().or(col("is_deleted").eq(false))
+}
+
+/// [`live()`] for the rows of a joined table, by its alias.
+pub fn live_in(alias: &str) -> Expr {
+    let column = format!("{alias}.is_deleted");
+    col(&column).is_null().or(col(&column).eq(false))
 }
 
 /// A filter value: `Value(null)` matches `IS NULL`, `IsNotNull` matches `IS NOT NULL`.
@@ -20,8 +50,11 @@ pub enum Filter {
     Value(Json),
     IsNotNull,
     /// On an owner column: the rows of this user (by id) and of everyone
-    /// they share data with, `<column> = ANY(sharing_user_ids($N))`.
+    /// they share data with.
     SharedWith(String),
+    /// A value a request carried, compared as Postgres compared it (see
+    /// `to_value_as_given`): a number against a text key fails the read.
+    AsGiven(Json),
 }
 
 impl<T: Into<Json>> From<T> for Filter {
@@ -30,41 +63,165 @@ impl<T: Into<Json>> From<T> for Filter {
     }
 }
 
-/// The SQL function listing a user and everyone in their sharing group (see `models/sharing.rs`).
-pub const SHARING_USER_IDS: &str = "sharing_user_ids";
-
 /// The filter that matches the rows of `user` and of everyone they share data with:
 /// `table.query(filters! { "user_id" => shared_with(user) }, …)`.
 pub fn shared_with(user: &crate::server::postgres::models::MaskedUser) -> Filter {
     Filter::SharedWith(user.user_id.clone())
 }
 
-/// The predicate a [`Filter::SharedWith`] becomes, for SQL written by hand.
-pub fn shared_with_sql(column: &str, placeholder: &str) -> String {
-    format!("{column} = ANY({SHARING_USER_IDS}({placeholder}))")
+fn viewer_value(viewer: &str) -> anyhow::Result<Value> {
+    to_value(&Json::String(viewer.to_string()), Some(&Type::Uuid))
 }
 
-/// The advisory-lock key a user's sharing group serializes on: the same for
-/// every member, and the user's own id while they share with nobody.
-pub fn sharing_lock_key_sql(placeholder: &str) -> String {
-    format!("(SELECT min(member::text) FROM unnest({SHARING_USER_IDS}({placeholder})) member)")
+/// The list of `viewer` and everyone in their sharing group, as one
+/// expression (the `sharing_user_ids(viewer)` SQL function it replaces):
+/// the group's other members, then `viewer`. An error when `viewer` is not a
+/// uuid, as Postgres refused one.
+///
+/// A subquery in a filter makes the server read the table whole unless the
+/// statement names its rows by key or index (`Update::table(t).key(…)`): to
+/// find rows by their owner, resolve the group first with [`sharing_ids`].
+pub fn sharing_user_ids(viewer: &str) -> anyhow::Result<Expr> {
+    let viewer = viewer_value(viewer)?;
+    let peers = Query::table("sharing_members")
+        .alias("own")
+        .key([val(viewer.clone())])
+        .join(
+            Query::table("sharing_members")
+                .alias("peer")
+                .index(
+                    "idx_sharing_members_group_id",
+                    KeyRange::eq([col("own.group_id")]),
+                )
+                .filter(col("peer.user_id").ne(val(viewer.clone()))),
+        )
+        .select("user_id", col("peer.user_id"));
+    Ok(list_of(peers).list_concat(list([val(viewer)])))
 }
 
-/// The advisory-lock key of sharing membership as a whole. Joining or leaving
-/// a group holds it exclusively; work that reads a group and must not see it
-/// change midway holds it shared, and takes it before any lock keyed on the
-/// group (`sharing_lock_key_sql`), so the two never wait on each other in turn.
-pub const SHARING_MEMBERSHIP_LOCK_KEY: &str = "hashtext('sharing')";
+/// `<column> is one of sharing_user_ids(viewer)`, in one statement.
+pub fn shared_with_expr(column: &str, viewer: &str) -> anyhow::Result<Expr> {
+    Ok(col(column).in_list(sharing_user_ids(viewer)?))
+}
 
-/// `<column> = $N` for a value, or the sharing-group predicate for
-/// [`Filter::SharedWith`], with the value to bind at `$N`. `None` for
-/// `IS NOT NULL`, which binds nothing.
-pub fn equality_condition(column: &str, filter: &Filter, index: usize) -> Option<(String, Json)> {
-    match filter {
-        Filter::SharedWith(user_id) => Some((shared_with_sql(column, &format!("${index}")), Json::String(user_id.clone()))),
-        Filter::Value(value) => Some((format!("{column} = ${index}"), value.clone())),
-        Filter::IsNotNull => None,
+async fn sharing_values(executor: &dyn Executor, viewer: &str) -> anyhow::Result<Vec<Value>> {
+    let viewer_value = viewer_value(viewer)?;
+    let peers = Query::table("sharing_members")
+        .alias("own")
+        .key([val(viewer_value.clone())])
+        .join(
+            Query::table("sharing_members")
+                .alias("peer")
+                .index(
+                    "idx_sharing_members_group_id",
+                    KeyRange::eq([col("own.group_id")]),
+                )
+                .filter(col("peer.user_id").ne(val(viewer_value.clone()))),
+        )
+        .select("user_id", col("peer.user_id"));
+    let rows = executor.query(peers).await?.rows;
+    let mut ids: Vec<Value> = Vec::with_capacity(rows.len() + 1);
+    for row in rows {
+        if let Some(id) = row.get("user_id") {
+            ids.push(to_value(id, Some(&Type::Uuid))?);
+        }
     }
+    ids.push(viewer_value);
+    Ok(ids)
+}
+
+/// `viewer` and everyone in their sharing group, read now through
+/// `executor`: the group's other members, then `viewer`. Match an owner
+/// column with `col(column).in_list(ids)` (strings are written as the
+/// column's type, see `Table::value`).
+pub async fn sharing_ids(executor: &dyn Executor, viewer: &str) -> anyhow::Result<Vec<Json>> {
+    let ids = sharing_values(executor, viewer).await?;
+    Ok(ids
+        .into_iter()
+        .map(crate::server::postgres::client::to_json)
+        .collect())
+}
+
+/// The sharing groups of the viewers a statement's filters name, read once
+/// before the statement is built.
+#[derive(Default)]
+pub struct SharingGroups(HashMap<String, Vec<Value>>);
+
+impl SharingGroups {
+    /// The viewers the [`Filter::SharedWith`] among `filters` name.
+    pub fn viewers<'a>(filters: impl IntoIterator<Item = &'a Filter>) -> Vec<String> {
+        let mut viewers: Vec<String> = Vec::new();
+        for filter in filters {
+            if let Filter::SharedWith(viewer) = filter {
+                if !viewers.contains(viewer) {
+                    viewers.push(viewer.clone());
+                }
+            }
+        }
+        viewers
+    }
+
+    /// Reads the group of each viewer (see [`SharingGroups::viewers`]).
+    pub async fn resolve(executor: &dyn Executor, viewers: Vec<String>) -> anyhow::Result<Self> {
+        let mut groups = HashMap::new();
+        for viewer in viewers {
+            let ids = sharing_values(executor, &viewer).await?;
+            groups.insert(viewer, ids);
+        }
+        Ok(SharingGroups(groups))
+    }
+
+    fn get(&self, viewer: &str) -> Option<&Vec<Value>> {
+        self.0.get(viewer)
+    }
+}
+
+/// How a `Filter::Value(null)` matches.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum NullMatches {
+    /// `column IS NULL`: the search filters, an update's extra conditions.
+    IsNull,
+    /// `column = NULL`, which matches no row: the extra filters of the bulk
+    /// writes and of `soft_delete`, which bound `= $N` whatever the value.
+    Nothing,
+}
+
+/// The condition a filter on `column` (of type `ty`, when known) becomes:
+/// `= value`, `IS NULL` for `Value(null)`, `IS NOT NULL`, or the sharing
+/// group (resolved in `groups` when there, else as a subquery).
+pub fn condition_with(
+    column: &str,
+    filter: &Filter,
+    ty: Option<&Type>,
+    groups: Option<&SharingGroups>,
+    nulls: NullMatches,
+) -> anyhow::Result<Expr> {
+    Ok(match filter {
+        Filter::IsNotNull => col(column).is_not_null(),
+        Filter::Value(Json::Null) if nulls == NullMatches::IsNull => col(column).is_null(),
+        Filter::Value(value) => col(column).eq(val(to_value(value, ty)?)),
+        Filter::AsGiven(value) => col(column).eq(val(to_value_as_given(value, ty)?)),
+        Filter::SharedWith(viewer) => match groups.and_then(|groups| groups.get(viewer)) {
+            Some(ids) => {
+                let ids: Vec<Value> = match ty {
+                    Some(Type::Uuid) | None => ids.clone(),
+                    Some(other) => ids
+                        .iter()
+                        .map(|id| id.clone().coerce(other))
+                        .collect::<Result<_, _>>()
+                        .map_err(anyhow::Error::from)?,
+                };
+                col(column).in_list(val(Value::List(ids)))
+            }
+            None => shared_with_expr(column, viewer)?,
+        },
+    })
+}
+
+/// [`condition_with`] for a filter in a search: `null` matches `IS NULL`,
+/// a sharing group is a subquery.
+pub fn condition(column: &str, filter: &Filter, ty: Option<&Type>) -> anyhow::Result<Expr> {
+    condition_with(column, filter, ty, None, NullMatches::IsNull)
 }
 
 /// Equality filters in order: `(column, filter)`.
@@ -87,10 +244,12 @@ macro_rules! filters {
 
 /// Filters from an object: every present key is an equality (or `IS NULL`) filter.
 pub fn filters_from(data: &Obj) -> Filters {
-    data.iter().map(|(key, value)| (key.clone(), Filter::Value(value.clone()))).collect()
+    data.iter()
+        .map(|(key, value)| (key.clone(), Filter::Value(value.clone())))
+        .collect()
 }
 
-/// Extra condition ANDed into an UPDATE's WHERE.
+/// Extra condition ANDed into an update's filter (`Value(null)` is `IS NULL`).
 #[derive(Clone, Debug)]
 pub struct AdditionalWhere {
     pub column: String,
@@ -99,197 +258,44 @@ pub struct AdditionalWhere {
 
 impl AdditionalWhere {
     pub fn new(column: &str, value: impl Into<Filter>) -> Self {
-        AdditionalWhere { column: column.to_string(), value: value.into() }
-    }
-}
-
-pub fn build_create_table(table: &str, schema: &[(&str, &str)], constraints: &[&str]) -> String {
-    let mut definitions: Vec<String> = schema.iter().map(|(column, definition)| format!("{column} {definition}")).collect();
-    definitions.extend(constraints.iter().map(|c| c.to_string()));
-    format!("CREATE TABLE IF NOT EXISTS {table} (\n      {}\n    )", definitions.join(",\n      "))
-}
-
-pub fn build_create_index(table: &str, columns: &[String], index_name: Option<&str>, unique: bool, predicate: Option<&str>) -> String {
-    let name = index_name.map(|n| n.to_string()).unwrap_or_else(|| format!("idx_{table}_{}", columns.join("_")));
-    let kind = if unique { "UNIQUE INDEX" } else { "INDEX" };
-    let predicate = predicate.map(|p| format!(" WHERE {p}")).unwrap_or_default();
-    format!("CREATE {kind} IF NOT EXISTS {name} ON {table}({}){predicate}", columns.join(", "))
-}
-
-/// The keys more than one row shares among the rows a unique index would cover.
-pub fn build_select_duplicate_keys(table: &str, keys: &[String], predicate: Option<&str>) -> String {
-    let list = keys.join(", ");
-    let mut conditions: Vec<String> = keys.iter().map(|k| format!("{k} IS NOT NULL")).collect();
-    if let Some(predicate) = predicate {
-        conditions.push(format!("({predicate})"));
-    }
-    format!(
-        "SELECT {list} FROM {table} WHERE {} GROUP BY {list} HAVING COUNT(*) > 1 ORDER BY {list}",
-        conditions.join(" AND ")
-    )
-}
-
-pub fn build_insert(table: &str, data: &QueryData, returning: &[&str], on_conflict_do_nothing: bool) -> PreparedQuery {
-    let mut columns = vec!["updated".to_string()];
-    let mut placeholders = vec!["CURRENT_TIMESTAMP".to_string()];
-    let mut values = Vec::new();
-    for (key, value) in data {
-        columns.push(key.clone());
-        values.push(value.clone());
-        placeholders.push(format!("${}", values.len()));
-    }
-    let mut sql = format!("INSERT INTO {table} ({}) VALUES ({})", columns.join(", "), placeholders.join(", "));
-    if on_conflict_do_nothing {
-        sql.push_str(" ON CONFLICT DO NOTHING");
-    }
-    if !returning.is_empty() {
-        sql.push_str(&format!(" RETURNING {}", returning.join(", ")));
-    }
-    PreparedQuery { sql, values }
-}
-
-pub struct UpdateOptions<'a> {
-    pub additional_where: &'a [AdditionalWhere],
-    pub returning: &'a [&'a str],
-    /// Restrict the UPDATE to live rows.
-    pub exclude_deleted: bool,
-}
-
-/// `None` when `data` sets nothing (the `raw` column is never updated).
-pub fn build_update(
-    table: &str,
-    primary_key: &str,
-    primary_key_value: &Json,
-    data: &QueryData,
-    options: &UpdateOptions,
-) -> Option<PreparedQuery> {
-    let mut set_clauses = vec!["updated = CURRENT_TIMESTAMP".to_string()];
-    let mut values = Vec::new();
-    for (key, value) in data {
-        if key == "raw" {
-            continue;
-        }
-        values.push(value.clone());
-        set_clauses.push(format!("{key} = ${}", values.len()));
-    }
-    if set_clauses.len() == 1 {
-        return None;
-    }
-    values.push(primary_key_value.clone());
-    let mut sql = format!("UPDATE {table} SET {} WHERE {primary_key} = ${}", set_clauses.join(", "), values.len());
-    for extra in options.additional_where {
-        match &extra.value {
-            Filter::IsNotNull => sql.push_str(&format!(" AND {} IS NOT NULL", extra.column)),
-            Filter::Value(Json::Null) => sql.push_str(&format!(" AND {} IS NULL", extra.column)),
-            other => {
-                if let Some((condition, value)) = equality_condition(&extra.column, other, values.len() + 1) {
-                    values.push(value);
-                    sql.push_str(&format!(" AND {condition}"));
-                }
-            }
+        AdditionalWhere {
+            column: column.to_string(),
+            value: value.into(),
         }
     }
-    if options.exclude_deleted {
-        sql.push_str(&format!(" AND {SOFT_DELETE_CONDITION}"));
-    }
-    if !options.returning.is_empty() {
-        sql.push_str(&format!(" RETURNING {}", options.returning.join(", ")));
-    }
-    Some(PreparedQuery { sql, values })
 }
 
-/// `conflict_columns` is the conflict target; a conflict column is never in the SET list.
-fn conflict_clause(primary_key: &str, conflict_columns: &[&str], update_columns: &[String]) -> String {
-    let conflict_target = conflict_columns.join(", ");
-    if update_columns.is_empty() {
-        return format!(" ON CONFLICT ({conflict_target}) DO NOTHING");
-    }
-    let mut clauses: Vec<String> = update_columns
-        .iter()
-        .filter(|column| column.as_str() != primary_key && !conflict_columns.contains(&column.as_str()))
-        .map(|column| format!("{column} = EXCLUDED.{column}"))
-        .collect();
-    clauses.push("updated = CURRENT_TIMESTAMP".to_string());
-    format!(" ON CONFLICT ({conflict_target}) DO UPDATE SET {}", clauses.join(", "))
-}
-
-/// `conflict_columns` is the unique key a conflicting row is found by, when
-/// it is not the primary key (`None`). It names a row as the primary key
-/// does, so it is never rewritten.
-pub fn build_upsert(
-    table: &str,
-    primary_key: &str,
-    data: &QueryData,
-    update_columns: &[String],
-    returning: &[&str],
-    conflict_columns: Option<&[&str]>,
-) -> PreparedQuery {
-    let mut columns = vec!["updated".to_string()];
-    let mut placeholders = vec!["CURRENT_TIMESTAMP".to_string()];
-    let mut values = Vec::new();
-    for (key, value) in data {
-        columns.push(key.clone());
-        values.push(value.clone());
-        placeholders.push(format!("${}", values.len()));
-    }
-    let mut sql = format!("INSERT INTO {table} ({}) VALUES ({})", columns.join(", "), placeholders.join(", "));
-    sql.push_str(&conflict_clause(primary_key, conflict_columns.unwrap_or(&[primary_key]), update_columns));
-    if !returning.is_empty() {
-        sql.push_str(&format!(" RETURNING {}", returning.join(", ")));
-    }
-    PreparedQuery { sql, values }
-}
-
-/// A multi-row upsert. Every row must define the same columns as the first.
-pub fn build_upsert_many(
-    table: &str,
-    primary_key: &str,
-    rows: &[QueryData],
-    update_columns: &[String],
-    returning: &[&str],
-) -> Option<PreparedQuery> {
-    let first = rows.first()?;
-    let columns: Vec<&String> = first.keys().collect();
-    let mut values = Vec::new();
-    let mut tuples = Vec::new();
-    for row in rows {
-        let mut placeholders = vec!["CURRENT_TIMESTAMP".to_string()];
-        for column in &columns {
-            values.push(row.get(*column).cloned().unwrap_or(Json::Null));
-            placeholders.push(format!("${}", values.len()));
+/// `ORDER BY` text as orders: `"date DESC, transaction_id"`. Only column
+/// names, each optionally followed by `ASC` or `DESC`.
+pub fn parse_order_by(text: &str) -> anyhow::Result<Vec<Order>> {
+    let mut orders = Vec::new();
+    for part in text.split(',') {
+        let words: Vec<&str> = part.split_whitespace().collect();
+        let (column, direction) = match words.as_slice() {
+            [column] => (*column, "ASC"),
+            [column, direction] => (*column, *direction),
+            _ => anyhow::bail!("unsupported order: {part:?}"),
+        };
+        if !column
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+            || column.is_empty()
+        {
+            anyhow::bail!("unsupported order: {part:?}");
         }
-        tuples.push(format!("({})", placeholders.join(", ")));
+        orders.push(match direction.to_ascii_uppercase().as_str() {
+            "ASC" => col(column).asc(),
+            "DESC" => col(column).desc(),
+            _ => anyhow::bail!("unsupported order: {part:?}"),
+        });
     }
-    let mut all_columns = vec!["updated".to_string()];
-    all_columns.extend(columns.iter().map(|c| c.to_string()));
-    let mut sql = format!("INSERT INTO {table} ({}) VALUES {}", all_columns.join(", "), tuples.join(", "));
-    sql.push_str(&conflict_clause(primary_key, &[primary_key], update_columns));
-    if !returning.is_empty() {
-        sql.push_str(&format!(" RETURNING {}", returning.join(", ")));
-    }
-    Some(PreparedQuery { sql, values })
-}
-
-pub fn build_soft_delete(table: &str, primary_key: &str, primary_key_value: &Json, additional_where: Option<(&str, &Filter)>) -> PreparedQuery {
-    let mut values = vec![primary_key_value.clone()];
-    let mut sql = format!("UPDATE {table} SET is_deleted = TRUE, updated = CURRENT_TIMESTAMP WHERE {primary_key} = $1");
-    if let Some((column, filter)) = additional_where {
-        match equality_condition(column, filter, values.len() + 1) {
-            Some((condition, value)) => {
-                values.push(value);
-                sql.push_str(&format!(" AND {condition}"));
-            }
-            None => sql.push_str(&format!(" AND {column} IS NOT NULL")),
-        }
-    }
-    sql.push_str(&format!(" RETURNING {primary_key}"));
-    PreparedQuery { sql, values }
+    Ok(orders)
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct DateRange {
     pub column: String,
-    /// `YYYY-MM-DD` (or any text Postgres reads as the column's type).
+    /// `YYYY-MM-DD` (or any text that reads as the column's type).
     pub start: Option<String>,
     pub end: Option<String>,
 }
@@ -306,98 +312,14 @@ pub struct SearchFilters {
     pub date_range: Option<DateRange>,
     /// `None` takes the default: exclude soft-deleted rows.
     pub exclude_deleted: Option<bool>,
-    /// `lower(column) = lower($N)`.
+    /// `lower(column) = lower(value)`.
     pub equals_ignoring_case: Option<(String, String)>,
     /// Keyset pagination: only rows whose `column` sorts after `value`.
     pub after: Option<(String, Json)>,
+    /// Column names, each optionally followed by `ASC` or `DESC`, separated by commas.
     pub order_by: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
-}
-
-pub fn build_select_with_filters(table: &str, columns: &str, options: &SearchFilters) -> PreparedQuery {
-    let mut conditions: Vec<String> = Vec::new();
-    let mut values: Vec<Json> = Vec::new();
-
-    // A falsy user id (`""`, `null`) adds no condition.
-    match &options.user_id {
-        Some(Filter::Value(value)) if !crate::js::truthy(value) => {}
-        Some(filter) => match equality_condition("user_id", filter, values.len() + 1) {
-            Some((condition, value)) => {
-                values.push(value);
-                conditions.push(condition);
-            }
-            None => conditions.push("user_id IS NOT NULL".to_string()),
-        },
-        None => {}
-    }
-    if let Some((column, value)) = &options.primary_key {
-        values.push(value.clone());
-        conditions.push(format!("{column} = ${}", values.len()));
-    }
-    for (key, filter) in &options.filters {
-        match filter {
-            Filter::IsNotNull => conditions.push(format!("{key} IS NOT NULL")),
-            Filter::Value(Json::Null) => conditions.push(format!("{key} IS NULL")),
-            other => {
-                if let Some((condition, value)) = equality_condition(key, other, values.len() + 1) {
-                    values.push(value);
-                    conditions.push(condition);
-                }
-            }
-        }
-    }
-    for (column, list) in &options.in_filters {
-        if list.is_empty() {
-            continue;
-        }
-        let placeholders: Vec<String> = list
-            .iter()
-            .map(|value| {
-                values.push(value.clone());
-                format!("${}", values.len())
-            })
-            .collect();
-        conditions.push(format!("{column} IN ({})", placeholders.join(", ")));
-    }
-    if let Some((column, value)) = &options.equals_ignoring_case {
-        values.push(Json::String(value.clone()));
-        conditions.push(format!("lower({column}) = lower(${})", values.len()));
-    }
-    if let Some(range) = &options.date_range {
-        if let Some(start) = range.start.as_ref().filter(|s| !s.is_empty()) {
-            values.push(Json::String(start.clone()));
-            conditions.push(format!("{} >= ${}", range.column, values.len()));
-        }
-        if let Some(end) = range.end.as_ref().filter(|s| !s.is_empty()) {
-            values.push(Json::String(end.clone()));
-            conditions.push(format!("{} <= ${}", range.column, values.len()));
-        }
-    }
-    if options.exclude_deleted.unwrap_or(true) {
-        conditions.push(SOFT_DELETE_CONDITION.to_string());
-    }
-    if let Some((column, value)) = &options.after {
-        values.push(value.clone());
-        conditions.push(format!("{column} > ${}", values.len()));
-    }
-
-    let mut sql = format!("SELECT {columns} FROM {table}");
-    if !conditions.is_empty() {
-        sql.push_str(&format!(" WHERE {}", conditions.join(" AND ")));
-    }
-    if let Some(order_by) = &options.order_by {
-        sql.push_str(&format!(" ORDER BY {order_by}"));
-    }
-    if let Some(limit) = options.limit {
-        values.push(Json::from(limit));
-        sql.push_str(&format!(" LIMIT ${}", values.len()));
-    }
-    if let Some(offset) = options.offset {
-        values.push(Json::from(offset));
-        sql.push_str(&format!(" OFFSET ${}", values.len()));
-    }
-    PreparedQuery { sql, values }
 }
 
 /// What a repository write reports: the row's id and an HTTP-like status.
@@ -414,166 +336,65 @@ impl UpsertResult {
 }
 
 pub fn success_result(id: &str, row_count: Option<u64>) -> UpsertResult {
-    UpsertResult { id: id.to_string(), status: if row_count.unwrap_or(0) > 0 { 200 } else { 404 } }
+    UpsertResult {
+        id: id.to_string(),
+        status: if row_count.unwrap_or(0) > 0 { 200 } else { 404 },
+    }
 }
 
 pub fn error_result(id: &str) -> UpsertResult {
-    UpsertResult { id: id.to_string(), status: 500 }
+    UpsertResult {
+        id: id.to_string(),
+        status: 500,
+    }
 }
 
 /// The write was refused because the request named a row the caller can't use.
 pub fn refused_result(id: &str) -> UpsertResult {
-    UpsertResult { id: id.to_string(), status: 422 }
+    UpsertResult {
+        id: id.to_string(),
+        status: 422,
+    }
 }
 
 pub fn no_change_result(id: &str) -> UpsertResult {
-    UpsertResult { id: id.to_string(), status: 304 }
+    UpsertResult {
+        id: id.to_string(),
+        status: 304,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
-    fn data(value: Json) -> QueryData {
-        value.as_object().cloned().unwrap()
+    #[test]
+    fn reads_an_order_of_columns() {
+        let orders = parse_order_by("snapshot_date DESC, snapshot_id").unwrap();
+        assert_eq!(orders.len(), 2);
+        assert!(orders[0].desc && !orders[1].desc);
+        assert!(parse_order_by("lower(name)").is_err());
+        assert!(parse_order_by("a SIDEWAYS").is_err());
     }
 
     #[test]
-    fn insert_stamps_updated_first() {
-        let query = build_insert("users", &data(json!({ "username": "a", "email": null })), &["user_id"], true);
-        assert_eq!(
-            query.sql,
-            "INSERT INTO users (updated, username, email) VALUES (CURRENT_TIMESTAMP, $1, $2) ON CONFLICT DO NOTHING RETURNING user_id"
-        );
-        assert_eq!(query.values, vec![json!("a"), Json::Null]);
+    fn a_null_filter_matches_is_null_or_nothing() {
+        let is_null = condition("revoked_at", &Filter::Value(Json::Null), None).unwrap();
+        assert_eq!(is_null, col("revoked_at").is_null());
+        let nothing = condition_with(
+            "user_id",
+            &Filter::Value(Json::Null),
+            None,
+            None,
+            NullMatches::Nothing,
+        )
+        .unwrap();
+        assert_eq!(nothing, col("user_id").eq(val(Value::Null)));
     }
 
     #[test]
-    fn update_skips_raw_and_guards_tombstones() {
-        let options = UpdateOptions {
-            additional_where: &[AdditionalWhere::new("user_id", "u1"), AdditionalWhere::new("revoked_at", Json::Null)],
-            returning: &["key_id"],
-            exclude_deleted: true,
-        };
-        let query = build_update("t", "id", &json!("k"), &data(json!({ "raw": {}, "name": "n" })), &options).unwrap();
-        assert_eq!(
-            query.sql,
-            "UPDATE t SET updated = CURRENT_TIMESTAMP, name = $1 WHERE id = $2 AND user_id = $3 AND revoked_at IS NULL AND (is_deleted IS NULL OR is_deleted = FALSE) RETURNING key_id"
-        );
-        assert!(build_update("t", "id", &json!("k"), &data(json!({ "raw": {} })), &options).is_none());
-    }
-
-    #[test]
-    fn upsert_updates_named_columns() {
-        let query = build_upsert("t", "id", &data(json!({ "id": "1", "a": 2 })), &["id".into(), "a".into()], &["*"], None);
-        assert_eq!(
-            query.sql,
-            "INSERT INTO t (updated, id, a) VALUES (CURRENT_TIMESTAMP, $1, $2) ON CONFLICT (id) DO UPDATE SET a = EXCLUDED.a, updated = CURRENT_TIMESTAMP RETURNING *"
-        );
-    }
-
-    #[test]
-    fn upsert_finds_the_conflicting_row_by_the_conflict_columns_given_and_never_rewrites_them() {
-        let query = build_upsert(
-            "invites",
-            "id",
-            &data(json!({ "owner": "u1", "address": "a@b", "expires": "2026-12-22" })),
-            &["owner".into(), "address".into(), "expires".into()],
-            &["id"],
-            Some(&["owner", "address"]),
-        );
-        assert_eq!(
-            query.sql,
-            "INSERT INTO invites (updated, owner, address, expires) VALUES (CURRENT_TIMESTAMP, $1, $2, $3) ON CONFLICT (owner, address) DO UPDATE SET expires = EXCLUDED.expires, updated = CURRENT_TIMESTAMP RETURNING id"
-        );
-        assert_eq!(query.values, vec![json!("u1"), json!("a@b"), json!("2026-12-22")]);
-    }
-
-    #[test]
-    fn upsert_names_the_conflict_columns_in_a_do_nothing_too() {
-        let query = build_upsert("invites", "id", &data(json!({ "owner": "u1", "address": "a@b" })), &[], &["id"], Some(&["owner", "address"]));
-        assert!(query.sql.contains(" ON CONFLICT (owner, address) DO NOTHING"), "{}", query.sql);
-    }
-
-    #[test]
-    fn upsert_many_keeps_the_primary_key_as_its_conflict_target() {
-        let rows = [data(json!({ "id": "1", "a": 2 }))];
-        let query = build_upsert_many("t", "id", &rows, &["a".into()], &["*"]).unwrap();
-        assert!(query.sql.contains(" ON CONFLICT (id) DO UPDATE SET a = EXCLUDED.a, updated = CURRENT_TIMESTAMP"), "{}", query.sql);
-    }
-
-    #[test]
-    fn select_lists_its_conditions_in_a_fixed_order() {
-        let query = build_select_with_filters(
-            "t",
-            "*",
-            &SearchFilters {
-                user_id: Some(Filter::from("u")),
-                filters: crate::filters! { "a" => 1, "b" => Json::Null, "c" => Filter::IsNotNull },
-                in_filters: vec![("d".into(), vec![json!("x"), json!("y")])],
-                after: Some(("id".into(), json!("k"))),
-                order_by: Some("id".into()),
-                limit: Some(5),
-                ..Default::default()
-            },
-        );
-        assert_eq!(
-            query.sql,
-            "SELECT * FROM t WHERE user_id = $1 AND a = $2 AND b IS NULL AND c IS NOT NULL AND d IN ($3, $4) AND (is_deleted IS NULL OR is_deleted = FALSE) AND id > $5 ORDER BY id LIMIT $6"
-        );
-    }
-}
-
-#[cfg(test)]
-mod sharing_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn shared_with_widens_the_owner_column() {
-        let query = build_select_with_filters(
-            "accounts",
-            "*",
-            &SearchFilters {
-                user_id: Some(Filter::SharedWith("u1".into())),
-                filters: crate::filters! { "item_id" => "i1", "user_id" => Filter::SharedWith("u2".into()) },
-                ..Default::default()
-            },
-        );
-        assert_eq!(
-            query.sql,
-            "SELECT * FROM accounts WHERE user_id = ANY(sharing_user_ids($1)) AND item_id = $2 AND user_id = ANY(sharing_user_ids($3)) AND (is_deleted IS NULL OR is_deleted = FALSE)"
-        );
-        assert_eq!(query.values, vec![json!("u1"), json!("i1"), json!("u2")]);
-    }
-
-    #[test]
-    fn a_falsy_owner_adds_nothing() {
-        for owner in [Filter::from(""), Filter::Value(Json::Null)] {
-            let query = build_select_with_filters("t", "*", &SearchFilters { user_id: Some(owner), ..Default::default() });
-            assert_eq!(query.sql, "SELECT * FROM t WHERE (is_deleted IS NULL OR is_deleted = FALSE)");
-        }
-    }
-
-    #[test]
-    fn update_and_soft_delete_take_a_sharing_group() {
-        let options = UpdateOptions {
-            additional_where: &[AdditionalWhere::new("user_id", Filter::SharedWith("u".into()))],
-            returning: &["chart_id"],
-            exclude_deleted: true,
-        };
-        let data = json!({ "name": "n" }).as_object().cloned().unwrap();
-        let query = build_update("charts", "chart_id", &json!("c"), &data, &options).unwrap();
-        assert_eq!(
-            query.sql,
-            "UPDATE charts SET updated = CURRENT_TIMESTAMP, name = $1 WHERE chart_id = $2 AND user_id = ANY(sharing_user_ids($3)) AND (is_deleted IS NULL OR is_deleted = FALSE) RETURNING chart_id"
-        );
-        let delete = build_soft_delete("charts", "chart_id", &json!("c"), Some(("user_id", &Filter::SharedWith("u".into()))));
-        assert_eq!(
-            delete.sql,
-            "UPDATE charts SET is_deleted = TRUE, updated = CURRENT_TIMESTAMP WHERE chart_id = $1 AND user_id = ANY(sharing_user_ids($2)) RETURNING chart_id"
-        );
-        assert_eq!(delete.values, vec![json!("c"), json!("u")]);
+    fn a_sharing_group_needs_a_uuid() {
+        assert!(sharing_user_ids("not-a-uuid").is_err());
+        assert!(sharing_user_ids("00000000-0000-0000-0000-000000000001").is_ok());
     }
 }

@@ -18,7 +18,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::util::{error_code_of, get_production_client, plaid_error_of};
-use crate::js::{json_parse, to_js_string, truthy, Json, JsDate, Obj};
+use crate::js::{json_parse, to_js_string, truthy, JsDate, Json, Obj};
 use crate::server::logger;
 use crate::server::rate_limit::{RateLimiter, PLAID_KEY_FETCH_RATE_LIMITER};
 
@@ -121,12 +121,20 @@ fn is_unknown_key_error(error: &anyhow::Error) -> bool {
 
 /// Builds a lookup around `fetch_key`, capped by `PLAID_KEY_FETCH_RATE_LIMITER`.
 pub fn create_verification_key_lookup(fetch_key: FetchKey) -> Arc<VerificationKeyLookup> {
-    VerificationKeyLookup::new(fetch_key, &PLAID_KEY_FETCH_RATE_LIMITER, Arc::new(JsDate::now_ms))
+    VerificationKeyLookup::new(
+        fetch_key,
+        &PLAID_KEY_FETCH_RATE_LIMITER,
+        Arc::new(JsDate::now_ms),
+    )
 }
 
 impl VerificationKeyLookup {
     /// A lookup capped by `limiter` and reading the time from `now`.
-    pub fn new(fetch_key: FetchKey, limiter: &'static RateLimiter, now: Arc<dyn Fn() -> f64 + Send + Sync>) -> Arc<Self> {
+    pub fn new(
+        fetch_key: FetchKey,
+        limiter: &'static RateLimiter,
+        now: Arc<dyn Fn() -> f64 + Send + Sync>,
+    ) -> Arc<Self> {
         let lookup = Arc::new(VerificationKeyLookup {
             fetch_key,
             limiter,
@@ -143,12 +151,18 @@ impl VerificationKeyLookup {
             let weak: Weak<VerificationKeyLookup> = Arc::downgrade(&lookup);
             runtime.spawn(async move {
                 let period = Duration::from_millis(UNKNOWN_KEY_CACHE_TTL as u64);
-                let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+                let mut ticker =
+                    tokio::time::interval_at(tokio::time::Instant::now() + period, period);
                 loop {
                     ticker.tick().await;
                     let Some(lookup) = weak.upgrade() else { return };
                     let now = (lookup.now)();
-                    lookup.state.lock().unwrap().key_cache.retain(|_, entry| now - entry.fetched_at < entry.ttl());
+                    lookup
+                        .state
+                        .lock()
+                        .unwrap()
+                        .key_cache
+                        .retain(|_, entry| now - entry.fetched_at < entry.ttl());
                 }
             });
         }
@@ -168,16 +182,32 @@ impl VerificationKeyLookup {
         let mut state = self.state.lock().unwrap();
         let result = match fetched {
             Ok(key) => {
-                state.key_cache.insert(key_id.clone(), CacheEntry { key: Some(key.clone()), fetched_at: (self.now)() });
+                state.key_cache.insert(
+                    key_id.clone(),
+                    CacheEntry {
+                        key: Some(key.clone()),
+                        fetched_at: (self.now)(),
+                    },
+                );
                 Self::remember(&mut state, &key_id);
                 KeyLookupResult::Key(key)
             }
             Err(error) if is_unknown_key_error(&error) => {
-                state.key_cache.insert(key_id.clone(), CacheEntry { key: None, fetched_at: (self.now)() });
+                state.key_cache.insert(
+                    key_id.clone(),
+                    CacheEntry {
+                        key: None,
+                        fetched_at: (self.now)(),
+                    },
+                );
                 KeyLookupResult::Unknown
             }
             Err(error) => {
-                logger::error("Failed to fetch verification key", Some(&crate::ctx! { "component": "plaid.webhook" }), Some(&error));
+                logger::error(
+                    "Failed to fetch verification key",
+                    Some(&crate::ctx! { "component": "plaid.webhook" }),
+                    Some(&error),
+                );
                 KeyLookupResult::Unavailable
             }
         };
@@ -217,7 +247,11 @@ impl VerificationKeyLookup {
                     }
                     self.limiter.consume(KEY_FETCH_BUCKET, 1);
                 }
-                let fetching = self.clone().fetch_and_cache(key_id.to_string()).boxed().shared();
+                let fetching = self
+                    .clone()
+                    .fetch_and_cache(key_id.to_string())
+                    .boxed()
+                    .shared();
                 state.inflight.insert(key_id.to_string(), fetching.clone());
                 fetching
             }
@@ -231,7 +265,12 @@ static VERIFICATION_KEY_LOOKUP: LazyLock<Arc<VerificationKeyLookup>> = LazyLock:
     create_verification_key_lookup(Arc::new(|key_id: String| {
         async move {
             let client = get_production_client()?;
-            let data = client.call("/webhook_verification_key/get", &json!({ "key_id": key_id })).await?;
+            let data = client
+                .call(
+                    "/webhook_verification_key/get",
+                    &json!({ "key_id": key_id }),
+                )
+                .await?;
             Ok(data.get("key").cloned().unwrap_or(Json::Null))
         }
         .boxed()
@@ -241,7 +280,11 @@ static VERIFICATION_KEY_LOOKUP: LazyLock<Arc<VerificationKeyLookup>> = LazyLock:
 /// Verifies a Plaid webhook: `body` is the raw request body and `signed_jwt`
 /// the `Plaid-Verification` header. `priority` is passed to the key lookup
 /// (see [`VerificationKeyLookup::lookup`]).
-pub async fn verify_webhook(body: &str, signed_jwt: Option<&str>, priority: bool) -> WebhookVerification {
+pub async fn verify_webhook(
+    body: &str,
+    signed_jwt: Option<&str>,
+    priority: bool,
+) -> WebhookVerification {
     verify_webhook_with(body, signed_jwt, priority, |key_id, priority| async move {
         VERIFICATION_KEY_LOOKUP.lookup(&key_id, priority).await
     })
@@ -249,7 +292,12 @@ pub async fn verify_webhook(body: &str, signed_jwt: Option<&str>, priority: bool
 }
 
 /// [`verify_webhook`] with the keys coming from `lookup_key`.
-pub async fn verify_webhook_with<F, Fut>(body: &str, signed_jwt: Option<&str>, priority: bool, lookup_key: F) -> WebhookVerification
+pub async fn verify_webhook_with<F, Fut>(
+    body: &str,
+    signed_jwt: Option<&str>,
+    priority: bool,
+    lookup_key: F,
+) -> WebhookVerification
 where
     F: FnOnce(String, bool) -> Fut,
     Fut: Future<Output = KeyLookupResult>,
@@ -261,7 +309,11 @@ where
     };
 
     let failed = |message: String| {
-        logger::error("Verification failed", Some(&component), Some(&anyhow::anyhow!(message)));
+        logger::error(
+            "Verification failed",
+            Some(&component),
+            Some(&anyhow::anyhow!(message)),
+        );
         WebhookVerification::Invalid
     };
 
@@ -320,8 +372,13 @@ fn decode_base64url(text: &str) -> Result<Vec<u8>, String> {
             .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent)
             .with_decode_allow_trailing_bits(true),
     );
-    let compact: String = text.chars().filter(|c| !matches!(c, ' ' | '\t' | '\n' | '\x0c' | '\r')).collect();
-    ENGINE.decode(compact).map_err(|_| "The input to be decoded is not correctly encoded.".to_string())
+    let compact: String = text
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '\t' | '\n' | '\x0c' | '\r'))
+        .collect();
+    ENGINE
+        .decode(compact)
+        .map_err(|_| "The input to be decoded is not correctly encoded.".to_string())
 }
 
 /// A base64url segment holding a JSON object.
@@ -351,8 +408,12 @@ fn decode_protected_header(token: &str) -> Result<Obj, String> {
 /// `jose.importJWK(jwk, alg)` for the one kind of key Plaid signs with: an EC
 /// P-256 public key used with ES256.
 fn import_jwk(jwk: &Json, header_alg: Option<&Json>) -> Result<VerifyingKey, String> {
-    let Json::Object(jwk) = jwk else { return Err("JWK must be an object".to_string()) };
-    let alg = header_alg.filter(|alg| !alg.is_null()).or_else(|| jwk.get("alg").filter(|alg| !alg.is_null()));
+    let Json::Object(jwk) = jwk else {
+        return Err("JWK must be an object".to_string());
+    };
+    let alg = header_alg
+        .filter(|alg| !alg.is_null())
+        .or_else(|| jwk.get("alg").filter(|alg| !alg.is_null()));
     if !alg.is_some_and(truthy) {
         return Err("\"alg\" argument is required when \"jwk.alg\" is not present".to_string());
     }
@@ -369,7 +430,10 @@ fn import_jwk(jwk: &Json, header_alg: Option<&Json>) -> Result<VerifyingKey, Str
         return Err("The JWK's \"crv\" does not match ES256".to_string());
     }
     let coordinate = |name: &str| -> Result<Vec<u8>, String> {
-        let text = jwk.get(name).and_then(Json::as_str).ok_or_else(|| format!("The JWK is missing \"{name}\""))?;
+        let text = jwk
+            .get(name)
+            .and_then(Json::as_str)
+            .ok_or_else(|| format!("The JWK is missing \"{name}\""))?;
         let bytes = decode_base64url(text)?;
         if bytes.len() != 32 {
             return Err(format!("The JWK's \"{name}\" is not a P-256 coordinate"));
@@ -389,12 +453,16 @@ fn import_jwk(jwk: &Json, header_alg: Option<&Json>) -> Result<VerifyingKey, Str
 /// five minutes and neither expired nor not yet valid. `now_ms` is the time.
 fn jwt_verify(jwt: &str, key: &VerifyingKey, now_ms: f64) -> Result<Obj, String> {
     let parts: Vec<&str> = jwt.split('.').collect();
-    let [protected, payload, signature] = parts.as_slice() else { return Err("Invalid Compact JWS".to_string()) };
+    let [protected, payload, signature] = parts.as_slice() else {
+        return Err("Invalid Compact JWS".to_string());
+    };
     let header = decode_json_object(protected, "JWS Protected Header is invalid")?;
 
     // The only extension jose recognizes is `b64`, and a JWT must keep its payload encoded.
     if let Some(crit) = header.get("crit") {
-        let names: Option<Vec<&str>> = crit.as_array().and_then(|names| names.iter().map(Json::as_str).collect());
+        let names: Option<Vec<&str>> = crit
+            .as_array()
+            .and_then(|names| names.iter().map(Json::as_str).collect());
         match names {
             Some(names) if !names.is_empty() && names.iter().all(|name| *name == "b64") => {
                 if header.get("b64") != Some(&Json::Bool(true)) {
@@ -406,15 +474,20 @@ fn jwt_verify(jwt: &str, key: &VerifyingKey, now_ms: f64) -> Result<Obj, String>
     }
     match header.get("alg") {
         Some(Json::String(alg)) if alg == "ES256" => {}
-        Some(Json::String(alg)) if !alg.is_empty() => return Err("Invalid key for this operation".to_string()),
+        Some(Json::String(alg)) if !alg.is_empty() => {
+            return Err("Invalid key for this operation".to_string())
+        }
         _ => return Err("JWS \"alg\" (Algorithm) Header Parameter missing or invalid".to_string()),
     }
     if !payload.is_ascii() {
         return Err("The payload is not a valid base64url string".to_string());
     }
-    let signature = decode_base64url(signature).map_err(|_| "Failed to base64url decode the signature".to_string())?;
+    let signature = decode_base64url(signature)
+        .map_err(|_| "Failed to base64url decode the signature".to_string())?;
     let signing_input = format!("{protected}.{payload}");
-    let verified = Signature::from_slice(&signature).ok().is_some_and(|signature| key.verify(signing_input.as_bytes(), &signature).is_ok());
+    let verified = Signature::from_slice(&signature)
+        .ok()
+        .is_some_and(|signature| key.verify(signing_input.as_bytes(), &signature).is_ok());
     if !verified {
         return Err("signature verification failed".to_string());
     }
@@ -428,7 +501,9 @@ fn jwt_verify(jwt: &str, key: &VerifyingKey, now_ms: f64) -> Result<Obj, String>
             Some(_) => Err(format!("\"{claim}\" claim must be a number")),
         }
     };
-    let Some(iat) = numeric("iat")? else { return Err("missing required \"iat\" claim".to_string()) };
+    let Some(iat) = numeric("iat")? else {
+        return Err("missing required \"iat\" claim".to_string());
+    };
     if let Some(nbf) = numeric("nbf")? {
         if nbf > now {
             return Err("\"nbf\" claim timestamp check failed".to_string());
@@ -465,7 +540,11 @@ mod tests {
 
     /// A JWT naming `kid`, signature irrelevant: these tests stop at or before the key lookup.
     fn jwt_with_kid(kid: &str) -> String {
-        format!("{}.{}.signature", base64url(&json!({ "alg": "ES256", "typ": "JWT", "kid": kid })), base64url(&json!({ "iat": 0 })))
+        format!(
+            "{}.{}.signature",
+            base64url(&json!({ "alg": "ES256", "typ": "JWT", "kid": kid })),
+            base64url(&json!({ "iat": 0 }))
+        )
     }
 
     const BODY: &str = r#"{"webhook_type":"TRANSACTIONS"}"#;
@@ -476,24 +555,39 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_a_missing_or_empty_header() {
-        assert_eq!(verify_webhook_with(BODY, None, false, never_called).await, WebhookVerification::Invalid);
-        assert_eq!(verify_webhook_with(BODY, Some(""), false, never_called).await, WebhookVerification::Invalid);
+        assert_eq!(
+            verify_webhook_with(BODY, None, false, never_called).await,
+            WebhookVerification::Invalid
+        );
+        assert_eq!(
+            verify_webhook_with(BODY, Some(""), false, never_called).await,
+            WebhookVerification::Invalid
+        );
     }
 
     #[tokio::test]
     async fn rejects_a_malformed_jwt() {
-        assert_eq!(verify_webhook_with(BODY, Some("not.a.valid.jwt"), false, never_called).await, WebhookVerification::Invalid);
+        assert_eq!(
+            verify_webhook_with(BODY, Some("not.a.valid.jwt"), false, never_called).await,
+            WebhookVerification::Invalid
+        );
     }
 
     #[tokio::test]
     async fn rejects_a_jwt_without_key_id() {
         let no_kid = "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature";
-        assert_eq!(verify_webhook_with(BODY, Some(no_kid), false, never_called).await, WebhookVerification::Invalid);
+        assert_eq!(
+            verify_webhook_with(BODY, Some(no_kid), false, never_called).await,
+            WebhookVerification::Invalid
+        );
     }
 
     #[tokio::test]
     async fn a_key_id_plaid_says_does_not_exist_is_invalid() {
-        let verdict = verify_webhook_with(BODY, Some(&jwt_with_kid("k")), false, |_, _| async { KeyLookupResult::Unknown }).await;
+        let verdict = verify_webhook_with(BODY, Some(&jwt_with_kid("k")), false, |_, _| async {
+            KeyLookupResult::Unknown
+        })
+        .await;
         assert_eq!(verdict, WebhookVerification::Invalid);
     }
 
@@ -510,7 +604,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_key_that_cannot_be_fetched_just_now_leaves_the_webhook_unverifiable() {
-        let verdict = verify_webhook_with(BODY, Some(&jwt_with_kid("k")), false, |_, _| async { KeyLookupResult::Unavailable }).await;
+        let verdict = verify_webhook_with(BODY, Some(&jwt_with_kid("k")), false, |_, _| async {
+            KeyLookupResult::Unavailable
+        })
+        .await;
         assert_eq!(verdict, WebhookVerification::Unverifiable);
     }
 
@@ -529,7 +626,10 @@ mod tests {
     fn sign(key: &SigningKey, header: &Json, claims: &Json) -> String {
         let input = format!("{}.{}", base64url(header), base64url(claims));
         let signature: Signature = key.sign(input.as_bytes());
-        format!("{input}.{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(signature.to_bytes()))
+        format!(
+            "{input}.{}",
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(signature.to_bytes())
+        )
     }
 
     fn now_s() -> f64 {
@@ -542,7 +642,10 @@ mod tests {
 
     async fn verdict_of(jwt: &str, body: &str) -> WebhookVerification {
         let jwk = jwk_of(&signing_key());
-        verify_webhook_with(body, Some(jwt), false, |_, _| async move { KeyLookupResult::Key(jwk) }).await
+        verify_webhook_with(body, Some(jwt), false, |_, _| async move {
+            KeyLookupResult::Key(jwk)
+        })
+        .await
     }
 
     fn header() -> Json {
@@ -551,7 +654,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_webhook_signed_by_the_key_with_its_body_hash_is_valid() {
-        let jwt = sign(&signing_key(), &header(), &json!({ "iat": now_s(), "request_body_sha256": body_hash(BODY) }));
+        let jwt = sign(
+            &signing_key(),
+            &header(),
+            &json!({ "iat": now_s(), "request_body_sha256": body_hash(BODY) }),
+        );
         assert_eq!(verdict_of(&jwt, BODY).await, WebhookVerification::Valid);
     }
 
@@ -559,29 +666,59 @@ mod tests {
     async fn a_changed_body_an_old_token_or_another_key_is_invalid() {
         let key = signing_key();
         let claims = json!({ "iat": now_s(), "request_body_sha256": body_hash(BODY) });
-        assert_eq!(verdict_of(&sign(&key, &header(), &claims), "{}").await, WebhookVerification::Invalid);
+        assert_eq!(
+            verdict_of(&sign(&key, &header(), &claims), "{}").await,
+            WebhookVerification::Invalid
+        );
 
         let old = json!({ "iat": now_s() - 301.0, "request_body_sha256": body_hash(BODY) });
-        assert_eq!(verdict_of(&sign(&key, &header(), &old), BODY).await, WebhookVerification::Invalid);
+        assert_eq!(
+            verdict_of(&sign(&key, &header(), &old), BODY).await,
+            WebhookVerification::Invalid
+        );
         let at_limit = json!({ "iat": now_s() - 299.0, "request_body_sha256": body_hash(BODY) });
-        assert_eq!(verdict_of(&sign(&key, &header(), &at_limit), BODY).await, WebhookVerification::Valid);
+        assert_eq!(
+            verdict_of(&sign(&key, &header(), &at_limit), BODY).await,
+            WebhookVerification::Valid
+        );
         let future = json!({ "iat": now_s() + 60.0, "request_body_sha256": body_hash(BODY) });
-        assert_eq!(verdict_of(&sign(&key, &header(), &future), BODY).await, WebhookVerification::Invalid);
+        assert_eq!(
+            verdict_of(&sign(&key, &header(), &future), BODY).await,
+            WebhookVerification::Invalid
+        );
 
         let other = SigningKey::from_slice(&[9u8; 32]).unwrap();
-        assert_eq!(verdict_of(&sign(&other, &header(), &claims), BODY).await, WebhookVerification::Invalid);
+        assert_eq!(
+            verdict_of(&sign(&other, &header(), &claims), BODY).await,
+            WebhookVerification::Invalid
+        );
     }
 
     #[tokio::test]
     async fn claims_without_a_body_hash_or_an_issue_time_are_invalid() {
         let key = signing_key();
-        assert_eq!(verdict_of(&sign(&key, &header(), &json!({ "iat": now_s() })), BODY).await, WebhookVerification::Invalid);
         assert_eq!(
-            verdict_of(&sign(&key, &header(), &json!({ "request_body_sha256": body_hash(BODY) })), BODY).await,
+            verdict_of(&sign(&key, &header(), &json!({ "iat": now_s() })), BODY).await,
             WebhookVerification::Invalid
         );
-        let expired = json!({ "iat": now_s(), "exp": now_s(), "request_body_sha256": body_hash(BODY) });
-        assert_eq!(verdict_of(&sign(&key, &header(), &expired), BODY).await, WebhookVerification::Invalid);
+        assert_eq!(
+            verdict_of(
+                &sign(
+                    &key,
+                    &header(),
+                    &json!({ "request_body_sha256": body_hash(BODY) })
+                ),
+                BODY
+            )
+            .await,
+            WebhookVerification::Invalid
+        );
+        let expired =
+            json!({ "iat": now_s(), "exp": now_s(), "request_body_sha256": body_hash(BODY) });
+        assert_eq!(
+            verdict_of(&sign(&key, &header(), &expired), BODY).await,
+            WebhookVerification::Invalid
+        );
     }
 
     #[tokio::test]
@@ -589,9 +726,15 @@ mod tests {
         let key = signing_key();
         let claims = json!({ "iat": now_s(), "request_body_sha256": body_hash(BODY) });
         let hs256 = json!({ "alg": "HS256", "kid": "key-1" });
-        assert_eq!(verdict_of(&sign(&key, &hs256, &claims), BODY).await, WebhookVerification::Invalid);
+        assert_eq!(
+            verdict_of(&sign(&key, &hs256, &claims), BODY).await,
+            WebhookVerification::Invalid
+        );
         let crit = json!({ "alg": "ES256", "kid": "key-1", "crit": ["exp"] });
-        assert_eq!(verdict_of(&sign(&key, &crit, &claims), BODY).await, WebhookVerification::Invalid);
+        assert_eq!(
+            verdict_of(&sign(&key, &crit, &claims), BODY).await,
+            WebhookVerification::Invalid
+        );
     }
 
     #[test]
@@ -643,7 +786,10 @@ mod tests {
 
     impl Fixture {
         fn new() -> Self {
-            Fixture { calls: Arc::new(Mutex::new(Vec::new())), clock: Arc::new(AtomicU64::new(1_700_000_000_000)) }
+            Fixture {
+                calls: Arc::new(Mutex::new(Vec::new())),
+                clock: Arc::new(AtomicU64::new(1_700_000_000_000)),
+            }
         }
 
         fn set_time(&self, ms: u64) {
@@ -669,7 +815,11 @@ mod tests {
                         if key_id.starts_with("good-") {
                             Ok(key())
                         } else {
-                            Err(PlaidError::from_response(400, json!({ "error_code": "INVALID_WEBHOOK_VERIFICATION_KEY_ID" })).into())
+                            Err(PlaidError::from_response(
+                                400,
+                                json!({ "error_code": "INVALID_WEBHOOK_VERIFICATION_KEY_ID" }),
+                            )
+                            .into())
                         }
                     }
                     .boxed()
@@ -703,7 +853,11 @@ mod tests {
             limiter("test-share"),
             Arc::new(JsDate::now_ms),
         );
-        let lookups = futures::future::join_all([lookup.lookup("k1", false), lookup.lookup("k1", false), lookup.lookup("k1", false)]);
+        let lookups = futures::future::join_all([
+            lookup.lookup("k1", false),
+            lookup.lookup("k1", false),
+            lookup.lookup("k1", false),
+        ]);
         let _ = release.send(());
         assert_eq!(lookups.await, vec![KeyLookupResult::Key(key()); 3]);
         assert_eq!(fixture.calls(), ["k1"]);
@@ -714,9 +868,15 @@ mod tests {
         let fixture = Fixture::new();
         let lookup = fixture.instant(limiter("test-hour"));
         let start = fixture.time();
-        assert_eq!(lookup.lookup("good-1", false).await, KeyLookupResult::Key(key()));
+        assert_eq!(
+            lookup.lookup("good-1", false).await,
+            KeyLookupResult::Key(key())
+        );
         fixture.set_time(start + UNKNOWN_KEY_CACHE_TTL as u64 + 1);
-        assert_eq!(lookup.lookup("good-1", false).await, KeyLookupResult::Key(key()));
+        assert_eq!(
+            lookup.lookup("good-1", false).await,
+            KeyLookupResult::Key(key())
+        );
         assert_eq!(fixture.calls(), ["good-1"]);
         fixture.set_time(start + 60 * 60 * 1000 - 1);
         lookup.lookup("good-1", false).await;
@@ -731,12 +891,21 @@ mod tests {
         let fixture = Fixture::new();
         let lookup = fixture.instant(limiter("test-unknown"));
         let start = fixture.time();
-        assert_eq!(lookup.lookup("bogus", false).await, KeyLookupResult::Unknown);
+        assert_eq!(
+            lookup.lookup("bogus", false).await,
+            KeyLookupResult::Unknown
+        );
         fixture.set_time(start + 5 * 60 * 1000 - 1);
-        assert_eq!(lookup.lookup("bogus", false).await, KeyLookupResult::Unknown);
+        assert_eq!(
+            lookup.lookup("bogus", false).await,
+            KeyLookupResult::Unknown
+        );
         assert_eq!(fixture.calls(), ["bogus"]);
         fixture.set_time(start + 5 * 60 * 1000 + 1);
-        assert_eq!(lookup.lookup("bogus", false).await, KeyLookupResult::Unknown);
+        assert_eq!(
+            lookup.lookup("bogus", false).await,
+            KeyLookupResult::Unknown
+        );
         assert_eq!(fixture.calls(), ["bogus", "bogus"]);
     }
 
@@ -763,8 +932,14 @@ mod tests {
             limiter("test-other-error"),
             Arc::new(JsDate::now_ms),
         );
-        assert_eq!(lookup.lookup("k2", false).await, KeyLookupResult::Unavailable);
-        assert_eq!(lookup.lookup("k2", false).await, KeyLookupResult::Key(key()));
+        assert_eq!(
+            lookup.lookup("k2", false).await,
+            KeyLookupResult::Unavailable
+        );
+        assert_eq!(
+            lookup.lookup("k2", false).await,
+            KeyLookupResult::Key(key())
+        );
         assert_eq!(fixture.calls(), ["k2", "k2"]);
     }
 
@@ -774,21 +949,46 @@ mod tests {
         let limiter = limiter("test-cap");
         let lookup = fixture.instant(limiter);
         let start = fixture.time();
-        assert_eq!(lookup.lookup("good-2", false).await, KeyLookupResult::Key(key()));
+        assert_eq!(
+            lookup.lookup("good-2", false).await,
+            KeyLookupResult::Key(key())
+        );
         for i in 0..9 {
             lookup.lookup(&format!("bogus-{i}"), false).await;
         }
-        assert_eq!(lookup.lookup("bogus-over", false).await, KeyLookupResult::Unavailable);
+        assert_eq!(
+            lookup.lookup("bogus-over", false).await,
+            KeyLookupResult::Unavailable
+        );
         assert!(!fixture.calls().contains(&"bogus-over".to_string()));
         // Cached answers come back whatever the cap says.
-        assert_eq!(lookup.lookup("good-2", false).await, KeyLookupResult::Key(key()));
-        assert_eq!(lookup.lookup("bogus-0", false).await, KeyLookupResult::Unknown);
-        assert_eq!(fixture.calls().iter().filter(|id| *id == "good-2" || *id == "bogus-0").count(), 2);
+        assert_eq!(
+            lookup.lookup("good-2", false).await,
+            KeyLookupResult::Key(key())
+        );
+        assert_eq!(
+            lookup.lookup("bogus-0", false).await,
+            KeyLookupResult::Unknown
+        );
+        assert_eq!(
+            fixture
+                .calls()
+                .iter()
+                .filter(|id| *id == "good-2" || *id == "bogus-0")
+                .count(),
+            2
+        );
 
         fixture.set_time(start + 60 * 60 * 1000 + 1);
         limiter.consume(KEY_FETCH_BUCKET, 10);
-        assert_eq!(lookup.lookup("good-2", false).await, KeyLookupResult::Key(key()));
-        assert_eq!(fixture.calls().iter().filter(|id| *id == "good-2").count(), 2);
+        assert_eq!(
+            lookup.lookup("good-2", false).await,
+            KeyLookupResult::Key(key())
+        );
+        assert_eq!(
+            fixture.calls().iter().filter(|id| *id == "good-2").count(),
+            2
+        );
     }
 
     #[tokio::test]
@@ -797,8 +997,14 @@ mod tests {
         let limiter = limiter("test-priority");
         let lookup = fixture.instant(limiter);
         limiter.consume(KEY_FETCH_BUCKET, 10);
-        assert_eq!(lookup.lookup("good-3", false).await, KeyLookupResult::Unavailable);
-        assert_eq!(lookup.lookup("good-3", true).await, KeyLookupResult::Key(key()));
+        assert_eq!(
+            lookup.lookup("good-3", false).await,
+            KeyLookupResult::Unavailable
+        );
+        assert_eq!(
+            lookup.lookup("good-3", true).await,
+            KeyLookupResult::Key(key())
+        );
         assert_eq!(fixture.calls(), ["good-3"]);
     }
 
@@ -808,7 +1014,11 @@ mod tests {
         let limiter = limiter("test-charge-once");
         let lookup = fixture.instant(limiter);
         limiter.consume(KEY_FETCH_BUCKET, 9);
-        let lookups = futures::future::join_all([lookup.lookup("good-4", false), lookup.lookup("good-4", false), lookup.lookup("good-4", false)]);
+        let lookups = futures::future::join_all([
+            lookup.lookup("good-4", false),
+            lookup.lookup("good-4", false),
+            lookup.lookup("good-4", false),
+        ]);
         assert_eq!(lookups.await, vec![KeyLookupResult::Key(key()); 3]);
         assert_eq!(fixture.calls(), ["good-4"]);
     }
@@ -826,8 +1036,17 @@ mod tests {
         fixture.set_time(start + 60 * 60 * 1000 + 1);
         limiter.reset(KEY_FETCH_BUCKET);
         limiter.consume(KEY_FETCH_BUCKET, 10);
-        assert_eq!(lookup.lookup("good-lru-0", false).await, KeyLookupResult::Unavailable);
-        assert_eq!(lookup.lookup("good-lru-1", false).await, KeyLookupResult::Key(key()));
-        assert_eq!(lookup.lookup("good-lru-100", false).await, KeyLookupResult::Key(key()));
+        assert_eq!(
+            lookup.lookup("good-lru-0", false).await,
+            KeyLookupResult::Unavailable
+        );
+        assert_eq!(
+            lookup.lookup("good-lru-1", false).await,
+            KeyLookupResult::Key(key())
+        );
+        assert_eq!(
+            lookup.lookup("good-lru-100", false).await,
+            KeyLookupResult::Key(key())
+        );
     }
 }

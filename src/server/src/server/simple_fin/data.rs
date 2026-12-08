@@ -3,8 +3,10 @@
 use url::form_urlencoded;
 
 use super::tokens::{decode_access_url, http_client, refuse_redirect, status_text};
-use super::translators::{translate_account, translate_holding, translate_investment_transaction, translate_transaction};
-use crate::js::{json_parse, json_stringify, number_to_string, truthy, Json, JsDate};
+use super::translators::{
+    translate_account, translate_holding, translate_investment_transaction, translate_transaction,
+};
+use crate::js::{json_parse, json_stringify, number_to_string, truthy, JsDate, Json};
 
 /// What to fetch: transactions from `start_date` to `end_date` (now when
 /// absent), of every account or of `account_id` alone.
@@ -45,20 +47,37 @@ pub fn accounts_query(options: &GetSimpleFinDataOptions) -> String {
 /// Fetches the item's accounts with their transactions and holdings from its
 /// SimpleFin bridge. A non-2xx answer, an answer without an accounts list, or
 /// one that lists errors fails.
-pub async fn get_data(item: &Json, options: &GetSimpleFinDataOptions) -> anyhow::Result<SimpleFinData> {
+pub async fn get_data(
+    item: &Json,
+    options: &GetSimpleFinDataOptions,
+) -> anyhow::Result<SimpleFinData> {
     let access_token = match item.get("access_token") {
         Some(Json::String(token)) => token.clone(),
-        other => other.map(crate::js::to_js_string).unwrap_or_else(|| "undefined".to_string()),
+        other => other
+            .map(crate::js::to_js_string)
+            .unwrap_or_else(|| "undefined".to_string()),
     };
     let credentials = decode_access_url(&access_token)?;
 
     let url = format!("{}/accounts?{}", credentials.url, accounts_query(options));
     // A redirect would carry the credentials to a host the allowlist never checked.
-    let response = http_client()?.get(&url).header("Authorization", format!("Basic {}", credentials.credentials)).send().await?;
+    let response = http_client()?
+        .get(&url)
+        .header(
+            "Authorization",
+            format!("Basic {}", credentials.credentials),
+        )
+        .send()
+        .await?;
     refuse_redirect(&response, &url)?;
 
     if !response.status().is_success() {
-        anyhow::bail!("SimpleFin API error: {} {} ({})", response.status().as_u16(), status_text(&response), credentials.url);
+        anyhow::bail!(
+            "SimpleFin API error: {} {} ({})",
+            response.status().as_u16(),
+            status_text(&response),
+            credentials.url
+        );
     }
 
     let text = response.text().await?;
@@ -109,11 +128,16 @@ fn modelize(item: &Json, simple_fin_accounts: &[Json]) -> anyhow::Result<SimpleF
 
         if !holdings.is_empty() {
             for transaction in transactions {
-                data.investment_transactions.push(translate_investment_transaction(transaction, simple_fin_account)?);
+                data.investment_transactions
+                    .push(translate_investment_transaction(
+                        transaction,
+                        simple_fin_account,
+                    )?);
             }
         } else {
             for transaction in transactions {
-                data.transactions.push(translate_transaction(transaction, simple_fin_account)?);
+                data.transactions
+                    .push(translate_transaction(transaction, simple_fin_account)?);
             }
         }
 
@@ -140,17 +164,34 @@ mod tests {
             end_date: Some(JsDate::parse("2026-10-02T00:00:00.999Z")),
             account_id: None,
         };
-        assert_eq!(accounts_query(&options), "start-date=1790812800&end-date=1790899200&pending=1");
-        let one = GetSimpleFinDataOptions { account_id: Some("ACT a/b~".to_string()), ..options.clone() };
-        assert_eq!(accounts_query(&one), "start-date=1790812800&end-date=1790899200&pending=1&account=ACT+a%2Fb%7E");
-        let empty = GetSimpleFinDataOptions { account_id: Some(String::new()), ..options };
+        assert_eq!(
+            accounts_query(&options),
+            "start-date=1790812800&end-date=1790899200&pending=1"
+        );
+        let one = GetSimpleFinDataOptions {
+            account_id: Some("ACT a/b~".to_string()),
+            ..options.clone()
+        };
+        assert_eq!(
+            accounts_query(&one),
+            "start-date=1790812800&end-date=1790899200&pending=1&account=ACT+a%2Fb%7E"
+        );
+        let empty = GetSimpleFinDataOptions {
+            account_id: Some(String::new()),
+            ..options
+        };
         assert!(!accounts_query(&empty).contains("account="));
     }
 
     #[tokio::test]
     async fn a_stored_access_url_outside_the_allowlist_is_never_fetched() {
-        let item = json!({ "item_id": "i-1", "access_token": "http://user:secret@169.254.169.254" });
-        let options = GetSimpleFinDataOptions { start_date: JsDate::now(), end_date: None, account_id: None };
+        let item =
+            json!({ "item_id": "i-1", "access_token": "http://user:secret@169.254.169.254" });
+        let options = GetSimpleFinDataOptions {
+            start_date: JsDate::now(),
+            end_date: None,
+            account_id: None,
+        };
         let error = get_data(&item, &options).await.unwrap_err().to_string();
         assert!(error.starts_with("Invalid SimpleFin access URL"), "{error}");
     }

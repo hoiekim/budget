@@ -13,5 +13,8 @@ pub const SECURITY_HEADERS: [(&str, &str); 5] = [
 
 /// `SECURITY_HEADERS` and HSTS: what a response a route produced, and a client file, carry.
 pub fn response_security_headers() -> impl Iterator<Item = (&'static str, &'static str)> {
-    SECURITY_HEADERS.into_iter().chain([("Strict-Transport-Security", "max-age=31536000; includeSubDomains")])
+    SECURITY_HEADERS.into_iter().chain([(
+        "Strict-Transport-Security",
+        "max-age=31536000; includeSubDomains",
+    )])
 }

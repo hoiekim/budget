@@ -29,7 +29,10 @@ pub mod user;
 mod base_test;
 mod js_object;
 
-pub use base::{Check, IndexDefinition, IndexKey, ModelValidationError, Row, Table, UpdateArgs, STREAM_BATCH_SIZE};
+pub use base::{
+    Check, Column, ColumnDefault, ColumnType, Constraint, IndexDefinition, IndexKey,
+    ModelValidationError, Reference, Row, Table, UpdateArgs, STREAM_BATCH_SIZE,
+};
 pub use session::{SessionAuth, SessionCookie, SessionData};
 pub use user::{MaskedUser, User};
 
@@ -63,16 +66,17 @@ pub fn tables() -> Vec<&'static Table> {
     ]
 }
 
+/// The declared table of this name.
+pub fn table_named(name: &str) -> Option<&'static Table> {
+    tables().into_iter().find(|table| table.name == name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn columns_of(index: &IndexDefinition) -> Vec<&'static str> {
-        match index.key {
-            IndexKey::Column(column) => vec![column],
-            IndexKey::Columns(columns) => columns.to_vec(),
-            IndexKey::Expression { expression, .. } => vec![expression],
-        }
+        index.labels()
     }
 
     #[test]
@@ -112,28 +116,47 @@ mod tests {
     fn every_sharing_table_comes_after_users_and_indexes_its_lookup_column() {
         let tables = tables();
         let names: Vec<&str> = tables.iter().map(|table| table.name).collect();
-        let sharing: Vec<&&'static Table> = tables.iter().filter(|table| table.name.starts_with("sharing_")).collect();
+        let sharing: Vec<&&'static Table> = tables
+            .iter()
+            .filter(|table| table.name.starts_with("sharing_"))
+            .collect();
         assert_eq!(
             sharing.iter().map(|table| table.name).collect::<Vec<_>>(),
-            ["sharing_members", "sharing_invitations", "sharing_email_invitations"]
+            [
+                "sharing_members",
+                "sharing_invitations",
+                "sharing_email_invitations"
+            ]
         );
         let position = |name: &str| names.iter().position(|n| *n == name).unwrap();
         assert!(position("sharing_members") > position("users"));
-        let statements: Vec<String> = sharing
+        let indexes: Vec<(String, Vec<&str>, bool)> = sharing
             .iter()
             .flat_map(|table| {
-                table.indexes.iter().map(|index| {
-                    let columns: Vec<String> = columns_of(index).iter().map(|c| c.to_string()).collect();
-                    crate::server::postgres::database::build_create_index(table.name, &columns, None, index.unique, index.predicate)
-                })
+                table
+                    .indexes
+                    .iter()
+                    .map(|index| (index.name(table.name), columns_of(index), index.unique))
             })
             .collect();
         assert_eq!(
-            statements,
+            indexes,
             [
-                "CREATE INDEX IF NOT EXISTS idx_sharing_members_group_id ON sharing_members(group_id)",
-                "CREATE INDEX IF NOT EXISTS idx_sharing_invitations_invitee_user_id ON sharing_invitations(invitee_user_id)",
-                "CREATE INDEX IF NOT EXISTS idx_sharing_email_invitations_invitee_email ON sharing_email_invitations(invitee_email)",
+                (
+                    "idx_sharing_members_group_id".to_string(),
+                    vec!["group_id"],
+                    false
+                ),
+                (
+                    "idx_sharing_invitations_invitee_user_id".to_string(),
+                    vec!["invitee_user_id"],
+                    false
+                ),
+                (
+                    "idx_sharing_email_invitations_invitee_email".to_string(),
+                    vec!["invitee_email"],
+                    false
+                ),
             ]
         );
     }
@@ -142,11 +165,19 @@ mod tests {
     fn a_table_references_only_tables_created_before_it() {
         let tables = tables();
         for (position, table) in tables.iter().enumerate() {
-            for (column, definition) in table.schema {
-                let Some(rest) = definition.split("REFERENCES ").nth(1) else { continue };
-                let referenced = rest.split('(').next().unwrap();
-                let created_before = tables[..position].iter().any(|earlier| earlier.name == referenced);
-                assert!(created_before, "{}.{column} references {referenced}, which is not created yet", table.name);
+            for column in table.schema {
+                let Some(reference) = column.references else {
+                    continue;
+                };
+                let referenced = reference.table;
+                let created_before = tables[..position]
+                    .iter()
+                    .any(|earlier| earlier.name == referenced);
+                assert!(
+                    created_before,
+                    "{}.{} references {referenced}, which is not created yet",
+                    table.name, column.name
+                );
             }
         }
     }
@@ -156,7 +187,11 @@ mod tests {
         for table in tables() {
             let checked: Vec<&str> = table.checks.iter().map(|(column, _)| *column).collect();
             assert_eq!(checked, table.columns(), "{}", table.name);
-            assert!(table.columns().contains(&table.primary_key), "{}", table.name);
+            assert!(
+                table.columns().contains(&table.primary_key),
+                "{}",
+                table.name
+            );
             let soft_deletes = table.columns().contains(&"is_deleted");
             assert_eq!(table.supports_soft_delete, soft_deletes, "{}", table.name);
         }
@@ -170,7 +205,8 @@ mod tests {
     fn no_table_has_a_single_column_index_that_is_the_leftmost_prefix_of_a_composite() {
         for table in tables() {
             let indexes: Vec<Vec<&str>> = table.indexes.iter().map(columns_of).collect();
-            let composites: Vec<&Vec<&str>> = indexes.iter().filter(|columns| columns.len() > 1).collect();
+            let composites: Vec<&Vec<&str>> =
+                indexes.iter().filter(|columns| columns.len() > 1).collect();
             let redundant: Vec<&str> = indexes
                 .iter()
                 .filter(|columns| columns.len() == 1)
@@ -193,7 +229,11 @@ mod tests {
             &transaction_pair::TABLE,
         ] {
             let indexes: Vec<Vec<&str>> = table.indexes.iter().map(columns_of).collect();
-            assert!(indexes.contains(&vec![common::USER_ID, common::UPDATED]), "{}", table.name);
+            assert!(
+                indexes.contains(&vec![common::USER_ID, common::UPDATED]),
+                "{}",
+                table.name
+            );
         }
     }
 }

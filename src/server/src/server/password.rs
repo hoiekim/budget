@@ -22,15 +22,21 @@ fn verify_blocking(password: &str, hash: &str) -> anyhow::Result<bool> {
         return Ok(false);
     }
     if hash.starts_with("$argon2") {
-        let parsed = PasswordHash::new(hash).map_err(|_| anyhow::anyhow!("Password verification failed with error \"InvalidEncoding\""))?;
-        return Ok(Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok());
+        let parsed = PasswordHash::new(hash).map_err(|_| {
+            anyhow::anyhow!("Password verification failed with error \"InvalidEncoding\"")
+        })?;
+        return Ok(Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok());
     }
     if hash.starts_with("$2") {
         if hash.len() != BCRYPT_HASH_LENGTH {
             anyhow::bail!("Password verification failed with error \"InvalidEncoding\"");
         }
         return bcrypt::verify(bcrypt_input(password), hash).map_err(|error| match error {
-            bcrypt::BcryptError::CostNotAllowed(_) => anyhow::anyhow!("Password verification failed with error \"WeakParameters\""),
+            bcrypt::BcryptError::CostNotAllowed(_) => {
+                anyhow::anyhow!("Password verification failed with error \"WeakParameters\"")
+            }
             _ => anyhow::anyhow!("Password verification failed with error \"InvalidEncoding\""),
         });
     }
@@ -40,8 +46,11 @@ fn verify_blocking(password: &str, hash: &str) -> anyhow::Result<bool> {
 /// Hashing is CPU-bound for tens of milliseconds, so it runs off the async threads.
 pub async fn hash_password(password: &str) -> anyhow::Result<String> {
     let input = bcrypt_input(password);
-    Ok(tokio::task::spawn_blocking(move || bcrypt::hash_with_result(input, 10).map(|parts| parts.format_for_version(bcrypt::Version::TwoB)))
-        .await??)
+    Ok(tokio::task::spawn_blocking(move || {
+        bcrypt::hash_with_result(input, 10)
+            .map(|parts| parts.format_for_version(bcrypt::Version::TwoB))
+    })
+    .await??)
 }
 
 /// Whether `password` matches `hash`. An empty hash matches nothing; a hash
@@ -71,7 +80,9 @@ mod tests {
     #[test]
     fn long_passwords_count_past_72_bytes() {
         let long = "a".repeat(100);
-        let hash = bcrypt::hash_with_result(bcrypt_input(&long), 4).unwrap().format_for_version(bcrypt::Version::TwoB);
+        let hash = bcrypt::hash_with_result(bcrypt_input(&long), 4)
+            .unwrap()
+            .format_for_version(bcrypt::Version::TwoB);
         assert!(verify_blocking(&long, &hash).unwrap());
         assert!(!verify_blocking(&"a".repeat(99), &hash).unwrap());
         assert!(!verify_blocking(&"a".repeat(72), &hash).unwrap());

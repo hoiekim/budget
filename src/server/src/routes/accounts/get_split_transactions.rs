@@ -3,9 +3,13 @@
 use serde_json::json;
 
 use crate::js::{Json, Obj};
-use crate::server::postgres::repositories::split_transactions::{search_split_transactions, SearchSplitTransactionsOptions};
+use crate::server::postgres::repositories::split_transactions::{
+    search_split_transactions, SearchSplitTransactionsOptions,
+};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
-use crate::server::validation::{optional_query_string, validate_fields, validation_error, FieldSpec, FieldType};
+use crate::server::validation::{
+    optional_query_string, validate_fields, validation_error, FieldSpec, FieldType,
+};
 
 async fn get_split_transactions(ctx: &mut Ctx) -> HandlerResult {
     let Some(user) = ctx.session.user.clone() else {
@@ -30,9 +34,13 @@ async fn get_split_transactions(ctx: &mut Ctx) -> HandlerResult {
     if let Some(end) = &end_date {
         dates.insert("end-date".into(), json!(end));
     }
-    if let Err(message) =
-        validate_fields(&dates, &[FieldSpec::new("start-date", FieldType::Date), FieldSpec::new("end-date", FieldType::Date)])
-    {
+    if let Err(message) = validate_fields(
+        &dates,
+        &[
+            FieldSpec::new("start-date", FieldType::Date),
+            FieldSpec::new("end-date", FieldType::Date),
+        ],
+    ) {
         return Ok(validation_error(message).into());
     }
 
@@ -59,5 +67,9 @@ async fn get_split_transactions(ctx: &mut Ctx) -> HandlerResult {
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!("GET", "/split-transactions", get_split_transactions)]
+    vec![crate::route!(
+        "GET",
+        "/split-transactions",
+        get_split_transactions
+    )]
 }

@@ -3,7 +3,9 @@
 use crate::js::Json;
 use crate::server::auth_client::AuthEvent;
 use crate::server::postgres::repositories::api_keys::{list_api_keys, revoke_api_key};
-use crate::server::postgres::repositories::session::{delete_sessions_by_auth_sid, delete_sessions_by_user_id};
+use crate::server::postgres::repositories::session::{
+    delete_sessions_by_auth_sid, delete_sessions_by_user_id,
+};
 use crate::server::postgres::repositories::users::get_user_by_auth_sub;
 use crate::server::realtime::{close_subscribers, Which};
 
@@ -33,9 +35,13 @@ pub async fn handle_auth_event(event: &AuthEvent) -> anyhow::Result<()> {
 
     let ends_access = ACCESS_ENDING_EVENTS.contains(&event.event_type.as_str())
         || (event.event_type == "access.changed" && event.role == Some(None));
-    let (true, Some(sub)) = (ends_access, &event.sub) else { return Ok(()) };
+    let (true, Some(sub)) = (ends_access, &event.sub) else {
+        return Ok(());
+    };
 
-    let Some(user) = get_user_by_auth_sub(sub).await? else { return Ok(()) };
+    let Some(user) = get_user_by_auth_sub(sub).await? else {
+        return Ok(());
+    };
     delete_sessions_by_user_id(&user.user_id).await?;
     close_subscribers(Which::UserId(&user.user_id));
     for key in list_api_keys(&user.user_id).await? {

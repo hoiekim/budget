@@ -2,7 +2,9 @@
 
 use crate::server::postgres::repositories::split_transactions::delete_split_transactions;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
-use crate::server::validation::{require_query_string, validate_fields, validation_error, FieldSpec, FieldType};
+use crate::server::validation::{
+    require_query_string, validate_fields, validation_error, FieldSpec, FieldType,
+};
 
 async fn delete_split_transaction(ctx: &mut Ctx) -> HandlerResult {
     let Some(user) = ctx.session.user.clone() else {
@@ -16,7 +18,10 @@ async fn delete_split_transaction(ctx: &mut Ctx) -> HandlerResult {
     // `id` becomes a UUID-column predicate below: a malformed value is
     // refused here (a failed answer, no alarm) instead of failing inside
     // Postgres with 22P02.
-    if let Err(message) = validate_fields(&ctx.req.query_json(), &[FieldSpec::new("id", FieldType::Uuid).required()]) {
+    if let Err(message) = validate_fields(
+        &ctx.req.query_json(),
+        &[FieldSpec::new("id", FieldType::Uuid).required()],
+    ) {
         return Ok(validation_error(message).into());
     }
 
@@ -29,5 +34,9 @@ async fn delete_split_transaction(ctx: &mut Ctx) -> HandlerResult {
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!("DELETE", "/split-transaction", delete_split_transaction)]
+    vec![crate::route!(
+        "DELETE",
+        "/split-transaction",
+        delete_split_transaction
+    )]
 }

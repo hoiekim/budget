@@ -21,7 +21,11 @@ pub struct QueueWaitTimeoutError {
 
 impl fmt::Display for QueueWaitTimeoutError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "No queue slot available within {}ms", crate::js::number_to_string(self.waited_ms))
+        write!(
+            f,
+            "No queue slot available within {}ms",
+            crate::js::number_to_string(self.waited_ms)
+        )
     }
 }
 
@@ -51,7 +55,11 @@ impl Queue {
 
     /// At most `max` tasks run at once.
     pub fn with_max_inflight(mut self, max: usize) -> Self {
-        self.inflight = if max > 0 { Some(Semaphore::new(max)) } else { None };
+        self.inflight = if max > 0 {
+            Some(Semaphore::new(max))
+        } else {
+            None
+        };
         self
     }
 
@@ -59,13 +67,21 @@ impl Queue {
     /// a rate slot and an in-flight slot combined (`None` takes the queue's
     /// default; zero or less waits indefinitely). A task that has started is
     /// never timed out.
-    pub async fn add<T, F, Fut>(&self, task: F, max_wait_ms: Option<f64>) -> Result<T, QueueWaitTimeoutError>
+    pub async fn add<T, F, Fut>(
+        &self,
+        task: F,
+        max_wait_ms: Option<f64>,
+    ) -> Result<T, QueueWaitTimeoutError>
     where
         F: FnOnce() -> Fut,
         Fut: Future<Output = T>,
     {
         let max_wait_ms = max_wait_ms.unwrap_or(self.default_max_wait_ms);
-        let deadline = if max_wait_ms > 0.0 { JsDate::now_ms() + max_wait_ms } else { f64::INFINITY };
+        let deadline = if max_wait_ms > 0.0 {
+            JsDate::now_ms() + max_wait_ms
+        } else {
+            f64::INFINITY
+        };
         self.wait_for_rate_slot(max_wait_ms, deadline).await?;
         let _permit = match &self.inflight {
             Some(semaphore) => Some(acquire_inflight(semaphore, max_wait_ms, deadline).await?),
@@ -74,7 +90,11 @@ impl Queue {
         Ok(task().await)
     }
 
-    async fn wait_for_rate_slot(&self, max_wait_ms: f64, deadline: f64) -> Result<(), QueueWaitTimeoutError> {
+    async fn wait_for_rate_slot(
+        &self,
+        max_wait_ms: f64,
+        deadline: f64,
+    ) -> Result<(), QueueWaitTimeoutError> {
         let cap = (self.capacity)();
         if cap <= 0 {
             return Ok(());
@@ -84,7 +104,11 @@ impl Queue {
             let sleep_ms = {
                 let mut timestamps = self.timestamps.lock().unwrap();
                 let cutoff = now - self.window_ms;
-                while timestamps.front().map(|oldest| *oldest <= cutoff).unwrap_or(false) {
+                while timestamps
+                    .front()
+                    .map(|oldest| *oldest <= cutoff)
+                    .unwrap_or(false)
+                {
                     timestamps.pop_front();
                 }
                 if (timestamps.len() as i64) < cap {
@@ -93,7 +117,9 @@ impl Queue {
                 }
                 let frees_at = timestamps[0] + self.window_ms;
                 if frees_at > deadline {
-                    return Err(QueueWaitTimeoutError { waited_ms: max_wait_ms });
+                    return Err(QueueWaitTimeoutError {
+                        waited_ms: max_wait_ms,
+                    });
                 }
                 (frees_at - now).max(10.0)
             };
@@ -119,7 +145,9 @@ async fn acquire_inflight(
     max_wait_ms: f64,
     deadline: f64,
 ) -> Result<tokio::sync::SemaphorePermit<'_>, QueueWaitTimeoutError> {
-    let timed_out = QueueWaitTimeoutError { waited_ms: max_wait_ms };
+    let timed_out = QueueWaitTimeoutError {
+        waited_ms: max_wait_ms,
+    };
     if let Ok(permit) = semaphore.try_acquire() {
         return Ok(permit);
     }
@@ -131,7 +159,12 @@ async fn acquire_inflight(
     if remaining <= 0.0 {
         return Err(timed_out);
     }
-    match tokio::time::timeout(Duration::from_secs_f64(remaining / 1000.0), semaphore.acquire()).await {
+    match tokio::time::timeout(
+        Duration::from_secs_f64(remaining / 1000.0),
+        semaphore.acquire(),
+    )
+    .await
+    {
         Ok(permit) => permit.map_err(|_| timed_out),
         Err(_) => Err(timed_out),
     }
@@ -163,7 +196,11 @@ mod tests {
         let started = std::time::Instant::now();
         let error = queue.add(|| async { 2 }, Some(50.0)).await.unwrap_err();
         assert_eq!(error.to_string(), "No queue slot available within 50ms");
-        assert!(started.elapsed() >= Duration::from_millis(45), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() >= Duration::from_millis(45),
+            "{:?}",
+            started.elapsed()
+        );
 
         // The timed-out waiter left no claim behind: the next task runs once the slot frees.
         release.send(()).unwrap();
@@ -188,7 +225,10 @@ mod tests {
         let error = queue.add(|| async { 2 }, Some(100.0)).await.unwrap_err();
         assert_eq!(error.to_string(), "No queue slot available within 100ms");
         let waited = started.elapsed();
-        assert!(waited >= Duration::from_millis(90) && waited < Duration::from_millis(160), "{waited:?}");
+        assert!(
+            waited >= Duration::from_millis(90) && waited < Duration::from_millis(160),
+            "{waited:?}"
+        );
         release.send(()).unwrap();
         holder.await.unwrap().unwrap();
     }

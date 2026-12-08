@@ -11,7 +11,9 @@ use crate::server::postgres::repositories::investment_transactions::{
 use crate::server::postgres::repositories::securities::get_security;
 use crate::server::postgres::repositories::sharing::get_row_owner;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, QueryValue, Route};
-use crate::server::validation::{require_query_string, validate_fields, validation_error, FieldSpec, FieldType, DECIMAL_15_6_MAX};
+use crate::server::validation::{
+    require_query_string, validate_fields, validation_error, FieldSpec, FieldType, DECIMAL_15_6_MAX,
+};
 
 /// Plaid's `AccountType.Investment`.
 const INVESTMENT_ACCOUNT_TYPE: &str = "investment";
@@ -29,13 +31,20 @@ const SELL: &str = "sell";
 const NEW_INVESTMENT_TRANSACTION_QUERY_SPEC: &[FieldSpec] = &[
     FieldSpec::new("date", FieldType::Date),
     FieldSpec::new("iso_currency_code", FieldType::String).max_length(10),
-    FieldSpec::new("price", FieldType::Number).min(0.0).max(DECIMAL_15_6_MAX),
-    FieldSpec::new("quantity", FieldType::Number).min(-DECIMAL_15_6_MAX).max(DECIMAL_15_6_MAX),
+    FieldSpec::new("price", FieldType::Number)
+        .min(0.0)
+        .max(DECIMAL_15_6_MAX),
+    FieldSpec::new("quantity", FieldType::Number)
+        .min(-DECIMAL_15_6_MAX)
+        .max(DECIMAL_15_6_MAX),
 ];
 
 /// A query parameter that is present and not empty (a repeated one is an array, and truthy).
 fn given<'a>(ctx: &'a Ctx, param: &str) -> Option<&'a QueryValue> {
-    ctx.req.query.get(param).filter(|value| !matches!(value, QueryValue::One(text) if text.is_empty()))
+    ctx.req
+        .query
+        .get(param)
+        .filter(|value| !matches!(value, QueryValue::One(text) if text.is_empty()))
 }
 
 /// `String(value)` of a query parameter: a repeated one joins its values with commas.
@@ -102,7 +111,10 @@ async fn get_new_investment_transaction(ctx: &mut Ctx) -> HandlerResult {
     // either (the row wouldn't render as a holding, but the data would still
     // be wrong).
     if account.get("type").and_then(Json::as_str) != Some(INVESTMENT_ACCOUNT_TYPE) {
-        return Ok(ApiResponse::failed("Investment transactions can only be created on investment accounts.").into());
+        return Ok(ApiResponse::failed(
+            "Investment transactions can only be created on investment accounts.",
+        )
+        .into());
     }
 
     // `security_id` is optional: omitted from the account-level button, where
@@ -161,5 +173,9 @@ async fn get_new_investment_transaction(ctx: &mut Ctx) -> HandlerResult {
 }
 
 pub fn routes() -> Vec<Route> {
-    vec![crate::route!("GET", "/new-investment-transaction", get_new_investment_transaction)]
+    vec![crate::route!(
+        "GET",
+        "/new-investment-transaction",
+        get_new_investment_transaction
+    )]
 }

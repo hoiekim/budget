@@ -1,4 +1,4 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::{nullish_or, prop, Literal};
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -35,25 +35,25 @@ pub static TABLE: Table = Table {
     name: "snapshots",
     primary_key: "snapshot_id",
     schema: &[
-        ("snapshot_id", "VARCHAR(255) PRIMARY KEY"),
-        ("user_id", "UUID"),
-        ("snapshot_date", "TIMESTAMPTZ NOT NULL"),
-        ("snapshot_type", "VARCHAR(50) NOT NULL"),
-        ("account_id", "VARCHAR(255)"),
-        ("balances_available", "DECIMAL(15, 2)"),
-        ("balances_current", "DECIMAL(15, 2)"),
-        ("balances_limit", "DECIMAL(15, 2)"),
-        ("balances_iso_currency_code", "VARCHAR(10)"),
-        ("security_id", "VARCHAR(255)"),
-        ("close_price", "DECIMAL(15, 6)"),
-        ("holding_account_id", "VARCHAR(255)"),
-        ("holding_security_id", "VARCHAR(255)"),
-        ("institution_price", "DECIMAL(15, 6)"),
-        ("institution_value", "DECIMAL(15, 2)"),
-        ("cost_basis", "DECIMAL(15, 2)"),
-        ("quantity", "DECIMAL(15, 6)"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::varchar("snapshot_id", 255).primary_key(),
+        Column::uuid("user_id"),
+        Column::timestamp("snapshot_date").not_null(),
+        Column::varchar("snapshot_type", 50).not_null(),
+        Column::varchar("account_id", 255),
+        Column::decimal("balances_available", 15, 2),
+        Column::decimal("balances_current", 15, 2),
+        Column::decimal("balances_limit", 15, 2),
+        Column::varchar("balances_iso_currency_code", 10),
+        Column::varchar("security_id", 255),
+        Column::decimal("close_price", 15, 6),
+        Column::varchar("holding_account_id", 255),
+        Column::varchar("holding_security_id", 255),
+        Column::decimal("institution_price", 15, 6),
+        Column::decimal("institution_value", 15, 2),
+        Column::decimal("cost_basis", 15, 2),
+        Column::decimal("quantity", 15, 6),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
     indexes: &[
@@ -110,7 +110,11 @@ pub fn columns() -> Vec<&'static str> {
 /// A row of any other type is `null`: what `undefined` serializes to in the
 /// arrays every caller collects these into, and no snapshot is `null`.
 pub fn to_json(row: &Row) -> Json {
-    match row.get("snapshot_type").and_then(|kind| kind.as_str()).and_then(SnapshotType::parse) {
+    match row
+        .get("snapshot_type")
+        .and_then(|kind| kind.as_str())
+        .and_then(SnapshotType::parse)
+    {
         Some(SnapshotType::AccountBalance) => to_account_snapshot(row),
         Some(SnapshotType::Security) => to_security_snapshot(row),
         Some(SnapshotType::Holding) => to_holding_snapshot(row),
@@ -131,18 +135,23 @@ fn snapshot_of(row: &Row) -> Literal {
 pub fn to_account_snapshot(row: &Row) -> Json {
     Literal::new()
         .set("snapshot", snapshot_of(row))
-        .set("user", Literal::new().set("user_id", nullish_or(row.get("user_id"), "")))
+        .set(
+            "user",
+            Literal::new().set("user_id", nullish_or(row.get("user_id"), "")),
+        )
         .set(
             "account",
-            Literal::new().set("account_id", nullish_or(row.get("account_id"), "")).set(
-                "balances",
-                Literal::new()
-                    .opt("current", row.get("balances_current"))
-                    .opt("available", row.get("balances_available"))
-                    .opt("limit", row.get("balances_limit"))
-                    .opt("iso_currency_code", row.get("balances_iso_currency_code"))
-                    .set("unofficial_currency_code", Json::Null),
-            ),
+            Literal::new()
+                .set("account_id", nullish_or(row.get("account_id"), ""))
+                .set(
+                    "balances",
+                    Literal::new()
+                        .opt("current", row.get("balances_current"))
+                        .opt("available", row.get("balances_available"))
+                        .opt("limit", row.get("balances_limit"))
+                        .opt("iso_currency_code", row.get("balances_iso_currency_code"))
+                        .set("unofficial_currency_code", Json::Null),
+                ),
         )
         .into()
 }
@@ -154,7 +163,9 @@ pub fn to_security_snapshot(row: &Row) -> Json {
         .set("snapshot", snapshot_of(row))
         .set(
             "security",
-            Literal::new().set("security_id", nullish_or(row.get("security_id"), "")).opt("close_price", row.get("close_price")),
+            Literal::new()
+                .set("security_id", nullish_or(row.get("security_id"), ""))
+                .opt("close_price", row.get("close_price")),
         )
         .into()
 }
@@ -165,14 +176,26 @@ pub fn to_security_snapshot(row: &Row) -> Json {
 pub fn to_holding_snapshot(row: &Row) -> Json {
     Literal::new()
         .set("snapshot", snapshot_of(row))
-        .set("user", Literal::new().set("user_id", nullish_or(row.get("user_id"), "")))
+        .set(
+            "user",
+            Literal::new().set("user_id", nullish_or(row.get("user_id"), "")),
+        )
         .set(
             "holding",
             Literal::new()
                 .set("account_id", nullish_or(row.get("holding_account_id"), ""))
-                .set("security_id", nullish_or(row.get("holding_security_id"), ""))
-                .set("institution_price", nullish_or(row.get("institution_price"), 0))
-                .set("institution_value", nullish_or(row.get("institution_value"), 0))
+                .set(
+                    "security_id",
+                    nullish_or(row.get("holding_security_id"), ""),
+                )
+                .set(
+                    "institution_price",
+                    nullish_or(row.get("institution_price"), 0),
+                )
+                .set(
+                    "institution_value",
+                    nullish_or(row.get("institution_value"), 0),
+                )
                 .opt("cost_basis", row.get("cost_basis"))
                 .set("quantity", nullish_or(row.get("quantity"), 0)),
         )
@@ -201,10 +224,22 @@ pub fn from_account_snapshot(d: &Obj, user_id: &str) -> anyhow::Result<QueryData
         .opt("snapshot_date", snapshot.get("date"))
         .set("snapshot_type", SnapshotType::AccountBalance.as_str())
         .opt("account_id", account.get("account_id"))
-        .set("balances_available", nullish_or(prop(balances, "available"), Json::Null))
-        .set("balances_current", nullish_or(prop(balances, "current"), Json::Null))
-        .set("balances_limit", nullish_or(prop(balances, "limit"), Json::Null))
-        .set("balances_iso_currency_code", nullish_or(prop(balances, "iso_currency_code"), Json::Null))
+        .set(
+            "balances_available",
+            nullish_or(prop(balances, "available"), Json::Null),
+        )
+        .set(
+            "balances_current",
+            nullish_or(prop(balances, "current"), Json::Null),
+        )
+        .set(
+            "balances_limit",
+            nullish_or(prop(balances, "limit"), Json::Null),
+        )
+        .set(
+            "balances_iso_currency_code",
+            nullish_or(prop(balances, "iso_currency_code"), Json::Null),
+        )
         .into_obj())
 }
 
@@ -218,7 +253,10 @@ pub fn from_security_snapshot(d: &Obj) -> anyhow::Result<QueryData> {
         .opt("snapshot_date", snapshot.get("date"))
         .set("snapshot_type", SnapshotType::Security.as_str())
         .opt("security_id", security.get("security_id"))
-        .set("close_price", nullish_or(security.get("close_price"), Json::Null))
+        .set(
+            "close_price",
+            nullish_or(security.get("close_price"), Json::Null),
+        )
         .into_obj())
 }
 
@@ -235,9 +273,18 @@ pub fn from_holding_snapshot(d: &Obj, user_id: &str) -> anyhow::Result<QueryData
         .set("snapshot_type", SnapshotType::Holding.as_str())
         .opt("holding_account_id", holding.get("account_id"))
         .opt("holding_security_id", holding.get("security_id"))
-        .set("institution_price", nullish_or(holding.get("institution_price"), Json::Null))
-        .set("institution_value", nullish_or(holding.get("institution_value"), Json::Null))
-        .set("cost_basis", nullish_or(holding.get("cost_basis"), Json::Null))
+        .set(
+            "institution_price",
+            nullish_or(holding.get("institution_price"), Json::Null),
+        )
+        .set(
+            "institution_value",
+            nullish_or(holding.get("institution_value"), Json::Null),
+        )
+        .set(
+            "cost_basis",
+            nullish_or(holding.get("cost_basis"), Json::Null),
+        )
         .set("quantity", nullish_or(holding.get("quantity"), Json::Null))
         .into_obj())
 }
@@ -309,8 +356,14 @@ mod tests {
 
     #[test]
     fn an_unknown_cost_basis_reaches_the_client_as_unknown_not_as_zero() {
-        assert_eq!(to_holding_snapshot(&holding_row(Json::Null))["holding"].get("cost_basis"), Some(&Json::Null));
-        assert_eq!(to_holding_snapshot(&holding_row(json!(250)))["holding"]["cost_basis"], json!(250));
+        assert_eq!(
+            to_holding_snapshot(&holding_row(Json::Null))["holding"].get("cost_basis"),
+            Some(&Json::Null)
+        );
+        assert_eq!(
+            to_holding_snapshot(&holding_row(json!(250)))["holding"]["cost_basis"],
+            json!(250)
+        );
     }
 
     #[test]
@@ -374,7 +427,10 @@ mod tests {
 
     #[test]
     fn to_json_of_a_security_row_is_a_security_snapshot_with_no_user() {
-        let security = row("security", json!({ "user_id": null, "security_id": "sec-voo", "close_price": 512.345678 }));
+        let security = row(
+            "security",
+            json!({ "user_id": null, "security_id": "sec-voo", "close_price": 512.345678 }),
+        );
         let json = to_json(&security);
         assert_json(
             &json,
@@ -388,13 +444,19 @@ mod tests {
 
         // A price the row lacks stays `null`; the id it lacks reads as empty.
         let empty = row("security", json!({ "user_id": null }));
-        assert_json(&to_json(&empty)["security"], json!({ "security_id": "", "close_price": null }));
+        assert_json(
+            &to_json(&empty)["security"],
+            json!({ "security_id": "", "close_price": null }),
+        );
     }
 
     #[test]
     fn to_json_of_a_row_of_no_known_type_is_null() {
         assert_eq!(to_json(&row("budget", json!({}))), Json::Null);
-        assert_eq!(SnapshotType::parse("account_balance").map(SnapshotType::as_str), Some("account_balance"));
+        assert_eq!(
+            SnapshotType::parse("account_balance").map(SnapshotType::as_str),
+            Some("account_balance")
+        );
         assert_eq!(SnapshotType::parse("Holding"), None);
     }
 
@@ -457,7 +519,9 @@ mod tests {
             }),
         );
 
-        let unpriced = obj(json!({ "snapshot": { "snapshot_id": "snap-2" }, "security": { "security_id": "sec-voo" } }));
+        let unpriced = obj(
+            json!({ "snapshot": { "snapshot_id": "snap-2" }, "security": { "security_id": "sec-voo" } }),
+        );
         assert_row(
             &from_security_snapshot(&unpriced).unwrap(),
             json!({ "snapshot_id": "snap-2", "snapshot_type": "security", "security_id": "sec-voo", "close_price": null }),

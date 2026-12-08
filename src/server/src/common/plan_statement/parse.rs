@@ -11,7 +11,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::common::holding_positions::value::{compare_text, is_whitespace, sort_by, text_to_number, trim, Literal};
+use crate::common::holding_positions::value::{
+    compare_text, is_whitespace, sort_by, text_to_number, trim, Literal,
+};
 use crate::js::{JsDate, Json};
 
 /// What `parse_plan_statement` returns: `{ rows, errors }`.
@@ -26,11 +28,20 @@ pub struct ParsedStatement {
 impl ParsedStatement {
     /// The object the TypeScript returns.
     pub fn to_json(&self) -> Json {
-        Literal::new().set("rows", self.rows.clone()).set("errors", self.errors.clone()).into()
+        Literal::new()
+            .set("rows", self.rows.clone())
+            .set("errors", self.errors.clone())
+            .into()
     }
 }
 
-const HEADER: [&str; 5] = ["date", "investment", "transaction type", "amount", "shares/unit"];
+const HEADER: [&str; 5] = [
+    "date",
+    "investment",
+    "transaction type",
+    "amount",
+    "shares/unit",
+];
 
 fn split_csv_line(line: &str) -> Vec<String> {
     let mut fields: Vec<String> = Vec::new();
@@ -56,19 +67,29 @@ fn split_csv_line(line: &str) -> Vec<String> {
 }
 
 fn is_header(fields: &[String]) -> bool {
-    HEADER.iter().enumerate().all(|(i, name)| fields.get(i).is_some_and(|field| field.to_lowercase() == *name))
+    HEADER.iter().enumerate().all(|(i, name)| {
+        fields
+            .get(i)
+            .is_some_and(|field| field.to_lowercase() == *name)
+    })
 }
 
 static DECIMALS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.([0-9]+)").unwrap());
 
 fn half_last_decimal(raw: &str) -> f64 {
-    let decimals = DECIMALS.captures(raw).map(|captures| captures[1].len()).unwrap_or(0);
+    let decimals = DECIMALS
+        .captures(raw)
+        .map(|captures| captures[1].len())
+        .unwrap_or(0);
     0.5 * 10f64.powf(-(decimals as f64))
 }
 
 /// "1,234.56", "-12.3", "(12.30)" → number; anything else → NaN.
 fn parse_number(raw: &str) -> f64 {
-    let s: String = raw.chars().filter(|c| !matches!(c, '$' | ',') && !is_whitespace(*c)).collect();
+    let s: String = raw
+        .chars()
+        .filter(|c| !matches!(c, '$' | ',') && !is_whitespace(*c))
+        .collect();
     if s.is_empty() {
         return f64::NAN;
     }
@@ -81,7 +102,8 @@ fn parse_number(raw: &str) -> f64 {
     }
 }
 
-static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$").unwrap());
+static DATE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$").unwrap());
 
 fn parse_date(raw: &str) -> Option<String> {
     let captures = DATE.captures(raw)?;
@@ -118,10 +140,16 @@ fn split_lines(text: &str) -> Vec<&str> {
 pub fn parse_plan_statement(text: &str) -> ParsedStatement {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let lines = split_lines(text);
-    let Some(header_index) = lines.iter().position(|line| is_header(&split_csv_line(line))) else {
+    let Some(header_index) = lines
+        .iter()
+        .position(|line| is_header(&split_csv_line(line)))
+    else {
         return ParsedStatement {
             rows: Vec::new(),
-            errors: vec![r#"No "Date,Investment,Transaction Type,Amount,Shares/Unit" header found."#.to_string()],
+            errors: vec![
+                r#"No "Date,Investment,Transaction Type,Amount,Shares/Unit" header found."#
+                    .to_string(),
+            ],
         };
     };
 
@@ -135,12 +163,18 @@ pub fn parse_plan_statement(text: &str) -> ParsedStatement {
         }
         let fields = split_csv_line(text);
         let field = |index: usize| fields.get(index).map(String::as_str).unwrap_or("");
-        let (date_raw, investment, label, amount_raw, shares_raw) = (field(0), field(1), field(2), field(3), field(4));
+        let (date_raw, investment, label, amount_raw, shares_raw) =
+            (field(0), field(1), field(2), field(3), field(4));
         let date = parse_date(date_raw);
         let amount = parse_number(amount_raw);
-        let shares = if shares_raw.is_empty() { 0.0 } else { parse_number(shares_raw) };
-        let Some(date) = date.filter(|_| !investment.is_empty() && !label.is_empty() && amount.is_finite() && shares.is_finite())
-        else {
+        let shares = if shares_raw.is_empty() {
+            0.0
+        } else {
+            parse_number(shares_raw)
+        };
+        let Some(date) = date.filter(|_| {
+            !investment.is_empty() && !label.is_empty() && amount.is_finite() && shares.is_finite()
+        }) else {
             errors.push(format!("Line {line} could not be read."));
             continue;
         };
@@ -164,7 +198,10 @@ pub fn parse_plan_statement(text: &str) -> ParsedStatement {
             1.0
         }
     });
-    ParsedStatement { rows: rows.into_iter().map(|(_, _, row)| row).collect(), errors }
+    ParsedStatement {
+        rows: rows.into_iter().map(|(_, _, row)| row).collect(),
+        errors,
+    }
 }
 
 #[cfg(test)]
@@ -212,7 +249,10 @@ mod tests {
         ]
         .join("\n");
         let parsed = parse_plan_statement(&text);
-        assert_eq!(parsed.errors, ["Line 2 could not be read.", "Line 3 could not be read."]);
+        assert_eq!(
+            parsed.errors,
+            ["Line 2 could not be read.", "Line 3 could not be read."]
+        );
         let dates: Vec<&Json> = parsed.rows.iter().map(|row| &row["date"]).collect();
         assert_eq!(dates, [&json!("2026-09-29")]);
     }
@@ -220,10 +260,22 @@ mod tests {
     #[test]
     fn rejects_a_calendar_date_that_doesnt_exist() {
         let text = [HEADER_LINE, "02/30/2026,F,Contributions,10,1"].join("\n");
-        assert_eq!(parse_plan_statement(&text).errors, ["Line 2 could not be read."]);
-        let leap = [HEADER_LINE, "02/29/2024,F,Contributions,10,1", "02/29/2026,F,Contributions,10,1", "4/31/2026,F,Contributions,10,1"].join("\n");
+        assert_eq!(
+            parse_plan_statement(&text).errors,
+            ["Line 2 could not be read."]
+        );
+        let leap = [
+            HEADER_LINE,
+            "02/29/2024,F,Contributions,10,1",
+            "02/29/2026,F,Contributions,10,1",
+            "4/31/2026,F,Contributions,10,1",
+        ]
+        .join("\n");
         let parsed = parse_plan_statement(&leap);
-        assert_eq!(parsed.errors, ["Line 3 could not be read.", "Line 4 could not be read."]);
+        assert_eq!(
+            parsed.errors,
+            ["Line 3 could not be read.", "Line 4 could not be read."]
+        );
         assert_eq!(parsed.rows[0]["date"], "2024-02-29");
     }
 
@@ -231,13 +283,26 @@ mod tests {
     fn a_file_without_the_header_is_refused() {
         let parsed = parse_plan_statement("Run Date,Action,Symbol\n01/02/2026,BUY,ABC");
         assert!(parsed.rows.is_empty());
-        assert_eq!(parsed.errors, [r#"No "Date,Investment,Transaction Type,Amount,Shares/Unit" header found."#]);
+        assert_eq!(
+            parsed.errors,
+            [r#"No "Date,Investment,Transaction Type,Amount,Shares/Unit" header found."#]
+        );
     }
 
     #[test]
     fn records_how_finely_each_row_gives_its_shares() {
-        let text = [HEADER_LINE, "01/05/2026,F,Contributions,10,2.5", "01/06/2026,F,Contributions,10,3", "1/7/2026,F,Contributions,10,"].join("\n");
-        let rounding: Vec<Json> = parse_plan_statement(&text).rows.iter().map(|row| row["shareRounding"].clone()).collect();
+        let text = [
+            HEADER_LINE,
+            "01/05/2026,F,Contributions,10,2.5",
+            "01/06/2026,F,Contributions,10,3",
+            "1/7/2026,F,Contributions,10,",
+        ]
+        .join("\n");
+        let rounding: Vec<Json> = parse_plan_statement(&text)
+            .rows
+            .iter()
+            .map(|row| row["shareRounding"].clone())
+            .collect();
         assert_json(&Json::Array(rounding), json!([0.05, 0.5, 0.5]));
     }
 
@@ -251,7 +316,10 @@ mod tests {
 
     #[test]
     fn splits_fields_on_commas_outside_quotes_and_trims_them() {
-        assert_eq!(split_csv_line(r#" a ,"b, c","say ""hi""",,d"e"f "#), ["a", "b, c", r#"say "hi""#, "", "def"]);
+        assert_eq!(
+            split_csv_line(r#" a ,"b, c","say ""hi""",,d"e"f "#),
+            ["a", "b, c", r#"say "hi""#, "", "def"]
+        );
         assert_eq!(split_csv_line(""), [""]);
         // U+00A0 and U+FEFF are trimmed; U+0085 is not.
         assert_eq!(split_csv_line("\u{a0}x\u{feff},\u{85}y"), ["x", "\u{85}y"]);
@@ -259,7 +327,10 @@ mod tests {
 
     #[test]
     fn lines_end_at_a_line_feed_with_or_without_a_carriage_return() {
-        assert_eq!(split_lines("a\r\nb\nc\rd\r\r\n\r"), ["a", "b", "c\rd\r", "\r"]);
+        assert_eq!(
+            split_lines("a\r\nb\nc\rd\r\r\n\r"),
+            ["a", "b", "c\rd\r", "\r"]
+        );
         assert_eq!(split_lines(""), [""]);
     }
 
@@ -268,7 +339,11 @@ mod tests {
         let text = "junk\nDATE, Investment ,transaction TYPE,AMOUNT,Shares/Unit,extra\n1/5/2026,F,A,$1,1\n1/5/2026,F,B,1,1\n\n1/4/2026,F,C,1,1\n";
         let parsed = parse_plan_statement(text);
         assert!(parsed.errors.is_empty());
-        let rows: Vec<Json> = parsed.rows.iter().map(|row| json!([row["line"], row["label"]])).collect();
+        let rows: Vec<Json> = parsed
+            .rows
+            .iter()
+            .map(|row| json!([row["line"], row["label"]]))
+            .collect();
         assert_json(&Json::Array(rows), json!([[6, "C"], [4, "B"], [3, "A"]]));
     }
 }

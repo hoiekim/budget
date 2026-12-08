@@ -73,7 +73,8 @@ pub const PLAID_REQUEST_TIMEOUT_MS: u64 = 30_000;
 /// [`get_production_client`] client, stays outside it: Plaid waits on the
 /// webhook's answer meanwhile, and it has a cap of its own.
 pub const PLAID_MAX_INFLIGHT: usize = 8;
-static PLAID_QUEUE: LazyLock<Queue> = LazyLock::new(|| Queue::new(|| 0, 60_000.0).with_max_inflight(PLAID_MAX_INFLIGHT));
+static PLAID_QUEUE: LazyLock<Queue> =
+    LazyLock::new(|| Queue::new(|| 0, 60_000.0).with_max_inflight(PLAID_MAX_INFLIGHT));
 
 /// How long a call made while someone waits on the HTTP response may queue
 /// for a [`PLAID_QUEUE`] slot before it fails with `QueueWaitTimeoutError`.
@@ -86,12 +87,15 @@ pub const PLAID_FOREGROUND_WAIT_MS: f64 = 5_000.0;
 /// Message for a foreground call shed by [`PLAID_FOREGROUND_WAIT_MS`].
 /// Shedding is expected under load, so routes answer it with a 503 and a warn
 /// log, never an alarm.
-pub const PLAID_BUSY_MESSAGE: &str = "The bank connection service is busy. Please try again shortly.";
+pub const PLAID_BUSY_MESSAGE: &str =
+    "The bank connection service is busy. Please try again shortly.";
 
 /// Whether `error` is a Plaid call that could not get a [`PLAID_QUEUE`] slot
 /// within its wait bound.
 pub fn is_queue_wait_timeout(error: &anyhow::Error) -> bool {
-    error.downcast_ref::<crate::common::queue::QueueWaitTimeoutError>().is_some()
+    error
+        .downcast_ref::<crate::common::queue::QueueWaitTimeoutError>()
+        .is_some()
 }
 
 const NOT_CONFIGURED: &str = "Plaid is not configured — refusing to make Plaid API calls";
@@ -119,39 +123,57 @@ impl std::error::Error for PlaidError {}
 impl PlaidError {
     /// A non-2xx answer with this body.
     pub fn from_response(status: u16, response_data: Json) -> Self {
-        PlaidError { message: format!("Request failed with status code {status}"), status: Some(status), response_data: Some(response_data) }
+        PlaidError {
+            message: format!("Request failed with status code {status}"),
+            status: Some(status),
+            response_data: Some(response_data),
+        }
     }
 
     /// A failure with no answer: the host was unreachable or the connection broke.
     pub fn transport(message: impl Into<String>) -> Self {
-        PlaidError { message: message.into(), status: None, response_data: None }
+        PlaidError {
+            message: message.into(),
+            status: None,
+            response_data: None,
+        }
     }
 
     /// `error.response.data.error_code`.
     pub fn error_code(&self) -> Option<&Json> {
-        self.response_data.as_ref().and_then(|data| data.get("error_code"))
+        self.response_data
+            .as_ref()
+            .and_then(|data| data.get("error_code"))
     }
 }
 
 /// `(error as { response?: { data?: PlaidError } })?.response?.data`: the body
 /// of the answer when `error` is a failed Plaid call that got one.
 pub fn plaid_error_of(error: &anyhow::Error) -> Option<&Json> {
-    error.downcast_ref::<PlaidError>().and_then(|error| error.response_data.as_ref())
+    error
+        .downcast_ref::<PlaidError>()
+        .and_then(|error| error.response_data.as_ref())
 }
 
 /// `plaidError?.error_code` as text, when it is a string.
 pub fn error_code_of(plaid_error: Option<&Json>) -> Option<&str> {
-    plaid_error.and_then(|data| data.get("error_code")).and_then(Json::as_str)
+    plaid_error
+        .and_then(|data| data.get("error_code"))
+        .and_then(Json::as_str)
 }
 
 /// `plaidError.error_type === PlaidErrorType.ItemError`.
 pub fn is_item_error(plaid_error: Option<&Json>) -> bool {
-    plaid_error.and_then(|data| data.get("error_type")).and_then(Json::as_str) == Some("ITEM_ERROR")
+    plaid_error
+        .and_then(|data| data.get("error_type"))
+        .and_then(Json::as_str)
+        == Some("ITEM_ERROR")
 }
 
 /// What a fake transport answers one call with: `(endpoint, body)` to the
 /// answer's data or the failure.
-pub type FakeTransport = Arc<dyn Fn(&str, &Json) -> BoxFuture<'static, Result<Json, PlaidError>> + Send + Sync>;
+pub type FakeTransport =
+    Arc<dyn Fn(&str, &Json) -> BoxFuture<'static, Result<Json, PlaidError>> + Send + Sync>;
 
 #[derive(Clone)]
 enum Transport {
@@ -174,7 +196,9 @@ pub struct PlaidClient {
 
 impl std::fmt::Debug for PlaidClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PlaidClient").field("base_path", &self.base_path).finish_non_exhaustive()
+        f.debug_struct("PlaidClient")
+            .field("base_path", &self.base_path)
+            .finish_non_exhaustive()
     }
 }
 
@@ -182,7 +206,13 @@ impl PlaidClient {
     /// A client that answers from `transport` instead of the network, for
     /// tests. Its calls go through the shared gate, as real ones do.
     pub fn fake(transport: FakeTransport) -> Self {
-        PlaidClient { base_path: PLAID_PRODUCTION, client_id: None, secret: None, transport: Transport::Fake(transport), gate: Some(&PLAID_QUEUE) }
+        PlaidClient {
+            base_path: PLAID_PRODUCTION,
+            client_id: None,
+            secret: None,
+            transport: Transport::Fake(transport),
+            gate: Some(&PLAID_QUEUE),
+        }
     }
 
     /// A fake client whose every call is answered at once by `answer`.
@@ -230,7 +260,11 @@ impl PlaidClient {
         if self.gate.is_some() {
             request = request.timeout(Duration::from_millis(PLAID_REQUEST_TIMEOUT_MS));
         }
-        let response = request.body(json_stringify(body)).send().await.map_err(transport_error)?;
+        let response = request
+            .body(json_stringify(body))
+            .send()
+            .await
+            .map_err(transport_error)?;
         let status = response.status().as_u16();
         let text = response.text().await.map_err(transport_error)?;
         // A JSON answer is parsed, and anything else is left as text.
@@ -255,11 +289,18 @@ impl PlaidClient {
     /// Inside `in_call_order` the call takes its turn first and its slot
     /// second, so the calls of one task, which go one at a time anyway, hold
     /// one slot between them rather than one each while they wait their turn.
-    pub(crate) async fn call_within(&self, endpoint: &str, body: &Json, max_wait_ms: Option<f64>) -> anyhow::Result<Json> {
+    pub(crate) async fn call_within(
+        &self,
+        endpoint: &str,
+        body: &Json,
+        max_wait_ms: Option<f64>,
+    ) -> anyhow::Result<Json> {
         let _turn = take_turn().await;
         match self.gate {
             None => Ok(self.send(endpoint, body).await?),
-            Some(gate) => Ok(gate.add(|| self.send(endpoint, body), max_wait_ms).await??),
+            Some(gate) => Ok(gate
+                .add(|| self.send(endpoint, body), max_wait_ms)
+                .await??),
         }
     }
 }
@@ -296,7 +337,9 @@ tokio::task_local! {
 /// as their answers come back. `conformance/tests/sync-plaid.test.ts` pins
 /// that order.
 pub async fn in_call_order<F: std::future::Future>(work: F) -> F::Output {
-    CALL_ORDER.scope(Arc::new(tokio::sync::Mutex::new(())), work).await
+    CALL_ORDER
+        .scope(Arc::new(tokio::sync::Mutex::new(())), work)
+        .await
 }
 
 /// The client for `user`: the sandbox for the demo user, otherwise production
@@ -316,7 +359,13 @@ pub fn get_client(user: Option<&MaskedUser>) -> anyhow::Result<PlaidClient> {
     } else {
         (PLAID_PRODUCTION, env.secret_development.clone())
     };
-    Ok(PlaidClient { base_path, client_id: env.client_id.clone(), secret, transport: Transport::Http, gate: Some(&PLAID_QUEUE) })
+    Ok(PlaidClient {
+        base_path,
+        client_id: env.client_id.clone(),
+        secret,
+        transport: Transport::Http,
+        gate: Some(&PLAID_QUEUE),
+    })
 }
 
 /// A production client, for what needs production credentials (webhook
@@ -372,10 +421,16 @@ mod tests {
 
     #[test]
     fn a_non_2xx_answer_fails_with_the_axios_message_and_keeps_the_body() {
-        let error = PlaidError::from_response(400, json!({ "error_code": "ITEM_LOGIN_REQUIRED", "error_type": "ITEM_ERROR" }));
+        let error = PlaidError::from_response(
+            400,
+            json!({ "error_code": "ITEM_LOGIN_REQUIRED", "error_type": "ITEM_ERROR" }),
+        );
         assert_eq!(error.to_string(), "Request failed with status code 400");
         let error = anyhow::Error::new(error);
-        assert_eq!(error_code_of(plaid_error_of(&error)), Some("ITEM_LOGIN_REQUIRED"));
+        assert_eq!(
+            error_code_of(plaid_error_of(&error)),
+            Some("ITEM_LOGIN_REQUIRED")
+        );
         assert!(is_item_error(plaid_error_of(&error)));
     }
 
@@ -411,14 +466,26 @@ mod tests {
             let client = client.clone();
             async move {
                 for page in 1..=count {
-                    client.request(&format!("{name}#{page}"), &json!({})).await.unwrap();
+                    client
+                        .request(&format!("{name}#{page}"), &json!({}))
+                        .await
+                        .unwrap();
                 }
             }
         };
         in_call_order(async { futures::join!(pages("tx", 3), pages("inv", 1)) }).await;
         assert_eq!(
             *log.lock().unwrap(),
-            ["start tx#1", "end tx#1", "start inv#1", "end inv#1", "start tx#2", "end tx#2", "start tx#3", "end tx#3"]
+            [
+                "start tx#1",
+                "end tx#1",
+                "start inv#1",
+                "end inv#1",
+                "start tx#2",
+                "end tx#2",
+                "start tx#3",
+                "end tx#3"
+            ]
         );
     }
 
@@ -451,7 +518,10 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
 
-        let error = client.call_within("/link/token/create", &json!({}), Some(20.0)).await.unwrap_err();
+        let error = client
+            .call_within("/link/token/create", &json!({}), Some(20.0))
+            .await
+            .unwrap_err();
         assert!(is_queue_wait_timeout(&error), "{error}");
         assert_eq!(error.to_string(), "No queue slot available within 20ms");
 
@@ -459,19 +529,27 @@ mod tests {
         for call in calls {
             call.await.unwrap().unwrap();
         }
-        assert_eq!(peak.load(std::sync::atomic::Ordering::SeqCst), PLAID_MAX_INFLIGHT);
+        assert_eq!(
+            peak.load(std::sync::atomic::Ordering::SeqCst),
+            PLAID_MAX_INFLIGHT
+        );
     }
 
     #[test]
     fn only_a_queue_wait_timeout_is_a_shed() {
-        assert!(is_queue_wait_timeout(&anyhow::Error::new(crate::common::queue::QueueWaitTimeoutError { waited_ms: 5000.0 })));
-        assert!(!is_queue_wait_timeout(&anyhow::Error::new(PlaidError::transport("timeout of 30000ms exceeded"))));
+        assert!(is_queue_wait_timeout(&anyhow::Error::new(
+            crate::common::queue::QueueWaitTimeoutError { waited_ms: 5000.0 }
+        )));
+        assert!(!is_queue_wait_timeout(&anyhow::Error::new(
+            PlaidError::transport("timeout of 30000ms exceeded")
+        )));
     }
 
     #[tokio::test]
     async fn in_call_order_calls_take_their_turn_before_a_slot_so_one_task_holds_one_slot() {
         // A gate of its own: other tests share `PLAID_QUEUE`, so its slots can't be counted.
-        let gate: &'static Queue = Box::leak(Box::new(Queue::new(|| 0, 60_000.0).with_max_inflight(2)));
+        let gate: &'static Queue =
+            Box::leak(Box::new(Queue::new(|| 0, 60_000.0).with_max_inflight(2)));
         let started = Arc::new(tokio::sync::Notify::new());
         let release = Arc::new(tokio::sync::Semaphore::new(0));
         let transport: FakeTransport = {
@@ -485,19 +563,31 @@ mod tests {
                 })
             })
         };
-        let client = PlaidClient { gate: Some(gate), ..PlaidClient::fake(transport) };
+        let client = PlaidClient {
+            gate: Some(gate),
+            ..PlaidClient::fake(transport)
+        };
         let call = move |name: &'static str| {
             let client = client.clone();
             async move { client.call(name, &json!({})).await.unwrap() }
         };
-        let both = tokio::spawn(in_call_order(async move { futures::join!(call("/transactions/sync"), call("/investments/transactions/get")) }));
+        let both = tokio::spawn(in_call_order(async move {
+            futures::join!(
+                call("/transactions/sync"),
+                call("/investments/transactions/get")
+            )
+        }));
 
         // The first call is held at Plaid; the second has had every chance to queue.
         started.notified().await;
         for _ in 0..20 {
             tokio::task::yield_now().await;
         }
-        assert_eq!(gate.available_inflight(), Some(1), "the call waiting for its turn must not hold a slot");
+        assert_eq!(
+            gate.available_inflight(),
+            Some(1),
+            "the call waiting for its turn must not hold a slot"
+        );
 
         release.add_permits(2);
         both.await.unwrap();
@@ -506,9 +596,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_fake_client_answers_from_its_transport() {
-        let client = PlaidClient::answering(|endpoint, body| Ok(json!({ "endpoint": endpoint, "body": body })));
+        let client = PlaidClient::answering(|endpoint, body| {
+            Ok(json!({ "endpoint": endpoint, "body": body }))
+        });
         assert_eq!(
-            client.request("/item/get", &json!({ "access_token": "a" })).await.unwrap(),
+            client
+                .request("/item/get", &json!({ "access_token": "a" }))
+                .await
+                .unwrap(),
             json!({ "endpoint": "/item/get", "body": { "access_token": "a" } })
         );
     }

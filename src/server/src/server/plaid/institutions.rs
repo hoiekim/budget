@@ -13,7 +13,8 @@ use crate::server::postgres::models::MaskedUser;
 
 /// A sub-cap inside the shared Plaid gate, so one institutions batch cannot
 /// take every slot from the sync paths.
-static INSTITUTION_QUEUE: LazyLock<Queue> = LazyLock::new(|| Queue::new(|| 0, 60_000.0).with_max_inflight(4));
+static INSTITUTION_QUEUE: LazyLock<Queue> =
+    LazyLock::new(|| Queue::new(|| 0, 60_000.0).with_max_inflight(4));
 
 /// Plaid ids come from Link's own catalog, so an id it rejects is not expected
 /// to start resolving soon; the one that plausibly could, a freshly connected
@@ -35,7 +36,8 @@ impl UnresolvableInstitutions {
             // Insertion order with one TTL: the first key is the soonest to expire.
             self.until.shift_remove_index(0);
         }
-        self.until.insert(id.to_string(), now + UNRESOLVABLE_INSTITUTION_TTL);
+        self.until
+            .insert(id.to_string(), now + UNRESOLVABLE_INSTITUTION_TTL);
     }
 
     fn contains(&mut self, id: &str, now: f64) -> bool {
@@ -58,7 +60,9 @@ impl UnresolvableInstitutions {
 static UNRESOLVABLE: LazyLock<Mutex<UnresolvableInstitutions>> = LazyLock::new(Mutex::default);
 
 fn unresolvable() -> std::sync::MutexGuard<'static, UnresolvableInstitutions> {
-    UNRESOLVABLE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    UNRESOLVABLE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Plaid's answer for an institution_id outside its catalog.
@@ -77,14 +81,26 @@ pub fn forget_unresolvable_institution(id: &str) {
 }
 
 /// The fields of Plaid's institution a `JSONInstitution` keeps, in order.
-const INSTITUTION_FIELDS: [&str; 10] =
-    ["institution_id", "name", "products", "country_codes", "url", "primary_color", "logo", "routing_numbers", "oauth", "status"];
+const INSTITUTION_FIELDS: [&str; 10] = [
+    "institution_id",
+    "name",
+    "products",
+    "country_codes",
+    "url",
+    "primary_color",
+    "logo",
+    "routing_numbers",
+    "oauth",
+    "status",
+];
 
 /// The `JSONInstitution` of a `/institutions/get_by_id` answer: the fields it
 /// keeps, each left out where Plaid sent none.
 pub fn institution_of(data: &Json) -> anyhow::Result<Json> {
     let institution = match data {
-        Json::Null => anyhow::bail!("null is not an object (evaluating 'response.data.institution')"),
+        Json::Null => {
+            anyhow::bail!("null is not an object (evaluating 'response.data.institution')")
+        }
         Json::Object(map) => map.get("institution"),
         _ => None,
     };
@@ -105,14 +121,22 @@ pub fn institution_of(data: &Json) -> anyhow::Result<Json> {
 /// One institution from Plaid, or `None` when it could not be fetched
 /// (logged). A shared-gate slot that does not come by `deadline` (ms since
 /// the epoch) fails it with `QueueWaitTimeoutError`, which is not logged here.
-async fn get_institution(user: &MaskedUser, id: &str, deadline: Option<f64>) -> anyhow::Result<Option<Json>> {
+async fn get_institution(
+    user: &MaskedUser,
+    id: &str,
+    deadline: Option<f64>,
+) -> anyhow::Result<Option<Json>> {
     let client = get_client(Some(user))?;
     // At least 1 ms: a bound of zero or less would wait as long as it takes.
     let max_wait_ms = deadline.map(|deadline| (deadline - JsDate::now_ms()).max(1.0));
 
     let fetched = async {
         let data = client
-            .call_within("/institutions/get_by_id", &json!({ "institution_id": id, "country_codes": ["US"] }), max_wait_ms)
+            .call_within(
+                "/institutions/get_by_id",
+                &json!({ "institution_id": id, "country_codes": ["US"] }),
+                max_wait_ms,
+            )
             .await?;
         institution_of(&data)
     };
@@ -123,7 +147,11 @@ async fn get_institution(user: &MaskedUser, id: &str, deadline: Option<f64>) -> 
             if is_unknown_institution_error(&error) {
                 unresolvable().remember(id, JsDate::now_ms());
             }
-            logger::error("Failed to get institution data", Some(&crate::ctx! { "institutionId": id }), Some(&error));
+            logger::error(
+                "Failed to get institution data",
+                Some(&crate::ctx! { "institutionId": id }),
+                Some(&error),
+            );
             Ok(None)
         }
     }
@@ -133,16 +161,29 @@ async fn get_institution(user: &MaskedUser, id: &str, deadline: Option<f64>) -> 
 /// Plaid cannot resolve are absent from the result rather than failing the
 /// batch. `max_wait_ms` bounds the whole batch, both queues included, not each
 /// id: an id that gets no slot by then is left out and logged at warn.
-pub async fn get_institutions_by_ids(user: &MaskedUser, ids: &[String], max_wait_ms: Option<f64>) -> anyhow::Result<Vec<Json>> {
-    let deadline = max_wait_ms.filter(|wait| *wait > 0.0).map(|wait| JsDate::now_ms() + wait);
+pub async fn get_institutions_by_ids(
+    user: &MaskedUser,
+    ids: &[String],
+    max_wait_ms: Option<f64>,
+) -> anyhow::Result<Vec<Json>> {
+    let deadline = max_wait_ms
+        .filter(|wait| *wait > 0.0)
+        .map(|wait| JsDate::now_ms() + wait);
     let lookups = ids.iter().map(|id| async move {
-        let looked_up = match INSTITUTION_QUEUE.add(|| get_institution(user, id, deadline), max_wait_ms).await {
+        let looked_up = match INSTITUTION_QUEUE
+            .add(|| get_institution(user, id, deadline), max_wait_ms)
+            .await
+        {
             Ok(result) => result,
             Err(error) => Err(error.into()),
         };
         match looked_up {
             Err(error) if is_queue_wait_timeout(&error) => {
-                logger::warn("Institution lookup shed by the Plaid concurrency gate", Some(&crate::ctx! { "institutionId": id }), None);
+                logger::warn(
+                    "Institution lookup shed by the Plaid concurrency gate",
+                    Some(&crate::ctx! { "institutionId": id }),
+                    None,
+                );
                 Ok(None)
             }
             other => other,
@@ -202,13 +243,21 @@ mod tests {
 
     #[test]
     fn only_plaids_catalog_miss_counts_as_unknown() {
-        let miss = anyhow::Error::from(PlaidError::from_response(400, json!({ "error_code": "INVALID_INSTITUTION" })));
-        let other = anyhow::Error::from(PlaidError::from_response(400, json!({ "error_code": "RATE_LIMIT_EXCEEDED" })));
+        let miss = anyhow::Error::from(PlaidError::from_response(
+            400,
+            json!({ "error_code": "INVALID_INSTITUTION" }),
+        ));
+        let other = anyhow::Error::from(PlaidError::from_response(
+            400,
+            json!({ "error_code": "RATE_LIMIT_EXCEEDED" }),
+        ));
         let transport = anyhow::Error::from(PlaidError::transport("connection reset"));
         assert!(is_unknown_institution_error(&miss));
         assert!(!is_unknown_institution_error(&other));
         assert!(!is_unknown_institution_error(&transport));
-        assert!(!is_unknown_institution_error(&anyhow::anyhow!("INVALID_INSTITUTION")));
+        assert!(!is_unknown_institution_error(&anyhow::anyhow!(
+            "INVALID_INSTITUTION"
+        )));
     }
 
     #[test]
@@ -218,7 +267,10 @@ mod tests {
         cache.remember("ins_bogus", 1_000.0);
         assert!(cache.contains("ins_bogus", 1_000.0 + UNRESOLVABLE_INSTITUTION_TTL - 1.0));
         assert!(!cache.contains("ins_bogus", 1_000.0 + UNRESOLVABLE_INSTITUTION_TTL));
-        assert!(!cache.contains("ins_bogus", 1_000.0), "an expired entry is dropped, not revived");
+        assert!(
+            !cache.contains("ins_bogus", 1_000.0),
+            "an expired entry is dropped, not revived"
+        );
     }
 
     #[test]
@@ -242,7 +294,10 @@ mod tests {
         assert_eq!(cache.until.len(), MAX_UNRESOLVABLE_INSTITUTIONS);
         let now = MAX_UNRESOLVABLE_INSTITUTIONS as f64;
         assert!(!cache.contains("ins_1", now), "the oldest entry is evicted");
-        assert!(cache.contains("ins_0", now), "re-remembering moves an id to the back");
+        assert!(
+            cache.contains("ins_0", now),
+            "re-remembering moves an id to the back"
+        );
         assert!(cache.contains("ins_last", now));
     }
 }

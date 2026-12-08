@@ -18,13 +18,13 @@ use std::sync::{LazyLock, Mutex, Once};
 
 use crate::common::date::get_date_string;
 use crate::common::queue::Queue;
-use crate::js::{self, encode_uri_component, number_to_string, Json, JsDate};
+use crate::js::{self, encode_uri_component, number_to_string, JsDate, Json};
 use crate::server::alarm::http_client;
 use crate::server::logger;
 use crate::server::polygon::{
-    compare_strings, element_at, fetch_error_message, member, non_nullish, optional_member, rate_limit_per_min,
-    response_json, start_cache_sweep, to_number, Close, DateOrString, LookupOptions, PolygonErrorKind, PolygonFailure,
-    PolygonResult, TickerDetail,
+    compare_strings, element_at, fetch_error_message, member, non_nullish, optional_member,
+    rate_limit_per_min, response_json, start_cache_sweep, to_number, Close, DateOrString,
+    LookupOptions, PolygonErrorKind, PolygonFailure, PolygonResult, TickerDetail,
 };
 
 pub const YAHOO_HOST: &str = "https://query1.finance.yahoo.com";
@@ -38,10 +38,14 @@ const USER_AGENT: &str =
 const DEFAULT_RATE_LIMIT_PER_MIN: i64 = 30;
 
 fn get_rate_limit_per_min() -> i64 {
-    rate_limit_per_min(std::env::var("YAHOO_RATE_LIMIT_PER_MIN").ok().as_deref(), DEFAULT_RATE_LIMIT_PER_MIN)
+    rate_limit_per_min(
+        std::env::var("YAHOO_RATE_LIMIT_PER_MIN").ok().as_deref(),
+        DEFAULT_RATE_LIMIT_PER_MIN,
+    )
 }
 
-pub static YAHOO_QUEUE: LazyLock<Queue> = LazyLock::new(|| Queue::new(get_rate_limit_per_min, 60_000.0));
+pub static YAHOO_QUEUE: LazyLock<Queue> =
+    LazyLock::new(|| Queue::new(get_rate_limit_per_min, 60_000.0));
 
 /// Same foreground budget as Polygon: a form should fail retryable, not hang.
 pub const FOREGROUND_QUEUE_WAIT_MS: f64 = 5_000.0;
@@ -68,11 +72,14 @@ static PRICE_CACHE: LazyLock<Mutex<HashMap<String, (f64, f64)>>> = LazyLock::new
 static MISS_CACHE: LazyLock<Mutex<HashMap<String, f64>>> = LazyLock::new(Default::default);
 
 /// Ticker details by Yahoo ticker, with the time each was fetched.
-static DETAIL_CACHE: LazyLock<Mutex<HashMap<String, (TickerDetail, f64)>>> = LazyLock::new(Default::default);
+static DETAIL_CACHE: LazyLock<Mutex<HashMap<String, (TickerDetail, f64)>>> =
+    LazyLock::new(Default::default);
 
 fn is_recent_miss(key: &str) -> bool {
     let mut misses = MISS_CACHE.lock().unwrap();
-    let Some(missed_at) = misses.get(key).copied() else { return false };
+    let Some(missed_at) = misses.get(key).copied() else {
+        return false;
+    };
     if JsDate::now_ms() - missed_at >= MISS_CACHE_TTL_MS {
         misses.remove(key);
         return false;
@@ -81,7 +88,10 @@ fn is_recent_miss(key: &str) -> bool {
 }
 
 fn remember_miss(key: &str) {
-    MISS_CACHE.lock().unwrap().insert(key.to_string(), JsDate::now_ms());
+    MISS_CACHE
+        .lock()
+        .unwrap()
+        .insert(key.to_string(), JsDate::now_ms());
     start_cache_sweep(&SWEEP, sweep_caches);
 }
 
@@ -89,9 +99,18 @@ static SWEEP: Once = Once::new();
 
 fn sweep_caches() {
     let now = JsDate::now_ms();
-    PRICE_CACHE.lock().unwrap().retain(|_, (_, fetched_at)| now - *fetched_at < CACHE_TTL_MS);
-    MISS_CACHE.lock().unwrap().retain(|_, missed_at| now - *missed_at < MISS_CACHE_TTL_MS);
-    DETAIL_CACHE.lock().unwrap().retain(|_, (_, fetched_at)| now - *fetched_at < CACHE_TTL_MS);
+    PRICE_CACHE
+        .lock()
+        .unwrap()
+        .retain(|_, (_, fetched_at)| now - *fetched_at < CACHE_TTL_MS);
+    MISS_CACHE
+        .lock()
+        .unwrap()
+        .retain(|_, missed_at| now - *missed_at < MISS_CACHE_TTL_MS);
+    DETAIL_CACHE
+        .lock()
+        .unwrap()
+        .retain(|_, (_, fetched_at)| now - *fetched_at < CACHE_TTL_MS);
 }
 
 fn rate_limited_result(ticker: &str) -> PolygonFailure {
@@ -102,23 +121,38 @@ fn rate_limited_result(ticker: &str) -> PolygonFailure {
 }
 
 fn chart_url(yahoo_ticker: &str, query: &str) -> String {
-    format!("{YAHOO_HOST}/v8/finance/chart/{}?{query}", encode_uri_component(yahoo_ticker))
+    format!(
+        "{YAHOO_HOST}/v8/finance/chart/{}?{query}",
+        encode_uri_component(yahoo_ticker)
+    )
 }
 
 /// `json.chart?.result?.[0]` of an answer that is not `null`, when it is truthy.
 fn chart_result(json: &Json) -> Option<Cow<'_, Json>> {
-    let results = non_nullish(optional_member(non_nullish(member(json, "chart")), "result"))?;
+    let results = non_nullish(optional_member(
+        non_nullish(member(json, "chart")),
+        "result",
+    ))?;
     element_at(results, 0).filter(|result| js::truthy(result))
 }
 
 /// Fetch one chart response. A 200 with `chart.error` (or a null result) is
 /// Yahoo's "no such symbol", the only answer that may be memoized as a miss.
 /// 429 is a refusal, not a verdict on the symbol.
-pub async fn fetch_chart(yahoo_ticker: &str, query: &str, max_wait_ms: Option<f64>) -> anyhow::Result<PolygonResult<Json>> {
+pub async fn fetch_chart(
+    yahoo_ticker: &str,
+    query: &str,
+    max_wait_ms: Option<f64>,
+) -> anyhow::Result<PolygonResult<Json>> {
     let path = chart_url(yahoo_ticker, query);
     let request = move || async move {
         let client = http_client().map_err(|error| error.to_string())?;
-        let sent = client.get(&path).header("User-Agent", USER_AGENT).header("Accept", "application/json").send().await;
+        let sent = client
+            .get(&path)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
+            .send()
+            .await;
         sent.map_err(|error| fetch_error_message(&error))
     };
     let response = match YAHOO_QUEUE.add(request, max_wait_ms).await {
@@ -170,7 +204,12 @@ pub fn date_string_of_timestamp(t: f64) -> String {
     if !date.is_valid() {
         return "NaN-NaN-NaN".to_string();
     }
-    format!("{}-{:02}-{:02}", date.get_utc_full_year(), date.get_utc_month() + 1, date.get_utc_date())
+    format!(
+        "{}-{:02}-{:02}",
+        date.get_utc_full_year(),
+        date.get_utc_month() + 1,
+        date.get_utc_date()
+    )
 }
 
 /// `chart.timestamp ?? []`.
@@ -181,7 +220,10 @@ pub(crate) fn timestamps_of(chart: &Json) -> Option<&Json> {
 /// `chart.indicators?.[group]?.[0]?.[field] ?? []`: the closes are
 /// `("quote", "close")`, the adjusted closes `("adjclose", "adjclose")`.
 pub(crate) fn series_of<'a>(chart: &'a Json, group: &str, field: &str) -> Option<&'a Json> {
-    let groups = non_nullish(optional_member(non_nullish(member(chart, "indicators")), group))?;
+    let groups = non_nullish(optional_member(
+        non_nullish(member(chart, "indicators")),
+        group,
+    ))?;
     match element_at(groups, 0)? {
         Cow::Borrowed(first) => non_nullish(member(first, field)),
         // A character of a string has no fields.
@@ -210,7 +252,10 @@ pub(crate) fn length_of(values: Option<&Json>) -> usize {
 
 /// `values[index]` when it is a finite number.
 pub(crate) fn number_at(values: Option<&Json>, index: usize) -> Option<f64> {
-    match values.and_then(|values| element_at(values, index)).as_deref() {
+    match values
+        .and_then(|values| element_at(values, index))
+        .as_deref()
+    {
         Some(Json::Number(number)) => number.as_f64().filter(|value| value.is_finite()),
         _ => None,
     }
@@ -218,20 +263,33 @@ pub(crate) fn number_at(values: Option<&Json>, index: usize) -> Option<f64> {
 
 /// `dateStringOfTimestamp(timestamps[index])`.
 pub(crate) fn date_at(timestamps: Option<&Json>, index: usize) -> String {
-    date_string_of_timestamp(to_number(timestamps.and_then(|values| element_at(values, index)).as_deref()))
+    date_string_of_timestamp(to_number(
+        timestamps
+            .and_then(|values| element_at(values, index))
+            .as_deref(),
+    ))
 }
 
 fn detail_of(ticker_symbol: &str, chart: &Json) -> TickerDetail {
     let meta = non_nullish(member(chart, "meta"));
-    let truthy = |key: &str| optional_member(meta, key).filter(|value| js::truthy(value)).cloned();
+    let truthy = |key: &str| {
+        optional_member(meta, key)
+            .filter(|value| js::truthy(value))
+            .cloned()
+    };
     TickerDetail {
         ticker_symbol: ticker_symbol.to_string(),
-        name: truthy("longName").or_else(|| truthy("shortName")).or_else(|| Some(Json::String(ticker_symbol.to_string()))),
+        name: truthy("longName")
+            .or_else(|| truthy("shortName"))
+            .or_else(|| Some(Json::String(ticker_symbol.to_string()))),
         currency_name: truthy("currency").or_else(|| Some(Json::String("USD".to_string()))),
     }
 }
 
-pub async fn get_ticker_detail(ticker_symbol: &str, options: &LookupOptions) -> anyhow::Result<PolygonResult<TickerDetail>> {
+pub async fn get_ticker_detail(
+    ticker_symbol: &str,
+    options: &LookupOptions,
+) -> anyhow::Result<PolygonResult<TickerDetail>> {
     let yahoo_ticker = to_yahoo_ticker(ticker_symbol, options.security_type.as_deref());
 
     if let Some((detail, fetched_at)) = DETAIL_CACHE.lock().unwrap().get(&yahoo_ticker) {
@@ -241,22 +299,31 @@ pub async fn get_ticker_detail(ticker_symbol: &str, options: &LookupOptions) -> 
     }
 
     let miss_key = format!("detail:{yahoo_ticker}");
-    let no_data = || PolygonFailure::new(PolygonErrorKind::NoData, format!("No Yahoo data found for {ticker_symbol}"));
+    let no_data = || {
+        PolygonFailure::new(
+            PolygonErrorKind::NoData,
+            format!("No Yahoo data found for {ticker_symbol}"),
+        )
+    };
     if is_recent_miss(&miss_key) {
         return Ok(Err(no_data()));
     }
 
-    let chart = match fetch_chart(&yahoo_ticker, "interval=1d&range=5d", options.max_wait_ms).await? {
-        Ok(chart) => chart,
-        Err(failure) if failure.error == PolygonErrorKind::NoData => {
-            remember_miss(&miss_key);
-            return Ok(Err(no_data()));
-        }
-        Err(failure) => return Ok(Err(failure)),
-    };
+    let chart =
+        match fetch_chart(&yahoo_ticker, "interval=1d&range=5d", options.max_wait_ms).await? {
+            Ok(chart) => chart,
+            Err(failure) if failure.error == PolygonErrorKind::NoData => {
+                remember_miss(&miss_key);
+                return Ok(Err(no_data()));
+            }
+            Err(failure) => return Ok(Err(failure)),
+        };
 
     let detail = detail_of(ticker_symbol, &chart);
-    DETAIL_CACHE.lock().unwrap().insert(yahoo_ticker, (detail.clone(), JsDate::now_ms()));
+    DETAIL_CACHE
+        .lock()
+        .unwrap()
+        .insert(yahoo_ticker, (detail.clone(), JsDate::now_ms()));
     start_cache_sweep(&SWEEP, sweep_caches);
     Ok(Ok(detail))
 }
@@ -267,7 +334,11 @@ fn close_price_query(date_string: &str) -> String {
     let target = JsDate::parse(&format!("{date_string}T00:00:00Z")).get_time();
     let period1 = ((target - day_ms) / 1000.0).floor();
     let period2 = ((target + 2.0 * day_ms) / 1000.0).floor();
-    format!("interval=1d&period1={}&period2={}", number_to_string(period1), number_to_string(period2))
+    format!(
+        "interval=1d&period1={}&period2={}",
+        number_to_string(period1),
+        number_to_string(period2)
+    )
 }
 
 /// The close of the bar whose UTC date is `date_string`. Mutual-fund NAV bars
@@ -280,7 +351,11 @@ fn close_on(chart: &Json, date_string: &str) -> Option<f64> {
         .find_map(|index| number_at(closes, index))
 }
 
-pub async fn get_close_price(ticker_symbol: &str, date: JsDate, options: &LookupOptions) -> anyhow::Result<PolygonResult<f64>> {
+pub async fn get_close_price(
+    ticker_symbol: &str,
+    date: JsDate,
+    options: &LookupOptions,
+) -> anyhow::Result<PolygonResult<f64>> {
     let yahoo_ticker = to_yahoo_ticker(ticker_symbol, options.security_type.as_deref());
     let date_string = get_date_string(date);
     let cache_key = format!("{yahoo_ticker}:{date_string}");
@@ -302,7 +377,13 @@ pub async fn get_close_price(ticker_symbol: &str, date: JsDate, options: &Lookup
         return Ok(Err(no_data()));
     }
 
-    let chart = match fetch_chart(&yahoo_ticker, &close_price_query(&date_string), options.max_wait_ms).await? {
+    let chart = match fetch_chart(
+        &yahoo_ticker,
+        &close_price_query(&date_string),
+        options.max_wait_ms,
+    )
+    .await?
+    {
         Ok(chart) => chart,
         Err(failure) if failure.error == PolygonErrorKind::NoData => {
             remember_miss(&miss_key);
@@ -312,7 +393,10 @@ pub async fn get_close_price(ticker_symbol: &str, date: JsDate, options: &Lookup
     };
 
     if let Some(close) = close_on(&chart, &date_string) {
-        PRICE_CACHE.lock().unwrap().insert(cache_key, (close, JsDate::now_ms()));
+        PRICE_CACHE
+            .lock()
+            .unwrap()
+            .insert(cache_key, (close, JsDate::now_ms()));
         start_cache_sweep(&SWEEP, sweep_caches);
         return Ok(Ok(close));
     }
@@ -330,7 +414,10 @@ fn latest_close_on_or_before(chart: &Json, to: &str) -> Option<Close> {
         if compare_strings(&trading_date, to).is_gt() {
             return None;
         }
-        number_at(closes, index).map(|price| Close { price, trading_date })
+        number_at(closes, index).map(|price| Close {
+            price,
+            trading_date,
+        })
     })
 }
 
@@ -409,13 +496,19 @@ mod tests {
     }
 
     fn october_chart() -> Json {
-        chart_ok(json!([ts(2026, 10, 5), ts(2026, 10, 6), ts(2026, 10, 7)]), json!([718.5, 720.06, 721.0]))
+        chart_ok(
+            json!([ts(2026, 10, 5), ts(2026, 10, 6), ts(2026, 10, 7)]),
+            json!([718.5, 720.06, 721.0]),
+        )
     }
 
     #[test]
     fn maps_crypto_to_yahoos_base_usd_convention() {
         assert_eq!(to_yahoo_ticker("BTC", Some("cryptocurrency")), "BTC-USD");
-        assert_eq!(to_yahoo_ticker("BTC-USD", Some("cryptocurrency")), "BTC-USD");
+        assert_eq!(
+            to_yahoo_ticker("BTC-USD", Some("cryptocurrency")),
+            "BTC-USD"
+        );
     }
 
     #[test]
@@ -430,7 +523,10 @@ mod tests {
             chart_url("VFIAX", "interval=1d&range=5d"),
             "https://query1.finance.yahoo.com/v8/finance/chart/VFIAX?interval=1d&range=5d"
         );
-        assert_eq!(chart_url("X:BTC/USD", "a=1"), "https://query1.finance.yahoo.com/v8/finance/chart/X%3ABTC%2FUSD?a=1");
+        assert_eq!(
+            chart_url("X:BTC/USD", "a=1"),
+            "https://query1.finance.yahoo.com/v8/finance/chart/X%3ABTC%2FUSD?a=1"
+        );
         assert!(USER_AGENT.starts_with("Mozilla/"));
     }
 
@@ -444,7 +540,10 @@ mod tests {
         });
         assert_eq!(chart_result(&not_found), None);
         assert_eq!(chart_result(&json!({ "chart": { "result": [] } })), None);
-        assert_eq!(chart_result(&json!({ "chart": { "result": [null] } })), None);
+        assert_eq!(
+            chart_result(&json!({ "chart": { "result": [null] } })),
+            None
+        );
         assert_eq!(chart_result(&json!({ "chart": null })), None);
         assert_eq!(chart_result(&json!({})), None);
         assert_eq!(chart_result(&json!([])), None);
@@ -478,10 +577,20 @@ mod tests {
         let midnight = ts(2026, 10, 6);
         assert_eq!(
             close_price_query("2026-10-06"),
-            format!("interval=1d&period1={}&period2={}", midnight - 86_400.0, midnight + 2.0 * 86_400.0)
+            format!(
+                "interval=1d&period1={}&period2={}",
+                midnight - 86_400.0,
+                midnight + 2.0 * 86_400.0
+            )
         );
-        assert_eq!(close_price_query("2026-10-06"), "interval=1d&period1=1791158400&period2=1791417600");
-        assert_eq!(close_price_query("NaN-NaN-NaN"), "interval=1d&period1=NaN&period2=NaN");
+        assert_eq!(
+            close_price_query("2026-10-06"),
+            "interval=1d&period1=1791158400&period2=1791417600"
+        );
+        assert_eq!(
+            close_price_query("NaN-NaN-NaN"),
+            "interval=1d&period1=NaN&period2=NaN"
+        );
     }
 
     #[test]
@@ -510,7 +619,10 @@ mod tests {
         // 2026-10-07 is a Wednesday; asked as of the Thursday after, its bar is the latest.
         assert_eq!(
             latest_close_on_or_before(&october_chart(), "2026-10-08"),
-            Some(Close { price: 721.0, trading_date: "2026-10-07".into() })
+            Some(Close {
+                price: 721.0,
+                trading_date: "2026-10-07".into()
+            })
         );
     }
 
@@ -518,20 +630,29 @@ mod tests {
     fn latest_close_skips_bars_after_the_date() {
         assert_eq!(
             latest_close_on_or_before(&october_chart(), "2026-10-06"),
-            Some(Close { price: 720.06, trading_date: "2026-10-06".into() })
+            Some(Close {
+                price: 720.06,
+                trading_date: "2026-10-06".into()
+            })
         );
     }
 
     #[test]
     fn latest_close_is_missing_when_every_bar_is_null() {
-        let chart = chart_ok(json!([ts(2026, 10, 5), ts(2026, 10, 6), ts(2026, 10, 7)]), json!([null, null, null]));
+        let chart = chart_ok(
+            json!([ts(2026, 10, 5), ts(2026, 10, 6), ts(2026, 10, 7)]),
+            json!([null, null, null]),
+        );
         assert_eq!(latest_close_on_or_before(&chart, "2026-10-08"), None);
     }
 
     #[test]
     fn timestamps_are_seconds_read_in_utc() {
         assert_eq!(date_string_of_timestamp(ts(2026, 10, 6)), "2026-10-06");
-        assert_eq!(date_string_of_timestamp(ts(2026, 10, 6) + 86_399.0), "2026-10-06");
+        assert_eq!(
+            date_string_of_timestamp(ts(2026, 10, 6) + 86_399.0),
+            "2026-10-06"
+        );
         assert_eq!(date_string_of_timestamp(0.0), "1970-01-01");
         assert_eq!(date_string_of_timestamp(f64::NAN), "NaN-NaN-NaN");
     }
@@ -543,7 +664,10 @@ mod tests {
         remember_miss(key);
         assert!(is_recent_miss(key));
         assert!(!is_recent_miss("price:TEST-YAHOO-MEMO:2026-10-06"));
-        MISS_CACHE.lock().unwrap().insert(key.to_string(), JsDate::now_ms() - MISS_CACHE_TTL_MS);
+        MISS_CACHE
+            .lock()
+            .unwrap()
+            .insert(key.to_string(), JsDate::now_ms() - MISS_CACHE_TTL_MS);
         assert!(!is_recent_miss(key));
     }
 
@@ -551,7 +675,10 @@ mod tests {
     fn a_busy_gate_reads_as_rate_limited() {
         let shed = rate_limited_result("VFIAX");
         assert_eq!(shed.error.as_str(), "rate_limited");
-        assert_eq!(shed.message, "Market data is busy right now; retry the lookup for VFIAX in a moment.");
+        assert_eq!(
+            shed.message,
+            "Market data is busy right now; retry the lookup for VFIAX in a moment."
+        );
     }
 
     #[tokio::test]
@@ -560,7 +687,9 @@ mod tests {
             YAHOO_QUEUE.reset();
             // The minute's one slot goes to something else.
             YAHOO_QUEUE.add(|| async {}, None).await.unwrap();
-            let shed = fetch_chart("TEST-SHED", "interval=1d&range=5d", Some(10.0)).await.unwrap();
+            let shed = fetch_chart("TEST-SHED", "interval=1d&range=5d", Some(10.0))
+                .await
+                .unwrap();
             assert_eq!(shed, Err(rate_limited_result("TEST-SHED")));
             // A lookup passes the refusal on as it is, naming the symbol Yahoo was asked for, and remembers nothing.
             let crypto = LookupOptions {
@@ -571,7 +700,9 @@ mod tests {
             let detail = get_ticker_detail("TEST-SHED", &crypto).await.unwrap();
             assert_eq!(detail, Err(rate_limited_result("TEST-SHED-USD")));
             assert!(!is_recent_miss("detail:TEST-SHED-USD"));
-            let latest = get_latest_close_price_on_or_before("TEST-SHED", "2026-10-08", &crypto).await.unwrap();
+            let latest = get_latest_close_price_on_or_before("TEST-SHED", "2026-10-08", &crypto)
+                .await
+                .unwrap();
             assert_eq!(latest, Err(rate_limited_result("TEST-SHED-USD")));
             YAHOO_QUEUE.reset();
         })

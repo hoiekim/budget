@@ -25,20 +25,14 @@ use crate::js::{self, Json, Obj};
 pub(crate) fn is_whitespace(c: char) -> bool {
     matches!(
         c,
-        '\t' | '\n'
-            | '\u{b}'
-            | '\u{c}'
-            | '\r'
-            | ' '
-            | '\u{a0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200a}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202f}'
-            | '\u{205f}'
-            | '\u{3000}'
-            | '\u{feff}'
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
     )
 }
 
@@ -59,7 +53,9 @@ pub(crate) fn compare_text(a: &str, b: &str) -> Ordering {
 
 /// `String(value)`, and what a template literal writes.
 pub(crate) fn to_text(value: Option<&Json>) -> String {
-    value.map(js::to_js_string).unwrap_or_else(|| "undefined".to_string())
+    value
+        .map(js::to_js_string)
+        .unwrap_or_else(|| "undefined".to_string())
 }
 
 /// An element as `Array.prototype.join` writes it: nothing for `null` and `undefined`.
@@ -101,7 +97,9 @@ fn radix_digits(digits: &str, radix: u32) -> f64 {
     // Exact up to 128 bits, then rounded once, as the literal's value is.
     match u128::from_str_radix(digits, radix) {
         Ok(value) => value as f64,
-        Err(_) => digits.chars().fold(0.0, |sum, c| sum * radix as f64 + c.to_digit(radix).unwrap_or(0) as f64),
+        Err(_) => digits.chars().fold(0.0, |sum, c| {
+            sum * radix as f64 + c.to_digit(radix).unwrap_or(0) as f64
+        }),
     }
 }
 
@@ -125,10 +123,19 @@ pub(crate) fn text_to_number(text: &str) -> f64 {
     }
     let unsigned = literal.strip_prefix(['+', '-']).unwrap_or(literal);
     if unsigned == "Infinity" {
-        return if literal.starts_with('-') { f64::NEG_INFINITY } else { f64::INFINITY };
+        return if literal.starts_with('-') {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        };
     }
     // Digits with an optional fraction and exponent; a digit on at least one side of the point.
-    let digits = |from: usize| unsigned.as_bytes()[from..].iter().take_while(|b| b.is_ascii_digit()).count();
+    let digits = |from: usize| {
+        unsigned.as_bytes()[from..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count()
+    };
     let whole = digits(0);
     let mut end = whole;
     let mut fraction = 0;
@@ -140,7 +147,10 @@ pub(crate) fn text_to_number(text: &str) -> f64 {
         return f64::NAN;
     }
     if matches!(unsigned.as_bytes().get(end), Some(b'e') | Some(b'E')) {
-        let sign = usize::from(matches!(unsigned.as_bytes().get(end + 1), Some(b'+') | Some(b'-')));
+        let sign = usize::from(matches!(
+            unsigned.as_bytes().get(end + 1),
+            Some(b'+') | Some(b'-')
+        ));
         let exponent = digits(end + 1 + sign);
         if exponent == 0 {
             return f64::NAN;
@@ -177,7 +187,11 @@ pub(crate) fn math_max(a: f64, b: f64) -> f64 {
         return f64::NAN;
     }
     if a == 0.0 && b == 0.0 {
-        return if a.is_sign_positive() || b.is_sign_positive() { 0.0 } else { -0.0 };
+        return if a.is_sign_positive() || b.is_sign_positive() {
+            0.0
+        } else {
+            -0.0
+        };
     }
     if a > b {
         a
@@ -192,7 +206,11 @@ pub(crate) fn math_min(a: f64, b: f64) -> f64 {
         return f64::NAN;
     }
     if a == 0.0 && b == 0.0 {
-        return if a.is_sign_negative() || b.is_sign_negative() { -0.0 } else { 0.0 };
+        return if a.is_sign_negative() || b.is_sign_negative() {
+            -0.0
+        } else {
+            0.0
+        };
     }
     if a < b {
         a
@@ -257,7 +275,9 @@ impl Num {
 fn comparison_text(value: Option<&Json>) -> Option<Cow<'_, str>> {
     match value {
         Some(Json::String(text)) => Some(Cow::Borrowed(text.as_str())),
-        Some(other @ (Json::Array(_) | Json::Object(_))) => Some(Cow::Owned(js::to_js_string(other))),
+        Some(other @ (Json::Array(_) | Json::Object(_))) => {
+            Some(Cow::Owned(js::to_js_string(other)))
+        }
         _ => None,
     }
 }
@@ -386,7 +406,16 @@ pub(crate) fn sort_by<T: Clone>(items: &mut [T], comparator: impl Fn(&T, &T) -> 
                 break;
             }
             stack.pop();
-            merge_runs(&mut work, items, below_begin, below_end + 1, begin, end + 1, &less, &mut min_gallop);
+            merge_runs(
+                &mut work,
+                items,
+                below_begin,
+                below_end + 1,
+                begin,
+                end + 1,
+                &less,
+                &mut min_gallop,
+            );
             items[below_begin..=end].clone_from_slice(&work[below_begin..=end]);
             begin = below_begin;
         }
@@ -394,7 +423,16 @@ pub(crate) fn sort_by<T: Clone>(items: &mut [T], comparator: impl Fn(&T, &T) -> 
         (begin, end) = (next_begin, next_end);
     }
     while let Some((below_begin, below_end, _)) = stack.pop() {
-        merge_runs(&mut work, items, below_begin, below_end + 1, begin, end + 1, &less, &mut min_gallop);
+        merge_runs(
+            &mut work,
+            items,
+            below_begin,
+            below_end + 1,
+            begin,
+            end + 1,
+            &less,
+            &mut min_gallop,
+        );
         items[below_begin..=end].clone_from_slice(&work[below_begin..=end]);
         begin = below_begin;
     }
@@ -409,7 +447,13 @@ const MIN_GALLOP: usize = 7;
 
 /// Binary insertion of `items[from + sorted + 1..to]` into the sorted
 /// `items[from..=from + sorted]`.
-fn insertion_sort<T: Clone>(items: &mut [T], from: usize, to: usize, sorted: usize, less: &impl Fn(&T, &T) -> bool) {
+fn insertion_sort<T: Clone>(
+    items: &mut [T],
+    from: usize,
+    to: usize,
+    sorted: usize,
+    less: &impl Fn(&T, &T) -> bool,
+) {
     for i in from + sorted + 1..to {
         let value = items[i].clone();
         let (mut left, mut right) = (0, i - from);
@@ -472,7 +516,14 @@ fn merge_power(left: usize, middle: usize, right: usize, len: usize) -> u32 {
 
 /// The first position in `items[base..base + len]` that `key` goes before,
 /// searched outward from `hint`: after every element less than it.
-fn gallop_left<T>(key: &T, items: &[T], base: usize, len: usize, hint: usize, less: &impl Fn(&T, &T) -> bool) -> usize {
+fn gallop_left<T>(
+    key: &T,
+    items: &[T],
+    base: usize,
+    len: usize,
+    hint: usize,
+    less: &impl Fn(&T, &T) -> bool,
+) -> usize {
     let (mut last, mut offset) = (0, 1);
     if less(&items[base + hint], key) {
         let max = len - hint;
@@ -505,7 +556,14 @@ fn gallop_left<T>(key: &T, items: &[T], base: usize, len: usize, hint: usize, le
 
 /// The last position in `items[base..base + len]` that `key` goes at,
 /// searched outward from `hint`: after every element it is not less than.
-fn gallop_right<T>(key: &T, items: &[T], base: usize, len: usize, hint: usize, less: &impl Fn(&T, &T) -> bool) -> usize {
+fn gallop_right<T>(
+    key: &T,
+    items: &[T],
+    base: usize,
+    len: usize,
+    hint: usize,
+    less: &impl Fn(&T, &T) -> bool,
+) -> usize {
     let (mut last, mut offset) = (0, 1);
     if less(key, &items[base + hint]) {
         let max = hint + 1;
@@ -564,8 +622,17 @@ fn merge_runs<T: Clone>(
     }
     // And so are the right run's trailing elements that the left run's last goes before.
     let right_len = right_end - right;
-    let skip_right = right_len - gallop_left(&src[left_end - 1], src, right, right_len, right_len - 1, less);
-    dst[right_end - skip_right..right_end].clone_from_slice(&src[right_end - skip_right..right_end]);
+    let skip_right = right_len
+        - gallop_left(
+            &src[left_end - 1],
+            src,
+            right,
+            right_len,
+            right_len - 1,
+            less,
+        );
+    dst[right_end - skip_right..right_end]
+        .clone_from_slice(&src[right_end - skip_right..right_end]);
     let right_end = right_end - skip_right;
     if right == right_end {
         dst[left..left_end].clone_from_slice(&src[left..left_end]);
@@ -640,7 +707,11 @@ fn merge_runs<T: Clone>(
 /// order, every `undefined` last.
 pub(crate) fn sort_default(items: &mut Vec<Option<Json>>) {
     let total = items.len();
-    let mut keyed: Vec<(String, Json)> = items.drain(..).flatten().map(|item| (js::to_js_string(&item), item)).collect();
+    let mut keyed: Vec<(String, Json)> = items
+        .drain(..)
+        .flatten()
+        .map(|item| (js::to_js_string(&item), item))
+        .collect();
     keyed.sort_by(|a, b| compare_text(&a.0, &b.0));
     items.extend(keyed.into_iter().map(|(_, item)| Some(item)));
     items.resize(total, None);
@@ -713,7 +784,10 @@ pub(crate) mod testing {
     #[track_caller]
     pub(crate) fn assert_close(actual: &Json, expected: f64, digits: i32) {
         let actual = actual.as_f64().unwrap_or(f64::NAN);
-        assert!((actual - expected).abs() < 10f64.powi(-digits) / 2.0, "{actual} is not close to {expected}");
+        assert!(
+            (actual - expected).abs() < 10f64.powi(-digits) / 2.0,
+            "{actual} is not close to {expected}"
+        );
     }
 }
 
@@ -778,7 +852,11 @@ mod tests {
             ("12abc", "NaN"),
         ];
         for (text, expected) in cases {
-            assert_eq!(js::number_to_string(text_to_number(text)), expected, "Number({text:?})");
+            assert_eq!(
+                js::number_to_string(text_to_number(text)),
+                expected,
+                "Number({text:?})"
+            );
         }
     }
 
@@ -819,12 +897,21 @@ mod tests {
 
     #[test]
     fn comparison_is_text_against_text_and_numbers_otherwise() {
-        let (early, late, null, five) = (json!("2026-01-02"), json!("2026-01-10"), Json::Null, json!("5"));
+        let (early, late, null, five) = (
+            json!("2026-01-02"),
+            json!("2026-01-10"),
+            Json::Null,
+            json!("5"),
+        );
         assert!(lt(Some(&early), Some(&late)));
         assert!(gt(Some(&late), Some(&early)));
         assert!(le(Some(&early), Some(&early)));
         // A date against `null` or `undefined` is NaN against a number: never less, never more.
-        assert!(!lt(Some(&early), Some(&null)) && !gt(Some(&early), Some(&null)) && !le(Some(&early), Some(&null)));
+        assert!(
+            !lt(Some(&early), Some(&null))
+                && !gt(Some(&early), Some(&null))
+                && !le(Some(&early), Some(&null))
+        );
         assert!(!lt(None, Some(&early)) && !gt(None, Some(&early)));
         assert!(lt(Some(&null), Some(&five)));
         assert!(le(Some(&null), Some(&null)) && !le(None, None));
@@ -836,24 +923,60 @@ mod tests {
     #[test]
     fn text_orders_by_utf16_code_unit() {
         // `["\u{1f600}", "\u{ff5e}", "\u{e000}", "a", "Z", ""].sort()` in JavaScript.
-        let mut items: Vec<Option<Json>> =
-            ["\u{1f600}", "\u{ff5e}", "\u{e000}", "a", "Z", ""].into_iter().map(|text| Some(json!(text))).collect();
+        let mut items: Vec<Option<Json>> = ["\u{1f600}", "\u{ff5e}", "\u{e000}", "a", "Z", ""]
+            .into_iter()
+            .map(|text| Some(json!(text)))
+            .collect();
         sort_default(&mut items);
         let sorted: Vec<Json> = items.into_iter().flatten().collect();
-        assert_eq!(sorted, vec![json!(""), json!("Z"), json!("a"), json!("\u{1f600}"), json!("\u{e000}"), json!("\u{ff5e}")]);
+        assert_eq!(
+            sorted,
+            vec![
+                json!(""),
+                json!("Z"),
+                json!("a"),
+                json!("\u{1f600}"),
+                json!("\u{e000}"),
+                json!("\u{ff5e}")
+            ]
+        );
         assert_eq!(compare_text("\u{1f600}", "\u{ff5e}"), Ordering::Less);
     }
 
     #[test]
     fn a_default_sort_goes_by_text_with_undefined_last() {
-        let mut items = vec![None, Some(json!("b")), Some(Json::Null), Some(json!(10)), Some(json!(9)), None, Some(json!("a"))];
+        let mut items = vec![
+            None,
+            Some(json!("b")),
+            Some(Json::Null),
+            Some(json!(10)),
+            Some(json!(9)),
+            None,
+            Some(json!("a")),
+        ];
         sort_default(&mut items);
-        assert_eq!(items, vec![Some(json!(10)), Some(json!(9)), Some(json!("a")), Some(json!("b")), Some(Json::Null), None, None]);
+        assert_eq!(
+            items,
+            vec![
+                Some(json!(10)),
+                Some(json!(9)),
+                Some(json!("a")),
+                Some(json!("b")),
+                Some(Json::Null),
+                None,
+                None
+            ]
+        );
     }
 
     #[test]
     fn keys_tell_null_undefined_and_text_apart() {
-        let keys = [Key::of(None), Key::of(Some(&Json::Null)), Key::of(Some(&json!("null"))), Key::of(Some(&json!(0)))];
+        let keys = [
+            Key::of(None),
+            Key::of(Some(&Json::Null)),
+            Key::of(Some(&json!("null"))),
+            Key::of(Some(&json!(0))),
+        ];
         for (i, a) in keys.iter().enumerate() {
             for (j, b) in keys.iter().enumerate() {
                 assert_eq!(a == b, i == j);
@@ -897,24 +1020,41 @@ mod tests {
     #[test]
     fn an_inconsistent_comparator_leaves_the_order_javascriptcore_does() {
         // Printed by JavaScriptCore for the same rows.
-        let keys = [5, 3, -1, 1, 9, -1, 2, 8, 7, -1, 4, 6, 0, -1, 3, 3, 1, -1, 9, 2].map(|k| (k >= 0).then_some(k));
-        assert_eq!(sort_with_null_keys(&keys), [12, 3, 16, 19, 1, 14, 15, 10, 0, 2, 11, 8, 4, 5, 6, 7, 9, 13, 17, 18]);
+        let keys = [
+            5, 3, -1, 1, 9, -1, 2, 8, 7, -1, 4, 6, 0, -1, 3, 3, 1, -1, 9, 2,
+        ]
+        .map(|k| (k >= 0).then_some(k));
+        assert_eq!(
+            sort_with_null_keys(&keys),
+            [12, 3, 16, 19, 1, 14, 15, 10, 0, 2, 11, 8, 4, 5, 6, 7, 9, 13, 17, 18]
+        );
 
         // Long enough for runs to be merged, with galloping.
-        let keys: Vec<Option<i32>> = (0..100).map(|i| (i % 13 != 5).then_some((i * 37) % 101)).collect();
+        let keys: Vec<Option<i32>> = (0..100)
+            .map(|i| (i % 13 != 5).then_some((i * 37) % 101))
+            .collect();
         let expected = [
-            0, 71, 41, 11, 82, 52, 22, 93, 63, 33, 3, 74, 14, 85, 55, 25, 66, 36, 6, 77, 47, 17, 88, 58, 28, 99, 69, 39, 9, 80, 50,
-            20, 91, 61, 1, 72, 42, 12, 53, 23, 94, 64, 34, 4, 75, 45, 86, 56, 97, 67, 37, 7, 78, 89, 81, 92, 32, 2, 5, 15, 26, 48, 59,
-            29, 40, 10, 51, 21, 62, 73, 43, 13, 84, 54, 24, 95, 65, 46, 16, 27, 98, 68, 8, 18, 35, 38, 49, 19, 30, 31, 44, 57, 60, 70,
-            76, 79, 83, 87, 90, 96,
+            0, 71, 41, 11, 82, 52, 22, 93, 63, 33, 3, 74, 14, 85, 55, 25, 66, 36, 6, 77, 47, 17,
+            88, 58, 28, 99, 69, 39, 9, 80, 50, 20, 91, 61, 1, 72, 42, 12, 53, 23, 94, 64, 34, 4,
+            75, 45, 86, 56, 97, 67, 37, 7, 78, 89, 81, 92, 32, 2, 5, 15, 26, 48, 59, 29, 40, 10,
+            51, 21, 62, 73, 43, 13, 84, 54, 24, 95, 65, 46, 16, 27, 98, 68, 8, 18, 35, 38, 49, 19,
+            30, 31, 44, 57, 60, 70, 76, 79, 83, 87, 90, 96,
         ];
         assert_eq!(sort_with_null_keys(&keys), expected);
     }
 
     #[test]
     fn a_literal_leaves_undefined_out_and_spreads_over_what_is_written() {
-        let literal = Literal::new().set("id", "x").opt("gone", None).spread(&json!({ "b": 1, "id": "y" })).num("n", 2.0).num("nan", f64::NAN);
-        testing::assert_json(&literal.into(), json!({ "id": "y", "b": 1, "n": 2, "nan": null }));
+        let literal = Literal::new()
+            .set("id", "x")
+            .opt("gone", None)
+            .spread(&json!({ "b": 1, "id": "y" }))
+            .num("n", 2.0)
+            .num("nan", f64::NAN);
+        testing::assert_json(
+            &literal.into(),
+            json!({ "id": "y", "b": 1, "n": 2, "nan": null }),
+        );
     }
 
     #[test]
@@ -923,7 +1063,11 @@ mod tests {
         assert!(text(None, "x").is_err());
         assert!(text(Some(&Json::Null), "x").is_err());
         assert!(text(Some(&json!(5)), "x").is_err());
-        assert!(is_text(Some(&json!("buy")), "buy") && !is_text(None, "buy") && !is_text(Some(&json!("sell")), "buy"));
+        assert!(
+            is_text(Some(&json!("buy")), "buy")
+                && !is_text(None, "buy")
+                && !is_text(Some(&json!("sell")), "buy")
+        );
         assert_eq!(join_text(Some(&Json::Null)), "");
         assert_eq!(to_text(None), "undefined");
         assert_eq!(to_text(Some(&Json::Null)), "null");

@@ -9,7 +9,9 @@
 //! sequence). Confirmations and the engine's ephemeral scores live elsewhere
 //! (`transactions.label_category_id` + `label_category_confidence`).
 
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, Constraint, IndexDefinition, Row, Table};
 use super::js_object::Literal;
 use crate::js::Json;
 
@@ -23,13 +25,21 @@ pub static TABLE: Table = Table {
     schema: &[
         // transactions.transaction_id is VARCHAR(255). The FK keeps rejection
         // rows bound to a real transaction and cascades on transaction delete.
-        ("transaction_id", "VARCHAR(255) REFERENCES transactions(transaction_id) ON DELETE CASCADE NOT NULL"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE CASCADE NOT NULL"),
+        Column::varchar("transaction_id", 255)
+            .not_null()
+            .references("transactions", "transaction_id", OnDelete::Cascade),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Cascade),
         // category_id is part of the composite PK, so it must be NOT NULL.
-        ("category_id", "UUID REFERENCES categories(category_id) ON DELETE CASCADE NOT NULL"),
-        ("rejected_at", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
+        Column::uuid("category_id").not_null().references(
+            "categories",
+            "category_id",
+            OnDelete::Cascade,
+        ),
+        Column::timestamp("rejected_at").default_now(),
     ],
-    constraints: &["PRIMARY KEY (transaction_id, category_id)"],
+    constraints: &[Constraint::PrimaryKey(&["transaction_id", "category_id"])],
     indexes: &[IndexDefinition::column("user_id")],
     model: "RejectedCategoryModel",
     checks: &[
@@ -59,11 +69,11 @@ pub fn to_json(row: &Row) -> Json {
 mod tests {
     use serde_json::json;
 
-    use super::super::base::UpdateArgs;
-    use super::super::base_test::FakeExecutor;
+    use super::super::base::{ColumnDefault, ColumnType, UpdateArgs};
     use super::super::js_object::testing::{assert_json, obj};
     use super::*;
     use crate::js::Obj;
+    use crate::server::postgres::client::test_database;
     use crate::server::postgres::database::SearchFilters;
 
     fn row() -> Json {
@@ -93,24 +103,29 @@ mod tests {
 
         row.shift_remove("rejected_at");
         let error = TABLE.validate(row).unwrap_err().to_string();
-        assert_eq!(error, "RejectedCategoryModel validation failed:\nrejected_at: undefined (undefined)");
+        assert_eq!(
+            error,
+            "RejectedCategoryModel validation failed:\nrejected_at: undefined (undefined)"
+        );
     }
 
     // The built-in single-PK helpers must fail for this table: composite
     // PRIMARY KEY (transaction_id, category_id) means `primary_key`
     // (= "transaction_id" alone) is not the row key. The guard catches misuse
-    // before SQL goes out.
+    // before a statement goes out.
 
     fn data() -> Obj {
         obj(json!({ "transaction_id": "tx-1", "user_id": "u-1", "category_id": "cat-A" }))
     }
 
     fn assert_guarded<T>(result: anyhow::Result<T>, method: &str) {
-        let Err(error) = result else { panic!("Table.{method}() went through") };
+        let Err(error) = result else {
+            panic!("Table.{method}() went through")
+        };
         assert_eq!(
             error.to_string(),
             format!(
-                "Table.{method}() is not supported on 'rejected_categories' — composite PRIMARY KEY tables must use raw pool.query writes in their repository layer."
+                "Table.{method}() is not supported on 'rejected_categories' — composite PRIMARY KEY tables must write through the executor in their repository layer."
             )
         );
     }
@@ -133,51 +148,93 @@ mod tests {
     #[tokio::test]
     async fn update_fails() {
         let update = obj(json!({ "rejected_at": "now" }));
-        assert_guarded(TABLE.update(&json!("tx-1"), &update, UpdateArgs::default()).await, "update");
+        assert_guarded(
+            TABLE
+                .update(&json!("tx-1"), &update, UpdateArgs::default())
+                .await,
+            "update",
+        );
     }
 
     #[tokio::test]
     async fn query_by_ids_fails() {
-        assert_guarded(TABLE.query_by_ids(&[json!("tx-1")], &[]).await, "queryByIds");
+        assert_guarded(
+            TABLE.query_by_ids(&[json!("tx-1")], &[]).await,
+            "queryByIds",
+        );
     }
 
     #[tokio::test]
     async fn hard_delete_by_column_fails() {
-        assert_guarded(TABLE.hard_delete_by_column("transaction_id", &json!("tx-1")).await, "hardDeleteByColumn");
+        assert_guarded(
+            TABLE
+                .hard_delete_by_column("transaction_id", &json!("tx-1"))
+                .await,
+            "hardDeleteByColumn",
+        );
     }
 
     #[tokio::test]
     async fn delete_by_condition_fails_also_unsafe_on_a_composite_key() {
-        assert_guarded(TABLE.delete_by_condition("rejected_at", "<", &json!("2025-01-01")).await, "deleteByCondition");
+        assert_guarded(
+            TABLE
+                .delete_by_condition("rejected_at", "<", &json!("2025-01-01"))
+                .await,
+            "deleteByCondition",
+        );
     }
 
-    #[tokio::test]
-    async fn query_the_filter_based_read_is_unaffected_it_does_not_use_the_primary_key() {
-        let executor = FakeExecutor::default();
-        let rows = TABLE.query(crate::filters! { "user_id" => "u-1" }, SearchFilters::default(), Some(&executor)).await.unwrap();
-        assert!(rows.is_empty());
-        // No soft-delete predicate either: the table has no `is_deleted`.
-        assert_eq!(executor.calls(), vec![("SELECT * FROM rejected_categories WHERE user_id = $1".to_string(), vec![json!("u-1")])]);
+    #[test]
+    fn query_the_filter_based_read_is_unaffected_it_does_not_use_the_primary_key() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            // No soft-delete condition either: the table has no `is_deleted`.
+            let nobody = uuid::Uuid::new_v4().to_string();
+            let rows = TABLE
+                .query(
+                    crate::filters! { "user_id" => nobody },
+                    SearchFilters::default(),
+                    None,
+                )
+                .await
+                .unwrap();
+            assert!(rows.is_empty());
+        })
     }
 
     // "rejectedCategoriesTable — schema invariants"
 
     #[test]
     fn constraint_list_includes_the_composite_pk() {
-        assert!(TABLE.constraints.contains(&"PRIMARY KEY (transaction_id, category_id)"));
+        assert!(matches!(
+            TABLE.constraints,
+            [Constraint::PrimaryKey(["transaction_id", "category_id"])]
+        ));
+        assert_eq!(
+            TABLE.primary_key_columns(),
+            ["transaction_id", "category_id"]
+        );
     }
 
     #[test]
     fn schema_is_minimal_only_the_four_columns_we_need() {
         let mut columns = columns();
         columns.sort();
-        assert_eq!(columns, ["category_id", "rejected_at", "transaction_id", "user_id"]);
+        assert_eq!(
+            columns,
+            ["category_id", "rejected_at", "transaction_id", "user_id"]
+        );
     }
 
     #[test]
     fn rejected_at_defaults_to_current_timestamp() {
         // So adding a rejection only needs to set the three NOT NULL columns.
-        let definition = TABLE.schema.iter().find(|(column, _)| *column == "rejected_at").map(|(_, definition)| *definition);
-        assert_eq!(definition, Some("TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"));
+        let column = TABLE.column("rejected_at").unwrap();
+        assert_eq!(
+            (column.ty, column.nullable, column.default),
+            (ColumnType::Timestamp, true, Some(ColumnDefault::Now))
+        );
     }
 }

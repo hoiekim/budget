@@ -22,7 +22,10 @@ async fn delete_account(ctx: &mut Ctx) -> HandlerResult {
         return Ok(ApiResponse::failed("Account not found.").into());
     };
 
-    let item_id = account.get("item_id").and_then(|item_id| item_id.as_str()).unwrap_or_default();
+    let item_id = account
+        .get("item_id")
+        .and_then(|item_id| item_id.as_str())
+        .unwrap_or_default();
     let Some(item) = get_item(&user, item_id).await? else {
         return Ok(ApiResponse::failed("Item not found.").into());
     };

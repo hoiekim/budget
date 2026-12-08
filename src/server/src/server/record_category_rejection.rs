@@ -1,13 +1,16 @@
 //! Mirrors a transaction's category change into the `rejected_categories`
 //! event log.
 
+use hoie_database_client::{val, Query};
 use serde_json::json;
 
 use crate::js::{Json, Obj};
 use crate::server::postgres::client::{pool, Executor};
-use crate::server::postgres::database::shared_with_sql;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::rejected_categories::{add_rejected_category, remove_rejected_category};
+use crate::server::postgres::database::{live, shared_with_expr};
+use crate::server::postgres::models::{transaction, MaskedUser};
+use crate::server::postgres::repositories::rejected_categories::{
+    add_rejected_category, remove_rejected_category,
+};
 
 /// A transaction's label before an update.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -22,7 +25,8 @@ pub struct PrevLabel {
 }
 
 fn was_suggested(prev: &PrevLabel) -> bool {
-    prev.category_confidence.is_some_and(|confidence| confidence > 0.0 && confidence < 1.0)
+    prev.category_confidence
+        .is_some_and(|confidence| confidence > 0.0 && confidence < 1.0)
 }
 
 /// What a category change records: the category it rejects, and the one
@@ -35,8 +39,12 @@ pub struct RejectionChanges {
 
 /// The rules of [`record_category_rejection`], without the writes.
 pub fn rejection_changes(req_label: Option<&Json>, prev_label: &PrevLabel) -> RejectionChanges {
-    let Some(Json::Object(req_label)) = req_label else { return RejectionChanges::default() };
-    let Some(new_category_id) = req_label.get("category_id") else { return RejectionChanges::default() };
+    let Some(Json::Object(req_label)) = req_label else {
+        return RejectionChanges::default();
+    };
+    let Some(new_category_id) = req_label.get("category_id") else {
+        return RejectionChanges::default();
+    };
 
     let reject = match &prev_label.category_id {
         Some(prev_category_id)
@@ -85,23 +93,18 @@ pub async fn record_category_rejection(
     Ok(())
 }
 
-fn get_prev_label_sql() -> String {
-    format!(
-        "SELECT label_category_id, label_budget_id, label_category_confidence
-     FROM transactions
-     WHERE transaction_id = $1 AND {}
-       AND (is_deleted IS NULL OR is_deleted = FALSE)
-     LIMIT 1",
-        shared_with_sql("user_id", "$2")
-    )
-}
-
 fn prev_label_of(row: Option<&Obj>) -> PrevLabel {
-    let text = |column: &str| row.and_then(|row| row.get(column)).and_then(|value| value.as_str()).map(str::to_string);
+    let text = |column: &str| {
+        row.and_then(|row| row.get(column))
+            .and_then(|value| value.as_str())
+            .map(str::to_string)
+    };
     PrevLabel {
         category_id: text("label_category_id"),
         budget_id: text("label_budget_id"),
-        category_confidence: row.and_then(|row| row.get("label_category_confidence")).and_then(|value| value.as_f64()),
+        category_confidence: row
+            .and_then(|row| row.get("label_category_confidence"))
+            .and_then(|value| value.as_f64()),
     }
 }
 
@@ -116,61 +119,46 @@ pub async fn get_prev_label(user: &MaskedUser, transaction_id: &str) -> anyhow::
     get_prev_label_on(pool(), user, transaction_id).await
 }
 
-async fn get_prev_label_on(executor: &dyn Executor, user: &MaskedUser, transaction_id: &str) -> anyhow::Result<PrevLabel> {
-    // A targeted SELECT instead of reading the whole row: this runs on the
-    // hot POST /transaction path. The owner scope makes a transaction outside
-    // the user's sharing group read as "no row found" instead of leaking its
-    // label.
-    let result = executor.query(&get_prev_label_sql(), &[json!(transaction_id), json!(user.user_id)]).await?;
-    Ok(prev_label_of(result.rows.first()))
+async fn get_prev_label_on(
+    executor: &dyn Executor,
+    user: &MaskedUser,
+    transaction_id: &str,
+) -> anyhow::Result<PrevLabel> {
+    // A targeted read of three columns instead of the whole row: this runs on
+    // the hot POST /transaction path. The owner scope makes a transaction
+    // outside the user's sharing group read as "no row found" instead of
+    // leaking its label.
+    let query = Query::table(transaction::TABLE.name)
+        .key([val(
+            transaction::TABLE.value("transaction_id", &json!(transaction_id))?
+        )])
+        .filter(shared_with_expr("user_id", &user.user_id)?)
+        .filter(live())
+        .columns([
+            "label_category_id",
+            "label_budget_id",
+            "label_category_confidence",
+        ])
+        .limit(1);
+    let row = executor.first(query.into()).await?;
+    Ok(prev_label_of(row.as_ref()))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
-    use async_trait::async_trait;
-
     use super::*;
-    use crate::server::postgres::client::QueryResult;
-
-    fn user(user_id: &str) -> MaskedUser {
-        MaskedUser { user_id: user_id.to_string(), username: "alice".to_string() }
-    }
-
-    /// Records each statement and answers the first with `rows`, the rest with nothing.
-    #[derive(Default)]
-    struct FakeExecutor {
-        calls: Mutex<Vec<(String, Vec<Json>)>>,
-        rows: Mutex<Option<Vec<Obj>>>,
-    }
-
-    impl FakeExecutor {
-        fn new() -> Self {
-            FakeExecutor::default()
-        }
-
-        fn respond(&self, rows: Vec<Json>) {
-            *self.rows.lock().unwrap() = Some(rows.into_iter().filter_map(|row| row.as_object().cloned()).collect());
-        }
-
-        fn calls(&self) -> Vec<(String, Vec<Json>)> {
-            self.calls.lock().unwrap().clone()
-        }
-    }
-
-    #[async_trait]
-    impl Executor for FakeExecutor {
-        async fn query(&self, text: &str, values: &[Json]) -> anyhow::Result<QueryResult> {
-            self.calls.lock().unwrap().push((text.to_string(), values.to_vec()));
-            let rows = self.rows.lock().unwrap().take().unwrap_or_default();
-            let row_count = rows.len() as u64;
-            Ok(QueryResult { rows, row_count: Some(row_count) })
-        }
-    }
+    use crate::server::postgres::client::test_database;
+    use crate::server::postgres::models::rejected_category;
+    use crate::server::postgres::repositories::rejected_categories::testing::{
+        new_category, new_section, new_transaction, new_user, share,
+    };
 
     fn prev(category_id: Option<&str>, category_confidence: Option<f64>) -> PrevLabel {
-        PrevLabel { category_id: category_id.map(str::to_string), budget_id: None, category_confidence }
+        PrevLabel {
+            category_id: category_id.map(str::to_string),
+            budget_id: None,
+            category_confidence,
+        }
     }
 
     fn changes(req_label: Option<Json>, prev_label: &PrevLabel) -> RejectionChanges {
@@ -178,93 +166,236 @@ mod tests {
     }
 
     fn change(reject: Option<&str>, clear: Option<&str>) -> RejectionChanges {
-        RejectionChanges { reject: reject.map(str::to_string), clear: clear.map(str::to_string) }
+        RejectionChanges {
+            reject: reject.map(str::to_string),
+            clear: clear.map(str::to_string),
+        }
     }
 
     // "body shape gating"
 
     #[test]
     fn no_category_in_the_request_records_nothing() {
-        assert_eq!(changes(Some(json!({ "memo": "groceries" })), &prev(Some("cat-A"), Some(1.0))), change(None, None));
-        assert_eq!(changes(None, &prev(Some("cat-A"), Some(1.0))), change(None, None));
+        assert_eq!(
+            changes(
+                Some(json!({ "memo": "groceries" })),
+                &prev(Some("cat-A"), Some(1.0))
+            ),
+            change(None, None)
+        );
+        assert_eq!(
+            changes(None, &prev(Some("cat-A"), Some(1.0))),
+            change(None, None)
+        );
     }
 
     // "rejection happens ONLY when prev was a SUGGESTION"
 
     #[test]
     fn clearing_a_suggestion_rejects_it_and_clearing_a_confirmation_does_not() {
-        assert_eq!(changes(Some(json!({ "category_id": null })), &prev(Some("cat-A"), Some(0.7))), change(Some("cat-A"), None));
-        assert_eq!(changes(Some(json!({ "category_id": null })), &prev(Some("cat-A"), Some(1.0))), change(None, None));
+        assert_eq!(
+            changes(
+                Some(json!({ "category_id": null })),
+                &prev(Some("cat-A"), Some(0.7))
+            ),
+            change(Some("cat-A"), None)
+        );
+        assert_eq!(
+            changes(
+                Some(json!({ "category_id": null })),
+                &prev(Some("cat-A"), Some(1.0))
+            ),
+            change(None, None)
+        );
     }
 
     #[test]
     fn picking_another_category_rejects_only_a_suggestion_and_always_clears_the_new_one() {
-        assert_eq!(changes(Some(json!({ "category_id": "cat-B" })), &prev(Some("cat-A"), Some(0.7))), change(Some("cat-A"), Some("cat-B")));
-        assert_eq!(changes(Some(json!({ "category_id": "cat-B" })), &prev(Some("cat-A"), Some(1.0))), change(None, Some("cat-B")));
+        assert_eq!(
+            changes(
+                Some(json!({ "category_id": "cat-B" })),
+                &prev(Some("cat-A"), Some(0.7))
+            ),
+            change(Some("cat-A"), Some("cat-B"))
+        );
+        assert_eq!(
+            changes(
+                Some(json!({ "category_id": "cat-B" })),
+                &prev(Some("cat-A"), Some(1.0))
+            ),
+            change(None, Some("cat-B"))
+        );
     }
 
     #[test]
     fn a_budget_switch_follows_the_same_rule() {
         let label = json!({ "budget_id": "budget-B", "category_id": null });
-        assert_eq!(changes(Some(label.clone()), &prev(Some("cat-A"), Some(1.0))), change(None, None));
-        assert_eq!(changes(Some(label), &prev(Some("cat-X"), Some(0.7))), change(Some("cat-X"), None));
+        assert_eq!(
+            changes(Some(label.clone()), &prev(Some("cat-A"), Some(1.0))),
+            change(None, None)
+        );
+        assert_eq!(
+            changes(Some(label), &prev(Some("cat-X"), Some(0.7))),
+            change(Some("cat-X"), None)
+        );
     }
 
     #[test]
     fn picking_the_same_category_rejects_nothing_and_clears_it() {
-        assert_eq!(changes(Some(json!({ "category_id": "cat-A" })), &prev(Some("cat-A"), Some(0.7))), change(None, Some("cat-A")));
+        assert_eq!(
+            changes(
+                Some(json!({ "category_id": "cat-A" })),
+                &prev(Some("cat-A"), Some(0.7))
+            ),
+            change(None, Some("cat-A"))
+        );
     }
 
     #[test]
     fn without_a_previous_category_there_is_nothing_to_reject() {
-        assert_eq!(changes(Some(json!({ "category_id": null })), &prev(None, None)), change(None, None));
-        assert_eq!(changes(Some(json!({ "category_id": "cat-A" })), &prev(None, None)), change(None, Some("cat-A")));
+        assert_eq!(
+            changes(Some(json!({ "category_id": null })), &prev(None, None)),
+            change(None, None)
+        );
+        assert_eq!(
+            changes(Some(json!({ "category_id": "cat-A" })), &prev(None, None)),
+            change(None, Some("cat-A"))
+        );
     }
 
     #[test]
     fn only_a_confidence_strictly_between_zero_and_one_is_a_suggestion() {
         let label = || Some(json!({ "category_id": null }));
         for confidence in [None, Some(0.0), Some(1.0), Some(-0.5), Some(1.5)] {
-            assert_eq!(changes(label(), &prev(Some("cat-A"), confidence)), change(None, None));
+            assert_eq!(
+                changes(label(), &prev(Some("cat-A"), confidence)),
+                change(None, None)
+            );
         }
         for confidence in [0.01, 0.5, 0.99] {
-            assert_eq!(changes(label(), &prev(Some("cat-A"), Some(confidence))), change(Some("cat-A"), None));
+            assert_eq!(
+                changes(label(), &prev(Some("cat-A"), Some(confidence))),
+                change(Some("cat-A"), None)
+            );
         }
     }
 
     #[test]
     fn a_category_that_is_not_a_string_clears_nothing() {
-        assert_eq!(changes(Some(json!({ "category_id": 5 })), &prev(Some("cat-A"), Some(0.7))), change(Some("cat-A"), None));
+        assert_eq!(
+            changes(
+                Some(json!({ "category_id": 5 })),
+                &prev(Some("cat-A"), Some(0.7))
+            ),
+            change(Some("cat-A"), None)
+        );
     }
 
     // "getPrevLabel"
 
-    #[tokio::test]
-    async fn the_previous_label_is_read_within_the_sharing_group_and_live_rows_only() {
-        let executor = FakeExecutor::new();
-        executor.respond(vec![json!({
-            "label_category_id": "cat-A",
-            "label_budget_id": "bud-A",
-            "label_category_confidence": 0.7,
-        })]);
-        let label = get_prev_label_on(&executor, &user("u-1"), "tx-1").await.unwrap();
-        assert_eq!(
-            label,
-            PrevLabel { category_id: Some("cat-A".into()), budget_id: Some("bud-A".into()), category_confidence: Some(0.7) }
-        );
-        let calls = executor.calls();
-        assert_eq!(calls.len(), 1);
-        let sql = calls[0].0.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert_eq!(
-            sql,
-            "SELECT label_category_id, label_budget_id, label_category_confidence FROM transactions WHERE transaction_id = $1 AND user_id = ANY(sharing_user_ids($2)) AND (is_deleted IS NULL OR is_deleted = FALSE) LIMIT 1"
-        );
-        assert_eq!(calls[0].1, vec![json!("tx-1"), json!("u-1")]);
+    #[test]
+    fn the_previous_label_is_read_within_the_sharing_group() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob) = (new_user("ann").await, new_user("bob").await);
+            share(&[&ann, &bob]).await;
+            let (budget_id, section_id) = new_section(&ann).await;
+            let category_id = new_category(&ann, &section_id).await;
+            let labeled = json!({ "label_category_id": category_id, "label_budget_id": budget_id, "label_category_confidence": 0.7 });
+            let tx = new_transaction(&ann, labeled).await;
+            let expected = PrevLabel {
+                category_id: Some(category_id),
+                budget_id: Some(budget_id),
+                category_confidence: Some(0.7),
+            };
+            assert_eq!(get_prev_label(&ann, &tx).await.unwrap(), expected);
+            assert_eq!(get_prev_label(&bob, &tx).await.unwrap(), expected);
+        })
     }
 
-    #[tokio::test]
-    async fn a_missing_row_reads_as_no_label() {
-        let executor = FakeExecutor::new();
-        assert_eq!(get_prev_label_on(&executor, &user("u-1"), "tx-1").await.unwrap(), PrevLabel::default());
+    #[test]
+    fn a_missing_deleted_or_outside_row_reads_as_no_label() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, cy) = (new_user("ann").await, new_user("cy").await);
+            let (budget_id, section_id) = new_section(&ann).await;
+            let category_id = new_category(&ann, &section_id).await;
+            let labeled = json!({ "label_category_id": category_id, "label_budget_id": budget_id, "label_category_confidence": 1 });
+            let tx = new_transaction(&ann, labeled.clone()).await;
+            // Outside the sharing group: no label leaks.
+            assert_eq!(
+                get_prev_label(&cy, &tx).await.unwrap(),
+                PrevLabel::default()
+            );
+            assert_eq!(
+                get_prev_label(&ann, "tx-that-does-not-exist")
+                    .await
+                    .unwrap(),
+                PrevLabel::default()
+            );
+            let deleted = new_transaction(&ann, labeled).await;
+            assert!(transaction::TABLE
+                .soft_delete(&json!(deleted), None)
+                .await
+                .unwrap());
+            assert_eq!(
+                get_prev_label(&ann, &deleted).await.unwrap(),
+                PrevLabel::default()
+            );
+            // A row without a label reads as one with every field unset.
+            let bare = new_transaction(&ann, json!({})).await;
+            assert_eq!(
+                get_prev_label(&ann, &bare).await.unwrap(),
+                PrevLabel::default()
+            );
+        })
+    }
+
+    // "recordCategoryRejection"
+
+    #[test]
+    fn rejecting_a_suggestion_records_it_and_picking_it_again_clears_it() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user("ann").await;
+            let (_, section_id) = new_section(&ann).await;
+            let (suggested, picked) = (
+                new_category(&ann, &section_id).await,
+                new_category(&ann, &section_id).await,
+            );
+            let tx = new_transaction(&ann, json!({})).await;
+            let rejected = || async {
+                let rows = rejected_category::TABLE
+                    .query(
+                        crate::filters! { "transaction_id" => tx.as_str() },
+                        Default::default(),
+                        None,
+                    )
+                    .await
+                    .unwrap();
+                rows.iter()
+                    .map(|row| row["category_id"].as_str().unwrap().to_string())
+                    .collect::<Vec<_>>()
+            };
+
+            let label = json!({ "category_id": picked });
+            record_category_rejection(&ann, &tx, Some(&label), &prev(Some(&suggested), Some(0.7)))
+                .await
+                .unwrap();
+            assert_eq!(rejected().await, std::slice::from_ref(&suggested));
+
+            // Changed my mind: the rejected category is picked after all.
+            let label = json!({ "category_id": suggested });
+            record_category_rejection(&ann, &tx, Some(&label), &prev(Some(&picked), Some(1.0)))
+                .await
+                .unwrap();
+            assert!(rejected().await.is_empty());
+        })
     }
 }

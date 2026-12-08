@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, Constraint, IndexDefinition, Row, Table};
 use super::js_object::Literal;
 use crate::js::Json;
 
@@ -6,16 +8,25 @@ pub static TABLE: Table = Table {
     name: "transaction_pairs",
     primary_key: "pair_id",
     schema: &[
-        ("pair_id", "UUID PRIMARY KEY"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("transaction_id_a", "VARCHAR(255) NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE"),
-        ("transaction_id_b", "VARCHAR(255) NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE"),
-        ("status", "VARCHAR(20) NOT NULL"),
-        ("created_at", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::uuid("pair_id").primary_key(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::varchar("transaction_id_a", 255)
+            .not_null()
+            .references("transactions", "transaction_id", OnDelete::Cascade),
+        Column::varchar("transaction_id_b", 255)
+            .not_null()
+            .references("transactions", "transaction_id", OnDelete::Cascade),
+        Column::varchar("status", 20).not_null(),
+        Column::timestamp("created_at").default_now(),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
-    constraints: &["CONSTRAINT transaction_pairs_pair_unique UNIQUE (transaction_id_a, transaction_id_b)"],
+    constraints: &[Constraint::Unique {
+        name: "transaction_pairs_pair_unique",
+        columns: &["transaction_id_a", "transaction_id_b"],
+    }],
     indexes: &[
         IndexDefinition::column("transaction_id_a"),
         IndexDefinition::column("transaction_id_b"),
@@ -74,9 +85,15 @@ pub struct PairIds<'a> {
 /// the Basic Multilingual Plane against one from U+E000 up.
 pub fn canonicalize_pair_ids<'a>(id1: &'a str, id2: &'a str) -> PairIds<'a> {
     if id1.encode_utf16().lt(id2.encode_utf16()) {
-        PairIds { transaction_id_a: id1, transaction_id_b: id2 }
+        PairIds {
+            transaction_id_a: id1,
+            transaction_id_b: id2,
+        }
     } else {
-        PairIds { transaction_id_a: id2, transaction_id_b: id1 }
+        PairIds {
+            transaction_id_a: id2,
+            transaction_id_b: id1,
+        }
     }
 }
 
@@ -124,17 +141,41 @@ mod tests {
 
     #[test]
     fn the_smaller_id_is_always_a() {
-        assert_eq!(canonicalize_pair_ids("z", "a"), PairIds { transaction_id_a: "a", transaction_id_b: "z" });
-        assert_eq!(canonicalize_pair_ids("a", "z"), PairIds { transaction_id_a: "a", transaction_id_b: "z" });
+        assert_eq!(
+            canonicalize_pair_ids("z", "a"),
+            PairIds {
+                transaction_id_a: "a",
+                transaction_id_b: "z"
+            }
+        );
+        assert_eq!(
+            canonicalize_pair_ids("a", "z"),
+            PairIds {
+                transaction_id_a: "a",
+                transaction_id_b: "z"
+            }
+        );
     }
 
     #[test]
     fn ids_compare_the_way_javascript_strings_do() {
         // A prefix sorts first; equal ids stay as given.
-        assert_eq!(canonicalize_pair_ids("tx-10", "tx-1").transaction_id_a, "tx-1");
-        assert_eq!(canonicalize_pair_ids("tx", "tx"), PairIds { transaction_id_a: "tx", transaction_id_b: "tx" });
+        assert_eq!(
+            canonicalize_pair_ids("tx-10", "tx-1").transaction_id_a,
+            "tx-1"
+        );
+        assert_eq!(
+            canonicalize_pair_ids("tx", "tx"),
+            PairIds {
+                transaction_id_a: "tx",
+                transaction_id_b: "tx"
+            }
+        );
         // U+1F600 is the surrogate pair D83D DE00 in UTF-16, below U+FF5E; by code point it is above.
         assert!("\u{1F600}" > "\u{FF5E}");
-        assert_eq!(canonicalize_pair_ids("\u{FF5E}", "\u{1F600}").transaction_id_a, "\u{1F600}");
+        assert_eq!(
+            canonicalize_pair_ids("\u{FF5E}", "\u{1F600}").transaction_id_a,
+            "\u{1F600}"
+        );
     }
 }
