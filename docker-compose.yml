@@ -2,15 +2,25 @@
 version: "3.3"
 
 services:
-  postgres:
-    image: postgres:16-alpine
+  database:
+    image: hoie/database:0.1.5
     environment:
-      POSTGRES_DB: budget
-      POSTGRES_USER: budget
-      POSTGRES_PASSWORD: budget_postgres
+      DATABASE_ADMIN_PASSWORD: budget_database_admin
     restart: unless-stopped
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - database_data:/data
+
+  # Makes budget's database on the first start, and nothing after.
+  database-setup:
+    image: hoie/database:0.1.5
+    environment:
+      DATABASE_HOST: database
+      DATABASE_ADMIN_PASSWORD: budget_database_admin
+      DATABASE_PASSWORD: budget_database
+    command: database create --if-not-exists budget
+    depends_on:
+      database:
+        condition: service_healthy
 
   budget:
     image: hoie/budget:latest
@@ -21,19 +31,14 @@ services:
       - PLAID_SECRET_PRODUCTION=000000000
       - PLAID_SECRET_DEVELOPMENT=000000000
       - PLAID_SECRET_SANDBOX=000000000
-      - POSTGRES_HOST=postgres
-      - POSTGRES_PORT=5432
-      - POSTGRES_USER=budget
-      - POSTGRES_PASSWORD=budget_postgres
-      - POSTGRES_DATABASE=budget
+      - DATABASE_URL=database://budget:budget_database@database:5454
       - POLYGON_API_KEY=000000000
     ports:
       - "3005:3005"
-    links:
-      - postgres
     depends_on:
-      - postgres
+      database-setup:
+        condition: service_completed_successfully
     # The image's own HEALTHCHECK applies: the image has no curl to run one here.
 
 volumes:
-  postgres_data:
+  database_data:

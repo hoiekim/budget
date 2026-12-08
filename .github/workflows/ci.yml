@@ -66,8 +66,26 @@ jobs:
         tz: [UTC, America/Los_Angeles]
     env:
       TZ: ${{ matrix.tz }}
+      CONFORMANCE_DATABASE_URL: database://:admin@localhost:5454
+      TEST_DATABASE_URL: database://:admin@localhost:5454
+      TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
 
     services:
+      # The suite makes a database of its own for each server it starts, as
+      # the administrator (conformance/README.md).
+      database:
+        image: hoie/database:0.1.5
+        env:
+          DATABASE_ADMIN_PASSWORD: admin
+        ports:
+          - 5454:5454
+        options: >-
+          --health-cmd "database ping"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+      # Only for the cutover's copy from Postgres
+      # (scripts/migrate-from-postgres.test.ts): it goes when the script does.
       postgres:
         image: postgres:16-alpine
         env:
@@ -101,13 +119,6 @@ jobs:
         run: rustup toolchain install
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
-      # Every started server keeps a pool of 20 connections
-      # (conformance/README.md).
-      - name: Raise the Postgres connection limit
-        run: |
-          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET max_connections = 400"
-          docker restart ${{ job.services.postgres.id }}
-          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
       # Kept out of `lint` and `typecheck`, which the Docker build runs
       # without the conformance suite.
       - name: Lint and typecheck the conformance suite
@@ -122,9 +133,13 @@ jobs:
         run: cargo test
       - name: Conformance suite
         run: bun conformance/run.ts --tz "$TZ"
+      # The copy from Postgres the cutover runs once, against both databases.
+      - name: Cutover script
+        if: matrix.tz == 'UTC'
+        run: bun test scripts/migrate-from-postgres.test.ts
 
   # The image CD builds and deploys (Dockerfile), built from the PR and started
-  # against Postgres, so a broken Dockerfile or an image that cannot start
+  # against hoie-database, so a broken Dockerfile or an image that cannot start
   # fails here instead of in CD after the merge. Nothing is pushed.
   image:
     runs-on: ubuntu-latest
@@ -136,27 +151,27 @@ jobs:
       # Rust unit tests and the server's release build: any failure fails it.
       - name: Build the image
         run: docker build --tag budget:ci .
-      # A user-defined network, so the server reaches Postgres by its
+      # A user-defined network, so the server reaches the database by its
       # container name. The default bridge network has no such names.
-      - name: Start Postgres
+      - name: Start the database
+        env:
+          DATABASE_ADMIN_PASSWORD: admin
+          DATABASE_PASSWORD: budget
         run: |
           docker network create budget
-          docker run --detach --name postgres --network budget \
-            --env POSTGRES_PASSWORD=postgres --env POSTGRES_DB=budget \
-            postgres:16-alpine
-          # Over TCP: while it first sets up its data directory, the image
-          # runs a server that listens on its Unix socket only, then restarts.
-          timeout 60 sh -c 'until docker exec postgres pg_isready -U postgres -h 127.0.0.1; do sleep 1; done'
-      # Only what the server cannot start without: Postgres's host and
-      # password. Its defaults name the user `postgres`, port 5432 and the
-      # database `budget` made above; the admin and demo passwords default to
-      # `budget`; an integration with no key only logs a warning
-      # (.env.example). It listens on port 3005, published to the runner.
+          docker run --detach --name database --network budget \
+            --env DATABASE_ADMIN_PASSWORD hoie/database:0.1.5
+          timeout 60 sh -c 'until docker exec database database ping; do sleep 1; done'
+          docker exec --env DATABASE_PASSWORD database database create budget
+      # Only what the server cannot start without: the database's URL. The
+      # admin and demo passwords default to `budget`; an integration with no
+      # key only logs a warning (.env.example). It listens on port 3005,
+      # published to the runner.
       - name: Start the image
         run: |
           docker run --detach --name budget --network budget \
             --publish 127.0.0.1:3005:3005 \
-            --env POSTGRES_HOST=postgres --env POSTGRES_PASSWORD=postgres \
+            --env DATABASE_URL=database://budget:budget@database:5454 \
             budget:ci
       # The image's HEALTHCHECK (budget-healthcheck) first runs 30 seconds
       # after the start, then every 30 seconds; three failures after the
