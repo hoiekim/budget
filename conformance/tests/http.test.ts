@@ -207,11 +207,78 @@ describe("the session cookie", () => {
     expect(await who(`SESSION_ID=${sid}`)).toBeUndefined();
   });
 
-  test("a session row that fails the model's checks is treated as no session", async () => {
+  const sessionFaultLogs = () => stack.entries.filter((entry) => entry.message === "Session store read fault");
+  const sessionFaultAlarms = () =>
+    stack.upstream.discord.alarms().filter((alarm) => alarm.title === "🚨 Budget Server Error: Session Store Read Fault");
+
+  test("a NUL or non-UUID session cookie is treated as no session without logging or alarming", async () => {
+    const logsBefore = sessionFaultLogs().length;
+    const alarmsBefore = stack.upstream.discord.alarms().length;
+    const anonymous = stack.anonymous();
+    for (const cookie of [
+      "session_id=%00",
+      "session_id=a%00b",
+      "session_id=not-a-uuid",
+      "session_id=3f2b8c1e-9d4a-4e6f-8b2c-1a5d7e9f0b3%00",
+    ]) {
+      const result = await anonymous.get("/login", { headers: { Cookie: cookie } });
+      expect(result.status).toBe(200);
+      expect(result.json.message).toBe("Not logged in.");
+      expect(result.setCookies).toEqual([]);
+    }
+    await anonymous.get("/login", { headers: { "X-Real-IP": "10.4.9.1" } });
+    await stack.waitFor(() => stack.logs.some((line) => line.includes("10.4.9.1")), { what: "the sentinel access log line" });
+    expect(sessionFaultLogs()).toHaveLength(logsBefore);
+    expect(stack.upstream.discord.alarms()).toHaveLength(alarmsBefore);
+  });
+
+  test("a session row that fails the model's checks degrades to anonymous, logs every fault, alarms once per cooldown, and never leaks the sid", async () => {
     const client = await stack.login();
     const sid = client.cookies.get("session_id")!;
     await stack.db.query("UPDATE sessions SET cookie_same_site = 'sideways' WHERE session_id = $1", [sid]);
-    expect((await client.get("/login")).json.message).toBe("Not logged in.");
+
+    const logsBefore = sessionFaultLogs().length;
+    const alarmsBefore = sessionFaultAlarms().length;
+
+    const first = await client.get("/login");
+    expect(first.status).toBe(200);
+    expect(first.json.message).toBe("Not logged in.");
+    expect(first.setCookies).toEqual([]);
+
+    await stack.waitFor(() => sessionFaultAlarms().length > alarmsBefore, { what: "the session-store read fault alarm" });
+
+    const second = await client.get("/login");
+    expect(second.status).toBe(200);
+    expect(second.json.message).toBe("Not logged in.");
+    expect(second.setCookies).toEqual([]);
+
+    await stack.waitFor(() => sessionFaultLogs().length >= logsBefore + 2, { what: "both session-store read fault log lines" });
+    // Flush one awaited alarm on another key so any second fault alarm spawned by the request above has already landed.
+    const barrier = await admin.post("/client-error", { message: "session-fault-cooldown-barrier" }, { headers: { "X-Real-IP": "10.4.9.2" } });
+    expect(barrier.status).toBe(200);
+
+    const newLogs = sessionFaultLogs().slice(logsBefore);
+    expect(newLogs).toHaveLength(2);
+    for (const entry of newLogs) {
+      expect(entry.level).toBe("error");
+      expect(entry.context).toEqual({ component: "sessions" });
+      expect(entry.error?.message).toContain("cookie_same_site");
+      expect(entry.text).not.toContain(sid);
+    }
+    const rawFaultLines = stack.entries
+      .flatMap((entry, index) => (entry.message === "Session store read fault" ? [stack.logs[index]] : []))
+      .slice(logsBefore);
+    expect(rawFaultLines).toHaveLength(2);
+    for (const line of rawFaultLines) {
+      expect(line).not.toContain(sid);
+    }
+
+    const newAlarms = sessionFaultAlarms().slice(alarmsBefore);
+    expect(newAlarms).toHaveLength(1);
+    expect(newAlarms[0].title).toBe("🚨 Budget Server Error: Session Store Read Fault");
+    expect(newAlarms[0].description).toMatch(/^\*\*Error:\*\* /);
+    expect(newAlarms[0].description).toContain("cookie_same_site");
+    expect(newAlarms[0].description).not.toContain(sid);
   });
 
   test("a cookie value with a malformed percent-escape reads as absent, and the others still count", async () => {
