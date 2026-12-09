@@ -44,33 +44,68 @@ a column.
 
 The server ran on PostgreSQL up to the release that moved it to
 hoie-database. A deployment moves its data across once, with
-`scripts/migrate-from-postgres.ts`; Postgres is only read, so going back is
-the previous image with the previous settings.
+`scripts/migrate-from-postgres.ts`, in two phases: a copy of everything
+while the server still runs on Postgres, then, with the server stopped,
+only what changed since. The server is down for the second phase alone.
+Postgres is only read, so going back is the previous image with the
+previous settings.
 
-1. Make the database (above), and its schema with the new image:
+Run the script from a checkout of this repository after `bun install`,
+with the URL of the Postgres database the server uses (its `POSTGRES_*`
+settings) and the new database's:
+
+```bash
+export SOURCE_POSTGRES_URL=postgres://<user>:<password>@<host>:5432/<database>
+export TARGET_DATABASE_URL=database://budget:<password>@<host>:5454
+```
+
+1. Make the database (above), and its schema with the new image. Start
+   from an empty database: drop and make it again if an earlier attempt
+   wrote to it.
 
    ```bash
-   DATABASE_URL=database://budget:<password>@<host>:5454 budget-server migrate
+   DATABASE_URL=$TARGET_DATABASE_URL budget-server migrate
    ```
 
-2. Stop every copy of the server, so nothing changes in Postgres while it is
-   copied.
-3. Copy, from a checkout of this repository after `bun install`, with the URL
-   of the Postgres database the server used (its `POSTGRES_*` settings) and
-   the new database's:
+2. With the server still running on Postgres, copy everything:
 
    ```bash
-   SOURCE_POSTGRES_URL=postgres://<user>:<password>@<host>:5432/<database> \
-   TARGET_DATABASE_URL=database://budget:<password>@<host>:5454 \
-   bun scripts/migrate-from-postgres.ts
+   bun scripts/migrate-from-postgres.ts live <state>
    ```
 
-   It copies every table, then checks each: the same number of rows on both
-   sides, and the same values. It exits 0 when every table matches, 1 when
-   one doesn't, and 2 when it can't start (for instance, a target without
-   the schema). A run that stopped part way can be run again.
-4. Replace the `POSTGRES_*` settings with `DATABASE_URL`, and start the
+   It copies every table as of one moment, then checks each: the same
+   number of rows on both sides, and the same values. It also checks that
+   Postgres has every foreign key the new schema has. When every table
+   matches, it writes `<state>`, a file of each row's key and the id of the
+   transaction that last wrote it, which the next step reads. The keys
+   include session ids: keep the file as private as the database (it is
+   written readable by its owner only), and delete it once the move is
+   done.
+3. Stop every copy of the server, so nothing changes in Postgres from here.
+4. Copy what changed since step 2:
+
+   ```bash
+   bun scripts/migrate-from-postgres.ts sync <state>
+   ```
+
+   It adds, changes and removes the rows Postgres added, changed and
+   removed since step 2, then checks them: every table has the keys
+   Postgres has and no others, and each row it wrote has Postgres's values
+   (step 2 checked the rest).
+5. Replace the `POSTGRES_*` settings with `DATABASE_URL`, and start the
    server.
+
+Both phases exit 0 when every table matches, 1 when one doesn't or a change
+couldn't be written, and 2 when they can't start (a setting or argument
+missing, a target without the schema, schemas that differ, or a `<state>`
+that is missing, invalid, from another schema or can't be written). After
+any failure, start the server on Postgres again if it is stopped, and
+start over from step 1 with an empty database.
+
+A deployment that can stop the server for the whole copy can instead run
+`bun scripts/migrate-from-postgres.ts` with no arguments in place of steps
+2 to 4, after stopping the server. It copies and checks every table, and
+can be run again if it stops part way.
 
 Once no deployment needs to go back, Postgres (and its `pg_trgm` extension)
 can go, and with it the script and `scripts/postgres-schema.sql`, which its
