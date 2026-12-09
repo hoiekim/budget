@@ -3,7 +3,7 @@
 The tests for the app's HTTP API, run against the server (`src/server`). The
 tests drive a real server process over HTTP against a real PostgreSQL
 database, with every outside service (Plaid, SimpleFin, Polygon, Yahoo, BLS,
-Discord, the identity provider) replaced by a fake. The server has no
+Discord, the monitor, the identity provider) replaced by a fake. The server has no
 test-only code: it is started the way production starts it.
 
 ```bash
@@ -113,6 +113,7 @@ service's refusal:
 | Yahoo (`yahoo.ts`) | a GET with a browser `User-Agent` |
 | BLS (`bls.ts`) | a POST of JSON (`Content-Type: application/json`) naming `seriesid`, and a `registrationkey` on v2 |
 | Discord (`discord.ts`) | a POST of JSON (`Content-Type: application/json`) with `content` or `embeds`, an embed's title at most 256 characters and its description at most 4096 |
+| The monitor's event API (`monitor.ts`), pushed to only when a test sets `MONITOR_ENV` | a POST to `/events` with the source's token (`Authorization: Bearer`), a body of at most 64 KiB, and one event or a list of 1 to 50 the monitor can read: `kind`, `severity` (`info`, `warning`, `error`) and a `title`; `detail`, `key` and `id` strings; `notify` a boolean; `fields` at most 20 names with a string, number, boolean or null each |
 | The identity provider (`issuer.ts`), over the back channel and at its own host | discovery and the key set are GETs; the token, introspection and revocation endpoints take a POST of a form; the token endpoint needs `grant_type` and the client's credentials, with `code`, `redirect_uri` and `code_verifier` for a code (every authorization request the server makes carries a PKCE challenge) and `refresh_token` for a refresh; introspection needs `token` and the caller's Basic credentials; revocation needs `token` and the client's credentials |
 
 A violation is recorded on the hub. The global `afterEach` in

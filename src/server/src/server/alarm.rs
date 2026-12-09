@@ -1,14 +1,19 @@
-//! Discord alarms for server errors, under a per-key cooldown and a global
-//! per-window ceiling.
+//! Alarms for server errors. Each goes to the monitor's event API first
+//! (`MONITOR_EVENTS_URL`), and to the Discord webhook (`DISCORD_ALARM_WEBHOOK`)
+//! when the monitor is not set up or cannot take it; the webhook keeps a
+//! per-key cooldown and a global per-window ceiling.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use serde_json::json;
+use tokio::sync::Semaphore;
+use url::Url;
 
-use crate::js::{js_slice_start, JsDate};
+use crate::js::{js_slice_start, Json, JsDate, Obj};
 use crate::server::logger;
+use crate::server::validation::js_trim;
 
 const COOLDOWN_MS: f64 = 60_000.0;
 
@@ -17,6 +22,35 @@ pub const MAX_SENDS_PER_WINDOW: usize = 10;
 
 /// Slots at the top of the ceiling that only single-shot sources (the crash handlers) may take.
 pub const SINGLE_SHOT_RESERVE: usize = 2;
+
+/// How long one push to the monitor may take.
+const PUSH_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The wait before the one retry of a push that got no answer or a 5xx.
+const PUSH_RETRY_DELAY: Duration = Duration::from_secs(1);
+
+/// A single-shot alarm's only push: short enough to leave the webhook time within [`CRASH_ALARM_TIMEOUT`].
+const SINGLE_SHOT_PUSH_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Pushes under way at once; an alarm past them goes to the webhook.
+const MAX_PUSHES_IN_FLIGHT: usize = 32;
+
+/// The back-off after a 429 whose `Retry-After` is not a number of seconds.
+const DEFAULT_BACKOFF_MS: f64 = 1_000.0;
+
+/// The longest back-off a 429's `Retry-After` is honoured for: a day, as the
+/// monitor asks for at most until midnight UTC, when a source's daily cap ends.
+const MAX_BACKOFF_MS: f64 = 86_400_000.0;
+
+/// How often, at most, each kind of push that did not get through is logged.
+const PUSH_LOG_EVERY_MS: f64 = 60_000.0;
+
+// The monitor's limits on an event's text, in UTF-16 units. It cuts what is
+// longer; cutting here too keeps a push under its 64 KiB whatever a client reports.
+const TITLE_MAX: usize = 200;
+const DETAIL_MAX: usize = 4_000;
+const KEY_MAX: usize = 200;
+const FIELD_VALUE_MAX: usize = 500;
 
 struct State {
     last_alarm_at: HashMap<String, f64>,
@@ -68,15 +102,323 @@ pub fn build_client(name: &str, configure: fn(reqwest::ClientBuilder) -> reqwest
     }
 }
 
-/// Sends a Discord webhook alarm. Never fails: a delivery failure is logged.
-///
-/// `key` is the cooldown bucket and defaults to `title`. `single_shot` lets a
-/// source that fires once and is never retried use the reserved slots.
-pub async fn send_alarm(title: &str, detail: &str, key: Option<&str>, single_shot: bool) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    Warning,
+    Error,
+}
+
+impl Severity {
+    fn name(self) -> &'static str {
+        match self {
+            Severity::Warning => "warning",
+            Severity::Error => "error",
+        }
+    }
+}
+
+/// One alarm: the event the monitor is pushed, and the embed the Discord
+/// webhook is posted when the monitor cannot take it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Alarm {
+    /// The event's `kind`: the alarm site, as a stable machine name.
+    pub kind: &'static str,
+    pub severity: Severity,
+    /// One line: the event's title, and the embed's after its prefix.
+    pub title: String,
+    /// The event's detail, in plain text; none when empty.
+    pub detail: String,
+    /// The ids, codes and counts the alarm is about: the event's `fields`.
+    pub fields: Obj,
+    /// The embed's description, in Discord's markdown.
+    pub description: String,
+    /// The cooldown bucket, on the monitor and on the webhook; the title when `None`.
+    pub key: Option<String>,
+    /// A source that fires once and is never retried: it may take the
+    /// webhook's reserved slots, and gets one short push.
+    pub single_shot: bool,
+    /// The event's `notify`: the monitor posts it to Discord. Every alarm
+    /// here does, as each was a Discord post before the monitor took them.
+    pub notify: bool,
+}
+
+impl Alarm {
+    pub fn error(kind: &'static str, title: impl Into<String>) -> Self {
+        Self::new(kind, Severity::Error, title.into())
+    }
+
+    pub fn warning(kind: &'static str, title: impl Into<String>) -> Self {
+        Self::new(kind, Severity::Warning, title.into())
+    }
+
+    fn new(kind: &'static str, severity: Severity, title: String) -> Self {
+        Alarm {
+            kind,
+            severity,
+            title,
+            detail: String::new(),
+            fields: Obj::new(),
+            description: String::new(),
+            key: None,
+            single_shot: false,
+            notify: true,
+        }
+    }
+
+    /// The failure the alarm reports: the event's detail, and the embed's `**Error:**` line.
+    pub fn with_error(self, error: impl std::fmt::Display) -> Self {
+        let detail = error.to_string();
+        Alarm { description: format!("**Error:** {detail}"), detail, ..self }
+    }
+
+    pub fn with_detail(self, detail: impl Into<String>) -> Self {
+        Alarm { detail: detail.into(), ..self }
+    }
+
+    pub fn with_description(self, description: impl Into<String>) -> Self {
+        Alarm { description: description.into(), ..self }
+    }
+
+    pub fn with_key(self, key: impl Into<String>) -> Self {
+        Alarm { key: Some(key.into()), ..self }
+    }
+
+    pub fn with_field(mut self, name: &str, value: impl Into<Json>) -> Self {
+        self.fields.insert(name.to_string(), value.into());
+        self
+    }
+
+    fn cooldown_key(&self) -> &str {
+        self.key.as_deref().unwrap_or(&self.title)
+    }
+}
+
+/// `text` cut to `max` UTF-16 units, an ellipsis marking the cut, as the monitor cuts it.
+fn cut(text: &str, max: usize) -> String {
+    let kept = js_slice_start(text, max);
+    if kept.len() == text.len() {
+        kept
+    } else {
+        format!("{}…", js_slice_start(text, max - 1))
+    }
+}
+
+/// The event the monitor is pushed for `alarm`.
+fn event_of(alarm: &Alarm, id: &str) -> Json {
+    let mut event = crate::ctx! {
+        "id": id,
+        "kind": alarm.kind,
+        "severity": alarm.severity.name(),
+        "title": cut(&alarm.title, TITLE_MAX),
+    };
+    if !alarm.detail.is_empty() {
+        event.insert("detail".into(), json!(cut(&alarm.detail, DETAIL_MAX)));
+    }
+    event.insert("key".into(), json!(cut(alarm.cooldown_key(), KEY_MAX)));
+    if !alarm.fields.is_empty() {
+        let fields = alarm.fields.iter().map(|(name, value)| match value {
+            Json::String(text) => (name.clone(), json!(cut(text, FIELD_VALUE_MAX))),
+            value => (name.clone(), value.clone()),
+        });
+        event.insert("fields".into(), Json::Object(fields.collect()));
+    }
+    event.insert("notify".into(), json!(alarm.notify));
+    Json::Object(event)
+}
+
+/// The monitor's `POST /events`, and the token it knows this app by, which
+/// is never logged.
+struct EventApi {
+    url: Url,
+    token: String,
+}
+
+/// `MONITOR_EVENTS_URL` and `MONITOR_EVENTS_TOKEN`: `None` when both are
+/// unset or empty, and what is wrong when only one is set or the URL is not
+/// an http or https one.
+fn parse_event_api(url: Option<String>, token: Option<String>) -> Result<Option<EventApi>, &'static str> {
+    let non_empty = |value: Option<String>| value.map(|value| js_trim(&value).to_string()).filter(|value| !value.is_empty());
+    match (non_empty(url), non_empty(token)) {
+        (None, None) => Ok(None),
+        (Some(_), None) => Err("MONITOR_EVENTS_TOKEN is not set"),
+        (None, Some(_)) => Err("MONITOR_EVENTS_URL is not set"),
+        (Some(url), Some(token)) => match Url::parse(&url) {
+            Ok(url) if matches!(url.scheme(), "http" | "https") => Ok(Some(EventApi { url, token })),
+            _ => Err("MONITOR_EVENTS_URL must be an http or https URL"),
+        },
+    }
+}
+
+static EVENT_API: LazyLock<Option<EventApi>> = LazyLock::new(|| {
+    match parse_event_api(std::env::var("MONITOR_EVENTS_URL").ok(), std::env::var("MONITOR_EVENTS_TOKEN").ok()) {
+        Ok(Some(api)) => {
+            let url = format!("{}{}", api.url.origin().ascii_serialization(), api.url.path());
+            logger::info(
+                "Alarms go to the monitor, and to the Discord webhook when it cannot take them",
+                Some(&crate::ctx! { "url": url }),
+            );
+            Some(api)
+        }
+        Ok(None) => None,
+        Err(problem) => {
+            logger::warn("Alarms go to the Discord webhook only", Some(&crate::ctx! { "reason": problem }), None);
+            None
+        }
+    }
+});
+
+/// Reads the monitor's settings, and logs where alarms go.
+pub fn initialize() {
+    LazyLock::force(&EVENT_API);
+}
+
+/// What became of a push to the monitor.
+enum Pushed {
+    /// The monitor took the event (2xx).
+    Taken,
+    /// The monitor answered 429, now or within its `Retry-After`, so the
+    /// event was not pushed: why, for the log.
+    HeldBack(String),
+    /// The monitor did not take the event: why, for the log.
+    Failed(String),
+}
+
+/// A kind of push problem, logged at most once a minute, counting the ones in between.
+#[derive(Default)]
+struct Throttled {
+    logged_at_ms: Option<f64>,
+    unlogged: u64,
+}
+
+impl Throttled {
+    /// Whether one more problem at `now` is logged, with how many went unlogged since the last line.
+    fn log_now(&mut self, now: f64) -> Option<u64> {
+        if self.logged_at_ms.is_some_and(|at| now - at < PUSH_LOG_EVERY_MS) {
+            self.unlogged += 1;
+            return None;
+        }
+        self.logged_at_ms = Some(now);
+        Some(std::mem::take(&mut self.unlogged))
+    }
+}
+
+#[derive(Default)]
+struct PushState {
+    /// No push before then (ms since the epoch): the monitor answered 429.
+    backoff_until_ms: f64,
+    failed: Throttled,
+    held_back: Throttled,
+    dropped: Throttled,
+}
+
+static PUSH_STATE: LazyLock<Mutex<PushState>> = LazyLock::new(Mutex::default);
+
+static PUSHES_IN_FLIGHT: Semaphore = Semaphore::const_new(MAX_PUSHES_IN_FLIGHT);
+
+/// How long a 429 asks to wait: its `Retry-After` in seconds, at most [`MAX_BACKOFF_MS`].
+fn backoff_ms(retry_after: Option<&str>) -> f64 {
+    retry_after
+        .and_then(|seconds| seconds.trim().parse::<u64>().ok())
+        .map_or(DEFAULT_BACKOFF_MS, |seconds| (seconds as f64 * 1_000.0).min(MAX_BACKOFF_MS))
+}
+
+/// Pushes the alarm's event, retrying once with the same id after no answer
+/// or a 5xx. A 503's `Retry-After` is not waited for: the monitor sends one,
+/// up to the end of the day, when it will not post the alarm.
+async fn push(api: &EventApi, alarm: &Alarm) -> Pushed {
+    let wait_ms = PUSH_STATE.lock().unwrap().backoff_until_ms - JsDate::now_ms();
+    if wait_ms > 0.0 {
+        return Pushed::HeldBack(format!("backing off for {wait_ms} ms more"));
+    }
+    let Ok(_permit) = PUSHES_IN_FLIGHT.try_acquire() else {
+        return Pushed::Failed(format!("{MAX_PUSHES_IN_FLIGHT} pushes are already under way"));
+    };
+    let client = match http_client() {
+        Ok(client) => client,
+        Err(error) => return Pushed::Failed(format!("{error:#}")),
+    };
+    let event = event_of(alarm, &uuid::Uuid::new_v4().to_string());
+    let (timeout, mut retries) = if alarm.single_shot { (SINGLE_SHOT_PUSH_TIMEOUT, 0) } else { (PUSH_TIMEOUT, 1) };
+    loop {
+        let sent = client.post(api.url.clone()).bearer_auth(&api.token).timeout(timeout).json(&event).send().await;
+        let failure = match sent {
+            Ok(response) if response.status().is_success() => return Pushed::Taken,
+            Ok(response) if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS => {
+                let retry_after = response.headers().get(reqwest::header::RETRY_AFTER).and_then(|value| value.to_str().ok());
+                let wait_ms = backoff_ms(retry_after);
+                PUSH_STATE.lock().unwrap().backoff_until_ms = JsDate::now_ms() + wait_ms;
+                return Pushed::HeldBack(format!("status 429, backing off for {wait_ms} ms"));
+            }
+            Ok(response) if response.status().is_server_error() => format!("status {}", response.status().as_u16()),
+            Ok(response) => return Pushed::Failed(format!("status {}", response.status().as_u16())),
+            Err(error) => format!("{:#}", anyhow::Error::new(error)),
+        };
+        if retries == 0 {
+            return Pushed::Failed(failure);
+        }
+        retries -= 1;
+        tokio::time::sleep(PUSH_RETRY_DELAY).await;
+    }
+}
+
+fn log_push_problem(message: &str, unlogged: Option<u64>, alarm: &Alarm, reason: &str) {
+    let Some(unlogged) = unlogged else { return };
+    let mut context = crate::ctx! { "kind": alarm.kind, "reason": reason };
+    if unlogged > 0 {
+        context.insert("unloggedSinceLastLine".into(), json!(unlogged));
+    }
+    logger::warn(message, Some(&context), None);
+}
+
+/// Whether the alarm goes to the webhook after its push, and the log line
+/// saying why, at most once a minute: when the monitor did not take it, or
+/// asked to wait (429) and the alarm notifies. One that does not notify is
+/// dropped then, as the monitor reports a flood itself.
+fn falls_back(alarm: &Alarm, pushed: Pushed) -> bool {
+    let now = JsDate::now_ms();
+    let mut state = PUSH_STATE.lock().unwrap();
+    let (throttle, message, reason, falls_back) = match pushed {
+        Pushed::Taken => return false,
+        Pushed::HeldBack(reason) if alarm.notify => (
+            &mut state.held_back,
+            "Alarm not pushed: the monitor asked to slow down; posting it to the Discord webhook",
+            reason,
+            true,
+        ),
+        Pushed::HeldBack(reason) => (&mut state.dropped, "Alarm dropped: the monitor asked to slow down", reason, false),
+        Pushed::Failed(reason) => (
+            &mut state.failed,
+            "Alarm push to the monitor failed; falling back to the Discord webhook",
+            reason,
+            true,
+        ),
+    };
+    let unlogged = throttle.log_now(now);
+    drop(state);
+    log_push_problem(message, unlogged, alarm, &reason);
+    falls_back
+}
+
+/// Sends an alarm: to the monitor when it is set up, and to the Discord
+/// webhook when it is not or cannot take it. Never fails: a delivery failure
+/// is logged.
+pub async fn send_alarm(alarm: Alarm) {
+    if let Some(api) = EVENT_API.as_ref() {
+        let pushed = push(api, &alarm).await;
+        if !falls_back(&alarm, pushed) {
+            return;
+        }
+    }
+    post_to_webhook(&alarm).await;
+}
+
+/// Posts the alarm's embed to the Discord webhook, under the per-key cooldown
+/// and the global ceiling; nothing without `DISCORD_ALARM_WEBHOOK`.
+async fn post_to_webhook(alarm: &Alarm) {
     let Some(webhook_url) = std::env::var("DISCORD_ALARM_WEBHOOK").ok().filter(|url| !url.is_empty()) else {
         return;
     };
-    let key = key.unwrap_or(title);
+    let (title, key, single_shot) = (alarm.title.as_str(), alarm.cooldown_key(), alarm.single_shot);
     let now = JsDate::now_ms();
     {
         let mut state = STATE.lock().unwrap();
@@ -110,7 +452,7 @@ pub async fn send_alarm(title: &str, detail: &str, key: Option<&str>, single_sho
     let body = json!({
         "embeds": [{
             "title": format!("🚨 Budget Server Error: {title}"),
-            "description": js_slice_start(detail, 4000),
+            "description": js_slice_start(&alarm.description, 4000),
             "color": 0xff0000,
             "timestamp": JsDate::now().to_json(),
         }],
@@ -138,7 +480,7 @@ pub async fn send_alarm(title: &str, detail: &str, key: Option<&str>, single_sho
     }
 }
 
-/// Max time a crash path waits for its alarm to reach Discord before the process exits anyway.
+/// Max time a crash path waits for its alarm to reach the monitor or Discord before the process exits anyway.
 pub const CRASH_ALARM_TIMEOUT: Duration = Duration::from_millis(5_000);
 
 /// The alarm body for a crash: message plus a bounded stack.
@@ -148,8 +490,10 @@ pub fn format_crash_detail(message: &str, stack: &str) -> String {
 
 /// Sends a crash alarm in the single-shot lane and waits for it, bounded.
 pub async fn deliver_crash_alarm(title: &str, message: &str, stack: &str) {
-    let detail = format_crash_detail(message, stack);
-    let _ = tokio::time::timeout(CRASH_ALARM_TIMEOUT, send_alarm(title, &detail, Some(title), true)).await;
+    let alarm = Alarm::error("crash", title)
+        .with_detail(format!("{message}\n{stack}"))
+        .with_description(format_crash_detail(message, stack));
+    let _ = tokio::time::timeout(CRASH_ALARM_TIMEOUT, send_alarm(Alarm { single_shot: true, ..alarm })).await;
 }
 
 #[cfg(test)]
@@ -163,6 +507,111 @@ mod tests {
             builder.tls_version_min(reqwest::tls::Version::TLS_1_3).tls_version_max(reqwest::tls::Version::TLS_1_2)
         });
         assert_eq!(built.unwrap_err(), "The HTTP client could not be built: builder error: empty supported tls versions");
+    }
+
+    #[test]
+    fn an_event_carries_the_alarm_and_notifies() {
+        let alarm =
+            Alarm::error("route.error", "Route Error: GET /x").with_error("boom").with_field("method", "GET").with_field("path", "/x");
+        assert_eq!(
+            event_of(&alarm, "id-1"),
+            json!({
+                "id": "id-1",
+                "kind": "route.error",
+                "severity": "error",
+                "title": "Route Error: GET /x",
+                "detail": "boom",
+                "key": "Route Error: GET /x",
+                "fields": { "method": "GET", "path": "/x" },
+                "notify": true,
+            })
+        );
+        let warning = Alarm::warning("plaid.account_id_churn", "Account ID churn detected").with_key("account-id-churn:a:b");
+        assert_eq!(
+            event_of(&warning, "id-2"),
+            json!({
+                "id": "id-2",
+                "kind": "plaid.account_id_churn",
+                "severity": "warning",
+                "title": "Account ID churn detected",
+                "key": "account-id-churn:a:b",
+                "notify": true,
+            })
+        );
+        let quiet = Alarm { notify: false, ..warning };
+        assert_eq!(event_of(&quiet, "id-3")["notify"], json!(false));
+    }
+
+    #[test]
+    fn after_a_push_the_webhook_takes_what_the_monitor_did_not_unless_it_asked_to_wait_for_an_alarm_that_does_not_notify() {
+        let notifying = Alarm::error("route.error", "Route Error: GET /x");
+        let quiet = Alarm { notify: false, ..Alarm::warning("plaid.account_id_churn", "Account ID churn detected") };
+        let after = |alarm: &Alarm, pushed: fn(String) -> Pushed| falls_back(alarm, pushed("status 429".into()));
+        assert_eq!([after(&notifying, Pushed::HeldBack), after(&quiet, Pushed::HeldBack)], [true, false]);
+        assert_eq!([after(&notifying, Pushed::Failed), after(&quiet, Pushed::Failed)], [true, true]);
+        assert_eq!([falls_back(&notifying, Pushed::Taken), falls_back(&quiet, Pushed::Taken)], [false, false]);
+    }
+
+    #[test]
+    fn an_event_is_cut_to_the_monitors_limits() {
+        let at_limits = Alarm::error("k", "t".repeat(200)).with_detail("d".repeat(4_000)).with_field("url", "u".repeat(500));
+        let event = event_of(&at_limits, "id");
+        assert_eq!(
+            [&event["title"], &event["key"], &event["detail"], &event["fields"]["url"]],
+            [&json!("t".repeat(200)), &json!("t".repeat(200)), &json!("d".repeat(4_000)), &json!("u".repeat(500))]
+        );
+
+        let over = Alarm::error("k", "t".repeat(201)).with_detail("d".repeat(4_001)).with_field("url", "u".repeat(501));
+        let event = event_of(&over.with_field("count", 3), "id");
+        let cut_title = json!(format!("{}…", "t".repeat(199)));
+        assert_eq!(
+            [&event["title"], &event["key"], &event["detail"]],
+            [&cut_title, &cut_title, &json!(format!("{}…", "d".repeat(3_999)))]
+        );
+        assert_eq!(event["fields"], json!({ "url": format!("{}…", "u".repeat(499)), "count": 3 }));
+    }
+
+    #[test]
+    fn the_monitor_settings_take_both_values_and_an_http_url() {
+        let some = |value: &str| Some(value.to_string());
+        let parsed = |url: Option<String>, token: Option<String>| {
+            parse_event_api(url, token).map(|api| api.map(|api| (api.url.to_string(), api.token)))
+        };
+        assert_eq!(parsed(None, None), Ok(None));
+        assert_eq!(parsed(some(" "), some("")), Ok(None));
+        assert_eq!(
+            parsed(some(" https://monitor.example.com/events "), some(" t0ken\n")),
+            Ok(Some(("https://monitor.example.com/events".to_string(), "t0ken".to_string())))
+        );
+        assert_eq!(
+            parsed(some("http://172.17.0.1:3001/events"), some("t0ken")),
+            Ok(Some(("http://172.17.0.1:3001/events".to_string(), "t0ken".to_string())))
+        );
+        assert_eq!(parsed(some("https://monitor.example.com/events"), some(" ")), Err("MONITOR_EVENTS_TOKEN is not set"));
+        assert_eq!(parsed(None, some("t0ken")), Err("MONITOR_EVENTS_URL is not set"));
+        for url in ["monitor.example.com/events", "ftp://monitor.example.com/events", "https://"] {
+            assert_eq!(parsed(some(url), some("t0ken")), Err("MONITOR_EVENTS_URL must be an http or https URL"), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_429_backs_off_for_its_retry_after_within_bounds() {
+        assert_eq!(backoff_ms(Some("3")), 3_000.0);
+        assert_eq!(backoff_ms(Some(" 0 ")), 0.0);
+        assert_eq!(backoff_ms(Some("3600")), 3_600_000.0);
+        assert_eq!(backoff_ms(Some("86401")), MAX_BACKOFF_MS);
+        assert_eq!(backoff_ms(None), DEFAULT_BACKOFF_MS);
+        assert_eq!(backoff_ms(Some("Wed, 21 Oct 2026 07:28:00 GMT")), DEFAULT_BACKOFF_MS);
+    }
+
+    #[test]
+    fn a_push_problem_is_logged_at_most_once_a_minute_counting_the_rest() {
+        let mut problems = Throttled::default();
+        assert_eq!(problems.log_now(1_000.0), Some(0));
+        assert_eq!(problems.log_now(2_000.0), None);
+        assert_eq!(problems.log_now(60_999.0), None);
+        assert_eq!(problems.log_now(61_000.0), Some(2));
+        assert_eq!(problems.log_now(61_001.0), None);
     }
 
     /// Elsewhere the client verifies against the system's own trust store,

@@ -12,7 +12,7 @@ use super::create_snapshots::{
 };
 use crate::common::date::{get_date_string, get_date_time_string, local_date, TWO_WEEKS};
 use crate::js::{to_js_string, truthy, truthy_opt, Json, JsDate, Obj};
-use crate::server::alarm::send_alarm;
+use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::logger;
 use crate::server::plaid::accounts::{get_accounts, get_holdings};
 use crate::server::plaid::transactions::{get_investment_transactions, get_transactions};
@@ -200,38 +200,45 @@ fn or_null(value: Option<&Json>) -> String {
 
 /// Logs a warning with the three ids and the matched attributes for each
 /// re-issued account id, and alarms on the channel of the other sync alarms.
-/// The alarm key is per pair, so the same churn cannot spam within the
-/// cooldown window. The alarms are sent in the background; the sync does not
-/// wait on them.
+/// The alarms are sent in the background; the sync does not wait on them.
 pub fn report_account_id_churn(incoming: &[Obj], stored: &[Json]) -> anyhow::Result<()> {
     for c in detect_account_id_churn(incoming, stored)? {
-        let mut context = Obj::new();
-        for (key, value) in [
-            ("itemId", &c.item_id),
-            ("oldAccountId", &c.old_account_id),
-            ("newAccountId", &c.new_account_id),
-            ("name", &c.name),
-            ("mask", &c.mask),
-            ("subtype", &c.subtype),
-        ] {
-            if let Some(value) = value {
-                context.insert(key.into(), value.clone());
-            }
-        }
-        logger::warn("Provider re-issued account_id for an existing account", Some(&context), None);
-        let detail = format!(
-            "**Item:** {}\n**Old account_id:** {}\n**New account_id:** {}\n**Name:** {}\n**Mask:** {}\n**Subtype:** {}",
-            interpolate(c.item_id.as_ref()),
-            interpolate(c.old_account_id.as_ref()),
-            interpolate(c.new_account_id.as_ref()),
-            interpolate(c.name.as_ref()),
-            or_null(c.mask.as_ref()),
-            or_null(c.subtype.as_ref()),
-        );
-        let key = format!("account-id-churn:{}:{}", interpolate(c.old_account_id.as_ref()), interpolate(c.new_account_id.as_ref()));
-        tokio::spawn(async move { send_alarm("Account ID churn detected", &detail, Some(&key), false).await });
+        let alarm = churn_alarm(&c);
+        logger::warn("Provider re-issued account_id for an existing account", Some(&alarm.fields), None);
+        tokio::spawn(send_alarm(alarm));
     }
     Ok(())
+}
+
+/// The alarm for one re-issued account id, its ids and matched attributes as
+/// its fields. The key is per pair, so the same churn cannot spam within the
+/// cooldown window.
+fn churn_alarm(c: &AccountIdChurn) -> Alarm {
+    let mut fields = Obj::new();
+    for (key, value) in [
+        ("itemId", &c.item_id),
+        ("oldAccountId", &c.old_account_id),
+        ("newAccountId", &c.new_account_id),
+        ("name", &c.name),
+        ("mask", &c.mask),
+        ("subtype", &c.subtype),
+    ] {
+        if let Some(value) = value {
+            fields.insert(key.into(), value.clone());
+        }
+    }
+    let description = format!(
+        "**Item:** {}\n**Old account_id:** {}\n**New account_id:** {}\n**Name:** {}\n**Mask:** {}\n**Subtype:** {}",
+        interpolate(c.item_id.as_ref()),
+        interpolate(c.old_account_id.as_ref()),
+        interpolate(c.new_account_id.as_ref()),
+        interpolate(c.name.as_ref()),
+        or_null(c.mask.as_ref()),
+        or_null(c.subtype.as_ref()),
+    );
+    let key = format!("account-id-churn:{}:{}", interpolate(c.old_account_id.as_ref()), interpolate(c.new_account_id.as_ref()));
+    let alarm = Alarm::warning("plaid.account_id_churn", "Account ID churn detected").with_description(description).with_key(key);
+    Alarm { fields, ..alarm }
 }
 
 /// Finds the stored transaction whose label carries forward to an incoming
@@ -967,6 +974,31 @@ mod tests {
         let stored = [stored_account(json!({ "account_id": "acc-old", "name": null }))];
         let error = detect_account_id_churn(&[account(json!({}))], &stored).unwrap_err();
         assert_eq!(error.to_string(), "null is not an object (evaluating 's.name.toLowerCase')");
+    }
+
+    #[test]
+    fn a_churn_alarm_is_a_warning_keyed_per_pair_with_its_ids_as_fields() {
+        let c = AccountIdChurn { mask: Some(Json::Null), subtype: None, ..churn("acc-old", "acc-new", "Everyday Checking") };
+        let fields = json!({
+            "itemId": "item-1",
+            "oldAccountId": "acc-old",
+            "newAccountId": "acc-new",
+            "name": "Everyday Checking",
+            "mask": null,
+        });
+        let description = [
+            "**Item:** item-1",
+            "**Old account_id:** acc-old",
+            "**New account_id:** acc-new",
+            "**Name:** Everyday Checking",
+            "**Mask:** null",
+            "**Subtype:** null",
+        ]
+        .join("\n");
+        let alarm = Alarm::warning("plaid.account_id_churn", "Account ID churn detected")
+            .with_description(description)
+            .with_key("account-id-churn:acc-old:acc-new");
+        assert_eq!(churn_alarm(&c), Alarm { fields: fields.as_object().unwrap().clone(), ..alarm });
     }
 
     // getPlaidRemovedInvestmentTransactions
