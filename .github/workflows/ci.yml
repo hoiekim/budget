@@ -137,6 +137,10 @@ jobs:
       - name: Cutover script
         if: matrix.tz == 'UTC'
         run: bun test scripts/migrate-from-postgres.test.ts
+      # The one-off cleanup of #777's corrupt crypto closes, against hoie-database.
+      - name: One-off cleanup script
+        if: matrix.tz == 'UTC'
+        run: bun test scripts/cleanup-corrupt-crypto-snapshots-777.test.ts
 
   # The image CD builds and deploys (Dockerfile), built from the PR and started
   # against hoie-database, so a broken Dockerfile or an image that cannot start

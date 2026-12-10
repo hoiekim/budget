@@ -22,7 +22,7 @@ import { useAppContext } from "../context";
 
 ## Error Handling
 
-**Route handlers should not catch their own errors for the purpose of returning 500.** The route layer (`Route` in `src/server/src/server/route.rs`) centralizes that — it logs the error, fires a Discord alarm, sets status 500, and returns `{ status: "error", message: "Internal server error" }`. Let errors propagate with `?` and only handle them when you can recover or want to convert them into a `failed`/`success` response.
+**Route handlers should not catch their own errors for the purpose of returning 500.** The route layer (`Route` in `src/server/src/server/route.rs`) centralizes that — it logs the error, fires an alarm, sets status 500, and returns `{ status: "error", message: "Internal server error" }`. Let errors propagate with `?` and only handle them when you can recover or want to convert them into a `failed`/`success` response.
 
 ```rust
 // Good — let the route layer handle unexpected failures

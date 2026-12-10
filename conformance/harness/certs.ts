@@ -1,7 +1,7 @@
 /**
  * A throwaway certificate authority and one server certificate for the hosts
- * the servers call out to (Plaid, Polygon, Yahoo, BLS, Discord, a SimpleFin
- * bridge). The intercepting proxy presents the certificate; each server under
+ * the servers call out to (Plaid, Polygon, Yahoo, BLS, Discord, the monitor,
+ * a SimpleFin bridge). The intercepting proxy presents the certificate; each server under
  * test is told to trust the authority. Made with the `openssl` command on
  * first use and kept in the temp directory, so no key lives in the repository.
  */
@@ -18,6 +18,7 @@ export const UPSTREAM_HOSTS = [
   "query1.finance.yahoo.com",
   "api.bls.gov",
   "discord.com",
+  "monitor.example.test",
   "bridge.simplefin.test",
   "claim.simplefin.test",
   "other.simplefin.test",

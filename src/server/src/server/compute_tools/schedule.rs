@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
 
 use crate::js::Json;
-use crate::server::alarm::send_alarm;
+use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::logger;
 use crate::server::plaid::is_plaid_configured;
 use crate::server::postgres::repositories::items::{get_all_items, update_item_sync_status, SyncResult};
@@ -40,7 +40,7 @@ trait ItemSyncDeps: Send + Sync {
     async fn sync_simple_fin_data(&self, item_id: &str) -> anyhow::Result<Option<SyncSimpleFinResult>>;
     async fn update_item_sync_status(&self, item_id: &str, result: &SyncResult) -> anyhow::Result<bool>;
     /// Sends the alarm in the background.
-    fn send_alarm(&self, title: &'static str, detail: String);
+    fn send_alarm(&self, alarm: Alarm);
 }
 
 /// The real repositories, syncs and alarm.
@@ -66,8 +66,8 @@ impl ItemSyncDeps for Providers {
     async fn update_item_sync_status(&self, item_id: &str, result: &SyncResult) -> anyhow::Result<bool> {
         update_item_sync_status(item_id, result).await
     }
-    fn send_alarm(&self, title: &'static str, detail: String) {
-        tokio::spawn(async move { send_alarm(title, &detail, None, false).await });
+    fn send_alarm(&self, alarm: Alarm) {
+        tokio::spawn(send_alarm(alarm));
     }
 }
 
@@ -79,10 +79,15 @@ fn sync_result(sync_error: &Option<String>) -> SyncResult {
 
 /// Logs and alarms a failed step of an item's sync; answers the message the
 /// item's sync status records.
-fn report_failure(deps: &dyn ItemSyncDeps, item_id: &str, log: &str, alarm: &'static str, error: &anyhow::Error) -> String {
+fn report_failure(deps: &dyn ItemSyncDeps, item_id: &str, log: &str, kind: &'static str, title: &str, error: &anyhow::Error) -> String {
     logger::error(log, Some(&crate::ctx! { "itemId": item_id }), Some(error));
     let message = error.to_string();
-    deps.send_alarm(alarm, format!("**Item:** {item_id}\n**Error:** {message}"));
+    deps.send_alarm(
+        Alarm::error(kind, title)
+            .with_detail(&message)
+            .with_description(format!("**Item:** {item_id}\n**Error:** {message}"))
+            .with_field("itemId", item_id),
+    );
     message
 }
 
@@ -118,6 +123,7 @@ async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
                             deps,
                             item_id,
                             "Sync Plaid accounts failed",
+                            "sync.plaid_accounts_failed",
                             "Scheduled Sync Error: Plaid accounts failed",
                             &error,
                         );
@@ -135,6 +141,7 @@ async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
                                 deps,
                                 item_id,
                                 "Sync Plaid transactions failed",
+                                "sync.plaid_transactions_failed",
                                 "Scheduled Sync Error: Plaid transactions failed",
                                 &error,
                             );
@@ -176,6 +183,7 @@ async fn sync_items_with(deps: &dyn ItemSyncDeps) -> anyhow::Result<()> {
                             deps,
                             item_id,
                             "Sync SimpleFin data failed",
+                            "sync.simple_fin_failed",
                             "Scheduled Sync Error: SimpleFin data failed",
                             &error,
                         );
@@ -214,14 +222,15 @@ async fn run_jobs() -> anyhow::Result<()> {
 }
 
 async fn run_sync() {
-    run_sync_guarded(&IS_SYNCING, run_jobs(), |detail| {
-        tokio::spawn(async move { send_alarm("Scheduled Sync Failed", &detail, None, false).await });
+    run_sync_guarded(&IS_SYNCING, run_jobs(), |error| {
+        tokio::spawn(send_alarm(Alarm::error("sync.failed", "Scheduled Sync Failed").with_error(error)));
     })
     .await;
 }
 
 /// Runs `jobs` unless a run is still going (`is_syncing`), logging the start
-/// and the end; a failure is logged and alarmed through `alarm`.
+/// and the end; a failure is logged and alarmed through `alarm`, which is
+/// given its message.
 async fn run_sync_guarded(is_syncing: &AtomicBool, jobs: impl Future<Output = anyhow::Result<()>>, alarm: impl FnOnce(String)) {
     if is_syncing.swap(true, Ordering::SeqCst) {
         logger::warn("Skipping scheduled sync — previous sync still running", None, None);
@@ -230,7 +239,7 @@ async fn run_sync_guarded(is_syncing: &AtomicBool, jobs: impl Future<Output = an
     logger::info("Scheduled sync started", None);
     if let Err(error) = jobs.await {
         logger::error("Error occurred during scheduled sync", None, Some(&error));
-        alarm(format!("**Error:** {error}"));
+        alarm(error.to_string());
     }
     is_syncing.store(false, Ordering::SeqCst);
     logger::info("Scheduled sync completed", None);
@@ -279,7 +288,7 @@ mod tests {
         simple_fin: StdMutex<VecDeque<anyhow::Result<Option<SyncSimpleFinResult>>>>,
         calls: StdMutex<Vec<String>>,
         statuses: StdMutex<Vec<(String, bool, Option<String>)>>,
-        alarms: StdMutex<Vec<(String, String)>>,
+        alarms: StdMutex<Vec<Alarm>>,
     }
 
     impl Fake {
@@ -320,13 +329,20 @@ mod tests {
             self.statuses.lock().unwrap().push((item_id.to_string(), result.success, result.error.clone()));
             Ok(true)
         }
-        fn send_alarm(&self, title: &'static str, detail: String) {
-            self.alarms.lock().unwrap().push((title.to_string(), detail));
+        fn send_alarm(&self, alarm: Alarm) {
+            self.alarms.lock().unwrap().push(alarm);
         }
     }
 
     fn item(item_id: &str, provider: &str) -> Json {
         json!({ "item_id": item_id, "provider": provider })
+    }
+
+    fn item_alarm(kind: &'static str, title: &str, item_id: &str, message: &str) -> Alarm {
+        Alarm::error(kind, title)
+            .with_detail(message)
+            .with_description(format!("**Item:** {item_id}\n**Error:** {message}"))
+            .with_field("itemId", item_id)
     }
 
     #[tokio::test]
@@ -346,10 +362,7 @@ mod tests {
         assert_eq!(fake.calls(), ["accounts item-plaid-2"]);
         assert_eq!(
             *fake.alarms.lock().unwrap(),
-            [(
-                "Scheduled Sync Error: Plaid accounts failed".to_string(),
-                "**Item:** item-plaid-2\n**Error:** accounts boom".to_string()
-            )]
+            [item_alarm("sync.plaid_accounts_failed", "Scheduled Sync Error: Plaid accounts failed", "item-plaid-2", "accounts boom")]
         );
         assert_eq!(*fake.statuses.lock().unwrap(), [("item-plaid-2".to_string(), false, Some("accounts boom".to_string()))]);
     }
@@ -360,7 +373,10 @@ mod tests {
         fake.transactions.lock().unwrap().push_back(Err(anyhow::anyhow!("txn fail")));
         sync_items_with(&fake).await.unwrap();
         assert_eq!(fake.calls(), ["accounts item-plaid-3", "transactions item-plaid-3"]);
-        assert_eq!(fake.alarms.lock().unwrap()[0].0, "Scheduled Sync Error: Plaid transactions failed");
+        assert_eq!(
+            *fake.alarms.lock().unwrap(),
+            [item_alarm("sync.plaid_transactions_failed", "Scheduled Sync Error: Plaid transactions failed", "item-plaid-3", "txn fail")]
+        );
         assert_eq!(*fake.statuses.lock().unwrap(), [("item-plaid-3".to_string(), false, Some("txn fail".to_string()))]);
     }
 
@@ -372,9 +388,11 @@ mod tests {
         assert_eq!(fake.calls(), ["accounts item-null"]);
         assert_eq!(
             *fake.alarms.lock().unwrap(),
-            [(
-                "Scheduled Sync Error: Plaid accounts failed".to_string(),
-                "**Item:** item-null\n**Error:** Error occured during syncAllPlaidAccounts".to_string()
+            [item_alarm(
+                "sync.plaid_accounts_failed",
+                "Scheduled Sync Error: Plaid accounts failed",
+                "item-null",
+                "Error occured during syncAllPlaidAccounts"
             )]
         );
     }
@@ -389,7 +407,10 @@ mod tests {
             *fake.statuses.lock().unwrap(),
             [("item-sf-1".to_string(), true, None), ("item-sf-2".to_string(), false, Some("sf boom".to_string()))]
         );
-        assert_eq!(fake.alarms.lock().unwrap().len(), 1);
+        assert_eq!(
+            *fake.alarms.lock().unwrap(),
+            [item_alarm("sync.simple_fin_failed", "Scheduled Sync Error: SimpleFin data failed", "item-sf-2", "sf boom")]
+        );
     }
 
     #[tokio::test]
@@ -420,7 +441,7 @@ mod tests {
         let flag = AtomicBool::new(false);
         let alarms = StdMutex::new(Vec::new());
         run_sync_guarded(&flag, async { Err(anyhow::anyhow!("db down")) }, |detail| alarms.lock().unwrap().push(detail)).await;
-        assert_eq!(*alarms.lock().unwrap(), ["**Error:** db down"]);
+        assert_eq!(*alarms.lock().unwrap(), ["db down"]);
         assert!(!flag.load(Ordering::SeqCst));
     }
 

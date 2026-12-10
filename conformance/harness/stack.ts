@@ -23,6 +23,7 @@ import { parseLogLine, type LogEntry } from "./log";
 import { describeViolations, UpstreamHub } from "./upstreams/hub";
 import { FakeIssuer } from "./upstreams/issuer";
 import { DISCORD_WEBHOOK_URL, FakeDiscord } from "./upstreams/discord";
+import { FakeMonitor } from "./upstreams/monitor";
 import { FakeBls } from "./upstreams/bls";
 import { FakePlaid } from "./upstreams/plaid";
 import { FakeSimpleFin } from "./upstreams/simplefin";
@@ -60,6 +61,7 @@ export class Stack {
     hub: UpstreamHub;
     issuer: FakeIssuer;
     discord: FakeDiscord;
+    monitor: FakeMonitor;
     bls: FakeBls;
     plaid: FakePlaid;
     simplefin: FakeSimpleFin;
@@ -79,6 +81,7 @@ export class Stack {
       hub,
       issuer: new FakeIssuer(hub),
       discord: new FakeDiscord(hub),
+      monitor: new FakeMonitor(hub),
       bls: new FakeBls(hub),
       plaid: new FakePlaid(hub),
       simplefin: new FakeSimpleFin(hub),

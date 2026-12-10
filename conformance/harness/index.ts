@@ -6,6 +6,7 @@ export * from "./stack";
 export * from "./upstreams/hub";
 export * from "./upstreams/issuer";
 export * from "./upstreams/discord";
+export * from "./upstreams/monitor";
 export * from "./upstreams/bls";
 export * from "./upstreams/plaid";
 export * from "./upstreams/simplefin";
