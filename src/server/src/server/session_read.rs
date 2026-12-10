@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use crate::server::alarm::send_alarm;
+use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::logger;
 use crate::server::postgres::models::session::SessionData;
 
@@ -34,10 +34,10 @@ where
         Ok(data) => data,
         Err(error) => {
             logger::error("Session store read fault", Some(&crate::ctx! { "component": "sessions" }), Some(&error));
-            let detail = format!("**Error:** {error}");
-            tokio::spawn(async move {
-                send_alarm("Session Store Read Fault", &detail, Some("session_store_read_fault"), false).await
-            });
+            let alarm = Alarm::error("session_store.read_fault", "Session Store Read Fault")
+                .with_error(&error)
+                .with_key("session_store_read_fault");
+            tokio::spawn(send_alarm(alarm));
             None
         }
     }

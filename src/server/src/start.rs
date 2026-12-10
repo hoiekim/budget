@@ -30,7 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::js::{json_parse, json_stringify, Json, Obj};
 use crate::routes;
-use crate::server::alarm::send_alarm;
+use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::bearer_auth::resolve_bearer_auth;
 use crate::server::connection::{self, IdleTimeout, Tracked};
 use crate::server::logger;
@@ -333,9 +333,11 @@ async fn handle_api_request(parts: IncomingParts, api_path: &str, log: &mut Obj)
                         Some(&crate::ctx! { "method": log_method, "path": log_path }),
                         Some(&error),
                     );
-                    let title = format!("Route Error: {log_method} {log_path}");
-                    let detail = format!("**Error:** {error}");
-                    tokio::spawn(async move { send_alarm(&title, &detail, None, false).await });
+                    let alarm = Alarm::error("route.stream_error", format!("Route Error: {log_method} {log_path}"))
+                        .with_error(&error)
+                        .with_field("method", log_method.as_str())
+                        .with_field("path", log_path.as_str());
+                    tokio::spawn(send_alarm(alarm));
                     Err(error)
                 }
             });
@@ -656,6 +658,7 @@ const SHUTDOWN_DRAIN_LIMIT: std::time::Duration = std::time::Duration::from_secs
 /// Boots the app and serves until a termination signal.
 pub async fn run() -> anyhow::Result<()> {
     crate::server::polygon::initialize();
+    crate::server::alarm::initialize();
 
     // Settings only: nothing here contacts the identity provider, so the app
     // starts whether or not it is reachable. A bad setting stops the start.

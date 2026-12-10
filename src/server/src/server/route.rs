@@ -11,7 +11,7 @@ use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
 use crate::js::{json_stringify, write_json, Json, Obj};
-use crate::server::alarm::send_alarm;
+use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::logger;
 use crate::server::postgres::models::{MaskedUser, SessionAuth};
 
@@ -297,9 +297,11 @@ impl Route {
                     Some(&crate::ctx! { "method": self.method, "path": self.path }),
                     Some(&error),
                 );
-                let title = format!("Route Error: {} {}", self.method, self.path);
-                let detail = format!("**Error:** {}", error);
-                tokio::spawn(async move { send_alarm(&title, &detail, None, false).await });
+                let alarm = Alarm::error("route.error", format!("Route Error: {} {}", self.method, self.path))
+                    .with_error(&error)
+                    .with_field("method", self.method)
+                    .with_field("path", self.path);
+                tokio::spawn(send_alarm(alarm));
                 ctx.status = 500;
                 Reply::Api(ApiResponse::error("Internal server error"))
             }

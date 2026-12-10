@@ -1,8 +1,8 @@
 /**
  * The servers' view of the internet during a conformance run.
  *
- * The server reaches its upstreams (Plaid, Polygon, Yahoo, BLS, Discord, a
- * SimpleFin bridge) over HTTPS at fixed host names. Rather than teach it a
+ * The server reaches its upstreams (Plaid, Polygon, Yahoo, BLS, Discord, the
+ * monitor, a SimpleFin bridge) over HTTPS at fixed host names. Rather than teach it a
  * test-only base URL, each server is started with `HTTPS_PROXY` pointing at
  * the proxy below and with the test certificate authority trusted. The proxy
  * accepts `CONNECT host:443` for any host and hands the connection to one

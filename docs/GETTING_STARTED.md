@@ -79,7 +79,9 @@ Copy `.env.example` to `.env.local` and fill in values. `Required` means the val
 | `CLIENT_DIR` | No | Directory the built client is served from (default: `../client` beside the directory holding the executable, which is `build/client` for `build/server/budget-server`) |
 | `LOG_LEVEL` | No | Log verbosity, one of `debug`, `info`, `warn` or `error` (default: `info`) |
 | `RUST_LIB_BACKTRACE`, `RUST_BACKTRACE` | No | Rust's backtrace switches. With neither set, the server sets `RUST_LIB_BACKTRACE=1`, so a logged error's `stack` lists where it was raised; `RUST_LIB_BACKTRACE=0` turns that off, and `RUST_BACKTRACE=1` adds a backtrace to panics too |
-| `DISCORD_ALARM_WEBHOOK` | No | Discord webhook URL for server error alerts |
+| `DISCORD_ALARM_WEBHOOK` | No | Discord webhook URL for server error alerts. With `MONITOR_EVENTS_URL` set up, it gets only the alerts the monitor cannot take |
+| `MONITOR_EVENTS_URL` | No | A monitor's event endpoint, which takes alerts as events over `POST /events` (e.g. `https://monitor.example.com/events`). Set with `MONITOR_EVENTS_TOKEN`, every alert goes there first, and to `DISCORD_ALARM_WEBHOOK` when the push fails, times out or is answered anything but a 2xx; no answer or a 5xx, such as the 503 of a monitor over its limits that will not post the alert, is retried once a second later. After a 429, nothing is pushed until its `Retry-After` has passed, and alerts, which all notify, go to the webhook meanwhile. With either unset or empty, alerts go to the webhook only |
+| `MONITOR_EVENTS_TOKEN` | With `MONITOR_EVENTS_URL` | The token the monitor knows budget by, sent as `Authorization: Bearer`. Mint it with `openssl rand -hex 32`, list it in the monitor's `EVENT_SOURCES` as `budget:<token>`, and set the same value in budget's environment, next to `DISCORD_ALARM_WEBHOOK`. It is never logged |
 | `AUTH_ISSUER` | No | Issuer URL of an OpenID Connect identity provider. Set, it turns on single sign-on; unset or empty, budget signs in with its own passwords only. |
 | `AUTH_CLIENT_ID` | With `AUTH_ISSUER` | OAuth client id registered for budget |
 | `AUTH_CLIENT_SECRET` | With `AUTH_ISSUER` | That client's secret |
