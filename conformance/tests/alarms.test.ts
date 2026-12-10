@@ -197,13 +197,15 @@ describe("an alarm the monitor cannot take goes to the webhook as before, and th
     expect(stack.upstream.discord.posts()).toHaveLength(1);
   });
 
-  test("logged once a minute, counting the failures it did not log", async () => {
+  test("logged at most once a minute", async () => {
+    await restart(MONITOR_ENV);
     stack.upstream.monitor.status = 404;
     const logged = stack.logCount(FAILED);
+    await report({ message: "once" }, "10.7.1.5");
     await report({ message: "again" }, "10.7.1.5");
     await report({ message: "and again" }, "10.7.1.5");
-    expect(stack.upstream.monitor.pushes()).toHaveLength(2);
-    expect(stack.logCount(FAILED)).toBe(logged);
+    expect(stack.upstream.monitor.pushes()).toHaveLength(3);
+    expect(stack.logCount(FAILED)).toBe(logged + 1);
   });
 });
 

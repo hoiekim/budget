@@ -311,6 +311,14 @@ struct PushState {
     dropped: Throttled,
 }
 
+impl PushState {
+    /// Holds pushes back until `until_ms`, or later if a 429 already asked for longer:
+    /// a push answered after another, with a shorter `Retry-After`, never cuts the wait.
+    fn back_off_until(&mut self, until_ms: f64) {
+        self.backoff_until_ms = self.backoff_until_ms.max(until_ms);
+    }
+}
+
 static PUSH_STATE: LazyLock<Mutex<PushState>> = LazyLock::new(Mutex::default);
 
 static PUSHES_IN_FLIGHT: Semaphore = Semaphore::const_new(MAX_PUSHES_IN_FLIGHT);
@@ -346,7 +354,7 @@ async fn push(api: &EventApi, alarm: &Alarm) -> Pushed {
             Ok(response) if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS => {
                 let retry_after = response.headers().get(reqwest::header::RETRY_AFTER).and_then(|value| value.to_str().ok());
                 let wait_ms = backoff_ms(retry_after);
-                PUSH_STATE.lock().unwrap().backoff_until_ms = JsDate::now_ms() + wait_ms;
+                PUSH_STATE.lock().unwrap().back_off_until(JsDate::now_ms() + wait_ms);
                 return Pushed::HeldBack(format!("status 429, backing off for {wait_ms} ms"));
             }
             Ok(response) if response.status().is_server_error() => format!("status {}", response.status().as_u16()),
@@ -363,11 +371,15 @@ async fn push(api: &EventApi, alarm: &Alarm) -> Pushed {
 
 fn log_push_problem(message: &str, unlogged: Option<u64>, alarm: &Alarm, reason: &str) {
     let Some(unlogged) = unlogged else { return };
+    logger::warn(message, Some(&push_problem_context(alarm, reason, unlogged)), None);
+}
+
+fn push_problem_context(alarm: &Alarm, reason: &str, unlogged: u64) -> logger::Context {
     let mut context = crate::ctx! { "kind": alarm.kind, "reason": reason };
     if unlogged > 0 {
         context.insert("unloggedSinceLastLine".into(), json!(unlogged));
     }
-    logger::warn(message, Some(&context), None);
+    context
 }
 
 /// Whether the alarm goes to the webhook after its push, and the log line
@@ -602,6 +614,29 @@ mod tests {
         assert_eq!(backoff_ms(Some("86401")), MAX_BACKOFF_MS);
         assert_eq!(backoff_ms(None), DEFAULT_BACKOFF_MS);
         assert_eq!(backoff_ms(Some("Wed, 21 Oct 2026 07:28:00 GMT")), DEFAULT_BACKOFF_MS);
+    }
+
+    #[test]
+    fn a_shorter_429_answered_later_does_not_cut_the_back_off() {
+        let mut state = PushState::default();
+        state.back_off_until(3_600_000.0);
+        state.back_off_until(1_000.0);
+        assert_eq!(state.backoff_until_ms, 3_600_000.0);
+        state.back_off_until(7_200_000.0);
+        assert_eq!(state.backoff_until_ms, 7_200_000.0);
+    }
+
+    #[test]
+    fn a_push_problem_line_says_how_many_went_unlogged_since_the_last() {
+        let alarm = Alarm::error("client.js_error", "Client JS Error");
+        assert_eq!(
+            Json::Object(push_problem_context(&alarm, "status 404", 0)),
+            json!({ "kind": "client.js_error", "reason": "status 404" })
+        );
+        assert_eq!(
+            Json::Object(push_problem_context(&alarm, "status 404", 3)),
+            json!({ "kind": "client.js_error", "reason": "status 404", "unloggedSinceLastLine": 3 })
+        );
     }
 
     #[test]
