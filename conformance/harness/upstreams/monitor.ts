@@ -86,6 +86,7 @@ const eventError = (value: unknown): string | undefined => {
   if (typeof severity !== "string") return "severity is required";
   if (!SEVERITIES.includes(severity)) return "severity must be info, warning or error";
   if (typeof title !== "string" || title.trim() === "") return "title is required";
+  if (Object.hasOwn(event, "notify")) return NOTIFY_REFUSED;
   if (typeof id === "string" && (id === "" || Buffer.byteLength(id) > 128)) return "id must be 1-128 bytes";
   if (typeof threshold === "string") {
     const problem = thresholdError(threshold);
@@ -105,10 +106,6 @@ const eventError = (value: unknown): string | undefined => {
   return undefined;
 };
 
-/** Whether an event carries `notify`, which the monitor refuses (see the note above). */
-const hasNotify = (event: unknown): boolean =>
-  typeof event === "object" && event !== null && !Array.isArray(event) && Object.hasOwn(event, "notify");
-
 /** What the monitor refuses on `POST /events` (see the note above). */
 export const monitorContract = (request: UpstreamRequest): Refusal | undefined => {
   if (request.method !== "POST" || request.path !== MONITOR_EVENTS_PATH) return undefined;
@@ -124,7 +121,6 @@ export const monitorContract = (request: UpstreamRequest): Refusal | undefined =
   if (body === undefined) error = "the body is not JSON";
   else if (Array.isArray(body) && body.length === 0) error = "the list holds no event";
   else if (Array.isArray(body) && body.length > BATCH_MAX) error = `a push holds at most ${BATCH_MAX} events`;
-  else if (events.some(hasNotify)) error = NOTIFY_REFUSED;
   else {
     for (const [index, event] of events.entries()) {
       const problem = eventError(event);

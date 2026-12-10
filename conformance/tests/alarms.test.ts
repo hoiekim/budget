@@ -262,8 +262,8 @@ describe("without the monitor set up, an alarm goes to the webhook only", () => 
 });
 
 test("the fake monitor refuses an event with notify, and a threshold it cannot read, as the monitor does", async () => {
-  const answer = async (fields: Record<string, unknown>) => {
-    const event = { kind: "client.js_error", severity: "error", title: "Client JS Error", ...fields };
+  const event = (fields: Record<string, unknown>) => ({ kind: "client.js_error", severity: "error", title: "Client JS Error", ...fields });
+  const answerTo = async (body: unknown) => {
     const refusal = monitorContract({
       host: MONITOR_HOST,
       method: "POST",
@@ -271,17 +271,20 @@ test("the fake monitor refuses an event with notify, and a threshold it cannot r
       search: "",
       query: {},
       headers: { authorization: `Bearer ${MONITOR_EVENTS_TOKEN}` },
-      body: JSON.stringify(event),
-      json: event,
+      body: JSON.stringify(body),
+      json: body,
       form: new URLSearchParams(),
       at: Date.now(),
     });
     return refusal && [refusal.answer.status, ((await refusal.answer.json()) as { error: string }).error];
   };
+  const answer = (fields: Record<string, unknown>) => answerTo(event(fields));
   for (const notify of [true, false, null]) {
     expect(await answer({ notify })).toEqual([400, NOTIFY_REFUSED]);
     expect(await answer({ notify, threshold: ">0" })).toEqual([400, NOTIFY_REFUSED]);
   }
+  // In a list, the event is named, as for any field the monitor refuses.
+  expect(await answerTo([event({}), event({ notify: true })])).toEqual([400, `event 1: ${NOTIFY_REFUSED}`]);
   for (const threshold of [">0", ">20/1h", ">0/1s", ">100000/7d", ">5/168h", ">1/10080m", null]) {
     expect(await answer({ threshold })).toBeUndefined();
   }
