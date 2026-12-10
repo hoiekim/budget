@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, Constraint, IndexDefinition, Row, Table};
 use super::js_object::Literal;
 use crate::js::Json;
 
@@ -6,16 +8,25 @@ pub static TABLE: Table = Table {
     name: "transaction_pairs",
     primary_key: "pair_id",
     schema: &[
-        ("pair_id", "UUID PRIMARY KEY"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("transaction_id_a", "VARCHAR(255) NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE"),
-        ("transaction_id_b", "VARCHAR(255) NOT NULL REFERENCES transactions(transaction_id) ON DELETE CASCADE"),
-        ("status", "VARCHAR(20) NOT NULL"),
-        ("created_at", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::uuid("pair_id").primary_key(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::varchar("transaction_id_a", 255)
+            .not_null()
+            .references("transactions", "transaction_id", OnDelete::Cascade),
+        Column::varchar("transaction_id_b", 255)
+            .not_null()
+            .references("transactions", "transaction_id", OnDelete::Cascade),
+        Column::varchar("status", 20).not_null(),
+        Column::timestamp("created_at").default_now(),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
-    constraints: &["CONSTRAINT transaction_pairs_pair_unique UNIQUE (transaction_id_a, transaction_id_b)"],
+    constraints: &[Constraint::Unique {
+        name: "transaction_pairs_pair_unique",
+        columns: &["transaction_id_a", "transaction_id_b"],
+    }],
     indexes: &[
         IndexDefinition::column("transaction_id_a"),
         IndexDefinition::column("transaction_id_b"),

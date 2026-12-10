@@ -72,7 +72,7 @@ const expectReached = (result: ApiResult) => {
 };
 
 const lastUsedAt = async (key_id: string): Promise<Date | null> =>
-  ((await stack.db.one("SELECT last_used_at FROM api_keys WHERE key_id = $1", [key_id]))?.last_used_at as Date | null) ?? null;
+  ((await stack.db.one("api_keys", { key_id }))?.last_used_at as Date | null) ?? null;
 
 describe("a key that authenticates", () => {
   test("reaches the route as its owner, with no session and no cookie", async () => {
@@ -196,7 +196,7 @@ describe("a key that does not authenticate", () => {
   test("the key's hash or its prefix instead of the key", async () => {
     const { client } = await newUser();
     const key = await issueKey(client);
-    const row = await stack.db.one("SELECT key_hash, key_prefix FROM api_keys WHERE key_id = $1", [key.key_id]);
+    const row = await stack.db.one("api_keys", { key_id: key.key_id });
     expectRefused(await suggest(`Bearer ${row?.key_hash}`));
     expectRefused(await suggest(`Bearer ${row?.key_prefix}`));
     expectRefused(await suggest(`Bearer ${key.key_id}`));
@@ -239,17 +239,17 @@ describe("a key that does not authenticate", () => {
     const user = await createUser(stack, "bearer-deleted");
     const key = await seedKey(user);
     expectReached(await suggest(`Bearer ${key.plaintext}`));
-    await stack.db.query("UPDATE users SET is_deleted = TRUE WHERE user_id = $1", [user.user_id]);
+    await stack.db.update("users", { user_id: user.user_id }, { is_deleted: true });
     expectRefused(await suggest(`Bearer ${key.plaintext}`));
     // Restored, the same key works again: nothing about the key itself changed.
-    await stack.db.query("UPDATE users SET is_deleted = FALSE WHERE user_id = $1", [user.user_id]);
+    await stack.db.update("users", { user_id: user.user_id }, { is_deleted: false });
     expectReached(await suggest(`Bearer ${key.plaintext}`));
   });
 
   test("the key of a user whose row is gone takes the key with it", async () => {
     const user = await createUser(stack, "bearer-erased");
     const key = await seedKey(user);
-    await stack.db.query("DELETE FROM users WHERE user_id = $1", [user.user_id]);
+    await stack.db.remove("users", { user_id: user.user_id });
     expect(await stack.db.rows("api_keys", { key_id: key.key_id })).toEqual([]);
     expectRefused(await suggest(`Bearer ${key.plaintext}`));
   });
@@ -357,10 +357,10 @@ describe("a key and its owner's sharing group", () => {
     return { transaction_id, budget_id, category_id };
   };
 
-  const labelOf = async (transaction_id: string) =>
-    stack.db.one("SELECT user_id::text, label_budget_id::text, label_category_id::text, label_category_confidence FROM transactions WHERE transaction_id = $1", [
-      transaction_id,
-    ]);
+  const labelOf = async (transaction_id: string) => {
+    const row = await stack.db.one("transactions", { transaction_id });
+    return row && { user_id: row.user_id, label_budget_id: row.label_budget_id, label_category_id: row.label_category_id, label_category_confidence: row.label_category_confidence };
+  };
 
   test("reaches the rows of everyone its owner shares with, and only while they share", async () => {
     const [owner, member] = [await newUser(), await newUser()];

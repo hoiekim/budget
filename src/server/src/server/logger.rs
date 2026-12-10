@@ -176,9 +176,12 @@ mod tests {
     fn errors_carry_the_name_of_their_kind() {
         let plaid = anyhow::Error::new(PlaidError::from_response(400, json!({}))).context("Failed to get institution data");
         assert_eq!(error_name(&plaid), "AxiosError");
-        let reported = anyhow::Error::new(DbError { code: Some("23505".into()), message: "duplicate key".into() });
+        let reported = anyhow::Error::new(DbError::new("23505", "duplicate key"));
         assert_eq!(error_name(&reported), "error");
-        let unreachable = anyhow::Error::new(DbError { code: None, message: "connection refused".into() });
+        let unreachable = anyhow::Error::new(DbError::from(hoie_database_client::DbError::new(
+            hoie_database_client::ErrorCode::Connection,
+            "connection refused",
+        )));
         assert_eq!(error_name(&unreachable), "Error");
         assert_eq!(error_name(&anyhow::anyhow!("plain")), "Error");
     }

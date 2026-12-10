@@ -1,17 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createUserClient, startStack, type ApiClient, type Stack } from "../harness";
+import { WRITE_REFUSED, call, col, createUserClient, startStack, type ApiClient, type Stack } from "../harness";
 import { NO_SUCH_ID, uuidQueryCases } from "../harness/query-cases";
 import {
   CPI_SERIES_ID,
   seedApiKey,
   seedChart,
   seedCpi,
-  setJsonb,
+  setJson,
   softDelete,
   storedRow,
   storedRows,
   updatedLater,
-  withInsertsDropped,
   type StoredRow,
 } from "../harness/seed/budgets";
 
@@ -157,13 +156,14 @@ describe("GET /new-chart", () => {
     }
   });
 
-  test("answers that it failed when the insert stored no row", async () => {
+  test("fails as a server error, storing nothing, when the insert fails", async () => {
     const { client, user_id } = await freshUser("no-chart-stored");
-    await withInsertsDropped(stack, "charts", async () => {
+    await stack.db.refuseWrites("charts", { user_id }, async () => {
       const result = await client.get("/new-chart");
-      expect(result.status).toBe(200);
-      expect(result.json).toEqual(failed("Failed to create chart."));
+      expect(result.status).toBe(500);
+      expect(result.json).toEqual(SERVER_ERROR);
     });
+    await stack.waitForLog('Route handler error {"method":"GET","path":"/new-chart"}');
     expect(await storedRows(stack, "charts", { user_id })).toEqual([]);
   });
 });
@@ -195,7 +195,7 @@ describe("GET /charts", () => {
     expect(result.json.status).toBe("success");
     expect(byId(result.body)).toEqual(
       byId([
-        // JSONB keeps an object's keys by length, then by byte: that is the order of the text.
+        // The json column keeps an object's keys by length, then by byte: that is the order of the text.
         { chart_id: balance, name: "Net worth", type: "balance_chart", configuration: '{"budget_ids":[],"account_ids":["acc-1","acc-2"]}' },
         { chart_id: empty, name: null, type: null, configuration: "null" },
         { chart_id: list, name: "", type: "", configuration: '[1,"two",{"three":3}]' },
@@ -221,7 +221,7 @@ describe("GET /charts", () => {
     expect(alarmsFor(route)).toHaveLength(0);
 
     for (const json of ['"text"', "5", "true", "false", "0", '""']) {
-      await setJsonb(stack, "charts", chart_id, "configuration", json);
+      await setJson(stack, "charts", chart_id, "configuration", json);
       const result = await client.get("/charts");
       expect([json, result.status, result.json]).toEqual([json, 500, SERVER_ERROR]);
       if (json === '"text"') {
@@ -234,7 +234,7 @@ describe("GET /charts", () => {
     }
 
     // A JSON null in the column reads like an empty one.
-    await setJsonb(stack, "charts", chart_id, "configuration", "null");
+    await setJson(stack, "charts", chart_id, "configuration", "null");
     const mended = await listed(client);
     expect(mended).toHaveLength(2);
     expect(mended.find((chart) => chart.chart_id === chart_id)?.configuration).toBe("null");
@@ -464,10 +464,10 @@ describe("POST /chart", () => {
       ['  {"a" : 1 }\n', { a: 1 }, '{"a":1}'],
       ["[]", [], "[]"],
       ['[1,2,{"a":1},[]]', [1, 2, { a: 1 }, []], '[1,2,{"a":1},[]]'],
-      // Numbers are held as JavaScript holds them.
+      // Numbers are held as JavaScript holds them; the json column keeps the sign of -0, which JSON text then drops.
       [
         '{"n":[1e21,1e-7,-0,1.0,12345678901234567890,0.1234567890123456789,1E+2,5e-324]}',
-        { n: [1e21, 1e-7, 0, 1, 12345678901234567000, 0.12345678901234568, 100, 5e-324] },
+        { n: [1e21, 1e-7, -0, 1, 12345678901234567000, 0.12345678901234568, 100, 5e-324] },
         '{"n":[1e+21,1e-7,0,1,12345678901234567000,0.12345678901234568,100,5e-324]}',
       ],
       // Of a repeated key the last value stays, where the first stood.
@@ -480,7 +480,7 @@ describe("POST /chart", () => {
         { s: 'ünï©ödé 😀 \u0001\u001f\u007f  " \\ \n / 😀' },
         '{"s":"ünï©ödé 😀 \\u0001\\u001f\u007f  \\" \\\\ \\n / 😀"}',
       ],
-      // Text that is itself a JSON string is handed to Postgres as that string's text, and read there as JSON.
+      // Text that is itself a JSON string is handed to the json column as that string's text, and read there as JSON.
       ['"{\\"a\\":1}"', { a: 1 }, '{"a":1}'],
       ['"[1,2]"', [1, 2], "[1,2]"],
     ];
@@ -495,10 +495,13 @@ describe("POST /chart", () => {
   test("empties the column for the text null, and stores a JSON null for the text of the string null", async () => {
     const target = await newChart(admin);
     const kind = async () =>
-      stack.db.one<{ empty: boolean; kind: string | null }>(
-        "SELECT configuration IS NULL AS empty, jsonb_typeof(configuration) AS kind FROM charts WHERE chart_id = $1",
-        [target],
-      );
+      (
+        await stack.db.query<{ empty: boolean; kind: string | null }>(
+          (await stack.db.from("charts", { chart_id: target }))
+            .select("empty", col("configuration").isNull())
+            .select("kind", call("json_typeof", [col("configuration")])),
+        )
+      )[0];
     expect((await post({ chart_id: target, configuration: "null" })).json).toEqual(SUCCESS);
     expect(await kind()).toEqual({ empty: true, kind: null });
     expect((await listedOne(admin, target))?.configuration).toBe("null");
@@ -512,7 +515,8 @@ describe("POST /chart", () => {
     const { client } = await freshUser("stores-a-scalar");
     const target = await newChart(client);
     const kind = async () =>
-      (await stack.db.one<{ kind: string }>("SELECT jsonb_typeof(configuration) AS kind FROM charts WHERE chart_id = $1", [target]))?.kind;
+      (await stack.db.query<{ kind: string }>((await stack.db.from("charts", { chart_id: target })).select("kind", call("json_typeof", [col("configuration")]))))[0]
+        ?.kind;
     for (const [sent, held, kindOf] of [
       ['"5"', 5, "number"],
       ['"true"', true, "boolean"],
@@ -529,35 +533,29 @@ describe("POST /chart", () => {
     expect(await listed(client)).toEqual([{ chart_id: target, name: "New Chart", type: "balance_chart", configuration: "{}" }]);
   });
 
-  test("fails as a server error, and changes nothing, on configuration text Postgres will not take as JSON", async () => {
+  test("fails as a server error, and changes nothing, when the update fails or the configuration text is not JSON", async () => {
     const target = await newChart(admin);
     expect((await post({ chart_id: target, name: "Kept", configuration: '{"kept":true}' })).json).toEqual(SUCCESS);
     const before = await stored(target);
     const route = "POST /chart";
     expect(alarmsFor(route)).toHaveLength(0);
 
-    // Text that parses to a bare boolean or number is bound as one, which a JSONB column refuses.
-    const refused = await post({ chart_id: target, name: "Changed", configuration: "true" });
+    // The database refuses the write.
+    const refused = await stack.db.refuseWrites("charts", { chart_id: target }, () =>
+      post({ chart_id: target, name: "Changed", configuration: '{"changed":true}' }),
+    );
     expect(refused.status).toBe(500);
     expect(refused.json).toEqual(SERVER_ERROR);
     await stack.waitFor(() => alarmsFor(route).length > 0, { what: `the ${route} alarm` });
-    expect(alarmsFor(route)[0].description).toBe(
-      '**Error:** column "configuration" is of type jsonb but expression is of type boolean',
-    );
+    expect(alarmsFor(route)[0].description).toBe(`**Error:** ${WRITE_REFUSED}`);
     await stack.waitForLog(`Failed to update chart {"chartId":"${target}"}`);
     await stack.waitForLog('Route handler error {"method":"POST","path":"/chart"}');
 
     const texts = [
-      "false",
-      "5",
-      "0",
-      "-1.5",
-      "12345678901",
       // A JSON string whose text is not JSON.
       '"abc"',
       '""',
-      // JSONB holds no NUL, and no half of a surrogate pair.
-      '{"s":"x\\u0000y"}',
+      // No half of a surrogate pair.
       '{"s":"x\\ud800y"}',
       // Not JSON at all. What the alarm would say of these differs by runtime
       // (it is the parser's own message), and one alarm a minute per route
@@ -578,10 +576,6 @@ describe("POST /chart", () => {
       const result = await post({ chart_id: target, name: "Changed", configuration });
       expect([configuration, result.status, result.json]).toEqual([configuration, 500, SERVER_ERROR]);
     }
-    const nulName = await post({ chart_id: target, name: "nul\u0000byte" });
-    expect(nulName.status).toBe(500);
-    expect(nulName.json).toEqual(SERVER_ERROR);
-
     expect(await stored(target)).toEqual(before);
     expect(alarmsFor(route)).toHaveLength(1);
   });
@@ -689,7 +683,7 @@ describe("GET /inflation", () => {
 
   /** Replaces what is stored with these months of the CPI series, written in this order. */
   const months = async (...rows: [date: string, value: number | string][]): Promise<void> => {
-    await stack.db.query("DELETE FROM cpi_snapshots");
+    await stack.db.remove("cpi_snapshots", {});
     for (const [date, value] of rows) await seedCpi(stack, date, value);
   };
 
@@ -809,7 +803,7 @@ describe("GET /inflation", () => {
     expect((await get()).json).toEqual(answer(rate(300, 250, 96), "2018-09", "2026-09"));
 
     // With one usable month left there is nothing to compare.
-    await stack.db.query("DELETE FROM cpi_snapshots WHERE cpi_snapshot_id = $1", [`${CPI_SERIES_ID}-2018-09`]);
+    await stack.db.remove("cpi_snapshots", { cpi_snapshot_id: `${CPI_SERIES_ID}-2018-09` });
     expect((await get()).json).toEqual(NOTHING);
   });
 

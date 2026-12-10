@@ -231,19 +231,126 @@ async fn soft_delete_accounts(user: &MaskedUser, account_ids: &[String], client:
 
 #[cfg(test)]
 mod tests {
-    use super::super::items::testing::{obj, test_user, update_columns_of, updated_tables, FakeExecutor};
+    use std::sync::Mutex;
+
+    use async_trait::async_trait;
+    use hoie_database_client::{val, Query, Update};
+
     use super::*;
-    use crate::server::postgres::database::build_insert;
+    use crate::server::postgres::client::{pool, test_database, QueryResult, Statement};
+    use crate::server::postgres::models::{sharing, transaction_pair, user, Table};
+
+    /// A user of no database, for what is decided before a statement goes out.
+    fn test_user() -> MaskedUser {
+        MaskedUser {
+            user_id: "usr-1".to_string(),
+            username: "hoie".to_string(),
+        }
+    }
+
+    fn obj(value: Json) -> Obj {
+        match value {
+            Json::Object(map) => map,
+            other => panic!("not an object: {other}"),
+        }
+    }
+
+    /// An id no other row of the test database has.
+    fn unique(prefix: &str) -> String {
+        format!("{prefix}-{}", uuid::Uuid::new_v4().simple())
+    }
+
+    async fn new_user(name: &str) -> MaskedUser {
+        let username = unique(name);
+        let row = user::TABLE
+            .insert(
+                &obj(json!({ "username": username })),
+                Some(&["user_id"]),
+                false,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        MaskedUser {
+            user_id: row["user_id"].as_str().unwrap().to_string(),
+            username,
+        }
+    }
+
+    async fn share(members: &[&MaskedUser]) {
+        let group = uuid::Uuid::new_v4().to_string();
+        for member in members {
+            sharing::MEMBERS_TABLE
+                .insert(
+                    &obj(json!({ "user_id": member.user_id, "group_id": group })),
+                    None,
+                    false,
+                )
+                .await
+                .unwrap();
+        }
+    }
+
+    /// Records each statement; answers none of them, or fails every one.
+    #[derive(Default)]
+    struct FakeExecutor {
+        statements: Mutex<Vec<Statement>>,
+        failing: bool,
+    }
+
+    #[async_trait]
+    impl Executor for FakeExecutor {
+        async fn run(&self, statement: Statement) -> anyhow::Result<QueryResult> {
+            self.statements.lock().unwrap().push(statement);
+            if self.failing {
+                anyhow::bail!("DB unavailable");
+            }
+            Ok(QueryResult {
+                rows: Vec::new(),
+                row_count: Some(1),
+            })
+        }
+    }
+
+    /// The stored row of `table` with this primary key, deleted or not.
+    async fn stored(table: &Table, id: &str) -> Obj {
+        let query = Query::table(table.name)
+            .key([val(table.value(table.primary_key, &json!(id)).unwrap())])
+            .columns(table.columns());
+        pool()
+            .first(query.into())
+            .await
+            .unwrap()
+            .unwrap_or_else(|| panic!("no {} {id}", table.name))
+    }
+
+    async fn is_deleted(table: &Table, id: &str) -> bool {
+        stored(table, id).await["is_deleted"] == json!(true)
+    }
+
+    /// Moves a row's `updated` into the past, so the test can tell whether a write stamps it.
+    async fn backdate(table: &Table, id: &str) {
+        let key = val(table.value(table.primary_key, &json!(id)).unwrap());
+        let at = val(table
+            .value("updated", &json!("2001-01-01T00:00:00Z"))
+            .unwrap());
+        pool()
+            .update(Update::table(table.name).key([key]).set("updated", at))
+            .await
+            .unwrap();
+    }
 
     #[tokio::test]
     async fn search_accounts_by_id_answers_no_ids_without_a_query() {
         assert!(search_accounts_by_id(&test_user(), &[]).await.unwrap().is_empty());
     }
 
+    /// An account as a sync hands it over: `institution_id` is required.
     fn account(account_id: &str) -> Obj {
         obj(json!({
             "account_id": account_id,
             "item_id": "item-1",
+            "institution_id": "ins-1",
             "name": "Test Account",
             "type": "depository",
             "balances": { "available": 100, "current": 100, "limit": null, "iso_currency_code": "USD" },
@@ -253,53 +360,107 @@ mod tests {
     #[tokio::test]
     async fn upsert_accounts_answers_no_accounts_without_a_query() {
         let client = FakeExecutor::default();
-        assert!(upsert_accounts(&test_user(), &[], Some(&client)).await.is_empty());
-        assert!(client.calls().is_empty());
+        assert!(upsert_accounts(&test_user(), &[], Some(&client))
+            .await
+            .is_empty());
+        assert!(client.statements.lock().unwrap().is_empty());
     }
 
-    #[tokio::test]
-    async fn upsert_accounts_reports_a_success_per_account() {
-        let client = FakeExecutor::default();
-        let accounts = [account("acc-1"), account("acc-2"), account("acc-3")];
-        let results = upsert_accounts(&test_user(), &accounts, Some(&client)).await;
-        let reported: Vec<(&str, u16)> = results.iter().map(|result| (result.id.as_str(), result.status)).collect();
-        assert_eq!(reported, [("acc-1", 200), ("acc-2", 200), ("acc-3", 200)]);
-        assert_eq!(client.calls().len(), 3);
+    #[test]
+    fn upsert_accounts_reports_a_success_per_account() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let owner = new_user("ann").await;
+            let ids = [unique("acc"), unique("acc"), unique("acc")];
+            let accounts: Vec<Obj> = ids.iter().map(|id| account(id)).collect();
+            let results = upsert_accounts(&owner, &accounts, None).await;
+            let reported: Vec<(&str, u16)> = results
+                .iter()
+                .map(|result| (result.id.as_str(), result.status))
+                .collect();
+            assert_eq!(
+                reported,
+                [
+                    (ids[0].as_str(), 200),
+                    (ids[1].as_str(), 200),
+                    (ids[2].as_str(), 200)
+                ]
+            );
+            for id in &ids {
+                assert_eq!(
+                    stored(&account::TABLE, id).await["user_id"],
+                    json!(owner.user_id)
+                );
+            }
+        })
     }
 
     #[tokio::test]
     async fn upsert_accounts_reports_an_error_when_the_query_fails() {
-        let client = FakeExecutor::failing();
-        let results = upsert_accounts(&test_user(), &[account("acc-err")], Some(&client)).await;
-        assert_eq!((results[0].id.as_str(), results[0].status), ("acc-err", 500));
+        let client = FakeExecutor {
+            failing: true,
+            ..Default::default()
+        };
+        let owner = MaskedUser {
+            user_id: uuid::Uuid::new_v4().to_string(),
+            ..test_user()
+        };
+        let results = upsert_accounts(&owner, &[account("acc-err")], Some(&client)).await;
+        assert_eq!(
+            (results[0].id.as_str(), results[0].status),
+            ("acc-err", 500)
+        );
     }
 
-    #[tokio::test]
-    async fn upsert_accounts_rewrites_every_column_it_was_given() {
-        let client = FakeExecutor::default();
-        upsert_accounts(&test_user(), &[account("acc-1")], Some(&client)).await;
-        let (sql, values) = client.calls().remove(0);
-        assert_eq!(
-            update_columns_of(&sql),
-            [
-                "user_id",
+    #[test]
+    fn upsert_accounts_rewrites_every_column_it_was_given_and_no_other() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let owner = new_user("ann").await;
+            let id = unique("acc");
+            upsert_accounts(&owner, &[account(&id)], None).await;
+            let renamed = obj(json!({ "account_id": id, "custom_name": "Everyday" }));
+            assert_eq!(update_accounts(&owner, &[renamed]).await[0].status, 200);
+
+            let again = obj(json!({
+                "account_id": id,
+                "item_id": "item-2",
+                "institution_id": "ins-2",
+                "name": "Renamed",
+                "type": "credit",
+                "balances": { "available": 5, "current": 7, "limit": 1000, "iso_currency_code": "EUR" },
+            }));
+            assert_eq!(upsert_accounts(&owner, &[again], None).await[0].status, 200);
+            let row = stored(&account::TABLE, &id).await;
+            let columns = [
                 "item_id",
+                "institution_id",
                 "name",
                 "type",
                 "balances_available",
                 "balances_current",
                 "balances_limit",
                 "balances_iso_currency_code",
-                "raw",
-                "updated",
-            ]
-        );
-        assert_eq!(values[..2], [json!("usr-1"), json!("acc-1")]);
-    }
-
-    fn manual_account_insert(user: &MaskedUser, input: &ManualAccountInput) -> (String, Vec<Json>) {
-        let query = build_insert("accounts", &manual_account_row(user, "manual-abc", input), &["*"], false);
-        (query.sql, query.values)
+            ];
+            let values: Vec<&Json> = columns.iter().map(|column| &row[*column]).collect();
+            let expected = [
+                json!("item-2"),
+                json!("ins-2"),
+                json!("Renamed"),
+                json!("credit"),
+                json!(5),
+                json!(7),
+                json!(1000),
+                json!("EUR"),
+            ];
+            assert_eq!(values, expected.iter().collect::<Vec<_>>());
+            // The upsert was not given a custom name: the one stored stays.
+            assert_eq!(row["custom_name"], json!("Everyday"));
+        })
     }
 
     fn manual_input(item_id: &str) -> ManualAccountInput {
@@ -307,24 +468,49 @@ mod tests {
     }
 
     #[test]
-    fn create_manual_account_issues_an_insert_into_accounts_with_no_on_conflict_clause() {
-        let (sql, _) = manual_account_insert(&test_user(), &manual_input("item-1"));
-        assert!(sql.starts_with("INSERT INTO accounts "));
-        assert!(!sql.contains("ON CONFLICT"));
-    }
+    fn create_manual_account_stores_a_new_account_of_the_requesting_user_under_the_item() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let owner = new_user("ann").await;
+            let item_id = unique("item");
+            let created = create_manual_account(&owner, manual_input(&item_id))
+                .await
+                .unwrap();
+            let account_id = created["account_id"].as_str().unwrap();
+            assert!(account_id.starts_with("manual-"));
+            assert_eq!(
+                (
+                    created["item_id"].clone(),
+                    created["institution_id"].clone()
+                ),
+                (json!(item_id), json!("Unknown"))
+            );
 
-    #[test]
-    fn create_manual_account_binds_the_requesting_users_id_and_the_item_id() {
-        let other = MaskedUser { user_id: "usr-99".to_string(), username: "other".to_string() };
-        let (_, values) = manual_account_insert(&other, &manual_input("item-x"));
-        assert!(values.contains(&json!("usr-99")));
-        assert!(values.contains(&json!("item-x")));
+            let row = stored(&account::TABLE, account_id).await;
+            assert_eq!(
+                (row["user_id"].clone(), row["item_id"].clone()),
+                (json!(owner.user_id), json!(item_id))
+            );
+            assert_eq!(
+                (row["name"].clone(), row["type"].clone()),
+                (json!("Unknown"), json!("other"))
+            );
+            // A manual account has no provider payload.
+            assert_eq!(row["raw"], Json::Null);
+            // Each call mints an account of its own.
+            let another = create_manual_account(&owner, manual_input(&item_id))
+                .await
+                .unwrap();
+            assert_ne!(another["account_id"], created["account_id"]);
+        })
     }
 
     #[test]
     fn create_manual_account_defaults_institution_id_to_the_unknown_sentinel() {
-        let (_, values) = manual_account_insert(&test_user(), &manual_input("item-1"));
-        assert!(values.contains(&json!("Unknown")));
+        let row = manual_account_row(&test_user(), "manual-abc", &manual_input("item-1"));
+        assert_eq!(row["institution_id"], json!("Unknown"));
 
         let input = ManualAccountInput { institution_id: Some("ins-1".to_string()), ..manual_input("item-1") };
         let row = manual_account_row(&test_user(), "manual-abc", &input);
@@ -333,8 +519,11 @@ mod tests {
 
     #[test]
     fn create_manual_account_does_not_write_the_raw_column() {
-        let (sql, _) = manual_account_insert(&test_user(), &manual_input("item-1"));
-        assert!(!sql.contains("raw"));
+        let input = ManualAccountInput {
+            graph_options: Some(json!({ "useTransactions": false })),
+            ..manual_input("item-1")
+        };
+        assert!(!manual_account_row(&test_user(), "manual-abc", &input).contains_key("raw"));
     }
 
     #[test]
@@ -370,74 +559,157 @@ mod tests {
         assert_eq!(columns, ["custom_name", "label_budget_id", "balances_current", "raw"]);
     }
 
-    async fn delete_accounts_statements(account_ids: &[&str]) -> Vec<(String, Vec<Json>)> {
-        let client = FakeExecutor::default();
-        let account_ids: Vec<String> = account_ids.iter().map(|id| id.to_string()).collect();
-        soft_delete_accounts(&test_user(), &account_ids, &client).await.unwrap();
-        client.calls()
-    }
-
     #[tokio::test]
     async fn delete_accounts_answers_no_ids_without_a_query() {
         assert_eq!(delete_accounts(&test_user(), &[]).await.unwrap(), 0);
     }
 
-    #[tokio::test]
-    async fn delete_accounts_soft_deletes_snapshots_by_both_account_id_and_holding_account_id() {
-        // Account-balance snapshots live under `account_id`; holding snapshots
-        // live under `holding_account_id` (their `account_id` is NULL). Both
-        // passes must fire or the holding-snapshot history is orphaned.
-        let calls = delete_accounts_statements(&["acc-del"]).await;
-        let snapshot_deletes: Vec<&String> =
-            calls.iter().map(|(sql, _)| sql).filter(|sql| sql.starts_with("UPDATE snapshots SET is_deleted")).collect();
-        assert!(snapshot_deletes.iter().any(|sql| sql.contains("WHERE account_id = ")));
-        assert!(snapshot_deletes.iter().any(|sql| sql.contains("WHERE holding_account_id = ")));
+    /// What hangs off one account: the ids of its rows, by table.
+    struct Holdings {
+        account_id: String,
+        transaction_id: String,
+        investment_transaction_id: String,
+        split_transaction_id: String,
+        balance_snapshot_id: String,
+        holding_snapshot_id: String,
+        holding_id: String,
     }
 
-    #[tokio::test]
-    async fn delete_accounts_cascades_to_transaction_pairs_on_both_join_columns_once_for_all_accounts() {
-        let calls = delete_accounts_statements(&["acc-a", "acc-b"]).await;
-        let pair_deletes: Vec<&(String, Vec<Json>)> =
-            calls.iter().filter(|(sql, _)| sql.starts_with("UPDATE transaction_pairs")).collect();
+    async fn insert(table: &Table, row: Json) -> Obj {
+        table
+            .insert(&obj(row), Some(&["*"]), false)
+            .await
+            .unwrap()
+            .unwrap()
+    }
 
-        // Hoisted out of the per-account loop: two statements in all, not two
-        // per account, with every account id in one `= ANY($1)`.
-        assert_eq!(pair_deletes.len(), 2);
-        for (sql, values) in &pair_deletes {
-            assert!(sql.contains("SELECT transaction_id FROM transactions WHERE account_id = ANY($1))"));
-            assert!(sql.contains("AND user_id = ANY(sharing_user_ids($2))"));
-            // The `updated` bump is what lets a delta sync deliver the tombstone.
-            assert!(sql.contains("SET is_deleted = TRUE, updated = CURRENT_TIMESTAMP"));
-            assert_eq!(values, &vec![json!(["acc-a", "acc-b"]), json!("usr-1")]);
+    /// An account of `owner` with one row of each kind that hangs off it.
+    async fn account_with_everything(owner: &MaskedUser) -> Holdings {
+        let (user_id, account_id) = (owner.user_id.as_str(), unique("acc"));
+        let date = "2026-03-05";
+        insert(&account::TABLE, json!({ "account_id": account_id, "user_id": user_id, "item_id": "item-1", "institution_id": "ins-1" })).await;
+        let transaction_id = unique("tx");
+        insert(&transaction::TABLE, json!({ "transaction_id": transaction_id, "user_id": user_id, "account_id": account_id, "date": date })).await;
+        let investment_transaction_id = unique("itx");
+        let investment = json!({ "investment_transaction_id": investment_transaction_id, "user_id": user_id, "account_id": account_id, "date": date });
+        insert(&investment_transaction::TABLE, investment).await;
+        let split = json!({ "user_id": user_id, "transaction_id": transaction_id, "account_id": account_id, "date": date });
+        let split_transaction_id = insert(&split_transaction::TABLE, split).await
+            ["split_transaction_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let (balance_snapshot_id, holding_snapshot_id) = (unique("snap"), unique("snap"));
+        let at = "2026-03-05T00:00:00Z";
+        let balance = json!({ "snapshot_id": balance_snapshot_id, "user_id": user_id, "snapshot_date": at, "snapshot_type": "account_balance", "account_id": account_id });
+        insert(&snapshot::TABLE, balance).await;
+        let holding_snapshot = json!({
+            "snapshot_id": holding_snapshot_id, "user_id": user_id, "snapshot_date": at, "snapshot_type": "holding",
+            "holding_account_id": account_id, "holding_security_id": "sec-1",
+        });
+        insert(&snapshot::TABLE, holding_snapshot).await;
+        let holding_id = unique("hold");
+        insert(&holding::TABLE, json!({ "holding_id": holding_id, "user_id": user_id, "account_id": account_id, "security_id": "sec-1" })).await;
+        Holdings {
+            account_id,
+            transaction_id,
+            investment_transaction_id,
+            split_transaction_id,
+            balance_snapshot_id,
+            holding_snapshot_id,
+            holding_id,
         }
-        assert!(pair_deletes.iter().any(|(sql, _)| sql.contains("WHERE transaction_id_a IN (SELECT")));
-        assert!(pair_deletes.iter().any(|(sql, _)| sql.contains("WHERE transaction_id_b IN (SELECT")));
     }
 
-    #[tokio::test]
-    async fn delete_accounts_writes_every_table_of_the_cascade_per_account_then_the_pairs_then_the_accounts() {
-        let calls = delete_accounts_statements(&["acc-a", "acc-b"]).await;
-        let statements: Vec<String> = calls.iter().map(|(sql, _)| sql.clone()).collect();
-        let per_account = ["transactions", "investment_transactions", "split_transactions", "snapshots", "snapshots", "holdings"];
-        let mut expected: Vec<&str> = per_account.iter().chain(per_account.iter()).copied().collect();
-        expected.extend(["transaction_pairs", "transaction_pairs", "accounts"]);
-        assert_eq!(updated_tables(&statements), expected);
-
-        // Each per-account statement names one account and the owner.
-        assert_eq!(calls[0].1, vec![json!("acc-a"), json!("usr-1")]);
-        assert_eq!(calls[6].1, vec![json!("acc-b"), json!("usr-1")]);
-        let (sql, values) = calls.last().unwrap();
-        assert_eq!(
-            sql,
-            "UPDATE accounts SET is_deleted = TRUE, updated = CURRENT_TIMESTAMP WHERE account_id IN ($1, $2) AND user_id = ANY(sharing_user_ids($3)) RETURNING account_id"
-        );
-        assert_eq!(values, &vec![json!("acc-a"), json!("acc-b"), json!("usr-1")]);
+    /// Whether each row of `rows` is deleted, account first.
+    async fn deleted(rows: &Holdings) -> Vec<bool> {
+        vec![
+            is_deleted(&account::TABLE, &rows.account_id).await,
+            is_deleted(&transaction::TABLE, &rows.transaction_id).await,
+            is_deleted(
+                &investment_transaction::TABLE,
+                &rows.investment_transaction_id,
+            )
+            .await,
+            is_deleted(&split_transaction::TABLE, &rows.split_transaction_id).await,
+            is_deleted(&snapshot::TABLE, &rows.balance_snapshot_id).await,
+            is_deleted(&snapshot::TABLE, &rows.holding_snapshot_id).await,
+            is_deleted(&holding::TABLE, &rows.holding_id).await,
+        ]
     }
 
-    #[tokio::test]
-    async fn delete_accounts_runs_the_pairs_cascade_after_the_transactions_soft_delete() {
-        let calls = delete_accounts_statements(&["acc-del"]).await;
-        let position = |prefix: &str| calls.iter().position(|(sql, _)| sql.starts_with(prefix)).unwrap();
-        assert!(position("UPDATE transactions SET is_deleted") < position("UPDATE transaction_pairs"));
+    async fn pair(owner: &MaskedUser, transaction_id_a: &str, transaction_id_b: &str) -> String {
+        let pair_id = uuid::Uuid::new_v4().to_string();
+        let row = json!({
+            "pair_id": pair_id, "user_id": owner.user_id, "transaction_id_a": transaction_id_a,
+            "transaction_id_b": transaction_id_b, "status": "suggested",
+        });
+        insert(&transaction_pair::TABLE, row).await;
+        backdate(&transaction_pair::TABLE, &pair_id).await;
+        pair_id
+    }
+
+    #[test]
+    fn delete_accounts_soft_deletes_each_account_with_everything_it_holds() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob, cy) = (
+                new_user("ann").await,
+                new_user("bob").await,
+                new_user("cy").await,
+            );
+            share(&[&ann, &bob]).await;
+            let (a, b, kept) = (
+                account_with_everything(&ann).await,
+                account_with_everything(&ann).await,
+                account_with_everything(&ann).await,
+            );
+            backdate(&account::TABLE, &a.account_id).await;
+            // A pair names a deleted account's transaction on either side, or neither.
+            let pair_a = pair(&ann, &a.transaction_id, &kept.transaction_id).await;
+            let pair_b = pair(&ann, &kept.transaction_id, &b.transaction_id).await;
+            let pair_kept = pair(&ann, &kept.transaction_id, &kept.transaction_id).await;
+
+            // Someone outside the group deletes nothing.
+            assert_eq!(
+                delete_accounts(&cy, std::slice::from_ref(&a.account_id))
+                    .await
+                    .unwrap(),
+                0
+            );
+            assert_eq!(deleted(&a).await, [false; 7]);
+
+            // Bob, in Ann's group, deletes two of her accounts.
+            let ids = [
+                a.account_id.clone(),
+                b.account_id.clone(),
+                "acc-that-does-not-exist".to_string(),
+            ];
+            assert_eq!(delete_accounts(&bob, &ids).await.unwrap(), 2);
+            // Account-balance snapshots name the account in `account_id`,
+            // holding snapshots in `holding_account_id`: both are deleted.
+            assert_eq!(deleted(&a).await, [true; 7]);
+            assert_eq!(deleted(&b).await, [true; 7]);
+            assert_eq!(deleted(&kept).await, [false; 7]);
+            assert!(is_deleted(&transaction_pair::TABLE, &pair_a).await);
+            assert!(is_deleted(&transaction_pair::TABLE, &pair_b).await);
+            assert!(!is_deleted(&transaction_pair::TABLE, &pair_kept).await);
+            // The `updated` bump is what lets a delta sync deliver the tombstones.
+            let updated = |row: Obj| row["updated"].as_str().unwrap().to_string();
+            assert!(
+                updated(stored(&account::TABLE, &a.account_id).await).as_str()
+                    > "2001-01-01T00:00:00.000Z"
+            );
+            assert!(
+                updated(stored(&transaction_pair::TABLE, &pair_a).await).as_str()
+                    > "2001-01-01T00:00:00.000Z"
+            );
+            assert_eq!(
+                updated(stored(&transaction_pair::TABLE, &pair_kept).await),
+                "2001-01-01T00:00:00.000Z"
+            );
+        })
     }
 }

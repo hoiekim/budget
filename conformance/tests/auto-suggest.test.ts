@@ -5,7 +5,7 @@
  * server, and reads back what the job stored and logged.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createUser, startStack, type Stack } from "../harness";
+import { Query, call, createUser, distinctFrom, oneOf, startStack, type Stack } from "../harness";
 import {
   localDay,
   seedCategoryTree,
@@ -60,7 +60,21 @@ const suggestion = (tree: Tree, confidence: number) => [tree.category_id, tree.b
 const UNLABELED = [null, null, null];
 
 const similarity = async (a: string, b: string): Promise<number> =>
-  Number((await stack.db.one<{ s: number }>("SELECT similarity($1::text, $2::text) AS s", [a, b]))!.s);
+  Number((await stack.db.query<{ s: number }>(Query.row().select("s", call("similarity", [a, b]))))[0].s);
+const liveUsers = () => stack.db.count("users", { is_deleted: distinctFrom(true) });
+const transactionLabels = async () =>
+  (await stack.db.rows("transactions", {}, "transaction_id")).map(({ transaction_id, label_category_id, label_budget_id, label_category_confidence }) => ({
+    transaction_id,
+    label_category_id,
+    label_budget_id,
+    label_category_confidence,
+  }));
+const splitLabels = async () =>
+  (await stack.db.rows("split_transactions", {}, "split_transaction_id")).map(({ split_transaction_id, label_category_id, label_category_confidence }) => ({
+    split_transaction_id,
+    label_category_id,
+    label_category_confidence,
+  }));
 
 const users: Record<string, string> = {};
 const trees: Record<string, Tree> = {};
@@ -214,11 +228,15 @@ describe("the auto-suggestion job", () => {
     }
     ids.competing = await unlabeled(competing, { merchant_name: "Shell Oil", amount: "40", account_id: "acc-competing" });
 
-    // A user whose signal query fails is logged and skipped; the rest still run.
+    // A user whose run fails is logged and skipped; the rest still run. Their run fails where it
+    // stores the label it found: the database refuses that user's transaction writes while the job runs.
     const failing = await user("failing");
-    ids.failing = await unlabeled(failing, { merchant_name: "Anything", raw: { personal_finance_category: { primary: 5 } } });
+    trees.failing = await seedCategoryTree(stack, failing);
+    const anything = { merchant_name: "Anything", amount: "12", account_id: "acc-failing" };
+    for (let i = 0; i < 3; i++) await confirmed(failing, trees.failing, anything);
+    ids.failing = await unlabeled(failing, anything);
 
-    await stack.restart();
+    await stack.db.refuseWrites("transactions", { user_id: failing }, () => stack.restart());
   }, 120_000);
 
   test("labels a target from the user's confirmed merchant history, exact or similar, never a dissimilar merchant", async () => {
@@ -293,10 +311,10 @@ describe("the auto-suggestion job", () => {
     expect(await labelOf(ids.competing)).toEqual(suggestion(trees.greater, 400 / 428));
   });
 
-  test("logs what it did for each user and in total, skipping a user whose query fails", async () => {
+  test("logs what it did for each user and in total, skipping a user whose run fails", async () => {
     expect(await labelOf(ids.failing)).toEqual(UNLABELED);
     await stack.waitForLog(`Auto-suggestion failed for user {"userId":"${users.failing}"}`);
-    const { n } = (await stack.db.one<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE is_deleted IS NOT TRUE"))!;
+    const n = await liveUsers();
     expect(stack.loggedContext("Auto-suggestion job completed")).toEqual({ usersProcessed: n - 1, transactionsSuggested: 12 });
     const perUser: [string, number][] = [
       ["merchant", 4],
@@ -317,13 +335,7 @@ describe("the auto-suggestion job", () => {
   });
 
   test("lists what it stored through the API, to each user and their sharing group", async () => {
-    const storedOf = async (table: string, group: string[]) =>
-      (
-        await stack.db.query<{ row: Record<string, unknown> }>(
-          `SELECT to_jsonb(t) AS row FROM ${table} t WHERE t.user_id IN (${group.map((_, i) => `$${i + 1}`).join(", ")})`,
-          group,
-        )
-      ).map(({ row }) => row);
+    const storedOf = (table: string, group: string[]) => stack.db.stored(table, { user_id: oneOf(group) });
     const byKey = (key: string) => (a: Record<string, unknown>, b: Record<string, unknown>) =>
       String(a[key]).localeCompare(String(b[key]));
     for (const name of ["merchant", "tenth", "quality", "floor", "tier", "fallback", "shared", "member", "competing"]) {
@@ -344,18 +356,12 @@ describe("the auto-suggestion job", () => {
   });
 
   test("suggests nothing again on the next run: a suggested row is no longer unlabeled", async () => {
-    const before = await stack.db.query("SELECT transaction_id, label_category_id, label_budget_id, label_category_confidence FROM transactions ORDER BY transaction_id");
-    const splitsBefore = await stack.db.query(
-      "SELECT split_transaction_id, label_category_id, label_category_confidence FROM split_transactions ORDER BY split_transaction_id",
-    );
-    await stack.restart();
-    const { n } = (await stack.db.one<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE is_deleted IS NOT TRUE"))!;
+    const before = await transactionLabels();
+    const splitsBefore = await splitLabels();
+    await stack.db.refuseWrites("transactions", { user_id: users.failing }, () => stack.restart());
+    const n = await liveUsers();
     expect(stack.loggedContext("Auto-suggestion job completed")).toEqual({ usersProcessed: n - 1, transactionsSuggested: 0 });
-    expect(
-      await stack.db.query("SELECT transaction_id, label_category_id, label_budget_id, label_category_confidence FROM transactions ORDER BY transaction_id"),
-    ).toEqual(before);
-    expect(
-      await stack.db.query("SELECT split_transaction_id, label_category_id, label_category_confidence FROM split_transactions ORDER BY split_transaction_id"),
-    ).toEqual(splitsBefore);
+    expect(await transactionLabels()).toEqual(before);
+    expect(await splitLabels()).toEqual(splitsBefore);
   }, 120_000);
 });

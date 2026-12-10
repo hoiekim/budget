@@ -1,3 +1,4 @@
+use hoie_database_client::{now, val, KeyRange, Query, Update};
 use serde_json::json;
 
 use super::transactions::{date_range, id_context, id_of, utc_today, Deleted};
@@ -7,7 +8,8 @@ use crate::js::{Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::client::{pool, Executor};
 use crate::server::postgres::database::{
-    error_result, no_change_result, success_result, Filters, QueryData, SearchFilters, UpsertResult,
+    error_result, live, no_change_result, success_result, Filters, QueryData, SearchFilters,
+    UpsertResult,
 };
 use crate::server::postgres::models::{split_transaction, MaskedUser, UpdateArgs};
 
@@ -189,19 +191,24 @@ async fn repoint_split_transactions_on(
     if pending_transaction_id == posted_transaction_id {
         return Ok(0);
     }
+    let owner = split_transaction::TABLE.eq("user_id", &json!(user.user_id))?;
+    let splits_of = |transaction_id: &str| -> anyhow::Result<Query> {
+        let parent = KeyRange::eq([val(
+            split_transaction::TABLE.value("transaction_id", &json!(transaction_id))?
+        )]);
+        Ok(Query::table("split_transactions")
+            .index("idx_split_transactions_transaction_id", parent)
+            .filter(owner.clone())
+            .filter(live()))
+    };
     // Non-canonical path: the posted row was re-served in a later batch
     // after live splits were created against it. Merging on top would
     // stack two sets under one parent, so skip and warn instead.
     let posted_live = executor
         .query(
-            "
-    SELECT 1 FROM split_transactions
-    WHERE user_id = $1
-      AND transaction_id = $2
-      AND (is_deleted IS NULL OR is_deleted = FALSE)
-    LIMIT 1
-    ",
-            &[json!(user.user_id), json!(posted_transaction_id)],
+            splits_of(posted_transaction_id)?
+                .columns(["split_transaction_id"])
+                .limit(1),
         )
         .await?;
     if posted_live.row_count.unwrap_or(0) > 0 {
@@ -212,18 +219,13 @@ async fn repoint_split_transactions_on(
         );
         return Ok(0);
     }
-    let result = executor
-        .query(
-            "
-    UPDATE split_transactions
-    SET transaction_id = $3, updated = CURRENT_TIMESTAMP
-    WHERE user_id = $1
-      AND transaction_id = $2
-      AND (is_deleted IS NULL OR is_deleted = FALSE)
-    ",
-            &[json!(user.user_id), json!(pending_transaction_id), json!(posted_transaction_id)],
+    let repoint = Update::rows(splits_of(pending_transaction_id)?)
+        .set(
+            "transaction_id",
+            val(split_transaction::TABLE.value("transaction_id", &json!(posted_transaction_id))?),
         )
-        .await?;
+        .set("updated", now());
+    let result = executor.update(repoint).await?;
     Ok(result.row_count.unwrap_or(0))
 }
 
@@ -255,146 +257,264 @@ pub async fn create_split_transaction(user: &MaskedUser, input: &CreateSplitTran
 
 #[cfg(test)]
 mod tests {
-    use regex::Regex;
     use serde_json::json;
 
-    use super::super::transactions::testing::{obj, user, FakeExecutor};
+    use super::super::transactions::testing::{
+        is_deleted, new_split, new_user, obj, row_of, share, unique_id, user, uuid_user,
+        FakeExecutor,
+    };
     use super::*;
     use crate::js::json_stringify;
-    use crate::server::postgres::database::{build_update, AdditionalWhere, UpdateOptions};
+    use crate::server::postgres::client::test_database;
 
-    fn split_row(overrides: Json) -> Json {
-        let mut row = obj(json!({
-            "split_transaction_id": "split-1",
-            "user_id": "usr-1",
-            "transaction_id": "tx-1",
-            "account_id": "acc-1",
-            "amount": 12.5,
-            "date": "2026-03-01",
-            "custom_name": "groceries portion",
-            "label_budget_id": null,
-            "label_category_id": null,
-            "label_memo": null,
-            "label_category_confidence": null,
-            "updated": "2026-03-01T00:00:00Z",
-            "is_deleted": false,
-        }));
-        row.extend(obj(overrides));
-        Json::Object(row)
-    }
-
-    fn matches(pattern: &str, text: &str) -> bool {
-        Regex::new(pattern).unwrap().is_match(text)
+    fn ids_of(rows: &[Json]) -> Vec<String> {
+        rows.iter()
+            .map(|row| row["split_transaction_id"].as_str().unwrap().to_string())
+            .collect()
     }
 
     // "searchSplitTransactions"
 
-    #[tokio::test]
-    async fn search_defaults_to_active_only() {
-        let executor = FakeExecutor::new();
-        search_split_transactions_on(&executor, &user("usr-1"), &SearchSplitTransactionsOptions::default()).await.unwrap();
-        assert_eq!(
-            executor.calls(),
-            vec![(
-                "SELECT * FROM split_transactions WHERE user_id = ANY(sharing_user_ids($1)) AND (is_deleted IS NULL OR is_deleted = FALSE) ORDER BY date DESC".to_string(),
-                vec![json!("usr-1")],
-            )]
-        );
+    #[test]
+    fn search_reads_the_group_s_live_splits_newest_first_and_tombstones_when_asked() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let mine = new_split(&me, "tx-1", json!({ "date": "2026-03-01" })).await;
+            let theirs = new_split(&partner, "tx-2", json!({ "date": "2026-03-03" })).await;
+            let deleted = new_split(
+                &me,
+                "tx-1",
+                json!({ "date": "2026-03-02", "is_deleted": true }),
+            )
+            .await;
+            new_split(&stranger, "tx-3", json!({})).await;
+
+            let found = search_split_transactions(&me, &SearchSplitTransactionsOptions::default())
+                .await
+                .unwrap();
+            assert_eq!(ids_of(&found), [theirs.clone(), mine.clone()]);
+
+            let options = SearchSplitTransactionsOptions {
+                include_deleted: true,
+                ..Default::default()
+            };
+            let found = search_split_transactions(&me, &options).await.unwrap();
+            assert_eq!(ids_of(&found), [theirs, deleted, mine]);
+            assert_eq!(found[1]["is_deleted"], json!(true));
+            assert_eq!(found[0]["is_deleted"], json!(false));
+        })
     }
 
-    #[tokio::test]
-    async fn search_with_include_deleted_drops_the_soft_delete_predicate() {
-        let executor = FakeExecutor::new();
-        let options = SearchSplitTransactionsOptions { include_deleted: true, ..Default::default() };
-        search_split_transactions_on(&executor, &user("usr-1"), &options).await.unwrap();
-        assert!(!executor.sql(0).contains("is_deleted IS NULL OR is_deleted = FALSE"));
+    #[test]
+    fn search_filters_by_transaction_and_account_and_skips_an_empty_one() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let me = new_user().await;
+            let (transaction, other_transaction) = (unique_id("tx"), unique_id("tx"));
+            let both = new_split(&me, &transaction, json!({ "account_id": "acc-9" })).await;
+            let transaction_only =
+                new_split(&me, &transaction, json!({ "account_id": "acc-8" })).await;
+            let account_only =
+                new_split(&me, &other_transaction, json!({ "account_id": "acc-9" })).await;
+
+            let search = |transaction_id: Option<&str>, account_id: Option<&str>| {
+                let options = SearchSplitTransactionsOptions {
+                    transaction_id: transaction_id.map(str::to_string),
+                    account_id: account_id.map(str::to_string),
+                    ..Default::default()
+                };
+                let me = me.clone();
+                async move {
+                    let mut ids = ids_of(&search_split_transactions(&me, &options).await.unwrap());
+                    ids.sort();
+                    ids
+                }
+            };
+            let sorted = |mut ids: Vec<String>| {
+                ids.sort();
+                ids
+            };
+            assert_eq!(
+                search(Some(&transaction), Some("acc-9")).await,
+                std::slice::from_ref(&both)
+            );
+            assert_eq!(
+                search(Some(&transaction), None).await,
+                sorted(vec![both.clone(), transaction_only.clone()])
+            );
+            assert_eq!(
+                search(Some(""), Some("")).await,
+                sorted(vec![both, transaction_only, account_only])
+            );
+        })
     }
 
-    #[tokio::test]
-    async fn search_passes_user_id_and_account_id_filters() {
-        let executor = FakeExecutor::new();
-        let options = SearchSplitTransactionsOptions { account_id: Some("acc-specific".into()), ..Default::default() };
-        search_split_transactions_on(&executor, &user("usr-99"), &options).await.unwrap();
-        assert!(executor.values(0).contains(&json!("usr-99")));
-        assert!(executor.values(0).contains(&json!("acc-specific")));
+    #[test]
+    fn search_applies_the_date_range_on_the_updated_column_when_provided() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let me = new_user().await;
+            let changed = new_split(
+                &me,
+                "tx-1",
+                json!({ "date": "2026-01-01", "updated": "2026-03-15T00:00:00Z" }),
+            )
+            .await;
+            new_split(
+                &me,
+                "tx-1",
+                json!({ "date": "2026-03-15", "updated": "2026-05-01T00:00:00Z" }),
+            )
+            .await;
+            let options = SearchSplitTransactionsOptions {
+                start_date: Some("2026-03-01".into()),
+                end_date: Some("2026-04-01".into()),
+                ..Default::default()
+            };
+            assert_eq!(
+                ids_of(&search_split_transactions(&me, &options).await.unwrap()),
+                [changed]
+            );
+        })
     }
 
-    #[tokio::test]
-    async fn search_filters_by_transaction_then_account_and_skips_an_empty_one() {
-        let executor = FakeExecutor::new();
-        let options = SearchSplitTransactionsOptions {
-            transaction_id: Some("tx-9".into()),
-            account_id: Some("acc-9".into()),
-            ..Default::default()
-        };
-        search_split_transactions_on(&executor, &user("usr-1"), &options).await.unwrap();
-        assert!(executor.sql(0).starts_with("SELECT * FROM split_transactions WHERE user_id = ANY(sharing_user_ids($1)) AND transaction_id = $2 AND account_id = $3 AND "));
-        assert_eq!(executor.values(0), vec![json!("usr-1"), json!("tx-9"), json!("acc-9")]);
-
-        let executor = FakeExecutor::new();
-        let options =
-            SearchSplitTransactionsOptions { transaction_id: Some(String::new()), account_id: Some(String::new()), ..Default::default() };
-        search_split_transactions_on(&executor, &user("usr-1"), &options).await.unwrap();
-        assert_eq!(executor.values(0), vec![json!("usr-1")]);
-    }
-
-    #[tokio::test]
-    async fn search_applies_the_date_range_on_the_updated_column_when_provided() {
-        let executor = FakeExecutor::new();
-        let options = SearchSplitTransactionsOptions {
-            start_date: Some("2026-03-01".into()),
-            end_date: Some("2026-04-01".into()),
-            ..Default::default()
-        };
-        search_split_transactions_on(&executor, &user("usr-1"), &options).await.unwrap();
-        assert!(executor.sql(0).contains("updated >= $2 AND updated <= $3"));
-        assert!(executor.values(0).contains(&json!("2026-03-01")));
-        assert!(executor.values(0).contains(&json!("2026-04-01")));
-    }
-
-    #[tokio::test]
-    async fn search_emits_is_deleted_alongside_the_existing_fields() {
-        let executor = FakeExecutor::new().rows(vec![split_row(json!({ "is_deleted": true }))]);
-        let options = SearchSplitTransactionsOptions { include_deleted: true, ..Default::default() };
-        let result = search_split_transactions_on(&executor, &user("usr-1"), &options).await.unwrap();
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0]["is_deleted"], json!(true));
-        assert_eq!(result[0]["split_transaction_id"], json!("split-1"));
-    }
-
-    #[tokio::test]
-    async fn search_returns_is_deleted_false_for_active_rows_when_the_column_is_null() {
-        let executor = FakeExecutor::new().rows(vec![split_row(json!({ "is_deleted": null }))]);
-        let result =
-            search_split_transactions_on(&executor, &user("usr-1"), &SearchSplitTransactionsOptions::default()).await.unwrap();
-        assert_eq!(result[0]["is_deleted"], json!(false));
+    #[test]
+    fn search_returns_is_deleted_false_for_active_rows_when_the_column_is_null() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let me = new_user().await;
+            let split = new_split(&me, "tx-1", json!({ "is_deleted": null })).await;
+            let found = search_split_transactions(&me, &SearchSplitTransactionsOptions::default())
+                .await
+                .unwrap();
+            assert_eq!(ids_of(&found), [split]);
+            assert_eq!(found[0]["is_deleted"], json!(false));
+        })
     }
 
     // "repointSplitTransactionsOnPendingPosted"
 
-    #[tokio::test]
-    async fn repoint_updates_live_splits_to_the_posted_id_scoped_to_the_user() {
-        // The guard finds no live splits on the posted id; the UPDATE re-points two.
-        let executor = FakeExecutor::new().count(0).count(2);
-        let n = repoint_split_transactions_on(&executor, &user("usr-1"), "tx-pending", "tx-posted").await.unwrap();
-        assert_eq!(executor.calls().len(), 2);
-        assert!(matches(r"SELECT 1 FROM split_transactions", &executor.sql(0)));
-        assert_eq!(executor.values(0), vec![json!("usr-1"), json!("tx-posted")]);
-        let sql = executor.sql(1);
-        assert!(matches(r"UPDATE split_transactions", &sql));
-        assert!(matches(r"SET\s+transaction_id\s*=\s*\$3", &sql));
-        assert!(matches(r"updated\s*=\s*CURRENT_TIMESTAMP", &sql));
-        assert!(matches(r"user_id\s*=\s*\$1", &sql));
-        assert!(matches(r"transaction_id\s*=\s*\$2", &sql));
-        assert!(matches(r"is_deleted IS NULL OR is_deleted = FALSE", &sql));
-        assert_eq!(executor.values(1), vec![json!("usr-1"), json!("tx-pending"), json!("tx-posted")]);
-        assert_eq!(n, 2);
+    #[test]
+    fn repoint_moves_the_user_s_live_splits_to_the_posted_id_and_bumps_updated() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner) = (new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let (pending, posted) = (unique_id("tx-pending"), unique_id("tx-posted"));
+            let long_ago = json!({ "updated": "2026-01-01T00:00:00.000Z" });
+            let first = new_split(&me, &pending, long_ago.clone()).await;
+            let second = new_split(&me, &pending, long_ago.clone()).await;
+            let deleted = new_split(&me, &pending, json!({ "is_deleted": true })).await;
+            // Scoped to the caller alone, not to the sharing group.
+            let partners = new_split(&partner, &pending, json!({})).await;
+
+            assert_eq!(
+                repoint_split_transactions_on_pending_posted(&me, &pending, &posted)
+                    .await
+                    .unwrap(),
+                2
+            );
+            for (split, parent) in [
+                (&first, &posted),
+                (&second, &posted),
+                (&deleted, &pending),
+                (&partners, &pending),
+            ] {
+                assert_eq!(
+                    row_of(&split_transaction::TABLE, split).await.unwrap()["transaction_id"],
+                    json!(parent),
+                    "{split}"
+                );
+            }
+            assert_ne!(
+                row_of(&split_transaction::TABLE, &first).await.unwrap()["updated"],
+                long_ago["updated"]
+            );
+
+            // Nothing live is left to move.
+            assert_eq!(
+                repoint_split_transactions_on_pending_posted(&me, &pending, &unique_id("tx-other"))
+                    .await
+                    .unwrap(),
+                0
+            );
+        })
+    }
+
+    #[test]
+    fn repoint_skips_the_update_when_the_posted_id_already_has_live_splits() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, stranger) = (new_user().await, new_user().await);
+            let (pending, posted) = (unique_id("tx-pending"), unique_id("tx-posted"));
+            let waiting = new_split(&me, &pending, json!({})).await;
+            new_split(&me, &posted, json!({})).await;
+            assert_eq!(
+                repoint_split_transactions_on_pending_posted(&me, &pending, &posted)
+                    .await
+                    .unwrap(),
+                0
+            );
+            assert_eq!(
+                row_of(&split_transaction::TABLE, &waiting).await.unwrap()["transaction_id"],
+                json!(pending)
+            );
+
+            // Only the caller's live splits on the posted id count.
+            let (pending, posted) = (unique_id("tx-pending"), unique_id("tx-posted"));
+            let waiting = new_split(&me, &pending, json!({})).await;
+            new_split(&me, &posted, json!({ "is_deleted": true })).await;
+            new_split(&stranger, &posted, json!({})).await;
+            assert_eq!(
+                repoint_split_transactions_on_pending_posted(&me, &pending, &posted)
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(
+                row_of(&split_transaction::TABLE, &waiting).await.unwrap()["transaction_id"],
+                json!(posted)
+            );
+        })
     }
 
     #[tokio::test]
-    async fn repoint_returns_0_when_no_live_split_matched() {
-        let executor = FakeExecutor::new().count(0).count(0);
-        assert_eq!(repoint_split_transactions_on(&executor, &user("usr-1"), "tx-pending", "tx-posted").await.unwrap(), 0);
+    async fn repoint_reports_the_rows_the_update_re_pointed() {
+        // The guard finds no live splits on the posted id; the update re-points two.
+        let executor = FakeExecutor::new().count(0).count(2);
+        assert_eq!(
+            repoint_split_transactions_on(&executor, &uuid_user(), "tx-pending", "tx-posted")
+                .await
+                .unwrap(),
+            2
+        );
+        assert_eq!(executor.calls().len(), 2);
+
+        // A guard that finds a row stops there.
+        let executor = FakeExecutor::new().rows(vec![
+            json!({ "split_transaction_id": uuid::Uuid::new_v4().to_string() }),
+        ]);
+        assert_eq!(
+            repoint_split_transactions_on(&executor, &uuid_user(), "tx-pending", "tx-posted")
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(executor.calls().len(), 1);
     }
 
     #[tokio::test]
@@ -405,76 +525,86 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn repoint_skips_the_update_when_the_posted_id_already_has_live_splits() {
-        let executor = FakeExecutor::new().rows(vec![json!({ "?column?": 1 })]);
-        assert_eq!(repoint_split_transactions_on(&executor, &user("usr-1"), "tx-pending", "tx-posted").await.unwrap(), 0);
-        assert_eq!(executor.calls().len(), 1);
-        assert!(matches(r"SELECT 1 FROM split_transactions", &executor.sql(0)));
-        assert!(matches(r"is_deleted IS NULL OR is_deleted = FALSE", &executor.sql(0)));
-    }
-
-    #[tokio::test]
-    async fn repoint_guard_select_is_scoped_to_the_posted_id_and_live_rows_only() {
-        let executor = FakeExecutor::new().count(0).count(0);
-        repoint_split_transactions_on(&executor, &user("usr-1"), "tx-pending", "tx-posted").await.unwrap();
-        assert!(matches(r"transaction_id\s*=\s*\$2", &executor.sql(0)));
-        assert!(matches(r"LIMIT 1", &executor.sql(0)));
-        assert_eq!(executor.values(0), vec![json!("usr-1"), json!("tx-posted")]);
-    }
-
-    #[tokio::test]
     async fn repoint_fails_when_the_guard_fails_without_updating() {
         let executor = FakeExecutor::new().failure("guard failed");
-        let error = repoint_split_transactions_on(&executor, &user("usr-1"), "tx-pending", "tx-posted").await.unwrap_err();
+        let error =
+            repoint_split_transactions_on(&executor, &uuid_user(), "tx-pending", "tx-posted")
+                .await
+                .unwrap_err();
         assert_eq!(error.to_string(), "guard failed");
         assert_eq!(executor.calls().len(), 1);
     }
 
-    // The statements' text is pinned, whitespace included.
-    #[tokio::test]
-    async fn repoint_sends_the_statements_word_for_word() {
-        let executor = FakeExecutor::new();
-        repoint_split_transactions_on(&executor, &user("usr-1"), "tx-pending", "tx-posted").await.unwrap();
-        assert_eq!(
-            executor.sql(0),
-            "\n    SELECT 1 FROM split_transactions\n    WHERE user_id = $1\n      AND transaction_id = $2\n      AND (is_deleted IS NULL OR is_deleted = FALSE)\n    LIMIT 1\n    "
-        );
-        assert_eq!(
-            executor.sql(1),
-            "\n    UPDATE split_transactions\n    SET transaction_id = $3, updated = CURRENT_TIMESTAMP\n    WHERE user_id = $1\n      AND transaction_id = $2\n      AND (is_deleted IS NULL OR is_deleted = FALSE)\n    "
-        );
-    }
-
     // Updates, deletes and the shell row.
 
-    /// The UPDATE `update_split_transactions` builds for `tx`, or `None` when it sets nothing.
-    fn update_statement(tx: Json) -> Option<(String, Vec<Json>)> {
-        let tx = obj(tx);
-        let row = update_row(&tx, "usr-1");
-        let options = UpdateOptions {
-            additional_where: &[AdditionalWhere::new("user_id", "usr-1")],
-            returning: &["split_transaction_id"],
-            exclude_deleted: true,
-        };
-        build_update("split_transactions", "split_transaction_id", tx.get("split_transaction_id").unwrap(), &row, &options)
-            .map(|query| (query.sql, query.values))
+    #[test]
+    fn an_update_never_sets_the_key_or_the_owner() {
+        let row = update_row(
+            &obj(json!({ "split_transaction_id": "split-1", "user_id": "usr-2", "amount": 4.5 })),
+            "usr-1",
+        );
+        assert!(!row.contains_key("split_transaction_id"));
+        assert!(!row.contains_key("user_id"));
+        assert_eq!(row["amount"], json!(4.5));
     }
 
     #[test]
-    fn an_update_is_scoped_to_the_owner_and_to_live_rows_and_never_sets_the_key_or_the_owner() {
-        let (sql, values) = update_statement(json!({
-            "split_transaction_id": "split-1",
-            "user_id": "usr-2",
-            "amount": 4.5,
-            "label": { "category_id": null, "memo": "half" },
-        }))
-        .unwrap();
-        assert_eq!(
-            sql,
-            "UPDATE split_transactions SET updated = CURRENT_TIMESTAMP, amount = $1, label_category_id = $2, label_memo = $3 WHERE split_transaction_id = $4 AND user_id = $5 AND (is_deleted IS NULL OR is_deleted = FALSE) RETURNING split_transaction_id"
-        );
-        assert_eq!(values, vec![json!(4.5), Json::Null, json!("half"), json!("split-1"), json!("usr-1")]);
-        assert!(update_statement(json!({ "split_transaction_id": "split-1" })).is_none());
+    fn an_update_is_scoped_to_the_group_s_live_splits() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let mine = new_split(&me, "tx-1", json!({ "label_memo": "whole" })).await;
+            let theirs = new_split(&partner, "tx-2", json!({})).await;
+            let strangers = new_split(&stranger, "tx-3", json!({})).await;
+            let deleted = new_split(&me, "tx-1", json!({ "is_deleted": true })).await;
+            let change = |id: &str| {
+                obj(json!({
+                    "split_transaction_id": id,
+                    "user_id": stranger.user_id,
+                    "amount": 4.5,
+                    "label": { "category_id": null, "memo": "half" },
+                }))
+            };
+            let nothing = obj(json!({ "split_transaction_id": mine }));
+
+            let results = update_split_transactions(
+                &me,
+                &[
+                    change(&mine),
+                    change(&theirs),
+                    change(&strangers),
+                    change(&deleted),
+                    nothing,
+                ],
+            )
+            .await;
+            let statuses: Vec<(&str, u16)> = results
+                .iter()
+                .map(|result| (result.id.as_str(), result.status))
+                .collect();
+            assert_eq!(
+                statuses,
+                [
+                    (mine.as_str(), 200),
+                    (theirs.as_str(), 200),
+                    (strangers.as_str(), 304),
+                    (deleted.as_str(), 304),
+                    (mine.as_str(), 304)
+                ]
+            );
+            let row = row_of(&split_transaction::TABLE, &mine).await.unwrap();
+            assert_eq!(
+                (&row["amount"], &row["label_memo"], &row["user_id"]),
+                (&json!(4.5), &json!("half"), &json!(me.user_id))
+            );
+            assert_eq!(
+                row_of(&split_transaction::TABLE, &strangers).await.unwrap()["amount"],
+                json!(0)
+            );
+        })
     }
 
     #[tokio::test]
@@ -482,19 +612,41 @@ mod tests {
         assert!(update_split_transactions(&user("usr-1"), &[]).await.is_empty());
     }
 
-    #[tokio::test]
-    async fn delete_soft_deletes_the_users_splits_by_id_on_the_given_client() {
-        let executor = FakeExecutor::new().count(2);
-        let ids = ["split-1".to_string(), "split-2".to_string()];
-        assert_eq!(delete_split_transactions(&user("usr-1"), &ids, Some(&executor)).await.unwrap(), Deleted { deleted: 2 });
-        assert_eq!(
-            executor.calls(),
-            vec![(
-                "UPDATE split_transactions SET is_deleted = TRUE, updated = CURRENT_TIMESTAMP WHERE split_transaction_id IN ($1, $2) AND user_id = ANY(sharing_user_ids($3)) RETURNING split_transaction_id".to_string(),
-                vec![json!("split-1"), json!("split-2"), json!("usr-1")],
-            )]
-        );
+    #[test]
+    fn delete_soft_deletes_the_group_s_splits_by_id() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let mine = new_split(&me, "tx-1", json!({})).await;
+            let theirs = new_split(&partner, "tx-2", json!({})).await;
+            let strangers = new_split(&stranger, "tx-3", json!({})).await;
+            let kept = new_split(&me, "tx-1", json!({})).await;
 
+            let ids = [mine.clone(), theirs.clone(), strangers.clone()];
+            assert_eq!(
+                delete_split_transactions(&me, &ids, None).await.unwrap(),
+                Deleted { deleted: 2 }
+            );
+            for (split, deleted) in [
+                (&mine, true),
+                (&theirs, true),
+                (&strangers, false),
+                (&kept, false),
+            ] {
+                assert_eq!(
+                    is_deleted(&split_transaction::TABLE, split).await,
+                    deleted,
+                    "{split}"
+                );
+            }
+        })
+    }
+
+    #[tokio::test]
+    async fn delete_with_no_ids_issues_no_statement() {
         let executor = FakeExecutor::new();
         assert_eq!(delete_split_transactions(&user("usr-1"), &[], Some(&executor)).await.unwrap(), Deleted { deleted: 0 });
         assert!(executor.calls().is_empty());

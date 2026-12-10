@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::{nullish_or, prop, truthy_only, Literal};
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -7,21 +9,25 @@ pub static TABLE: Table = Table {
     name: "split_transactions",
     primary_key: "split_transaction_id",
     schema: &[
-        ("split_transaction_id", "UUID PRIMARY KEY DEFAULT gen_random_uuid()"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("transaction_id", "VARCHAR(255) NOT NULL"),
-        ("account_id", "VARCHAR(255) NOT NULL"),
-        ("amount", "DECIMAL(15, 2) DEFAULT 0"),
-        ("date", "DATE NOT NULL"),
-        ("custom_name", "TEXT DEFAULT ''"),
-        ("label_budget_id", "UUID"),
-        ("label_category_id", "UUID"),
-        ("label_memo", "TEXT"),
+        Column::uuid("split_transaction_id")
+            .primary_key()
+            .default_random_uuid(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::varchar("transaction_id", 255).not_null(),
+        Column::varchar("account_id", 255).not_null(),
+        Column::decimal("amount", 15, 2).default_number(0),
+        Column::date("date").not_null(),
+        Column::text("custom_name").default_text(""),
+        Column::uuid("label_budget_id"),
+        Column::uuid("label_category_id"),
+        Column::text("label_memo"),
         // Mirrors the same column on `transactions`. Required for the two-pass
         // auto-suggest engine to write per-split suggestions.
-        ("label_category_confidence", "FLOAT"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::float("label_category_confidence"),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
     indexes: &[

@@ -87,12 +87,11 @@ pub async fn search_holdings_by_account_id(user: &MaskedUser, account_ids: &[Str
 
 #[cfg(test)]
 mod tests {
-    use super::super::items::testing::{obj, test_user, update_columns_of, FakeExecutor};
+    use super::super::items::testing::{
+        new_user, obj, test_user, unique_id, uuid_user, FakeExecutor,
+    };
     use super::*;
-
-    // The cases that reach no database, and the conflict cases through
-    // `upsert_holding_or_throw`, which writes the same row with the same
-    // allowlist as `upsert_holdings` on the executor it is given.
+    use crate::server::postgres::client::test_database;
 
     #[tokio::test]
     async fn empty_input_is_a_no_op() {
@@ -101,15 +100,12 @@ mod tests {
         assert!(upsert_holdings(&test_user(), &[]).await.is_empty());
     }
 
-    async fn upsert_one(holding: Json) -> (String, Vec<Json>) {
-        let client = FakeExecutor::default();
-        upsert_holding_or_throw(&test_user(), &obj(holding), Some(&client)).await.unwrap();
-        client.calls().remove(0)
-    }
+    // The conflict cases go through `upsert_holding_or_throw`, which writes
+    // the same row with the same allowlist as `upsert_holdings`.
 
-    fn position() -> Json {
+    fn position(holding_id: &str) -> Json {
         json!({
-            "holding_id": "acct-A-sec-1",
+            "holding_id": holding_id,
             "account_id": "acct-A",
             "security_id": "sec-1",
             "quantity": 999,
@@ -122,48 +118,130 @@ mod tests {
         })
     }
 
-    #[tokio::test]
-    async fn a_conflict_never_reassigns_the_row_owner_or_the_account() {
-        let columns = update_columns_of(&upsert_one(position()).await.0);
-        assert!(!columns.is_empty());
-        for column in ["user_id", "account_id", "holding_id"] {
-            assert!(!columns.contains(&column.to_string()), "{column}");
-        }
+    async fn stored(holding_id: &str) -> Obj {
+        let rows = holding::TABLE
+            .query(
+                filters! { "holding_id" => holding_id },
+                SearchFilters::default(),
+                None,
+            )
+            .await
+            .unwrap();
+        rows.into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("no holding {holding_id}"))
     }
 
-    #[tokio::test]
-    async fn a_conflict_still_rewrites_the_position() {
-        let columns = update_columns_of(&upsert_one(position()).await.0);
-        for column in
-            ["security_id", "institution_price", "institution_price_as_of", "institution_value", "cost_basis", "quantity", "iso_currency_code"]
-        {
-            assert!(columns.contains(&column.to_string()), "{column}");
-        }
+    #[test]
+    fn the_owner_is_inserted_on_a_first_write() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user("ann").await;
+            let holding_id = unique_id("h");
+            upsert_holding_or_throw(&ann, &obj(position(&holding_id)), None)
+                .await
+                .unwrap();
+            let row = stored(&holding_id).await;
+            assert_eq!(
+                (
+                    row["user_id"].clone(),
+                    row["account_id"].clone(),
+                    row["quantity"].clone()
+                ),
+                (json!(ann.user_id), json!("acct-A"), json!(999))
+            );
+        })
     }
 
-    #[tokio::test]
-    async fn the_owner_is_inserted_on_a_first_write() {
-        let (sql, values) = upsert_one(position()).await;
-        assert!(sql.split("DO UPDATE SET").next().unwrap().contains("user_id"));
-        assert_eq!(values[..2], [json!("usr-1"), json!("acct-A-sec-1")]);
+    #[test]
+    fn a_conflict_never_reassigns_the_row_owner_or_the_account_and_still_rewrites_the_position() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, cy) = (new_user("ann").await, new_user("cy").await);
+            let holding_id = unique_id("h");
+            upsert_holding_or_throw(&ann, &obj(position(&holding_id)), None)
+                .await
+                .unwrap();
+            let moved = json!({
+                "holding_id": holding_id,
+                "account_id": "acct-B",
+                "security_id": "sec-2",
+                "quantity": 5,
+                "cost_basis": 2,
+                "institution_price": 3,
+                "institution_price_as_of": "2026-07-02",
+                "institution_value": 15,
+                "iso_currency_code": "CAD",
+            });
+            upsert_holding_or_throw(&cy, &obj(moved), None)
+                .await
+                .unwrap();
+            let row = stored(&holding_id).await;
+            assert_eq!(
+                (row["user_id"].clone(), row["account_id"].clone()),
+                (json!(ann.user_id), json!("acct-A"))
+            );
+            assert_eq!(
+                [
+                    &row["security_id"],
+                    &row["quantity"],
+                    &row["cost_basis"],
+                    &row["institution_price"],
+                    &row["institution_value"]
+                ],
+                [&json!("sec-2"), &json!(5), &json!(2), &json!(3), &json!(15)]
+            );
+            assert_eq!(
+                (
+                    row["institution_price_as_of"].clone(),
+                    row["iso_currency_code"].clone()
+                ),
+                (json!("2026-07-02"), json!("CAD"))
+            );
+        })
     }
 
-    #[tokio::test]
-    async fn a_column_the_caller_omitted_is_left_alone_rather_than_nulled() {
-        // `institution_price_as_of` is optional on a provider's holding payload,
-        // so it never reaches the INSERT column list. A SET entry for it would
-        // resolve `EXCLUDED` to the column default and wipe the stored date.
-        let holding = json!({ "holding_id": "acct-A-sec-1", "account_id": "acct-A", "security_id": "sec-1", "quantity": 999 });
-        let columns = update_columns_of(&upsert_one(holding).await.0);
-        assert!(columns.contains(&"quantity".to_string()));
-        assert!(!columns.contains(&"institution_price_as_of".to_string()));
-        assert!(!columns.contains(&"cost_basis".to_string()));
+    #[test]
+    fn a_column_the_caller_omitted_is_left_alone_rather_than_nulled() {
+        // `institution_price_as_of` is optional on a provider's holding
+        // payload. A conflict that rewrote it from a write that did not
+        // carry it would wipe the stored date.
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user("ann").await;
+            let holding_id = unique_id("h");
+            upsert_holding_or_throw(&ann, &obj(position(&holding_id)), None)
+                .await
+                .unwrap();
+            let partial = json!({ "holding_id": holding_id, "account_id": "acct-A", "security_id": "sec-1", "quantity": 7 });
+            upsert_holding_or_throw(&ann, &obj(partial), None)
+                .await
+                .unwrap();
+            let row = stored(&holding_id).await;
+            assert_eq!(row["quantity"], json!(7));
+            assert_eq!(
+                (
+                    row["institution_price_as_of"].clone(),
+                    row["cost_basis"].clone()
+                ),
+                (json!("2026-07-01"), json!(1))
+            );
+        })
     }
 
     #[tokio::test]
     async fn a_failed_write_is_an_error_not_a_result() {
         let client = FakeExecutor::failing();
-        let error = upsert_holding_or_throw(&test_user(), &obj(position()), Some(&client)).await.unwrap_err();
+        let error =
+            upsert_holding_or_throw(&uuid_user(), &obj(position("acct-A-sec-1")), Some(&client))
+                .await
+                .unwrap_err();
         assert_eq!(error.to_string(), "DB unavailable");
     }
 }

@@ -6,7 +6,7 @@
  * the boot-time sync should find, restarts the server, and reads what the job
  * stored and logged.
  */
-import type { Row } from "../postgres";
+import { distinctFrom, oneOf, type Row } from "../database";
 import type { Stack } from "../stack";
 
 export type StoredRow = Record<string, unknown>;
@@ -150,9 +150,8 @@ export const seedPair = async (
   ).pair_id;
 
 /** A recurring owned by `user_id`; its id is returned. `transaction_ids` and `splits` may be given as arrays. */
-export const seedRecurring = async (stack: Stack, user_id: string, row: Row = {}): Promise<string> => {
-  const { splits, ...rest } = row;
-  const recurring_id = (
+export const seedRecurring = async (stack: Stack, user_id: string, row: Row = {}): Promise<string> =>
+  (
     await stack.db.insert<{ recurring_id: string }>("recurrings", {
       recurring_id: crypto.randomUUID(),
       user_id,
@@ -162,14 +161,9 @@ export const seedRecurring = async (stack: Stack, user_id: string, row: Row = {}
       is_income: false,
       status: "suggested",
       transaction_ids: [],
-      ...rest,
+      ...row,
     })
   ).recurring_id;
-  if (splits !== undefined) {
-    await stack.db.query("UPDATE recurrings SET splits = $2::jsonb WHERE recurring_id = $1", [recurring_id, JSON.stringify(splits)]);
-  }
-  return recurring_id;
-};
 
 /** Puts the users in one sharing group, as accepting invitations does. */
 export const shareData = async (stack: Stack, ...user_ids: string[]): Promise<string> => {
@@ -190,15 +184,8 @@ const PRIMARY_KEYS: Record<string, string> = {
  * `YYYY-MM-DD`, a NUMERIC as a number, a TIMESTAMPTZ as the database's text),
  * ordered by `orderBy` (the primary key by default).
  */
-export const stored = async (stack: Stack, table: string, where: Row = {}, orderBy?: string): Promise<StoredRow[]> => {
-  const keys = Object.keys(where);
-  const conditions = keys.map((key, i) => `t.${key} = $${i + 1}`);
-  const rows = await stack.db.query<{ row: StoredRow }>(
-    `SELECT to_jsonb(t) AS row FROM ${table} t${conditions.length ? ` WHERE ${conditions.join(" AND ")}` : ""} ORDER BY ${orderBy ?? `t.${PRIMARY_KEYS[table]}`}`,
-    keys.map((key) => where[key]),
-  );
-  return rows.map(({ row }) => row);
-};
+export const stored = async (stack: Stack, table: string, where: Row = {}, orderBy?: string): Promise<StoredRow[]> =>
+  stack.db.stored(table, where, orderBy ?? PRIMARY_KEYS[table]);
 
 /** The row of `table` whose primary key is `id`. */
 export const storedOne = async (stack: Stack, table: string, id: string): Promise<StoredRow | undefined> =>
@@ -210,52 +197,20 @@ export const pick = (row: StoredRow | undefined, columns: string[]): Record<stri
 
 /** The label columns of transactions, by id, in id order. */
 export const storedLabels = async (stack: Stack, transaction_ids: string[]): Promise<Record<string, unknown>[]> =>
-  stack.db.query(
-    `SELECT transaction_id, label_budget_id::text, label_category_id::text, label_category_confidence
-     FROM transactions WHERE transaction_id = ANY($1::text[]) ORDER BY transaction_id`,
-    [transaction_ids],
+  (await stack.db.rows("transactions", { transaction_id: oneOf(transaction_ids) }, "transaction_id")).map((row) =>
+    pick(row, ["transaction_id", "label_budget_id", "label_category_id", "label_category_confidence"])!,
   );
 
 /** The live split transactions of transactions, in transaction then amount order. */
 export const storedSplits = async (stack: Stack, transaction_ids: string[]): Promise<Record<string, unknown>[]> =>
-  stack.db.query(
-    `SELECT transaction_id, account_id, amount::float8 AS amount, to_char(date, 'YYYY-MM-DD') AS date,
-            label_budget_id::text, label_category_id::text, label_category_confidence
-     FROM split_transactions
-     WHERE transaction_id = ANY($1::text[]) AND (is_deleted IS NULL OR is_deleted = FALSE)
-     ORDER BY transaction_id, amount, label_budget_id NULLS FIRST`,
-    [transaction_ids],
-  );
+  (
+    await stack.db.stored(
+      "split_transactions",
+      { transaction_id: oneOf(transaction_ids), is_deleted: distinctFrom(true) },
+      "transaction_id, amount, label_budget_id NULLS FIRST",
+    )
+  ).map((row) => pick(row, ["transaction_id", "account_id", "amount", "date", "label_budget_id", "label_category_id", "label_category_confidence"])!);
 
 /** Every context a job logged with `message` since the log held `from` entries. */
 export const loggedContexts = (stack: Stack, message: string, from = 0): Record<string, unknown>[] =>
   stack.entries.slice(from).flatMap(({ text, context }) => (text.includes(message) && context ? [context] : []));
-
-/**
- * While `run` runs, a statement on `table` that would write a row matching
- * `condition` (SQL over `NEW` or `OLD`) fails with `message`.
- */
-export const withWritesFailing = async <T>(
-  stack: Stack,
-  table: string,
-  when: "INSERT" | "UPDATE",
-  condition: string,
-  run: () => Promise<T>,
-  message = "conformance: refused",
-): Promise<T> => {
-  await stack.db.query(
-    `CREATE OR REPLACE FUNCTION conformance_refuse_write() RETURNS trigger LANGUAGE plpgsql AS $$
-     BEGIN
-       IF ${condition} THEN RAISE EXCEPTION '${message.replace(/'/g, "''")}'; END IF;
-       RETURN NEW;
-     END $$`,
-  );
-  await stack.db.query(
-    `CREATE TRIGGER conformance_refuse_write BEFORE ${when} ON ${table} FOR EACH ROW EXECUTE FUNCTION conformance_refuse_write()`,
-  );
-  try {
-    return await run();
-  } finally {
-    await stack.db.query(`DROP TRIGGER conformance_refuse_write ON ${table}`);
-  }
-};

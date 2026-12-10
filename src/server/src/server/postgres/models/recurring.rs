@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, Constraint, IndexDefinition, Row, Table};
 use super::js_object::Literal;
 use crate::js::Json;
 
@@ -11,21 +13,25 @@ pub static TABLE: Table = Table {
     name: "recurrings",
     primary_key: "recurring_id",
     schema: &[
-        ("recurring_id", "UUID PRIMARY KEY"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("merchant_key", "TEXT NOT NULL"),
-        ("merchant_name", "TEXT NOT NULL"),
-        ("cadence", "VARCHAR(20) NOT NULL"),
-        ("is_income", "BOOLEAN NOT NULL"),
-        ("status", "VARCHAR(20) NOT NULL"),
-        ("transaction_ids", "TEXT[] NOT NULL DEFAULT '{}'"),
-        ("label_budget_id", "UUID"),
-        ("label_category_id", "UUID"),
-        ("splits", "JSONB NOT NULL DEFAULT '[]'"),
-        ("splits_since", "DATE"),
-        ("created_at", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::uuid("recurring_id").primary_key(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::text("merchant_key").not_null(),
+        Column::text("merchant_name").not_null(),
+        Column::varchar("cadence", 20).not_null(),
+        Column::boolean("is_income").not_null(),
+        Column::varchar("status", 20).not_null(),
+        Column::text_array("transaction_ids")
+            .not_null()
+            .default_empty_list(),
+        Column::uuid("label_budget_id"),
+        Column::uuid("label_category_id"),
+        Column::json("splits").not_null().default_json("[]"),
+        Column::date("splits_since"),
+        Column::timestamp("created_at").default_now(),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[
         // One recurring per (merchant, direction) per user. A merchant can be
@@ -33,7 +39,10 @@ pub static TABLE: Table = Table {
         // vs. purchases), but never two actives of the same direction: the
         // dismissed row is the denylist tombstone that `createRecurring`
         // un-dismisses via ON CONFLICT.
-        "CONSTRAINT recurrings_user_merchant_direction_unique UNIQUE (user_id, merchant_key, is_income)",
+        Constraint::Unique {
+            name: "recurrings_user_merchant_direction_unique",
+            columns: &["user_id", "merchant_key", "is_income"],
+        },
     ],
     indexes: &[
         // Matches the delta-by-cursor read pattern the sync path uses:
@@ -171,9 +180,12 @@ mod tests {
 
     #[test]
     fn one_recurring_per_merchant_and_direction() {
-        assert_eq!(
+        assert!(matches!(
             TABLE.constraints,
-            ["CONSTRAINT recurrings_user_merchant_direction_unique UNIQUE (user_id, merchant_key, is_income)"]
-        );
+            [Constraint::Unique {
+                name: "recurrings_user_merchant_direction_unique",
+                columns: ["user_id", "merchant_key", "is_income"]
+            }]
+        ));
     }
 }

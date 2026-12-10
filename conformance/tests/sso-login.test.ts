@@ -76,8 +76,8 @@ const expectSignedIn = (result: ApiResult, location = "/") => {
 };
 
 const tokenRequests = () => stack.upstream.issuer.seen("/oauth/token");
-const userByName = (username: string) => stack.db.one("SELECT * FROM users WHERE username = $1", [username]);
-const userBySub = (sub: string) => stack.db.one("SELECT * FROM users WHERE auth_sub = $1", [sub]);
+const userByName = (username: string) => stack.db.one("users", { username });
+const userBySub = (sub: string) => stack.db.one("users", { auth_sub: sub });
 const whoAmI = async (client: ApiClient) =>
   (await client.get<{ user?: { user_id: string; username: string } }>("/login")).body.user;
 
@@ -871,7 +871,7 @@ describe("GET /auth/callback", () => {
 
     test("a deleted account with the email is not linked, and keeps the email to itself", async () => {
       const deleted = await createUser(stack, "mail-deleted", { email: "gone@example.com" });
-      await stack.db.query("UPDATE users SET is_deleted = TRUE WHERE user_id = $1", [deleted.user_id]);
+      await stack.db.update("users", { user_id: deleted.user_id }, { is_deleted: true });
       const { client, result } = await signIn({ sub: "usr_mail_3", username: "mail-third", sid: "ses_mail_3" }, { email: "gone@example.com" });
       expectSignedIn(result);
       expect((await whoAmI(client))?.username).toBe("mail-third");
@@ -915,7 +915,7 @@ describe("GET /auth/callback", () => {
 
     test("a username a deleted account still holds is refused too", async () => {
       const deleted = await createUser(stack, "name-deleted");
-      await stack.db.query("UPDATE users SET is_deleted = TRUE WHERE user_id = $1", [deleted.user_id]);
+      await stack.db.update("users", { user_id: deleted.user_id }, { is_deleted: true });
       const { result } = await signIn({ sub: "usr_wants_deleted", username: "name-deleted", sid: "ses_wants_deleted" });
       expectBackToSignIn(result, "account_exists");
       expect(await userBySub("usr_wants_deleted")).toBeUndefined();
@@ -948,6 +948,6 @@ describe("GET /auth/callback", () => {
     expect(refused.status).toBe(500);
     expect(refused.json).toEqual(SERVER_ERROR);
     expect(await userBySub("usr_long_name")).toBeUndefined();
-    await stack.waitForLog("value too long for type character varying(255)");
+    await stack.waitForLog('a row of "users" fails the check "users_username_length"');
   });
 });

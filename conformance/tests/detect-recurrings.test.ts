@@ -11,7 +11,7 @@
  * from; intervals are calendar days, so the time zone does not change them.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { createUser, startStack, type ApiClient, type Stack } from "../harness";
+import { createUser, distinctFrom, startStack, type ApiClient, type Stack } from "../harness";
 import { seedBudget, seedCategory, seedSection } from "../harness/seed/budgets";
 import {
   loggedContexts,
@@ -25,7 +25,6 @@ import {
   storedLabels,
   storedSplits,
   utcDay,
-  withWritesFailing,
   type SeedTransaction,
 } from "../harness/seed/transfers";
 
@@ -41,8 +40,7 @@ const start = async (): Promise<Stack> => {
 };
 
 /** How many users a run covers: every live one, the boot-time `admin` and `demo` included. */
-const liveUsers = async (stack: Stack): Promise<number> =>
-  Number((await stack.db.one<{ n: string }>("SELECT count(*)::text AS n FROM users WHERE is_deleted IS NOT TRUE"))!.n);
+const liveUsers = async (stack: Stack): Promise<number> => stack.db.count("users", { is_deleted: distinctFrom(true) });
 
 /** Restarts the server and answers where its log entries start. */
 const runDetection = async (stack: Stack): Promise<number> => {
@@ -389,7 +387,8 @@ describe("recurring detection", () => {
     await victim.charges("bill", "Bill", 30, [-70, -40, -10]);
     const bill = await fine.charges("bill", "Bill", 30, [-70, -40, -10]);
 
-    const from = await withWritesFailing(stack, "recurrings", "UPDATE", `OLD.user_id = '${victim.id}'`, () => runDetection(stack));
+    // Every write of the victim's recurrings fails, the first one (the stale cleanup) included.
+    const from = await stack.db.refuseWrites("recurrings", { user_id: victim.id }, () => runDetection(stack));
     expect(loggedContexts(stack, "Recurring detection failed for user", from)).toEqual([{ userId: victim.id }]);
     expect(await recurringsOf(stack, victim.id)).toEqual([row("ghost", "Seeded Merchant", "monthly", ghost)]);
     expect(await recurringsOf(stack, fine.id)).toEqual([row("bill", "Bill", "monthly", bill)]);

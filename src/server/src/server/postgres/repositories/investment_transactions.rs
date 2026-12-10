@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use hoie_database_client::{call, coalesce, col, max, val, Func, KeyRange, Query, Type};
 use serde_json::json;
 
 use super::transactions::{date_range, id_context, id_of, next_unknown_index, utc_today, Deleted};
@@ -137,9 +138,28 @@ pub async fn update_investment_transactions(user: &MaskedUser, transactions: &[P
 /// Same shape as `next_unknown_tx_index` in `transactions.rs`: see that comment
 /// for the rationale on the "count soft-deleted" choice.
 async fn next_inv_unknown_index(user_id: &str) -> anyhow::Result<f64> {
-    let sql = "SELECT COALESCE(MAX(CAST(SUBSTRING(name FROM '^Unknown_(\\d+)$') AS INTEGER)), 0) AS max \
-               FROM investment_transactions WHERE user_id = $1 AND name ~ '^Unknown_[0-9]+$'";
-    let result = pool().query(sql, &[json!(user_id)]).await?;
+    // Postgres matched `^Unknown_[0-9]+$` and cast the digits. With no
+    // regular expressions, the name is the prefix (`like`, its underscore
+    // escaped) followed by one or more characters that are all digits
+    // (nothing is left once each digit is replaced away), and the digits are
+    // read as a BIGINT where Postgres read an INTEGER: a number past
+    // INTEGER's range, which Postgres refused, counts here, and one past
+    // BIGINT's is skipped.
+    let digits = col("name").substr(9, col("name").length());
+    let only_digits = (0..10).fold(digits.clone(), |rest, digit| {
+        call(Func::Replace, [rest, val(digit.to_string()), val("")])
+    });
+    let owner = investment_transaction::TABLE.value("user_id", &json!(user_id))?;
+    let highest = Query::table(investment_transaction::TABLE.name)
+        .index(
+            "idx_investment_transactions_user_id_investment_transaction_id",
+            KeyRange::eq([val(owner)]),
+        )
+        .filter(col("name").like("Unknown\\_%"))
+        .filter(col("name").length().gt(8))
+        .filter(only_digits.eq(""))
+        .select("max", coalesce([max(digits.try_cast(Type::Int)), val(0)]));
+    let result = pool().query(highest).await?;
     Ok(next_unknown_index(result.rows.first()))
 }
 
@@ -250,48 +270,60 @@ pub async fn delete_investment_transactions(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
+    use async_trait::async_trait;
+    use hoie_database_client::Expr;
     use serde_json::json;
 
-    use super::super::transactions::testing::{obj, user, FakeExecutor};
     use super::*;
-    use crate::server::postgres::database::{build_insert, build_update, AdditionalWhere, UpdateOptions};
+    use crate::server::postgres::client::{
+        sqlstate, test_database, to_json, with_transaction, QueryResult, Statement,
+    };
+    use crate::server::postgres::models::user;
 
     const ID: &str = "itx-1";
 
-    /// A written statement as the columns it set paired with the values it
-    /// bound, by placeholder number: both statements carry columns that are
-    /// not parameters (`updated = CURRENT_TIMESTAMP`).
-    fn bound(columns_and_expressions: Vec<(&str, &str)>, values: &[Json]) -> Obj {
-        columns_and_expressions
-            .into_iter()
-            .filter_map(|(column, expression)| {
-                let number: usize = expression.trim().strip_prefix('$')?.parse().ok()?;
-                Some((column.trim().to_string(), values[number - 1].clone()))
-            })
-            .collect()
+    /// The user the tests that touch no database run as.
+    fn test_user() -> MaskedUser {
+        MaskedUser {
+            user_id: "usr-1".to_string(),
+            username: "hoie".to_string(),
+        }
     }
 
-    /// The row a mint with `input` inserts.
+    /// The object a `json!` literal wrote.
+    fn obj(value: Json) -> Obj {
+        match value {
+            Json::Object(map) => map,
+            other => panic!("not an object: {other}"),
+        }
+    }
+
+    /// The row a mint with `input` inserts: `Table::insert` writes each of
+    /// its columns as it is.
     fn inserted(input: CreateManualInvestmentTransactionInput) -> Obj {
-        let row = manual_investment_transaction_row("usr-1", &input, "manual-1", 1.0, "2026-11-21");
-        let query = build_insert("investment_transactions", &row, &["*"], false);
-        let columns = query.sql.split_once('(').unwrap().1.split_once(") VALUES (").unwrap();
-        let expressions = columns.1.split_once(") RETURNING").unwrap().0;
-        bound(columns.0.split(", ").zip(expressions.split(", ")).collect(), &query.values)
+        manual_investment_transaction_row("usr-1", &input, "manual-1", 1.0, "2026-11-21")
     }
 
-    /// The columns the UPDATE for `patch` sets, or `None` when it is no statement.
+    /// The columns the update for `patch` sets, with the values it sends
+    /// (`updated` is set to the database's clock, no value), or `None` when
+    /// it is no statement.
     fn updated(patch: Json) -> Option<Obj> {
-        let patch = obj(patch);
-        let row = update_row(&patch, "usr-1");
-        let options = UpdateOptions {
-            additional_where: &[AdditionalWhere::new("user_id", "usr-1")],
-            returning: &["investment_transaction_id"],
-            exclude_deleted: true,
-        };
-        let query = build_update("investment_transactions", "investment_transaction_id", &json!(ID), &row, &options)?;
-        let clause = query.sql.split_once(" SET ").unwrap().1.split_once(" WHERE ").unwrap().0;
-        Some(bound(clause.split(", ").filter_map(|part| part.split_once(" = ")).collect(), &query.values))
+        let row = update_row(&obj(patch), "usr-1");
+        let update = investment_transaction::TABLE
+            .update_statement(&json!(ID), &row, &[], true)
+            .unwrap()?;
+        Some(
+            update
+                .set
+                .into_iter()
+                .filter_map(|assign| match assign.value {
+                    Expr::Value(value) => Some((assign.column, to_json(value))),
+                    _ => None,
+                })
+                .collect(),
+        )
     }
 
     // The mint stores the row it is asked for. Reconciling the four shape fields
@@ -446,51 +478,431 @@ mod tests {
         );
     }
 
+    /// An executor that answers every statement with nothing and counts them.
+    #[derive(Default)]
+    struct Counting(Mutex<usize>);
+
+    #[async_trait]
+    impl Executor for Counting {
+        async fn run(&self, _statement: Statement) -> anyhow::Result<QueryResult> {
+            *self.0.lock().unwrap() += 1;
+            Ok(QueryResult {
+                rows: Vec::new(),
+                row_count: Some(0),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn empty_input_writes_nothing() {
+        let (user, client) = (test_user(), Counting::default());
+        assert!(upsert_investment_transactions(&user, &[], Some(&client))
+            .await
+            .is_empty());
+        assert!(update_investment_transactions(&user, &[]).await.is_empty());
+        assert_eq!(
+            delete_investment_transactions(&user, &[], Some(&client))
+                .await
+                .unwrap(),
+            Deleted { deleted: 0 }
+        );
+        assert_eq!(*client.0.lock().unwrap(), 0);
+    }
+
+    // Against the database (see `client::test_database`; skipped, passing,
+    // without `TEST_DATABASE_URL`). Every test writes ids of its own.
+
+    /// A user of the test's own: an investment transaction's owner must be one.
+    async fn new_user() -> MaskedUser {
+        let username = format!("inv-{}", uuid::Uuid::new_v4().simple());
+        let row = user::TABLE
+            .insert(
+                &obj(json!({ "username": username })),
+                Some(&["user_id"]),
+                false,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        MaskedUser {
+            user_id: row["user_id"].as_str().unwrap().to_string(),
+            username,
+        }
+    }
+
+    fn new_id() -> String {
+        format!("itx-{}", uuid::Uuid::new_v4().simple())
+    }
+
+    /// A stored row, deleted or not.
+    async fn find(id: &str) -> Option<Obj> {
+        let options = SearchFilters {
+            exclude_deleted: Some(false),
+            ..Default::default()
+        };
+        let rows = investment_transaction::TABLE
+            .query(
+                filters! { "investment_transaction_id" => id },
+                options,
+                None,
+            )
+            .await
+            .unwrap();
+        rows.into_iter().next()
+    }
+
+    async fn stored(id: &str) -> Obj {
+        find(id)
+            .await
+            .unwrap_or_else(|| panic!("no investment transaction {id}"))
+    }
+
+    /// Writes rows as `user`'s.
+    async fn put(user: &MaskedUser, rows: Vec<Json>) {
+        let rows: Vec<Obj> = rows.into_iter().map(obj).collect();
+        for result in upsert_investment_transactions(user, &rows, None).await {
+            assert_eq!(result.status, 200, "{}", result.id);
+        }
+    }
+
+    fn named(name: Json) -> Json {
+        json!({ "investment_transaction_id": new_id(), "account_id": "acc-1", "date": "2026-03-05", "name": name })
+    }
+
+    async fn minted_name(user: &MaskedUser) -> Json {
+        let input = CreateManualInvestmentTransactionInput {
+            account_id: "acc-1".into(),
+            ..Default::default()
+        };
+        create_manual_investment_transaction(user, &input)
+            .await
+            .unwrap()
+            .unwrap()["name"]
+            .clone()
+    }
+
+    #[test]
+    fn a_mint_is_named_one_past_its_owners_highest_unknown_n_deleted_rows_included() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (owner, other) = (new_user().await, new_user().await);
+            assert_eq!(minted_name(&owner).await, json!("Unknown_1"));
+
+            // Only `Unknown_` and digits count, and only on the owner's rows.
+            let names = [
+                "Unknown_12",
+                "Unknown_007",
+                "Unknown_x",
+                "Unknown_",
+                "Unknown_12b",
+                "Unknown_+90",
+                "Unknown_ 80",
+                "Unknown_-70",
+                "unknown_99",
+                "UnknownX50",
+                "My Unknown_77",
+                "Rent",
+            ];
+            let mut rows: Vec<Json> = names.iter().map(|name| named(json!(name))).collect();
+            rows.push(named(Json::Null));
+            put(&owner, rows).await;
+            put(&other, vec![named(json!("Unknown_500"))]).await;
+            assert_eq!(minted_name(&owner).await, json!("Unknown_13"));
+
+            // A deleted row still holds its number.
+            let gone = named(json!("Unknown_40"));
+            let gone_id = gone["investment_transaction_id"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            put(&owner, vec![gone]).await;
+            assert_eq!(
+                delete_investment_transactions(&owner, &[gone_id], None)
+                    .await
+                    .unwrap(),
+                Deleted { deleted: 1 }
+            );
+            assert_eq!(minted_name(&owner).await, json!("Unknown_41"));
+            assert_eq!(minted_name(&other).await, json!("Unknown_501"));
+        })
+    }
+
+    #[test]
+    fn a_mint_stores_the_row_it_was_asked_for_and_answers_with_it() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let owner = new_user().await;
+            let input = CreateManualInvestmentTransactionInput {
+                account_id: "acc-1".into(),
+                security_id: Some("sec-1".into()),
+                price: Some(10.333),
+                iso_currency_code: Some("USD".into()),
+                quantity: Some(-1.5),
+                r#type: Some("sell".into()),
+                date: Some("2025-01-02".into()),
+            };
+            let minted = create_manual_investment_transaction(&owner, &input)
+                .await
+                .unwrap()
+                .unwrap();
+            let id = minted["investment_transaction_id"].as_str().unwrap();
+            assert!(id.starts_with("manual-"), "{id}");
+            let row = stored(id).await;
+            assert_eq!(minted, investment_transaction::to_json(&row));
+            let columns = [
+                "user_id",
+                "type",
+                "subtype",
+                "quantity",
+                "price",
+                "amount",
+                "date",
+                "security_id",
+                "iso_currency_code",
+                "source",
+            ];
+            assert_eq!(
+                columns.map(|column| row[column].clone()),
+                [
+                    json!(owner.user_id),
+                    json!("sell"),
+                    json!("sell"),
+                    json!(-1.5),
+                    json!(10.333),
+                    // -1.5 × 10.333 × 100 = -1549.95, which rounds to -1550.
+                    json!(-15.5),
+                    json!("2025-01-02"),
+                    json!("sec-1"),
+                    json!("USD"),
+                    json!("manual"),
+                ]
+            );
+
+            // A row the database refuses is logged and answers nothing.
+            let too_long = CreateManualInvestmentTransactionInput {
+                account_id: "a".repeat(256),
+                ..Default::default()
+            };
+            assert!(create_manual_investment_transaction(&owner, &too_long)
+                .await
+                .unwrap()
+                .is_none());
+            // An owner that is no user id is refused, as Postgres refused it.
+            let stranger = MaskedUser {
+                user_id: "not-a-uuid".to_string(),
+                username: "x".to_string(),
+            };
+            let error = create_manual_investment_transaction(&stranger, &input)
+                .await
+                .unwrap_err();
+            assert_eq!(sqlstate(&error).as_deref(), Some("22P02"));
+        })
+    }
+
+    async fn update_status(user: &MaskedUser, patch: Json) -> u16 {
+        update_investment_transactions(user, &[obj(patch)]).await[0].status
+    }
+
+    #[test]
+    fn an_update_writes_what_the_patch_names_but_its_source_and_only_on_the_callers_live_rows() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (owner, stranger, id) = (new_user().await, new_user().await, new_id());
+            put(
+                &owner,
+                vec![json!({
+                    "investment_transaction_id": id, "account_id": "acc-1", "date": "2026-03-05", "name": "BUY",
+                    "type": "buy", "subtype": "buy", "quantity": 5, "price": 30, "amount": 150,
+                })],
+            )
+            .await;
+            let shape = |row: &Obj| {
+                [
+                    "source",
+                    "type",
+                    "subtype",
+                    "quantity",
+                    "price",
+                    "amount",
+                    "label_memo",
+                ]
+                .map(|column| row[column].clone())
+            };
+
+            assert_eq!(
+                update_status(
+                    &owner,
+                    json!({ "investment_transaction_id": id, "source": "manual", "quantity": 3 })
+                )
+                .await,
+                200
+            );
+            assert_eq!(
+                shape(&stored(&id).await),
+                [
+                    json!("plaid"),
+                    json!("buy"),
+                    json!("buy"),
+                    json!(3),
+                    json!(30),
+                    json!(150),
+                    Json::Null
+                ]
+            );
+            assert_eq!(
+                update_status(
+                    &owner,
+                    json!({ "investment_transaction_id": id, "source": "manual" })
+                )
+                .await,
+                304
+            );
+
+            let patch = json!({ "investment_transaction_id": id, "type": "sell", "quantity": -5, "amount": -150 });
+            assert_eq!(update_status(&owner, patch).await, 200);
+            let label = json!({ "investment_transaction_id": id, "label": { "memo": "note" } });
+            assert_eq!(update_status(&owner, label).await, 200);
+            let expected = [
+                json!("plaid"),
+                json!("sell"),
+                json!("buy"),
+                json!(-5),
+                json!(30),
+                json!(-150),
+                json!("note"),
+            ];
+            assert_eq!(shape(&stored(&id).await), expected);
+
+            // Another user's patch reaches nothing, nor does one of a deleted row.
+            assert_eq!(
+                update_status(
+                    &stranger,
+                    json!({ "investment_transaction_id": id, "quantity": 9 })
+                )
+                .await,
+                304
+            );
+            delete_investment_transactions(&owner, std::slice::from_ref(&id), None)
+                .await
+                .unwrap();
+            assert_eq!(
+                update_status(
+                    &owner,
+                    json!({ "investment_transaction_id": id, "quantity": 9 })
+                )
+                .await,
+                304
+            );
+            assert_eq!(shape(&stored(&id).await), expected);
+        })
+    }
+
     // Writes on the caller's transaction client.
 
-    #[tokio::test]
-    async fn upsert_reports_each_transaction_and_carries_on_past_a_failure() {
-        let executor = FakeExecutor::new().failure("DB error");
-        let transactions = [
-            obj(json!({ "investment_transaction_id": "itx-bad", "account_id": "acc-1", "date": "2026-03-01" })),
-            obj(json!({ "investment_transaction_id": "itx-good", "account_id": "acc-1", "date": "2026-03-01", "label": { "memo": "m" } })),
-        ];
-        let result = upsert_investment_transactions(&user("usr-1"), &transactions, Some(&executor)).await;
-        assert_eq!((result[0].id.as_str(), result[0].status), ("itx-bad", 500));
-        assert_eq!((result[1].id.as_str(), result[1].status), ("itx-good", 200));
-        assert_eq!(
-            executor.sql(1),
-            "INSERT INTO investment_transactions (updated, user_id, investment_transaction_id, account_id, date, label_memo, raw) \
-             VALUES (CURRENT_TIMESTAMP, $1, $2, $3, $4, $5, $6) \
-             ON CONFLICT (investment_transaction_id) DO UPDATE SET user_id = EXCLUDED.user_id, account_id = EXCLUDED.account_id, \
-             date = EXCLUDED.date, label_memo = EXCLUDED.label_memo, raw = EXCLUDED.raw, updated = CURRENT_TIMESTAMP RETURNING *"
-        );
+    #[test]
+    fn upsert_reports_each_transaction_and_carries_on_past_a_failure() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (owner, bad, good) = (new_user().await, new_id(), new_id());
+            let transactions = [
+                obj(
+                    json!({ "investment_transaction_id": bad, "account_id": "acc-1", "date": "not a date" }),
+                ),
+                obj(
+                    json!({ "investment_transaction_id": good, "account_id": "acc-1", "date": "2026-03-01", "label": { "memo": "m" } }),
+                ),
+            ];
+            let result = upsert_investment_transactions(&owner, &transactions, None).await;
+            assert_eq!(
+                (result[0].id.as_str(), result[0].status),
+                (bad.as_str(), 500)
+            );
+            assert_eq!(
+                (result[1].id.as_str(), result[1].status),
+                (good.as_str(), 200)
+            );
+            assert!(find(&bad).await.is_none());
+            let row = stored(&good).await;
+            assert_eq!(
+                ["user_id", "date", "label_memo", "source", "raw"]
+                    .map(|column| row[column].clone()),
+                [
+                    json!(owner.user_id),
+                    json!("2026-03-01"),
+                    json!("m"),
+                    json!("plaid"),
+                    json!({ "investment_transaction_id": good, "account_id": "acc-1", "date": "2026-03-01" }),
+                ]
+            );
 
-        let executor = FakeExecutor::new();
-        assert!(upsert_investment_transactions(&user("usr-1"), &[], Some(&executor)).await.is_empty());
-        assert!(executor.calls().is_empty());
+            // On a transaction, the write goes with it: through the pool it
+            // would have waited for the transaction and failed.
+            let dropped = new_id();
+            let (as_owner, row) = (
+                owner.clone(),
+                obj(
+                    json!({ "investment_transaction_id": dropped, "account_id": "acc-1", "date": "2026-03-01" }),
+                ),
+            );
+            let rolled_back: anyhow::Result<()> = with_transaction(move |tx| {
+                Box::pin(async move {
+                    let written = upsert_investment_transactions(&as_owner, &[row], Some(tx)).await;
+                    anyhow::bail!("rolled back after {}", written[0].status)
+                })
+            })
+            .await;
+            assert_eq!(
+                rolled_back.unwrap_err().to_string(),
+                "rolled back after 200"
+            );
+            assert!(find(&dropped).await.is_none());
+        })
     }
 
-    #[tokio::test]
-    async fn update_returns_empty_array_for_empty_input() {
-        assert!(update_investment_transactions(&user("usr-1"), &[]).await.is_empty());
-    }
+    #[test]
+    fn delete_soft_deletes_the_callers_rows_by_id_on_the_given_client() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (owner, stranger) = (new_user().await, new_user().await);
+            let (mine, theirs) = (named(json!("a")), named(json!("b")));
+            let id_of = |row: &Json| {
+                row["investment_transaction_id"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            };
+            let (mine_id, theirs_id) = (id_of(&mine), id_of(&theirs));
+            put(&owner, vec![mine]).await;
+            put(&stranger, vec![theirs]).await;
 
-    #[tokio::test]
-    async fn delete_soft_deletes_the_users_rows_by_id_on_the_given_client() {
-        let executor = FakeExecutor::new().count(1);
-        let ids = ["itx-1".to_string()];
-        assert_eq!(delete_investment_transactions(&user("usr-1"), &ids, Some(&executor)).await.unwrap(), Deleted { deleted: 1 });
-        assert_eq!(
-            executor.calls(),
-            vec![(
-                "UPDATE investment_transactions SET is_deleted = TRUE, updated = CURRENT_TIMESTAMP WHERE investment_transaction_id IN ($1) AND user_id = ANY(sharing_user_ids($2)) RETURNING investment_transaction_id".to_string(),
-                vec![json!("itx-1"), json!("usr-1")],
-            )]
-        );
-
-        let executor = FakeExecutor::new();
-        assert_eq!(delete_investment_transactions(&user("usr-1"), &[], Some(&executor)).await.unwrap(), Deleted { deleted: 0 });
-        assert!(executor.calls().is_empty());
+            let (as_owner, ids) = (
+                owner.clone(),
+                vec![mine_id.clone(), theirs_id.clone(), new_id()],
+            );
+            let deleted = with_transaction(move |tx| {
+                Box::pin(
+                    async move { delete_investment_transactions(&as_owner, &ids, Some(tx)).await },
+                )
+            })
+            .await
+            .unwrap();
+            assert_eq!(deleted, Deleted { deleted: 1 });
+            assert_eq!(stored(&mine_id).await["is_deleted"], json!(true));
+            assert_eq!(stored(&theirs_id).await["is_deleted"], json!(false));
+            assert!(get_investment_transaction(&owner, &mine_id)
+                .await
+                .unwrap()
+                .is_none());
+        })
     }
 }

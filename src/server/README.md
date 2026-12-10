@@ -1,7 +1,7 @@
 # Server
 
-`budget-server` serves the app's HTTP API against its PostgreSQL schema, and
-the built client beside it. `conformance/` tests it over HTTP.
+`budget-server` serves the app's HTTP API against its hoie-database
+database, and the built client beside it. `conformance/` tests it over HTTP.
 
 ```bash
 cargo build --release            # target/release/budget-server
@@ -57,12 +57,16 @@ the text is stored, hashed or compared. `js::to_fixed`, `js::math_round`,
 `get_date_string`, `get_squashed_date_string`, `get_date_time_string`. Never
 reach for `chrono` directly where JavaScript's date semantics show.
 
-**Database values are JSON values.** `pool().query(sql, &[json!(…)])` binds
-JSON values as the header of `server/postgres/client.rs` describes: numbers
-and booleans go typed, everything else untyped. Pass a `Date` as its ISO string (`date.to_json()`), an array as
-a JSON array, an object as a JSON object. Rows come back as `Obj`:
-`NUMERIC`/`BIGINT` as numbers, `DATE` as `YYYY-MM-DD`, `TIMESTAMPTZ` as an ISO
-string, json parsed.
+**Database values are JSON values.** Statements are the client's builders
+(`Query`, `Insert`, `Update`, `Delete` from `hoie_database_client`), run
+through an `Executor` (`pool()`, or a transaction): no SQL is written by
+hand. A JSON value becomes a column's value through the column's declared
+type (`TABLE.value(column, &json)`, `TABLE.eq`, `TABLE.in_list`): a string
+into a uuid, date or timestamp column is parsed, a number into a decimal is
+rounded to its scale, as Postgres read the untyped parameters it was given.
+Rows come back as `Obj`: decimals and big integers as numbers, dates as
+`YYYY-MM-DD`, timestamps as ISO strings, json parsed. The header of
+`server/postgres/client.rs` has the rules.
 
 **Tables and repositories.** A table is a `static TABLE: Table`
 (`server/postgres/models/<name>.rs`) with the generic statements as methods
@@ -71,8 +75,10 @@ string, json parsed.
 `UpdateArgs { user_id: Some(…), ..Default::default() }` carries `update`'s
 optional arguments. `Table::query*` validates every row it reads. A
 repository function answers with a row's JSON as `to_json(&row)` gives it.
-`with_transaction(|client| Box::pin(async move { … }))` runs its statements
-in one transaction.
+`with_transaction(|tx| Box::pin(async move { … }))` runs its statements in
+one transaction, the database's only writer while it runs: inside it, every
+statement goes through `tx`, since a write through the pool would wait for
+the transaction.
 
 **Routes.** A handler is `async fn(ctx: &mut Ctx) -> HandlerResult`. Return
 `ApiResponse::success()`, `::success_with(body)`, `::failed(message)`; set
@@ -154,7 +160,7 @@ its behaviour are known and left in place.
 - **Errors in logs.** A logged error's `stack` lists the Rust functions it
   passed through, and its `message` includes the context added on the way
   up (`outer: inner`). Its `name` is fixed by the kind of error (`AxiosError`
-  for Plaid, `error` for one Postgres reported, `ModelValidationError`, the
+  for Plaid, `error` for one the database reported, `ModelValidationError`, the
   identity provider's errors), and `Error` otherwise.
 - **Idle connections** close 10 seconds after their last byte (90 for an
   event stream).
@@ -175,8 +181,8 @@ It listens on `PORT` (3005 by default) and answers its own health check
 (`budget-healthcheck`: the API answers and the client is served). Its builder
 runs the client's checks, then Clippy and the unit tests here; the
 conformance suite needs a database, so only CI runs it. The server migrates
-the schema at start.
+the schema at start (`budget-server migrate` does only that).
 
-CI builds this image for every pull request and starts it beside Postgres
+CI builds this image for every pull request and starts it beside hoie-database
 (the `image` job in `.github/workflows/ci.yml`). CD builds it again from
 `main` (`.github/workflows/cd.yml`) and pushes it.

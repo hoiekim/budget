@@ -132,7 +132,7 @@ describe("GET /transfers", () => {
     const stranger = await person("stranger");
     const [a, b, c, d, e, f, g, h] = await Promise.all(["a", "b", "c", "d", "e", "f", "g", "h"].map((s, i) => tx(alice, s, i % 2 ? -5 : 5)));
     const theirs = await tx(stranger, "x", -5);
-    await stack.db.query("UPDATE transactions SET is_deleted = TRUE WHERE transaction_id = $1", [h.transaction_id]);
+    await stack.db.update("transactions", { transaction_id: h.transaction_id }, { is_deleted: true });
     const live = await seedPair(stack, alice.id, a.transaction_id, b.transaction_id);
     const rejected = await seedPair(stack, alice.id, c.transaction_id, d.transaction_id, { status: "rejected" });
     const deleted = await seedPair(stack, alice.id, e.transaction_id, f.transaction_id, { status: "confirmed", is_deleted: true });

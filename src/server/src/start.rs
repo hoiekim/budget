@@ -34,9 +34,15 @@ use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::bearer_auth::resolve_bearer_auth;
 use crate::server::connection::{self, IdleTimeout, Tracked};
 use crate::server::logger;
-use crate::server::postgres::{initialize_postgres, pool};
-use crate::server::rate_limit::{get_client_ip, pre_session_shed_message, start_rate_limit_cleanup};
-use crate::server::realtime::{self, mutation_emit_domain, mutation_side_effect_domains, origin_tab_payload, spawn_emit_to_sharing_group};
+use crate::server::postgres::client::configure_pool;
+use crate::server::postgres::{initialize_database, pool};
+use crate::server::rate_limit::{
+    get_client_ip, pre_session_shed_message, start_rate_limit_cleanup,
+};
+use crate::server::realtime::{
+    self, mutation_emit_domain, mutation_side_effect_domains, origin_tab_payload,
+    spawn_emit_to_sharing_group,
+};
 use crate::server::request_limits::MAX_REQUEST_BODY_SIZE;
 use crate::server::route::{ApiResponse, Ctx, QueryValue, RawBody, Reply, Request, Route, Session};
 use crate::server::security_headers::{response_security_headers, SECURITY_HEADERS};
@@ -663,6 +669,8 @@ pub async fn run() -> anyhow::Result<()> {
     // Settings only: nothing here contacts the identity provider, so the app
     // starts whether or not it is reachable. A bad setting stops the start.
     initialize_sso()?;
+    // DATABASE_URL, checked as the other settings are: a bad one stops the start.
+    configure_pool()?;
     if let Some(sso) = get_sso() {
         logger::info(
             "Single sign-on is on",
@@ -672,7 +680,7 @@ pub async fn run() -> anyhow::Result<()> {
 
     crate::server::plaid::util::warn_if_not_configured();
     realtime::initialize();
-    initialize_postgres().await?;
+    initialize_database().await?;
     start_rate_limit_cleanup();
     crate::server::compute_tools::schedule::scheduled_sync();
 

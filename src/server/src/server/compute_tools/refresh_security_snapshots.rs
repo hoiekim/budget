@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use hoie_database_client::{self as hoie, col, val, KeyRange, Query};
 use serde_json::json;
 
 use crate::common::constants::{BENCHMARK_HISTORY_THROUGH, BENCHMARK_TICKER};
@@ -11,7 +12,12 @@ use crate::server::logger;
 use crate::server::market_data::get_latest_close_price_on_or_before_with_fallback;
 use crate::server::polygon::{self, Close, LookupOptions, PolygonErrorKind, PolygonResult};
 use crate::server::postgres::client::{pool, Executor};
-use crate::server::postgres::repositories::securities::{search_securities, search_securities_by_id, upsert_securities, SearchSecuritiesOptions};
+use crate::server::postgres::database::live;
+use crate::server::postgres::models::holding;
+use crate::server::postgres::models::snapshot::{self, SnapshotType};
+use crate::server::postgres::repositories::securities::{
+    search_securities, search_securities_by_id, upsert_securities, SearchSecuritiesOptions,
+};
 use crate::server::postgres::repositories::snapshots::upsert_snapshots;
 
 /// What one run did, in the order the scheduler logs it.
@@ -183,24 +189,53 @@ pub fn is_anomalous_close(fetched: f64, previous: Option<f64>) -> bool {
     fetched < previous / MAX_SINGLE_STEP_RATIO || fetched > previous * MAX_SINGLE_STEP_RATIO
 }
 
+/// The `snapshots` index every read here goes through. Named: for these
+/// filters the planner would take the `snapshot_type` index, defined first,
+/// and read every security's prices.
+const SNAPSHOTS_BY_SECURITY: &str = "idx_snapshots_security_id";
+
+/// The security snapshots (deleted ones too) of these securities, through
+/// their ranges of the `security_id` index, each security read once.
+fn security_snapshots(security_ids: &[Json]) -> anyhow::Result<Query> {
+    let mut seen: Vec<&Json> = Vec::new();
+    let mut ranges = Vec::new();
+    for id in security_ids {
+        if !seen.contains(&id) {
+            seen.push(id);
+            ranges.push(KeyRange::eq([val(
+                snapshot::TABLE.value("security_id", id)?
+            )]));
+        }
+    }
+    Ok(Query::table(snapshot::TABLE.name)
+        .index_ranges(SNAPSHOTS_BY_SECURITY, ranges)
+        .filter(col("snapshot_type").eq(SnapshotType::Security.as_str())))
+}
+
+/// The live, priced security snapshots of these securities dated on or
+/// after `since` (`YYYY-MM-DD`, read as that day's first instant in UTC, as
+/// Postgres read `$2::date` against the timestamp).
+fn stored_closes_since(security_ids: &[Json], since: &str) -> anyhow::Result<Query> {
+    let since = snapshot::TABLE.value("snapshot_date", &json!(since))?;
+    Ok(security_snapshots(security_ids)?
+        .filter(col("close_price").is_not_null())
+        .filter(col("snapshot_date").ge(val(since)))
+        .filter(live()))
+}
+
 /// The most recent stored close for a security dated on or after `since`
 /// (`YYYY-MM-DD`), or `None` when it has none in that window.
 async fn get_recent_stored_close(security_id: &str, since: &str) -> anyhow::Result<Option<f64>> {
-    let latest = pool()
-        .query(
-            "SELECT close_price
-     FROM snapshots
-     WHERE security_id = $1
-       AND snapshot_type = 'security'
-       AND close_price IS NOT NULL
-       AND snapshot_date >= $2::date
-       AND (is_deleted IS NULL OR is_deleted = FALSE)
-     ORDER BY snapshot_date DESC
-     LIMIT 1",
-            &[json!(security_id), json!(since)],
-        )
-        .await?;
-    Ok(latest.rows.first().and_then(|row| row.get("close_price")).and_then(Json::as_f64))
+    let query = stored_closes_since(&[json!(security_id)], since)?
+        .order_by(col("snapshot_date").desc())
+        .limit(1)
+        .columns(["close_price"]);
+    let latest = pool().query(query).await?;
+    Ok(latest
+        .rows
+        .first()
+        .and_then(|row| row.get("close_price"))
+        .and_then(Json::as_f64))
 }
 
 /// The stored close the gate judges a new close for `security_id` against:
@@ -217,23 +252,21 @@ pub async fn get_seed_closes(security_ids: &[String], today: JsDate) -> anyhow::
     if security_ids.is_empty() {
         return Ok(seeds);
     }
-    let ids = Json::Array(security_ids.iter().map(|id| json!(id)).collect());
-    let latest = pool()
-        .query(
-            "SELECT DISTINCT ON (security_id) security_id, close_price
-     FROM snapshots
-     WHERE security_id = ANY($1::text[])
-       AND snapshot_type = 'security'
-       AND close_price IS NOT NULL
-       AND snapshot_date >= $2::date
-       AND (is_deleted IS NULL OR is_deleted = FALSE)
-     ORDER BY security_id, snapshot_date DESC",
-            &[ids, json!(shift_day(&get_date_string(today), -MAX_SEED_AGE_DAYS)?)],
-        )
-        .await?;
+    let ids: Vec<Json> = security_ids.iter().map(|id| json!(id)).collect();
+    let since = shift_day(&get_date_string(today), -MAX_SEED_AGE_DAYS)?;
+    // `DISTINCT ON (security_id) … ORDER BY security_id, snapshot_date DESC`
+    // has no word here: the window's closes come newest first and the first
+    // of each security is kept. The window is a few days, so a few rows each.
+    let query = stored_closes_since(&ids, &since)?
+        .order_by(col("snapshot_date").desc())
+        .columns(["security_id", "close_price"]);
+    let latest = pool().query(query).await?;
     for row in &latest.rows {
-        if let (Some(id), Some(close)) = (row.get("security_id").and_then(Json::as_str), row.get("close_price").and_then(Json::as_f64)) {
-            seeds.insert(id.to_string(), close);
+        if let (Some(id), Some(close)) = (
+            row.get("security_id").and_then(Json::as_str),
+            row.get("close_price").and_then(Json::as_f64),
+        ) {
+            seeds.entry(id.to_string()).or_insert(close);
         }
     }
     Ok(seeds)
@@ -241,17 +274,54 @@ pub async fn get_seed_closes(security_ids: &[String], today: JsDate) -> anyhow::
 
 /// The date of a security's latest live price snapshot, `YYYY-MM-DD`.
 async fn get_latest_snapshot_date(security_id: &str) -> anyhow::Result<Option<String>> {
-    let latest = pool()
-        .query(
-            "SELECT to_char(MAX(snapshot_date) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date
-     FROM snapshots
-     WHERE security_id = $1
-       AND snapshot_type = 'security'
-       AND (is_deleted IS NULL OR is_deleted = FALSE)",
-            &[json!(security_id)],
-        )
-        .await?;
-    Ok(latest.rows.first().and_then(|row| row.get("date")).and_then(|date| date.as_str()).map(str::to_string))
+    let query = security_snapshots(&[json!(security_id)])?
+        .filter(live())
+        .select("latest", hoie::max(col("snapshot_date")));
+    let latest = pool().query(query).await?;
+    // `to_char(MAX(snapshot_date) AT TIME ZONE 'UTC', 'YYYY-MM-DD')`: the
+    // instant reads back as an ISO string in UTC, which starts with that day.
+    // With no snapshot the one row holds `null`.
+    Ok(latest
+        .rows
+        .first()
+        .and_then(|row| row.get("latest"))
+        .and_then(Json::as_str)
+        .map(|latest| latest.chars().take(10).collect()))
+}
+
+/// Every security a live holding of any user references, each once.
+async fn get_held_security_ids() -> anyhow::Result<Vec<Json>> {
+    let query = Query::table(holding::TABLE.name)
+        .whole()
+        .filter(live())
+        .filter(col("security_id").is_not_null())
+        .select("security_id", col("security_id"))
+        .distinct();
+    let rows = pool().query(query).await?.rows;
+    Ok(rows
+        .into_iter()
+        .map(|row| row.get("security_id").cloned().unwrap_or(Json::Null))
+        .collect())
+}
+
+/// Of these securities, the ones with a security snapshot written or
+/// updated within `REFRESH_SKIP_WINDOW_HOURS` by the database's clock,
+/// soft-deleted snapshots included.
+async fn get_recently_refreshed(security_ids: &[Json]) -> anyhow::Result<HashSet<String>> {
+    let mut fresh = HashSet::new();
+    if security_ids.is_empty() {
+        return Ok(fresh);
+    }
+    let query = security_snapshots(security_ids)?
+        .filter(col("updated").gt(hoie::now() - hoie::hours(REFRESH_SKIP_WINDOW_HOURS)))
+        .select("security_id", col("security_id"))
+        .distinct();
+    for row in pool().query(query).await?.rows {
+        if let Some(id) = row.get("security_id").and_then(|id| id.as_str()) {
+            fresh.insert(id.to_string());
+        }
+    }
+    Ok(fresh)
 }
 
 /// The closes to write for a security: the latest trading day's. The
@@ -306,22 +376,14 @@ async fn get_closes_to_write(security: &Json, benchmark: Option<&str>, today: Js
 pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result<RefreshSecuritySnapshotsResult> {
     let mut result = RefreshSecuritySnapshotsResult::default();
 
-    let rows = pool()
-        .query(
-            "SELECT DISTINCT security_id
-     FROM holdings
-     WHERE (is_deleted IS NULL OR is_deleted = FALSE)
-       AND security_id IS NOT NULL",
-            &[],
-        )
-        .await?;
+    let held = get_held_security_ids().await?;
     let benchmark = get_benchmark_security_id().await?;
     let mut seen = HashSet::new();
-    let security_ids: Vec<String> = rows
-        .rows
-        .iter()
-        .map(|row| row.get("security_id").cloned().unwrap_or(Json::Null))
-        .chain(std::iter::once(benchmark.clone().map(Json::String).unwrap_or(Json::Null)))
+    let security_ids: Vec<String> = held
+        .into_iter()
+        .chain(std::iter::once(
+            benchmark.clone().map(Json::String).unwrap_or(Json::Null),
+        ))
         .filter(truthy)
         .filter_map(|id| id.as_str().map(str::to_string))
         .filter(|id| seen.insert(id.clone()))
@@ -340,21 +402,7 @@ pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result
         .filter(|s| text(s, "ticker_symbol").map(|t| !t.is_empty()).unwrap_or(false) && !is_cash(s))
         .map(|s| s.get("security_id").cloned().unwrap_or(Json::Null))
         .collect();
-    let mut fresh: HashSet<String> = HashSet::new();
-    if !gate_ids.is_empty() {
-        let sql = format!(
-            "SELECT DISTINCT security_id FROM snapshots
-       WHERE security_id = ANY($1::text[])
-         AND snapshot_type = 'security'
-         AND updated > NOW() - INTERVAL '{REFRESH_SKIP_WINDOW_HOURS} hours'"
-        );
-        let recent = pool().query(&sql, &[Json::Array(gate_ids)]).await?;
-        for row in &recent.rows {
-            if let Some(id) = row.get("security_id").and_then(|id| id.as_str()) {
-                fresh.insert(id.to_string());
-            }
-        }
-    }
+    let fresh = get_recently_refreshed(&gate_ids).await?;
 
     for security in &securities {
         let security_id = text(security, "security_id").unwrap_or("").to_string();
@@ -444,7 +492,11 @@ pub async fn refresh_active_security_snapshots() -> anyhow::Result<Obj> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::*;
+    use crate::server::postgres::client::test_database;
+    use crate::server::postgres::models::user;
 
     #[test]
     fn cash_is_a_cash_type_or_a_currency_ticker() {
@@ -483,5 +535,184 @@ mod tests {
         assert_eq!(shift_day("2026-12-31", 1).unwrap(), "2027-01-01");
         assert_eq!(shift_day("2026-03-01", -1).unwrap(), "2026-02-28");
         assert!(shift_day("not a date", 1).is_err());
+    }
+
+    // The reads, against the database (see `client::test_database`;
+    // skipped, passing, without `TEST_DATABASE_URL`). Every test writes ids
+    // of its own.
+
+    fn obj(value: Json) -> Obj {
+        match value {
+            Json::Object(map) => map,
+            other => panic!("not an object: {other}"),
+        }
+    }
+
+    /// A prefix for a test's ids.
+    fn tag() -> String {
+        uuid::Uuid::new_v4().simple().to_string()
+    }
+
+    async fn put(row: Json) {
+        snapshot::TABLE
+            .upsert(&obj(row), None, None, None)
+            .await
+            .unwrap();
+    }
+
+    #[test]
+    fn the_seed_is_the_newest_live_priced_close_dated_within_the_window() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let t = tag();
+            let security = |name: &str| format!("{t}-{name}");
+            let (a, b, c, d, e) = (
+                security("a"),
+                security("b"),
+                security("c"),
+                security("d"),
+                security("e"),
+            );
+            // (security, type, date, close, deleted)
+            let rows = [
+                (&a, "security", "2026-03-04T23:59:59Z", json!(1), false),
+                (&a, "security", "2026-03-07T00:00:00Z", json!(3), false),
+                (&a, "security", "2026-03-06T00:00:00Z", json!(2), false),
+                // Newer than the seed: without a close, deleted, or no price.
+                (&a, "security", "2026-03-08T00:00:00Z", Json::Null, false),
+                (&a, "security", "2026-03-09T00:00:00Z", json!(9), true),
+                (&a, "holding", "2026-03-09T12:00:00Z", json!(8), false),
+                // Before the window.
+                (&b, "security", "2026-03-04T12:00:00Z", json!(4), false),
+                // The window's first instant.
+                (&d, "security", "2026-03-05T00:00:00Z", json!(6), false),
+                // 2026-03-09 in UTC.
+                (&e, "security", "2026-03-08T23:30:00-05:00", json!(7), false),
+            ];
+            for (n, (security_id, kind, date, close, deleted)) in rows.into_iter().enumerate() {
+                put(json!({
+                    "snapshot_id": format!("{t}-{n}"), "snapshot_type": kind, "security_id": security_id, "snapshot_date": date,
+                    "close_price": close, "is_deleted": deleted,
+                }))
+                .await;
+            }
+            // The window is the five days before 2026-03-10: from 2026-03-05.
+            let today = JsDate::parse("2026-03-10T12:00:00Z");
+            let seeds = [&a, &b, &c, &d];
+            let mut each = Vec::new();
+            for security_id in seeds {
+                each.push(get_seed_close(security_id, today).await.unwrap());
+            }
+            assert_eq!(each, [Some(3.0), None, None, Some(6.0)]);
+            let asked = [a.clone(), b.clone(), c.clone(), d.clone(), a.clone()];
+            assert_eq!(
+                get_seed_closes(&asked, today).await.unwrap(),
+                HashMap::from([(a.clone(), 3.0), (d.clone(), 6.0)])
+            );
+            assert!(get_seed_closes(&[], today).await.unwrap().is_empty());
+
+            // The UTC day of the latest live price snapshot, with a close or not.
+            assert_eq!(
+                get_latest_snapshot_date(&a).await.unwrap().as_deref(),
+                Some("2026-03-08")
+            );
+            assert_eq!(
+                get_latest_snapshot_date(&e).await.unwrap().as_deref(),
+                Some("2026-03-09")
+            );
+            assert_eq!(get_latest_snapshot_date(&c).await.unwrap(), None);
+        })
+    }
+
+    #[test]
+    fn a_security_is_fresh_when_a_price_snapshot_of_it_was_written_within_the_window_deleted_or_not(
+    ) {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let t = tag();
+            let security = |name: &str| format!("{t}-{name}");
+            let hours_ago = |hours: f64| {
+                JsDate::now()
+                    .plus_ms(-hours * 3_600_000.0)
+                    .to_iso_string()
+                    .unwrap()
+            };
+            // (security, type, updated, deleted)
+            let rows = [
+                ("now", "security", None, false),
+                ("deleted", "security", None, true),
+                ("21h", "security", Some(hours_ago(21.0)), false),
+                ("23h", "security", Some(hours_ago(23.0)), false),
+                ("holding", "holding", None, false),
+            ];
+            for (n, (name, kind, updated, deleted)) in rows.into_iter().enumerate() {
+                let mut row = obj(json!({
+                    "snapshot_id": format!("{t}-{n}"), "snapshot_type": kind, "security_id": security(name),
+                    "snapshot_date": "2026-03-05", "close_price": 1, "is_deleted": deleted,
+                }));
+                if let Some(updated) = updated {
+                    row.insert("updated".into(), json!(updated));
+                }
+                snapshot::TABLE
+                    .upsert(&row, None, None, None)
+                    .await
+                    .unwrap();
+            }
+            let asked: Vec<Json> = ["now", "deleted", "21h", "23h", "holding", "none", "now"]
+                .iter()
+                .map(|name| json!(security(name)))
+                .collect();
+            let expected: HashSet<String> = ["now", "deleted", "21h"]
+                .iter()
+                .map(|name| security(name))
+                .collect();
+            assert_eq!(get_recently_refreshed(&asked).await.unwrap(), expected);
+            assert!(get_recently_refreshed(&[]).await.unwrap().is_empty());
+        })
+    }
+
+    #[test]
+    fn every_security_a_live_holding_references_is_listed_once() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let t = tag();
+            let username = format!("held-{t}");
+            let owner = user::TABLE
+                .insert(
+                    &obj(json!({ "username": username })),
+                    Some(&["user_id"]),
+                    false,
+                )
+                .await
+                .unwrap()
+                .unwrap();
+            // (holding, security, deleted)
+            for (holding_id, security_id, deleted) in [
+                ("1", "x", false),
+                ("2", "x", false),
+                ("3", "y", true),
+                ("4", "z", false),
+            ] {
+                let row = json!({
+                    "holding_id": format!("{t}-{holding_id}"), "user_id": owner["user_id"], "account_id": format!("{t}-acc"),
+                    "security_id": format!("{t}-{security_id}"), "is_deleted": deleted,
+                });
+                holding::TABLE.insert(&obj(row), None, false).await.unwrap();
+            }
+            let held = get_held_security_ids().await.unwrap();
+            let mut mine: Vec<&str> = held
+                .iter()
+                .filter_map(Json::as_str)
+                .filter(|id| id.starts_with(&t))
+                .collect();
+            mine.sort();
+            assert_eq!(mine, [format!("{t}-x"), format!("{t}-z")]);
+        })
     }
 }

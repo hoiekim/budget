@@ -9,23 +9,33 @@
 //! and rows do: the stored `splits` are read back raw, whatever they hold.
 
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
 
+use hoie_database_client::{
+    all, any, call, col, count, excluded, exists, max, now, val, when, Expr, Func, Insert,
+    KeyRange, Query, Update, Value,
+};
 use indexmap::IndexSet;
 use serde_json::json;
 
 use crate::common::constants::{RECURRINGS, SPLIT_TRANSACTIONS, TRANSACTIONS};
 use crate::common::date::get_date_string;
 use crate::filters;
-use crate::js::{js_length, math_round, num, number_to_string, to_js_string, to_number, truthy, truthy_opt, Json, JsDate, Obj};
-use crate::server::postgres::client::{pool, Executor};
-use crate::server::postgres::database::{shared_with, DateRange, Filter, SearchFilters};
+use crate::js::{
+    js_length, math_round, num, number_to_string, to_js_string, to_number, truthy, truthy_opt,
+    JsDate, Json, Obj,
+};
+use crate::server::postgres::client::{pool, with_transaction, Executor};
+use crate::server::postgres::database::{
+    live, live_in, shared_with, DateRange, Filter, SearchFilters,
+};
 use crate::server::postgres::models::base::{str_of, value_of};
 use crate::server::postgres::models::common::{
     CADENCE, IS_DELETED, IS_INCOME, LABEL_BUDGET_ID, LABEL_CATEGORY_CONFIDENCE, LABEL_CATEGORY_ID, MERCHANT_KEY,
     MERCHANT_NAME, RECURRING_ID, SPLITS, SPLITS_SINCE, STATUS, TRANSACTION_ID, TRANSACTION_IDS, UPDATED, USER_ID,
 };
-use crate::server::postgres::models::{recurring, transaction, MaskedUser, Row, UpdateArgs};
+use crate::server::postgres::models::{
+    recurring, split_transaction, transaction, MaskedUser, Row, Table, UpdateArgs,
+};
 use crate::server::postgres::repositories::budgets::get_owned_label_ids;
 
 /// A recurring as the API delivers it, the client's `Recurring`:
@@ -262,11 +272,48 @@ impl Label {
     }
 }
 
-const LOCK_RECURRINGS: &str = "SELECT pg_advisory_xact_lock(hashtext($1 || ':recurrings'))";
+/// `user_id = <user_id>` on a table's rows, the id written as a uuid.
+fn owned_by(table: &Table, user_id: &str) -> anyhow::Result<Expr> {
+    table.eq(USER_ID, &json!(user_id))
+}
 
-async fn lock_recurrings(client: &dyn Executor, user_id: &str) -> anyhow::Result<()> {
-    client.query(LOCK_RECURRINGS, &[json!(user_id)]).await?;
-    Ok(())
+/// The keys of `transaction_ids` in `transactions`, each once: `= ANY($n)`
+/// matched a row once however often the list named it.
+fn transaction_keys(transaction_ids: &[Json]) -> anyhow::Result<Vec<[Expr; 1]>> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut keys = Vec::with_capacity(transaction_ids.len());
+    for id in transaction_ids {
+        let key = transaction::TABLE.value(TRANSACTION_ID, id)?;
+        if let Value::Text(text) = &key {
+            if !seen.insert(text.clone()) {
+                continue;
+            }
+        }
+        keys.push([val(key)]);
+    }
+    Ok(keys)
+}
+
+/// The recurring `recurring_id` of `user_id`, by key.
+fn own_recurring(user_id: &str, recurring_id: &str) -> anyhow::Result<Query> {
+    let key = recurring::TABLE.value(RECURRING_ID, &json!(recurring_id))?;
+    Ok(Query::table(RECURRINGS)
+        .key([val(key)])
+        .filter(owned_by(&recurring::TABLE, user_id)?))
+}
+
+/// Stores `label` as the default of the recurring `recurring_id` of `user_id`.
+fn set_default_label(user_id: &str, recurring_id: &str, label: &Label) -> anyhow::Result<Update> {
+    Ok(Update::rows(own_recurring(user_id, recurring_id)?)
+        .set(
+            LABEL_BUDGET_ID,
+            val(recurring::TABLE.value(LABEL_BUDGET_ID, &label.budget_id)?),
+        )
+        .set(
+            LABEL_CATEGORY_ID,
+            val(recurring::TABLE.value(LABEL_CATEGORY_ID, &label.category_id)?),
+        )
+        .set(UPDATED, now()))
 }
 
 /// Give `transaction_ids` a recurring's default label, skipping exceptions.
@@ -279,7 +326,8 @@ async fn lock_recurrings(client: &dyn Executor, user_id: &str) -> anyhow::Result
 ///
 /// Anything else the user chose (a different confirmed category, a move to
 /// another budget) is an exception and keeps its label. An empty default
-/// relabels nothing.
+/// relabels nothing, and a transaction that already carries exactly the new
+/// label is not written (its `updated` stays put).
 async fn apply_recurring_label(
     executor: &dyn Executor,
     user_id: &str,
@@ -290,41 +338,43 @@ async fn apply_recurring_label(
     if label.is_empty() || transaction_ids.is_empty() {
         return Ok(());
     }
+    let table = &transaction::TABLE;
+    let budget = table.value(LABEL_BUDGET_ID, &label.budget_id)?;
+    let category = table.value(LABEL_CATEGORY_ID, &label.category_id)?;
+    let confidence = table.value(LABEL_CATEGORY_CONFIDENCE, &json!(label.confidence()))?;
+    let previous_budget = table.value(LABEL_BUDGET_ID, &previous.budget_id)?;
+    let previous_category = table.value(LABEL_CATEGORY_ID, &previous.category_id)?;
+    let confident = || col(LABEL_CATEGORY_CONFIDENCE);
+    let follows_the_default = any([
+        confident().is_null(),
+        confident().gt(0).and(confident().lt(1)),
+        all([
+            confident().ge(1),
+            col(LABEL_BUDGET_ID).is_not_distinct_from(val(previous_budget.clone())),
+            col(LABEL_CATEGORY_ID).is_not_distinct_from(val(previous_category)),
+        ]),
+        confident().le(0).and(
+            col(LABEL_BUDGET_ID)
+                .is_null()
+                .or(col(LABEL_BUDGET_ID).eq(val(previous_budget))),
+        ),
+    ]);
+    let would_change = any([
+        col(LABEL_BUDGET_ID).is_distinct_from(val(budget.clone())),
+        col(LABEL_CATEGORY_ID).is_distinct_from(val(category.clone())),
+        confident().is_distinct_from(val(confidence.clone())),
+    ]);
     executor
-        .query(
-            &format!(
-                "UPDATE {TRANSACTIONS}
-     SET {LABEL_BUDGET_ID} = $3::uuid,
-         {LABEL_CATEGORY_ID} = $4::uuid,
-         {LABEL_CATEGORY_CONFIDENCE} = $5::float,
-         {UPDATED} = CURRENT_TIMESTAMP
-     WHERE {USER_ID} = $1
-       AND {TRANSACTION_ID} = ANY($2::text[])
-       AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-       AND (
-         {LABEL_CATEGORY_CONFIDENCE} IS NULL
-         OR ({LABEL_CATEGORY_CONFIDENCE} > 0 AND {LABEL_CATEGORY_CONFIDENCE} < 1)
-         OR ({LABEL_CATEGORY_CONFIDENCE} >= 1
-             AND {LABEL_BUDGET_ID} IS NOT DISTINCT FROM $6::uuid
-             AND {LABEL_CATEGORY_ID} IS NOT DISTINCT FROM $7::uuid)
-         OR ({LABEL_CATEGORY_CONFIDENCE} <= 0
-             AND ({LABEL_BUDGET_ID} IS NULL OR {LABEL_BUDGET_ID} = $6::uuid))
-       )
-       AND (
-         {LABEL_BUDGET_ID} IS DISTINCT FROM $3::uuid
-         OR {LABEL_CATEGORY_ID} IS DISTINCT FROM $4::uuid
-         OR {LABEL_CATEGORY_CONFIDENCE} IS DISTINCT FROM $5::float
-       )"
-            ),
-            &[
-                json!(user_id),
-                Json::Array(transaction_ids.to_vec()),
-                label.budget_id.clone(),
-                label.category_id.clone(),
-                json!(label.confidence()),
-                previous.budget_id.clone(),
-                previous.category_id.clone(),
-            ],
+        .update(
+            Update::rows(Query::table(TRANSACTIONS).keys(transaction_keys(transaction_ids)?))
+                .filter(owned_by(table, user_id)?)
+                .filter(live())
+                .filter(follows_the_default)
+                .filter(would_change)
+                .set(LABEL_BUDGET_ID, val(budget))
+                .set(LABEL_CATEGORY_ID, val(category))
+                .set(LABEL_CATEGORY_CONFIDENCE, val(confidence))
+                .set(UPDATED, now()),
         )
         .await?;
     Ok(())
@@ -338,25 +388,23 @@ async fn seed_recurring_label(executor: &dyn Executor, user_id: &str, transactio
     if transaction_ids.is_empty() {
         return Ok(Label::EMPTY);
     }
-    let result = executor
-        .query(
-            &format!(
-                "SELECT {LABEL_BUDGET_ID} AS budget_id, {LABEL_CATEGORY_ID} AS category_id
-     FROM {TRANSACTIONS}
-     WHERE {USER_ID} = $1
-       AND {TRANSACTION_ID} = ANY($2::text[])
-       AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-       AND {LABEL_CATEGORY_CONFIDENCE} = 1
-       AND {LABEL_CATEGORY_ID} IS NOT NULL
-     GROUP BY {LABEL_BUDGET_ID}, {LABEL_CATEGORY_ID}
-     ORDER BY COUNT(*) DESC, MAX(date) DESC
-     LIMIT 1"
-            ),
-            &[json!(user_id), Json::Array(transaction_ids.to_vec())],
+    let most_confirmed = Query::table(TRANSACTIONS)
+        .keys(transaction_keys(transaction_ids)?)
+        .filter(owned_by(&transaction::TABLE, user_id)?)
+        .filter(live())
+        .filter(
+            col(LABEL_CATEGORY_CONFIDENCE)
+                .eq(1)
+                .and(col(LABEL_CATEGORY_ID).is_not_null()),
         )
-        .await?;
-    Ok(match result.rows.first() {
-        Some(row) => Label::of(row, "budget_id", "category_id"),
+        .group_by([col(LABEL_BUDGET_ID), col(LABEL_CATEGORY_ID)])
+        .select("budget_id", col(LABEL_BUDGET_ID))
+        .select("category_id", col(LABEL_CATEGORY_ID))
+        .order_by(count().desc())
+        .order_by(max(col("date")).desc())
+        .limit(1);
+    Ok(match executor.first(most_confirmed.into()).await? {
+        Some(row) => Label::of(&row, "budget_id", "category_id"),
         None => Label::EMPTY,
     })
 }
@@ -434,40 +482,99 @@ async fn apply_recurring_splits(
         budget_ids.push(split_label_id(split, "budget_id")?.cloned().unwrap_or(Json::Null));
         category_ids.push(split_label_id(split, "category_id")?.cloned().unwrap_or(Json::Null));
     }
-    executor
-        .query(
-            &format!(
-                "INSERT INTO {SPLIT_TRANSACTIONS}
-       ({USER_ID}, {TRANSACTION_ID}, account_id, amount, date,
-        {LABEL_BUDGET_ID}, {LABEL_CATEGORY_ID}, {LABEL_CATEGORY_CONFIDENCE})
-     SELECT t.{USER_ID}, t.{TRANSACTION_ID}, t.account_id, s.amount * SIGN(t.amount), t.date,
-            s.budget_id, s.category_id,
-            CASE WHEN s.category_id IS NOT NULL THEN 1 WHEN s.budget_id IS NOT NULL THEN 0 END
-     FROM {TRANSACTIONS} t
-     CROSS JOIN UNNEST($3::numeric[], $4::uuid[], $5::uuid[]) AS s(amount, budget_id, category_id)
-     WHERE t.{USER_ID} = $1
-       AND t.{TRANSACTION_ID} = ANY($2::text[])
-       AND (t.{IS_DELETED} IS NULL OR t.{IS_DELETED} = FALSE)
-       AND ABS(t.amount) > $6::numeric
-       AND t.date >= $7::date
-       AND NOT EXISTS (
-         SELECT 1 FROM {SPLIT_TRANSACTIONS} x
-         WHERE x.{USER_ID} = t.{USER_ID}
-           AND x.{TRANSACTION_ID} = t.{TRANSACTION_ID}
-           AND (x.{IS_DELETED} IS NULL OR x.{IS_DELETED} = FALSE)
-       )"
-            ),
-            &[
-                json!(user_id),
-                Json::Array(transaction_ids.to_vec()),
-                Json::Array(amounts),
-                Json::Array(budget_ids),
-                Json::Array(category_ids),
-                num(total),
-                since.clone(),
-            ],
-        )
-        .await?;
+
+    // In SQL one `INSERT .. SELECT` crossed the transactions with the splits
+    // as three parallel array parameters (`UNNEST`), which the client has no
+    // word for: the eligible transactions are read, then their splits go in
+    // as one multi-row insert. The splits are written as their columns'
+    // types first, so a bad one fails whether or not a transaction is
+    // eligible, as binding those parameters did.
+    let splits_table = &split_transaction::TABLE;
+    let mut defaults = Vec::with_capacity(splits.len());
+    for ((amount, budget_id), category_id) in amounts.iter().zip(&budget_ids).zip(&category_ids) {
+        let amount = splits_table.value("amount", amount)?;
+        let budget_id = splits_table.value(LABEL_BUDGET_ID, budget_id)?;
+        let category_id = splits_table.value(LABEL_CATEGORY_ID, category_id)?;
+        // A category is a confirmed label, a budget alone a cleared one, neither none.
+        let confidence = match (&category_id, &budget_id) {
+            (Value::Null, Value::Null) => Json::Null,
+            (Value::Null, _) => json!(0),
+            _ => json!(1),
+        };
+        let confidence = splits_table.value(LABEL_CATEGORY_CONFIDENCE, &confidence)?;
+        defaults.push([amount, budget_id, category_id, confidence]);
+    }
+
+    let table = &transaction::TABLE;
+    let already_split = exists(
+        Query::table(SPLIT_TRANSACTIONS)
+            .alias("x")
+            .index(
+                "idx_split_transactions_transaction_id",
+                KeyRange::eq([col("t.transaction_id")]),
+            )
+            .filter(col("x.user_id").eq(col("t.user_id")).and(live_in("x"))),
+    );
+    let eligible = Query::table(TRANSACTIONS)
+        .alias("t")
+        .keys(transaction_keys(transaction_ids)?)
+        .filter(all([
+            col("t.user_id").eq(val(table.value(USER_ID, &json!(user_id))?)),
+            live_in("t"),
+            call(Func::Abs, [col("t.amount")]).gt(val(table.value("amount", &num(total))?)),
+            col("t.date").ge(val(table.value("date", since)?)),
+            already_split.not(),
+        ]))
+        .select(USER_ID, col("t.user_id"))
+        .select(TRANSACTION_ID, col("t.transaction_id"))
+        .select("account_id", col("t.account_id"))
+        .select("amount", col("t.amount"))
+        .select("date", col("t.date"));
+    let parents = executor.query(eligible).await?.rows;
+    if parents.is_empty() {
+        return Ok(());
+    }
+
+    let mut insert = Insert::into(SPLIT_TRANSACTIONS).columns([
+        USER_ID,
+        TRANSACTION_ID,
+        "account_id",
+        "amount",
+        "date",
+        LABEL_BUDGET_ID,
+        LABEL_CATEGORY_ID,
+        LABEL_CATEGORY_CONFIDENCE,
+    ]);
+    for parent in &parents {
+        let column = |name: &str| splits_table.value(name, parent.get(name).unwrap_or(&Json::Null));
+        let (owner, parent_id, account_id, date) = (
+            column(USER_ID)?,
+            column(TRANSACTION_ID)?,
+            column("account_id")?,
+            column("date")?,
+        );
+        // Each split takes its parent's sign, computed and rounded to the cent by the server.
+        let sign = call(
+            Func::Sign,
+            [val(table.value(
+                "amount",
+                parent.get("amount").unwrap_or(&Json::Null),
+            )?)],
+        );
+        for [amount, budget_id, category_id, confidence] in &defaults {
+            insert = insert.values([
+                val(owner.clone()),
+                val(parent_id.clone()),
+                val(account_id.clone()),
+                val(amount.clone()) * sign.clone(),
+                val(date.clone()),
+                val(budget_id.clone()),
+                val(category_id.clone()),
+                val(confidence.clone()),
+            ]);
+        }
+    }
+    executor.insert(insert).await?;
     Ok(())
 }
 
@@ -484,26 +591,29 @@ fn member_ids(row: &Obj) -> anyhow::Result<&[Json]> {
 /// is labeled, and a recurring with no default starts one from its members.
 /// With them (charges joining it) only those are labeled, and only if it has
 /// a default: one the user cleared stays cleared. Joining charges are also
-/// split by its default splits. Runs inside the caller's DB transaction,
-/// under the recurrings advisory lock.
+/// split by its default splits. Runs inside the caller's exclusive
+/// transaction: `executor` is that transaction.
 pub async fn label_confirmed_recurring(
     executor: &dyn Executor,
     user_id: &str,
     recurring_id: &str,
     transaction_ids: Option<&[String]>,
 ) -> anyhow::Result<()> {
-    let found = executor
-        .query(
-            &format!(
-                "SELECT {LABEL_BUDGET_ID}, {LABEL_CATEGORY_ID}, {TRANSACTION_IDS}, {SPLITS}, {SPLITS_SINCE}
-     FROM {RECURRINGS}
-     WHERE {USER_ID} = $1 AND {RECURRING_ID} = $2 AND {STATUS} = 'confirmed'"
-            ),
-            &[json!(user_id), json!(recurring_id)],
-        )
-        .await?;
-    let Some(row) = found.rows.first() else { return Ok(()) };
-    let transaction_ids: Option<Vec<Json>> = transaction_ids.map(|ids| ids.iter().map(|id| json!(id)).collect());
+    let defaults = own_recurring(user_id, recurring_id)?
+        .filter(col(STATUS).eq("confirmed"))
+        .columns([
+            LABEL_BUDGET_ID,
+            LABEL_CATEGORY_ID,
+            TRANSACTION_IDS,
+            SPLITS,
+            SPLITS_SINCE,
+        ]);
+    let Some(row) = executor.first(defaults.into()).await? else {
+        return Ok(());
+    };
+    let row = &row;
+    let transaction_ids: Option<Vec<Json>> =
+        transaction_ids.map(|ids| ids.iter().map(|id| json!(id)).collect());
     if let Some(transaction_ids) = &transaction_ids {
         apply_recurring_splits(executor, user_id, row.get(SPLITS), &value_of(row, SPLITS_SINCE), transaction_ids).await?;
     }
@@ -517,14 +627,7 @@ pub async fn label_confirmed_recurring(
             return Ok(());
         }
         executor
-            .query(
-                &format!(
-                    "UPDATE {RECURRINGS}
-       SET {LABEL_BUDGET_ID} = $3::uuid, {LABEL_CATEGORY_ID} = $4::uuid, {UPDATED} = CURRENT_TIMESTAMP
-       WHERE {USER_ID} = $1 AND {RECURRING_ID} = $2"
-                ),
-                &[json!(user_id), json!(recurring_id), label.budget_id.clone(), label.category_id.clone()],
-            )
+            .update(set_default_label(user_id, recurring_id, &label)?)
             .await?;
     }
     let transaction_ids: &[Json] = match &transaction_ids {
@@ -534,53 +637,38 @@ pub async fn label_confirmed_recurring(
     apply_recurring_label(executor, user_id, &label, transaction_ids, &label).await
 }
 
-/// The `catch` every transaction here ends with: a failure rolls the
-/// transaction back, whether or not the `ROLLBACK` itself succeeds, and is
-/// passed on.
-async fn or_rollback<T>(client: &dyn Executor, work: impl Future<Output = anyhow::Result<T>>) -> anyhow::Result<T> {
-    match work.await {
-        Ok(value) => Ok(value),
-        Err(error) => {
-            let _ = client.query("ROLLBACK", &[]).await;
-            Err(error)
-        }
-    }
-}
-
 /// Confirm a suggested recurring: status flips to "confirmed" and its
 /// transactions take its default label (seeded from them if it has none).
 /// Confirmed recurrings auto-attach future matching charges on subsequent
 /// detection runs.
-pub async fn confirm_recurring(user: &MaskedUser, recurring_id: &str) -> anyhow::Result<RecurringConfirmResult> {
-    let client = pool().connect().await?;
-    confirm_recurring_on(&client, user, recurring_id).await
-}
-
-async fn confirm_recurring_on(client: &dyn Executor, user: &MaskedUser, recurring_id: &str) -> anyhow::Result<RecurringConfirmResult> {
-    or_rollback(client, async {
-        client.query("BEGIN", &[]).await?;
-        lock_recurrings(client, &user.user_id).await?;
-        let updated = client
-            .query(
-                &format!(
-                    "UPDATE {RECURRINGS}
-       SET {STATUS} = 'confirmed', {UPDATED} = CURRENT_TIMESTAMP
-       WHERE {USER_ID} = $1 AND {RECURRING_ID} = $2
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-       RETURNING {RECURRING_ID}"
-                ),
-                &[json!(user.user_id), json!(recurring_id)],
-            )
-            .await?;
-        if updated.row_count.unwrap_or(0) == 0 {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(RecurringConfirmResult::not_found());
-        }
-        label_confirmed_recurring(client, &user.user_id, recurring_id, None).await?;
-        client.query("COMMIT", &[]).await?;
-        Ok(RecurringConfirmResult::Ok)
+pub async fn confirm_recurring(
+    user: &MaskedUser,
+    recurring_id: &str,
+) -> anyhow::Result<RecurringConfirmResult> {
+    let (user, recurring_id) = (user.clone(), recurring_id.to_string());
+    with_transaction(|client| {
+        Box::pin(async move { confirm_recurring_on(client, &user, &recurring_id).await })
     })
     .await
+}
+
+/// The statements of `confirm_recurring`, in its exclusive transaction: the
+/// database's only writer, so no lock is needed against a concurrent
+/// confirm, create or detection run. A refusal has written nothing.
+async fn confirm_recurring_on(
+    client: &dyn Executor,
+    user: &MaskedUser,
+    recurring_id: &str,
+) -> anyhow::Result<RecurringConfirmResult> {
+    let confirmed = Update::rows(own_recurring(&user.user_id, recurring_id)?.filter(live()))
+        .set(STATUS, "confirmed")
+        .set(UPDATED, now())
+        .returning([RECURRING_ID]);
+    if client.update(confirmed).await?.row_count.unwrap_or(0) == 0 {
+        return Ok(RecurringConfirmResult::not_found());
+    }
+    label_confirmed_recurring(client, &user.user_id, recurring_id, None).await?;
+    Ok(RecurringConfirmResult::Ok)
 }
 
 /// Set a recurring's default label, a `JSONRecurringLabel`. While it's
@@ -588,59 +676,51 @@ async fn confirm_recurring_on(client: &dyn Executor, user: &MaskedUser, recurrin
 /// differently from the old default. A suggested recurring just keeps the
 /// label for when it's confirmed. An empty label clears the default: nothing
 /// is relabeled, and charges joining later keep their own labels.
-pub async fn set_recurring_label(user: &MaskedUser, recurring_id: &str, label: &Obj) -> anyhow::Result<RecurringConfirmResult> {
-    let client = pool().connect().await?;
-    set_recurring_label_on(&client, user, recurring_id, label).await
+pub async fn set_recurring_label(
+    user: &MaskedUser,
+    recurring_id: &str,
+    label: &Obj,
+) -> anyhow::Result<RecurringConfirmResult> {
+    let (user, recurring_id, label) = (user.clone(), recurring_id.to_string(), label.clone());
+    with_transaction(|client| {
+        Box::pin(async move { set_recurring_label_on(client, &user, &recurring_id, &label).await })
+    })
+    .await
 }
 
+/// The statements of `set_recurring_label`, in its exclusive transaction. A
+/// refusal has written nothing.
 async fn set_recurring_label_on(
     client: &dyn Executor,
     user: &MaskedUser,
     recurring_id: &str,
     label: &Obj,
 ) -> anyhow::Result<RecurringConfirmResult> {
-    or_rollback(client, async {
-        client.query("BEGIN", &[]).await?;
-        lock_recurrings(client, &user.user_id).await?;
-        let found = client
-            .query(
-                &format!(
-                    "SELECT {LABEL_BUDGET_ID}, {LABEL_CATEGORY_ID}, {STATUS}, {TRANSACTION_IDS} FROM {RECURRINGS}
-       WHERE {USER_ID} = $1 AND {RECURRING_ID} = $2
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)"
-                ),
-                &[json!(user.user_id), json!(recurring_id)],
-            )
-            .await?;
-        let Some(row) = found.rows.first() else {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(RecurringConfirmResult::not_found());
+    let found = own_recurring(&user.user_id, recurring_id)?
+        .filter(live())
+        .columns([LABEL_BUDGET_ID, LABEL_CATEGORY_ID, STATUS, TRANSACTION_IDS]);
+    let Some(row) = client.first(found.into()).await? else {
+        return Ok(RecurringConfirmResult::not_found());
+    };
+    let row = &row;
+    let label = Label::of(label, "budget_id", "category_id");
+    client
+        .update(set_default_label(&user.user_id, recurring_id, &label)?)
+        .await?;
+    if str_of(row, STATUS) == "confirmed" {
+        // With no stored default (one confirmed before defaults existed,
+        // or one the user cleared), its transactions follow the label
+        // they're most often confirmed with, so that's what moves to the
+        // new default.
+        let stored = Label::of(row, LABEL_BUDGET_ID, LABEL_CATEGORY_ID);
+        let previous = if stored.is_empty() {
+            seed_recurring_label(client, &user.user_id, member_ids(row)?).await?
+        } else {
+            stored
         };
-        let label = Label::of(label, "budget_id", "category_id");
-        client
-            .query(
-                &format!(
-                    "UPDATE {RECURRINGS}
-       SET {LABEL_BUDGET_ID} = $3::uuid, {LABEL_CATEGORY_ID} = $4::uuid, {UPDATED} = CURRENT_TIMESTAMP
-       WHERE {USER_ID} = $1 AND {RECURRING_ID} = $2"
-                ),
-                &[json!(user.user_id), json!(recurring_id), label.budget_id.clone(), label.category_id.clone()],
-            )
-            .await?;
-        if str_of(row, STATUS) == "confirmed" {
-            // With no stored default (one confirmed before defaults existed,
-            // or one the user cleared), its transactions follow the label
-            // they're most often confirmed with, so that's what moves to the
-            // new default.
-            let stored = Label::of(row, LABEL_BUDGET_ID, LABEL_CATEGORY_ID);
-            let previous =
-                if stored.is_empty() { seed_recurring_label(client, &user.user_id, member_ids(row)?).await? } else { stored };
-            apply_recurring_label(client, &user.user_id, &label, member_ids(row)?, &previous).await?;
-        }
-        client.query("COMMIT", &[]).await?;
-        Ok(RecurringConfirmResult::Ok)
-    })
-    .await
+        apply_recurring_label(client, &user.user_id, &label, member_ids(row)?, &previous).await?;
+    }
+    Ok(RecurringConfirmResult::Ok)
 }
 
 /// The ids the labels of `splits` name under `key`: every one that is set.
@@ -752,8 +832,8 @@ fn unique_ids(ids: &[String]) -> Vec<String> {
 /// recurring" affordance), or un-dismiss a previously-dismissed merchant
 /// group. A single transaction is allowed: the user is asserting the pattern,
 /// and the detection job's auto-attach will pick up future matches. Wrapped
-/// in a single DB transaction with a per-user advisory lock so concurrent
-/// creates can't put one transaction in two active recurrings.
+/// in a single exclusive transaction (the database's only writer) so
+/// concurrent creates can't put one transaction in two active recurrings.
 ///
 /// Invariants enforced:
 ///   - REJECT if any transaction is already in ANOTHER active recurring. A
@@ -768,10 +848,74 @@ pub async fn create_recurring(user: &MaskedUser, input: CreateRecurringInput) ->
         return Ok(RecurringResult::failed("A recurring needs at least one transaction."));
     }
     let recurring_id = uuid::Uuid::new_v4().to_string();
-    let client = pool().connect().await?;
-    create_recurring_on(&client, user, &recurring_id, &input, &unique_ids).await
+    let user = user.clone();
+    with_transaction(|client| {
+        Box::pin(async move {
+            create_recurring_on(client, &user, &recurring_id, &input, &unique_ids).await
+        })
+    })
+    .await
 }
 
+/// The unique key a merchant's recurring is upserted on: one per user,
+/// merchant and direction, dismissed and deleted rows included.
+fn merchant_direction_key() -> anyhow::Result<String> {
+    recurring::TABLE
+        .unique_index_on(&[USER_ID, MERCHANT_KEY, IS_INCOME])
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "{RECURRINGS} has no unique index on ({USER_ID}, {MERCHANT_KEY}, {IS_INCOME})"
+            )
+        })
+}
+
+/// The user's live transactions among `ids` (settled ones only when
+/// `settled`), with their amounts.
+fn own_transactions(user_id: &str, ids: &Json, settled: bool) -> anyhow::Result<Query> {
+    let Json::Array(ids) = ids else {
+        anyhow::bail!("transaction ids are not a list")
+    };
+    let mut query = Query::table(TRANSACTIONS)
+        .keys(transaction_keys(ids)?)
+        .filter(owned_by(&transaction::TABLE, user_id)?)
+        .filter(live());
+    if settled {
+        query = query.filter(col("pending").eq(false));
+    }
+    Ok(query)
+}
+
+/// One of the user's live recurrings other than `except` that is not
+/// dismissed and already holds one of `ids`, if there is one: the overlap
+/// probe (`transaction_ids && ids`).
+fn colliding_recurring(user_id: &str, ids: &Json, except: Option<&str>) -> anyhow::Result<Query> {
+    let table = &recurring::TABLE;
+    let mut query = Query::table(RECURRINGS)
+        .index(
+            "idx_recurrings_user_id_updated",
+            KeyRange::eq([val(table.value(USER_ID, &json!(user_id))?)]),
+        )
+        .filter(live())
+        .filter(col(STATUS).ne("dismissed"))
+        .filter(col(TRANSACTION_IDS).list_overlaps(val(table.value(TRANSACTION_IDS, ids)?)));
+    if let Some(except) = except {
+        query = query.filter(col(RECURRING_ID).ne(val(table.value(RECURRING_ID, &json!(except))?)));
+    }
+    Ok(query.columns([RECURRING_ID]).limit(1))
+}
+
+/// `ARRAY(SELECT DISTINCT UNNEST(transaction_ids || added))`: each id once.
+/// Postgres left the order to its plan; the list keeps each id where it
+/// first appears, the members already there first.
+fn member_union(added: Expr) -> Expr {
+    call(
+        Func::ListDistinct,
+        [col(TRANSACTION_IDS).list_concat(added)],
+    )
+}
+
+/// The statements of `create_recurring`, in its exclusive transaction. A
+/// refusal has written nothing.
 async fn create_recurring_on(
     client: &dyn Executor,
     user: &MaskedUser,
@@ -780,97 +924,72 @@ async fn create_recurring_on(
     unique_ids: &[String],
 ) -> anyhow::Result<RecurringResult> {
     let ids = json!(unique_ids);
-    or_rollback(client, async {
-        client.query("BEGIN", &[]).await?;
-        client.query(LOCK_RECURRINGS, &[json!(user.user_id)]).await?;
 
-        // Existence pre-check: every transaction must exist, be alive, and
-        // belong to this user. `FOR SHARE` serializes against a concurrent
-        // delete (as in `pair_transactions`).
-        let existence = client
-            .query(
-                &format!(
-                    "SELECT {TRANSACTION_ID} FROM {TRANSACTIONS}
-       WHERE {USER_ID} = $1
-         AND {TRANSACTION_ID} = ANY($2::text[])
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-       FOR SHARE"
-                ),
-                &[json!(user.user_id), ids.clone()],
-            )
-            .await?;
-        if existence.row_count.unwrap_or(0) != unique_ids.len() as u64 {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(RecurringResult::failed(TRANSACTIONS_GONE));
-        }
+    // Existence pre-check: every transaction must exist, be alive, and
+    // belong to this user. (No `FOR SHARE`: nothing else writes while the
+    // transaction is open.)
+    let existence = client
+        .query(own_transactions(&user.user_id, &ids, false)?.columns([TRANSACTION_ID]))
+        .await?;
+    if existence.row_count.unwrap_or(0) != unique_ids.len() as u64 {
+        return Ok(RecurringResult::failed(TRANSACTIONS_GONE));
+    }
 
-        // Collision pre-check: is ANY transaction already in another active
-        // recurring? The transaction_ids array makes this a single overlap
-        // probe with the && array operator. Rows for the same
-        // (merchant_key, is_income) that are merely dismissed don't collide:
-        // the upsert below un-dismisses them.
-        let collision = client
-            .query(
-                &format!(
-                    "SELECT {RECURRING_ID} FROM {RECURRINGS}
-       WHERE {USER_ID} = $1
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-         AND {STATUS} <> 'dismissed'
-         AND {TRANSACTION_IDS} && $2::text[]
-       LIMIT 1"
-                ),
-                &[json!(user.user_id), ids.clone()],
-            )
-            .await?;
-        if collision.row_count.unwrap_or(0) > 0 {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(RecurringResult::failed(IN_ANOTHER_RECURRING));
-        }
+    // Collision pre-check: is ANY transaction already in another active
+    // recurring? The transaction_ids list makes this a single overlap
+    // probe. Rows for the same (merchant_key, is_income) that are merely
+    // dismissed don't collide: the upsert below un-dismisses them.
+    let collision = client
+        .query(colliding_recurring(&user.user_id, &ids, None)?)
+        .await?;
+    if collision.row_count.unwrap_or(0) > 0 {
+        return Ok(RecurringResult::failed(IN_ANOTHER_RECURRING));
+    }
 
-        let result = client
-            .query(
-                &format!(
-                    "INSERT INTO {RECURRINGS}
-         ({RECURRING_ID}, {USER_ID}, {MERCHANT_KEY}, {MERCHANT_NAME}, {CADENCE}, {IS_INCOME}, {STATUS}, {TRANSACTION_IDS})
-       VALUES ($1, $2, $3, $4, $5, $6, 'confirmed', $7)
-       ON CONFLICT ({USER_ID}, {MERCHANT_KEY}, {IS_INCOME}) DO UPDATE SET
-         {STATUS} = 'confirmed',
-         {MERCHANT_NAME} = CASE
-           WHEN $8::boolean THEN EXCLUDED.{MERCHANT_NAME}
-           ELSE {RECURRINGS}.{MERCHANT_NAME}
-         END,
-         {TRANSACTION_IDS} = (
-           SELECT ARRAY(SELECT DISTINCT UNNEST({RECURRINGS}.{TRANSACTION_IDS} || EXCLUDED.{TRANSACTION_IDS}))
-         ),
-         {IS_DELETED} = FALSE,
-         {UPDATED} = CURRENT_TIMESTAMP
-       RETURNING {RECURRING_ID}"
-                ),
-                &[
-                    json!(recurring_id),
-                    json!(user.user_id),
-                    json!(input.merchant_key),
-                    json!(input.merchant_name),
-                    json!(input.cadence),
-                    json!(input.is_income),
-                    ids.clone(),
-                    json!(input.name_is_custom),
-                ],
-            )
-            .await?;
-        let created_id = result
-            .rows
-            .first()
-            .and_then(|row| row.get(RECURRING_ID))
-            .and_then(|id| id.as_str())
-            .ok_or_else(|| anyhow::anyhow!("The recurring upsert returned no {RECURRING_ID}"))?
-            .to_string();
-        label_confirmed_recurring(client, &user.user_id, &created_id, None).await?;
+    let table = &recurring::TABLE;
+    let value = |column: &str, value: Json| table.value(column, &value);
+    let upsert = Insert::into(RECURRINGS)
+        .set(RECURRING_ID, val(value(RECURRING_ID, json!(recurring_id))?))
+        .set(USER_ID, val(value(USER_ID, json!(user.user_id))?))
+        .set(
+            MERCHANT_KEY,
+            val(value(MERCHANT_KEY, json!(input.merchant_key))?),
+        )
+        .set(
+            MERCHANT_NAME,
+            val(value(MERCHANT_NAME, json!(input.merchant_name))?),
+        )
+        .set(CADENCE, val(value(CADENCE, json!(input.cadence))?))
+        .set(IS_INCOME, val(value(IS_INCOME, json!(input.is_income))?))
+        .set(STATUS, "confirmed")
+        .set(TRANSACTION_IDS, val(value(TRANSACTION_IDS, ids.clone())?))
+        .on_conflict_update(&merchant_direction_key()?)
+        .update(STATUS, "confirmed")
+        .update(
+            MERCHANT_NAME,
+            when(
+                val(input.name_is_custom),
+                excluded(MERCHANT_NAME),
+                col(MERCHANT_NAME),
+            ),
+        )
+        .update(TRANSACTION_IDS, member_union(excluded(TRANSACTION_IDS)))
+        .update(IS_DELETED, false)
+        .update(UPDATED, now())
+        .returning([RECURRING_ID]);
+    let result = client.insert(upsert).await?;
+    let created_id = result
+        .rows
+        .first()
+        .and_then(|row| row.get(RECURRING_ID))
+        .and_then(|id| id.as_str())
+        .ok_or_else(|| anyhow::anyhow!("The recurring upsert returned no {RECURRING_ID}"))?
+        .to_string();
+    label_confirmed_recurring(client, &user.user_id, &created_id, None).await?;
 
-        client.query("COMMIT", &[]).await?;
-        Ok(RecurringResult::Ok { recurring_id: created_id })
+    Ok(RecurringResult::Ok {
+        recurring_id: created_id,
     })
-    .await
 }
 
 /// Whether any of `transactions` runs against a recurring's direction: an
@@ -901,10 +1020,17 @@ pub async fn add_to_recurring(user: &MaskedUser, recurring_id: &str, transaction
     if unique_ids.is_empty() {
         return Ok(RecurringResult::failed("No transactions to add."));
     }
-    let client = pool().connect().await?;
-    add_to_recurring_on(&client, user, recurring_id, &unique_ids).await
+    let (user, recurring_id) = (user.clone(), recurring_id.to_string());
+    with_transaction(|client| {
+        Box::pin(
+            async move { add_to_recurring_on(client, &user, &recurring_id, &unique_ids).await },
+        )
+    })
+    .await
 }
 
+/// The statements of `add_to_recurring`, in its exclusive transaction. A
+/// refusal has written nothing.
 async fn add_to_recurring_on(
     client: &dyn Executor,
     user: &MaskedUser,
@@ -912,104 +1038,74 @@ async fn add_to_recurring_on(
     unique_ids: &[String],
 ) -> anyhow::Result<RecurringResult> {
     let ids = json!(unique_ids);
-    or_rollback(client, async {
-        client.query("BEGIN", &[]).await?;
-        client.query(LOCK_RECURRINGS, &[json!(user.user_id)]).await?;
 
-        let rec = client
-            .query(
-                &format!(
-                    "SELECT {RECURRING_ID}, {IS_INCOME}, {STATUS} FROM {RECURRINGS}
-       WHERE {USER_ID} = $1 AND {RECURRING_ID} = $2
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)"
-                ),
-                &[json!(user.user_id), json!(recurring_id)],
-            )
-            .await?;
-        let row = if rec.row_count.unwrap_or(0) == 0 { None } else { rec.rows.first() };
-        let Some(row) = row else {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(RecurringResult::failed("That recurring no longer exists."));
-        };
-        if str_of(row, STATUS) == "dismissed" {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(RecurringResult::failed("That recurring was dismissed. Confirm it again before adding transactions."));
-        }
-        let is_income = truthy_opt(row.get(IS_INCOME));
+    let found = own_recurring(&user.user_id, recurring_id)?
+        .filter(live())
+        .columns([RECURRING_ID, IS_INCOME, STATUS]);
+    let Some(row) = client.first(found.into()).await? else {
+        return Ok(RecurringResult::failed("That recurring no longer exists."));
+    };
+    if str_of(&row, STATUS) == "dismissed" {
+        return Ok(RecurringResult::failed(
+            "That recurring was dismissed. Confirm it again before adding transactions.",
+        ));
+    }
+    let is_income = truthy_opt(row.get(IS_INCOME));
 
-        let txns = client
-            .query(
-                &format!(
-                    "SELECT {TRANSACTION_ID}, amount FROM {TRANSACTIONS}
-       WHERE {USER_ID} = $1
-         AND {TRANSACTION_ID} = ANY($2::text[])
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-         AND pending = FALSE
-       FOR SHARE"
-                ),
-                &[json!(user.user_id), ids.clone()],
-            )
-            .await?;
-        if txns.row_count.unwrap_or(0) != unique_ids.len() as u64 {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(RecurringResult::failed(TRANSACTIONS_GONE));
-        }
-        if wrong_direction(&txns.rows, is_income) {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(RecurringResult::failed(if is_income {
-                "That recurring holds income — only deposits can join it."
-            } else {
-                "That recurring holds charges — only expenses can join it."
-            }));
-        }
+    // (No `FOR SHARE`: nothing else writes while the transaction is open.)
+    let txns = client
+        .query(own_transactions(&user.user_id, &ids, true)?.columns([TRANSACTION_ID, "amount"]))
+        .await?;
+    if txns.row_count.unwrap_or(0) != unique_ids.len() as u64 {
+        return Ok(RecurringResult::failed(TRANSACTIONS_GONE));
+    }
+    if wrong_direction(&txns.rows, is_income) {
+        return Ok(RecurringResult::failed(if is_income {
+            "That recurring holds income — only deposits can join it."
+        } else {
+            "That recurring holds charges — only expenses can join it."
+        }));
+    }
 
-        let collision = client
-            .query(
-                &format!(
-                    "SELECT {RECURRING_ID} FROM {RECURRINGS}
-       WHERE {USER_ID} = $1
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-         AND {STATUS} <> 'dismissed'
-         AND {RECURRING_ID} <> $2
-         AND {TRANSACTION_IDS} && $3::text[]
-       LIMIT 1"
-                ),
-                &[json!(user.user_id), json!(recurring_id), ids.clone()],
-            )
-            .await?;
-        if collision.row_count.unwrap_or(0) > 0 {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(RecurringResult::failed(IN_ANOTHER_RECURRING));
-        }
+    let collision = client
+        .query(colliding_recurring(
+            &user.user_id,
+            &ids,
+            Some(recurring_id),
+        )?)
+        .await?;
+    if collision.row_count.unwrap_or(0) > 0 {
+        return Ok(RecurringResult::failed(IN_ANOTHER_RECURRING));
+    }
 
-        client
-            .query(
-                &format!(
-                    "UPDATE {RECURRINGS}
-       SET {TRANSACTION_IDS} = (
-         SELECT ARRAY(SELECT DISTINCT UNNEST({TRANSACTION_IDS} || $2::text[]))
-       ),
-       {UPDATED} = CURRENT_TIMESTAMP
-       WHERE {RECURRING_ID} = $1 AND {USER_ID} = $3"
-                ),
-                &[json!(recurring_id), ids.clone(), json!(user.user_id)],
-            )
-            .await?;
-        label_confirmed_recurring(client, &user.user_id, recurring_id, Some(unique_ids)).await?;
+    let joined = Update::rows(own_recurring(&user.user_id, recurring_id)?)
+        .set(
+            TRANSACTION_IDS,
+            member_union(val(recurring::TABLE.value(TRANSACTION_IDS, &ids)?)),
+        )
+        .set(UPDATED, now());
+    client.update(joined).await?;
+    label_confirmed_recurring(client, &user.user_id, recurring_id, Some(unique_ids)).await?;
 
-        client.query("COMMIT", &[]).await?;
-        Ok(RecurringResult::Ok { recurring_id: recurring_id.to_string() })
+    Ok(RecurringResult::Ok {
+        recurring_id: recurring_id.to_string(),
     })
-    .await
 }
 
 #[cfg(test)]
 mod tests {
-    use regex::Regex;
-
-    use super::super::transactions::testing::{obj, FakeExecutor};
     use super::*;
     use crate::js::json_stringify;
+    use crate::server::postgres::client::test_database;
+    use crate::server::postgres::models::{sharing, user};
+
+    /// The object a `json!` literal wrote.
+    fn obj(value: Json) -> Obj {
+        match value {
+            Json::Object(map) => map,
+            other => panic!("not an object: {other}"),
+        }
+    }
 
     fn recurring_row(overrides: Json) -> Row {
         let mut row = obj(json!({
@@ -1201,418 +1297,6 @@ mod tests {
         MaskedUser { user_id: "usr-1".into(), username: "tester".into() }
     }
 
-    fn statements(executor: &FakeExecutor) -> Vec<String> {
-        executor.calls().into_iter().map(|(sql, _)| sql).collect()
-    }
-
-    fn matches(pattern: &str, text: &str) -> bool {
-        Regex::new(pattern).unwrap().is_match(text)
-    }
-
-    /// The calls whose statement matches `pattern`.
-    fn calls_matching(executor: &FakeExecutor, pattern: &str) -> Vec<(String, Vec<Json>)> {
-        executor.calls().into_iter().filter(|(sql, _)| matches(pattern, sql)).collect()
-    }
-
-    const SPLIT_INSERT: &str = r"^INSERT INTO split_transactions";
-    const LABEL_UPDATE: &str = r"^UPDATE transactions";
-    const SEED: &str = r"^SELECT label_budget_id AS budget_id";
-    const DEFAULT_UPDATE: &str = r"^UPDATE recurrings\s+SET label_budget_id";
-
-    fn strings(list: &[&str]) -> Vec<String> {
-        list.iter().map(|id| id.to_string()).collect()
-    }
-
-    fn found_row(overrides: Json) -> Json {
-        let mut row = obj(json!({
-            "label_budget_id": null,
-            "label_category_id": null,
-            "transaction_ids": ["tx-1", "tx-2"],
-            "splits": [],
-            "splits_since": null,
-        }));
-        row.extend(obj(overrides));
-        Json::Object(row)
-    }
-
-    // labelConfirmedRecurring
-
-    #[tokio::test]
-    async fn labeling_a_recurring_that_is_not_confirmed_does_nothing_more() {
-        let executor = FakeExecutor::new().rows(vec![]);
-        label_confirmed_recurring(&executor, "usr-1", "rec-1", Some(&strings(&["tx-9"]))).await.unwrap();
-        assert_eq!(executor.calls().len(), 1);
-        assert!(executor.sql(0).contains("WHERE user_id = $1 AND recurring_id = $2 AND status = 'confirmed'"));
-        assert_eq!(executor.values(0), vec![json!("usr-1"), json!("rec-1")]);
-    }
-
-    #[tokio::test]
-    async fn joining_charges_are_split_then_labeled_with_the_default() {
-        let executor = FakeExecutor::new()
-            .rows(vec![found_row(json!({
-                "label_budget_id": "b-1",
-                "label_category_id": null,
-                "splits": [
-                    { "amount": 0.1, "label": { "budget_id": "b-2", "category_id": null } },
-                    { "amount": 0.2, "label": { "budget_id": null, "category_id": "c-1" } },
-                ],
-                "splits_since": "2026-03-01",
-            }))])
-            .count(2)
-            .count(1);
-        label_confirmed_recurring(&executor, "usr-1", "rec-1", Some(&strings(&["tx-9", "tx-8"]))).await.unwrap();
-        let sqls = statements(&executor);
-        assert_eq!(sqls.len(), 3);
-        assert!(matches(SPLIT_INSERT, &sqls[1]));
-        assert_eq!(
-            executor.values(1),
-            vec![
-                json!("usr-1"),
-                json!(["tx-9", "tx-8"]),
-                json!([0.1, 0.2]),
-                json!(["b-2", null]),
-                json!([null, "c-1"]),
-                json!(0.3),
-                json!("2026-03-01"),
-            ]
-        );
-        assert!(matches(LABEL_UPDATE, &sqls[2]));
-        // A budget-only default marks the category empty on purpose (0), and
-        // the previous default is the default itself.
-        assert_eq!(
-            executor.values(2),
-            vec![json!("usr-1"), json!(["tx-9", "tx-8"]), json!("b-1"), Json::Null, json!(0), json!("b-1"), Json::Null]
-        );
-    }
-
-    #[tokio::test]
-    async fn joining_charges_without_a_default_keep_their_labels() {
-        let executor = FakeExecutor::new().rows(vec![found_row(json!({}))]);
-        label_confirmed_recurring(&executor, "usr-1", "rec-1", Some(&strings(&["tx-9"]))).await.unwrap();
-        // No splits to apply, and a cleared default stays cleared: no seed.
-        assert_eq!(executor.calls().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn an_empty_list_of_joining_charges_is_not_a_confirm() {
-        let executor = FakeExecutor::new().rows(vec![found_row(json!({
-            "splits": [{ "amount": 1, "label": { "budget_id": null, "category_id": null } }],
-            "splits_since": "2026-01-01",
-        }))]);
-        label_confirmed_recurring(&executor, "usr-1", "rec-1", Some(&[])).await.unwrap();
-        assert_eq!(executor.calls().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn splits_need_a_start_date() {
-        let executor = FakeExecutor::new().rows(vec![found_row(json!({
-            "label_category_id": "c-1",
-            "splits": [{ "amount": 1, "label": { "budget_id": null, "category_id": null } }],
-        }))]);
-        label_confirmed_recurring(&executor, "usr-1", "rec-1", Some(&strings(&["tx-9"]))).await.unwrap();
-        let sqls = statements(&executor);
-        assert_eq!(sqls.len(), 2);
-        assert!(matches(LABEL_UPDATE, &sqls[1]));
-        // A category default is a confirmed label.
-        assert_eq!(executor.values(1)[4], json!(1));
-    }
-
-    #[tokio::test]
-    async fn confirming_without_a_default_seeds_one_from_the_members() {
-        let executor = FakeExecutor::new()
-            .rows(vec![found_row(json!({
-                "splits": [{ "amount": 1, "label": { "budget_id": null, "category_id": null } }],
-                "splits_since": "2026-01-01",
-            }))])
-            .rows(vec![json!({ "budget_id": "b-1", "category_id": "c-1" })])
-            .count(1)
-            .count(2);
-        label_confirmed_recurring(&executor, "usr-1", "rec-1", None).await.unwrap();
-        let sqls = statements(&executor);
-        assert_eq!(sqls.len(), 4);
-        // Confirming splits none of the members.
-        assert!(calls_matching(&executor, SPLIT_INSERT).is_empty());
-        assert!(matches(SEED, &sqls[1]));
-        assert_eq!(executor.values(1), vec![json!("usr-1"), json!(["tx-1", "tx-2"])]);
-        assert!(matches(DEFAULT_UPDATE, &sqls[2]));
-        assert_eq!(executor.values(2), vec![json!("usr-1"), json!("rec-1"), json!("b-1"), json!("c-1")]);
-        assert!(matches(LABEL_UPDATE, &sqls[3]));
-        assert_eq!(
-            executor.values(3),
-            vec![json!("usr-1"), json!(["tx-1", "tx-2"]), json!("b-1"), json!("c-1"), json!(1), json!("b-1"), json!("c-1")]
-        );
-    }
-
-    #[tokio::test]
-    async fn nothing_to_seed_from_relabels_nothing() {
-        let executor = FakeExecutor::new().rows(vec![found_row(json!({}))]).rows(vec![]);
-        label_confirmed_recurring(&executor, "usr-1", "rec-1", None).await.unwrap();
-        assert_eq!(executor.calls().len(), 2);
-
-        // No members: not even a seed query.
-        let executor = FakeExecutor::new().rows(vec![found_row(json!({ "transaction_ids": [] }))]);
-        label_confirmed_recurring(&executor, "usr-1", "rec-1", None).await.unwrap();
-        assert_eq!(executor.calls().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn stored_splits_that_are_not_a_list_fail_only_when_they_would_be_applied() {
-        let joining = strings(&["tx-9"]);
-        for (splits, since, fails) in [
-            (json!({}), json!("2026-01-01"), true),
-            (json!("text"), json!("2026-01-01"), true),
-            (json!(5), json!("2026-01-01"), true),
-            (json!({}), Json::Null, false),
-            (json!(""), json!("2026-01-01"), false),
-            (Json::Null, json!("2026-01-01"), false),
-        ] {
-            let executor = FakeExecutor::new().rows(vec![found_row(json!({ "splits": splits, "splits_since": since }))]);
-            let result = label_confirmed_recurring(&executor, "usr-1", "rec-1", Some(&joining)).await;
-            assert_eq!(result.is_err(), fails, "{splits} since {since}");
-            assert_eq!(executor.calls().len(), 1);
-        }
-    }
-
-    // confirmRecurring
-
-    #[tokio::test]
-    async fn confirming_locks_flips_the_status_and_labels() {
-        let executor = FakeExecutor::new().count(0).count(1).rows(vec![json!({ "recurring_id": "rec-1" })]).rows(vec![]).count(0);
-        assert_eq!(confirm_recurring_on(&executor, &user(), "rec-1").await.unwrap(), RecurringConfirmResult::Ok);
-        let sqls = statements(&executor);
-        assert_eq!(sqls[0], "BEGIN");
-        assert_eq!(sqls[1], "SELECT pg_advisory_xact_lock(hashtext($1 || ':recurrings'))");
-        assert_eq!(executor.values(1), vec![json!("usr-1")]);
-        assert!(matches(r"^UPDATE recurrings\s+SET status = 'confirmed'", &sqls[2]));
-        assert!(sqls[2].contains("RETURNING recurring_id"));
-        assert_eq!(executor.values(2), vec![json!("usr-1"), json!("rec-1")]);
-        assert!(sqls[3].contains("AND status = 'confirmed'"));
-        assert_eq!(sqls[4], "COMMIT");
-        assert_eq!(sqls.len(), 5);
-    }
-
-    #[tokio::test]
-    async fn confirming_a_missing_recurring_fails_and_rolls_back() {
-        let executor = FakeExecutor::new().count(0).count(1).count(0).count(0);
-        assert_eq!(confirm_recurring_on(&executor, &user(), "rec-1").await.unwrap(), RecurringConfirmResult::not_found());
-        assert_eq!(statements(&executor), ["BEGIN", "SELECT pg_advisory_xact_lock(hashtext($1 || ':recurrings'))", &executor.sql(2), "ROLLBACK"]);
-    }
-
-    #[tokio::test]
-    async fn a_failure_rolls_back_and_a_failing_rollback_is_ignored() {
-        let executor = FakeExecutor::new().count(0).count(1).failure("update failed").failure("rollback failed");
-        let error = confirm_recurring_on(&executor, &user(), "rec-1").await.unwrap_err();
-        assert_eq!(error.to_string(), "update failed");
-        assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-    }
-
-    // setRecurringLabel
-
-    fn label(value: Json) -> Obj {
-        obj(value)
-    }
-
-    #[tokio::test]
-    async fn a_suggested_recurring_keeps_the_label_without_relabeling() {
-        let executor = FakeExecutor::new()
-            .count(0)
-            .count(1)
-            .rows(vec![json!({ "label_budget_id": null, "label_category_id": null, "status": "suggested", "transaction_ids": ["tx-1"] })])
-            .count(1)
-            .count(0);
-        let result = set_recurring_label_on(&executor, &user(), "rec-1", &label(json!({ "budget_id": "b-1", "category_id": null })))
-            .await
-            .unwrap();
-        assert_eq!(result, RecurringConfirmResult::Ok);
-        let sqls = statements(&executor);
-        assert_eq!(sqls.len(), 5);
-        assert!(matches(DEFAULT_UPDATE, &sqls[3]));
-        assert_eq!(executor.values(3), vec![json!("usr-1"), json!("rec-1"), json!("b-1"), Json::Null]);
-        assert_eq!(sqls[4], "COMMIT");
-    }
-
-    #[tokio::test]
-    async fn a_confirmed_recurring_moves_the_followers_of_the_old_default() {
-        let executor = FakeExecutor::new()
-            .count(0)
-            .count(1)
-            .rows(vec![json!({ "label_budget_id": "b-1", "label_category_id": "c-1", "status": "confirmed", "transaction_ids": ["tx-1"] })])
-            .count(1)
-            .count(1)
-            .count(0);
-        set_recurring_label_on(&executor, &user(), "rec-1", &label(json!({ "budget_id": "b-2", "category_id": "c-3" }))).await.unwrap();
-        let sqls = statements(&executor);
-        assert!(matches(LABEL_UPDATE, &sqls[4]));
-        assert_eq!(
-            executor.values(4),
-            vec![json!("usr-1"), json!(["tx-1"]), json!("b-2"), json!("c-3"), json!(1), json!("b-1"), json!("c-1")]
-        );
-        assert_eq!(sqls[5], "COMMIT");
-    }
-
-    #[tokio::test]
-    async fn with_no_stored_default_the_followers_are_those_of_the_most_confirmed_label() {
-        let executor = FakeExecutor::new()
-            .count(0)
-            .count(1)
-            .rows(vec![json!({ "label_budget_id": null, "label_category_id": null, "status": "confirmed", "transaction_ids": ["tx-1"] })])
-            .count(1)
-            .rows(vec![json!({ "budget_id": null, "category_id": "c-9" })])
-            .count(1)
-            .count(0);
-        set_recurring_label_on(&executor, &user(), "rec-1", &label(json!({ "budget_id": "b-2", "category_id": null }))).await.unwrap();
-        let sqls = statements(&executor);
-        assert!(matches(SEED, &sqls[4]));
-        assert_eq!(executor.values(5), vec![json!("usr-1"), json!(["tx-1"]), json!("b-2"), Json::Null, json!(0), Json::Null, json!("c-9")]);
-    }
-
-    #[tokio::test]
-    async fn clearing_the_default_relabels_nothing_and_a_missing_key_is_null() {
-        let executor = FakeExecutor::new()
-            .count(0)
-            .count(1)
-            .rows(vec![json!({ "label_budget_id": "b-1", "label_category_id": null, "status": "confirmed", "transaction_ids": ["tx-1"] })])
-            .count(1)
-            .count(0);
-        set_recurring_label_on(&executor, &user(), "rec-1", &label(json!({}))).await.unwrap();
-        assert_eq!(executor.values(3), vec![json!("usr-1"), json!("rec-1"), Json::Null, Json::Null]);
-        assert_eq!(statements(&executor).len(), 5);
-    }
-
-    #[tokio::test]
-    async fn setting_the_label_of_a_missing_recurring_fails_and_rolls_back() {
-        let executor = FakeExecutor::new().count(0).count(1).rows(vec![]).count(0);
-        let result = set_recurring_label_on(&executor, &user(), "rec-1", &label(json!({ "budget_id": "b-1" }))).await.unwrap();
-        assert_eq!(result, RecurringConfirmResult::not_found());
-        assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-        assert_eq!(executor.calls().len(), 4);
-    }
-
-    // createRecurring
-
-    fn input(transaction_ids: &[&str]) -> CreateRecurringInput {
-        CreateRecurringInput {
-            transaction_ids: strings(transaction_ids),
-            merchant_key: "netflix".into(),
-            merchant_name: "Netflix".into(),
-            name_is_custom: false,
-            cadence: "monthly".into(),
-            is_income: false,
-        }
-    }
-
-    #[tokio::test]
-    async fn creating_upserts_a_confirmed_recurring_and_labels_it() {
-        let executor = FakeExecutor::new()
-            .count(0)
-            .count(1)
-            .count(2)
-            .rows(vec![])
-            .rows(vec![json!({ "recurring_id": "rec-existing" })])
-            .rows(vec![])
-            .count(0);
-        let input = CreateRecurringInput { name_is_custom: true, is_income: true, ..input(&["tx-2", "tx-1"]) };
-        let result = create_recurring_on(&executor, &user(), "rec-new", &input, &strings(&["tx-2", "tx-1"])).await.unwrap();
-        assert_eq!(result, RecurringResult::Ok { recurring_id: "rec-existing".into() });
-        let sqls = statements(&executor);
-        assert_eq!(sqls.len(), 7);
-        assert_eq!(sqls[1], LOCK_RECURRINGS);
-        assert!(sqls[2].contains("FOR SHARE"));
-        assert_eq!(executor.values(2), vec![json!("usr-1"), json!(["tx-2", "tx-1"])]);
-        assert!(sqls[3].contains("AND transaction_ids && $2::text[]"));
-        assert!(sqls[4].contains("ON CONFLICT (user_id, merchant_key, is_income) DO UPDATE SET"));
-        assert_eq!(
-            executor.values(4),
-            vec![
-                json!("rec-new"),
-                json!("usr-1"),
-                json!("netflix"),
-                json!("Netflix"),
-                json!("monthly"),
-                json!(true),
-                json!(["tx-2", "tx-1"]),
-                json!(true),
-            ]
-        );
-        // The row it landed on is the one labeled.
-        assert_eq!(executor.values(5), vec![json!("usr-1"), json!("rec-existing")]);
-        assert_eq!(sqls[6], "COMMIT");
-    }
-
-    #[tokio::test]
-    async fn creating_refuses_missing_and_taken_transactions() {
-        let executor = FakeExecutor::new().count(0).count(1).count(1).count(0);
-        let result = create_recurring_on(&executor, &user(), "rec-new", &input(&["tx-1", "tx-2"]), &strings(&["tx-1", "tx-2"])).await.unwrap();
-        assert_eq!(result, RecurringResult::failed(TRANSACTIONS_GONE));
-        assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-
-        let executor = FakeExecutor::new().count(0).count(1).count(1).rows(vec![json!({ "recurring_id": "rec-other" })]).count(0);
-        let result = create_recurring_on(&executor, &user(), "rec-new", &input(&["tx-1"]), &strings(&["tx-1"])).await.unwrap();
-        assert_eq!(result, RecurringResult::failed(IN_ANOTHER_RECURRING));
-        assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-        assert!(calls_matching(&executor, r"^INSERT INTO recurrings").is_empty());
-    }
-
-    // addToRecurring
-
-    #[tokio::test]
-    async fn adding_refuses_a_missing_or_dismissed_recurring() {
-        let executor = FakeExecutor::new().count(0).count(1).rows(vec![]).count(0);
-        let result = add_to_recurring_on(&executor, &user(), "rec-1", &strings(&["tx-1"])).await.unwrap();
-        assert_eq!(result, RecurringResult::failed("That recurring no longer exists."));
-        assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-
-        let executor = FakeExecutor::new()
-            .count(0)
-            .count(1)
-            .rows(vec![json!({ "recurring_id": "rec-1", "is_income": false, "status": "dismissed" })])
-            .count(0);
-        let result = add_to_recurring_on(&executor, &user(), "rec-1", &strings(&["tx-1"])).await.unwrap();
-        assert_eq!(result, RecurringResult::failed("That recurring was dismissed. Confirm it again before adding transactions."));
-        assert_eq!(executor.calls().len(), 4);
-    }
-
-    #[tokio::test]
-    async fn adding_refuses_a_transaction_of_the_other_direction() {
-        for (is_income, amount, message) in [
-            (true, 12.5, "That recurring holds income — only deposits can join it."),
-            (false, -12.5, "That recurring holds charges — only expenses can join it."),
-        ] {
-            let executor = FakeExecutor::new()
-                .count(0)
-                .count(1)
-                .rows(vec![json!({ "recurring_id": "rec-1", "is_income": is_income, "status": "confirmed" })])
-                .rows(vec![json!({ "transaction_id": "tx-1", "amount": amount })])
-                .count(0);
-            let result = add_to_recurring_on(&executor, &user(), "rec-1", &strings(&["tx-1"])).await.unwrap();
-            assert_eq!(result, RecurringResult::failed(message));
-            assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-            assert!(executor.sql(3).contains("AND pending = FALSE"));
-        }
-    }
-
-    #[tokio::test]
-    async fn adding_joins_the_members_and_labels_only_the_new_ones() {
-        let executor = FakeExecutor::new()
-            .count(0)
-            .count(1)
-            .rows(vec![json!({ "recurring_id": "rec-1", "is_income": false, "status": "suggested" })])
-            .rows(vec![json!({ "transaction_id": "tx-1", "amount": 5 }), json!({ "transaction_id": "tx-2", "amount": 0 })])
-            .rows(vec![])
-            .count(1)
-            .rows(vec![])
-            .count(0);
-        let result = add_to_recurring_on(&executor, &user(), "rec-1", &strings(&["tx-1", "tx-2"])).await.unwrap();
-        assert_eq!(result, RecurringResult::Ok { recurring_id: "rec-1".into() });
-        let sqls = statements(&executor);
-        assert_eq!(sqls.len(), 8);
-        assert!(sqls[4].contains("AND recurring_id <> $2"));
-        assert_eq!(executor.values(4), vec![json!("usr-1"), json!("rec-1"), json!(["tx-1", "tx-2"])]);
-        assert!(matches(r"^UPDATE recurrings\s+SET transaction_ids", &sqls[5]));
-        assert_eq!(executor.values(5), vec![json!("rec-1"), json!(["tx-1", "tx-2"]), json!("usr-1")]);
-        assert_eq!(sqls[7], "COMMIT");
-    }
-
     // A route handler and the detection job are boxed `Send` futures, so what they await has to be `Send` too.
     #[test]
     fn the_futures_can_be_awaited_from_a_route() {
@@ -1620,7 +1304,12 @@ mod tests {
         let user = user();
         let ids = ["tx-1".to_string()];
         assert_send(get_recurrings(&user, GetRecurringsOptions::default()));
-        assert_send(label_confirmed_recurring(pool(), "usr-1", "rec-1", Some(&ids)));
+        assert_send(label_confirmed_recurring(
+            pool(),
+            "usr-1",
+            "rec-1",
+            Some(&ids),
+        ));
         assert_send(confirm_recurring(&user, "rec-1"));
         assert_send(set_recurring_label(&user, "rec-1", &Obj::new()));
         assert_send(set_recurring_splits(&user, "rec-1", &[]));
@@ -1633,64 +1322,1235 @@ mod tests {
     #[test]
     fn results_are_their_ok_objects() {
         assert_eq!(
-            json_stringify(&RecurringResult::Ok { recurring_id: "r".into() }.to_json()),
+            json_stringify(
+                &RecurringResult::Ok {
+                    recurring_id: "r".into()
+                }
+                .to_json()
+            ),
             r#"{"ok":true,"recurring_id":"r"}"#
         );
-        assert_eq!(json_stringify(&RecurringResult::Failed { error: "no".into() }.to_json()), r#"{"ok":false,"error":"no"}"#);
-        assert_eq!(json_stringify(&RecurringConfirmResult::Ok.to_json()), r#"{"ok":true}"#);
+        assert_eq!(
+            json_stringify(&RecurringResult::Failed { error: "no".into() }.to_json()),
+            r#"{"ok":false,"error":"no"}"#
+        );
+        assert_eq!(
+            json_stringify(&RecurringConfirmResult::Ok.to_json()),
+            r#"{"ok":true}"#
+        );
         assert_eq!(
             json_stringify(&RecurringConfirmResult::not_found().to_json()),
             r#"{"ok":false,"error":"Recurring not found."}"#
         );
     }
 
-    #[tokio::test]
-    async fn get_recurrings_reads_the_sharing_group() {
-        let executor = FakeExecutor::new().rows(vec![]);
-        let options = GetRecurringsOptions {
-            include_deleted: true,
-            start_date: Some("2026-01-01".into()),
-            recurring_ids: Some(strings(&["rec-1", "rec-2"])),
-        };
-        assert!(get_recurrings_on(&executor, &user(), options).await.unwrap().is_empty());
-        assert_eq!(
-            executor.sql(0),
-            "SELECT * FROM recurrings WHERE user_id = ANY(sharing_user_ids($1)) AND recurring_id IN ($2, $3) AND updated >= $4 ORDER BY recurring_id"
-        );
-        assert_eq!(executor.values(0), vec![json!("usr-1"), json!("rec-1"), json!("rec-2"), json!("2026-01-01")]);
-        assert_eq!(executor.calls().len(), 1);
+    // Against a real database (see `client::test_database`; skipped, passing,
+    // without `TEST_DATABASE_URL`). Every test makes users, transactions and
+    // recurrings of its own.
+
+    fn new_id(prefix: &str) -> String {
+        format!("{prefix}-{}", uuid::Uuid::new_v4().simple())
     }
 
-    #[tokio::test]
-    async fn get_recurrings_resolves_each_member_once_across_the_group() {
-        let recurring = |id: &str, members: Json| {
-            let row = obj(json!({
-                "recurring_id": id,
-                "user_id": "usr-2",
-                "merchant_key": "netflix",
-                "merchant_name": "Netflix",
-                "cadence": "monthly",
-                "is_income": false,
-                "status": "confirmed",
-                "transaction_ids": members,
-                "label_budget_id": null,
-                "label_category_id": null,
-                "splits": [],
-                "splits_since": null,
-                "created_at": null,
-                "updated": null,
-                "is_deleted": false,
-            }));
-            Json::Object(row)
+    fn new_uuid() -> Json {
+        json!(uuid::Uuid::new_v4().to_string())
+    }
+
+    async fn new_user() -> MaskedUser {
+        let username = new_id("recurrings");
+        let row = user::TABLE
+            .insert(
+                &obj(json!({ "username": username })),
+                Some(&[USER_ID]),
+                false,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        MaskedUser {
+            user_id: row[USER_ID].as_str().unwrap().to_string(),
+            username,
+        }
+    }
+
+    /// A settled $15.99 charge of `owner` on 2026-03-05, `fields` over that.
+    async fn new_transaction(owner: &MaskedUser, fields: Json) -> String {
+        let mut row = obj(json!({
+            "transaction_id": new_id("tx"),
+            "user_id": owner.user_id,
+            "account_id": "acc-1",
+            "amount": 15.99,
+            "date": "2026-03-05",
+            "pending": false,
+        }));
+        row.extend(obj(fields));
+        let inserted = transaction::TABLE
+            .insert(&row, None, false)
+            .await
+            .unwrap()
+            .unwrap();
+        inserted[TRANSACTION_ID].as_str().unwrap().to_string()
+    }
+
+    /// A confirmed recurring of `owner` with no members, `fields` over that.
+    async fn new_recurring(owner: &MaskedUser, fields: Json) -> String {
+        let mut row = obj(json!({
+            "recurring_id": new_uuid(),
+            "user_id": owner.user_id,
+            "merchant_key": new_id("merchant"),
+            "merchant_name": "Netflix",
+            "cadence": "monthly",
+            "is_income": false,
+            "status": "confirmed",
+            "transaction_ids": [],
+        }));
+        row.extend(obj(fields));
+        let inserted = recurring::TABLE
+            .insert(&row, None, false)
+            .await
+            .unwrap()
+            .unwrap();
+        inserted[RECURRING_ID].as_str().unwrap().to_string()
+    }
+
+    /// A recurring as stored, deleted or not.
+    async fn stored(recurring_id: &str) -> Row {
+        let options = SearchFilters {
+            exclude_deleted: Some(false),
+            ..Default::default()
         };
-        let executor =
-            FakeExecutor::new().rows(vec![recurring("rec-1", json!(["tx-2", "tx-1"])), recurring("rec-2", json!(["tx-1", "tx-3"]))]).rows(vec![]);
-        let result = get_recurrings_on(&executor, &user(), GetRecurringsOptions::default()).await.unwrap();
-        assert!(result.is_empty());
-        assert_eq!(
-            executor.sql(1),
-            "SELECT * FROM transactions WHERE user_id = ANY(sharing_user_ids($1)) AND transaction_id IN ($2, $3, $4) AND (is_deleted IS NULL OR is_deleted = FALSE)"
-        );
-        assert_eq!(executor.values(1), vec![json!("usr-1"), json!("tx-2"), json!("tx-1"), json!("tx-3")]);
+        let rows = recurring::TABLE
+            .query(filters! { RECURRING_ID => recurring_id }, options, None)
+            .await
+            .unwrap();
+        rows.into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("no recurring {recurring_id}"))
+    }
+
+    /// A transaction's `(label_budget_id, label_category_id, label_category_confidence)`.
+    async fn label_of(transaction_id: &str) -> (Json, Json, Json) {
+        let query = Query::table(TRANSACTIONS).key([transaction_id]).columns([
+            LABEL_BUDGET_ID,
+            LABEL_CATEGORY_ID,
+            LABEL_CATEGORY_CONFIDENCE,
+        ]);
+        let row = pool().first(query.into()).await.unwrap().unwrap();
+        (
+            row[LABEL_BUDGET_ID].clone(),
+            row[LABEL_CATEGORY_ID].clone(),
+            row[LABEL_CATEGORY_CONFIDENCE].clone(),
+        )
+    }
+
+    fn labeled(budget_id: &Json, category_id: &Json, confidence: f64) -> (Json, Json, Json) {
+        (budget_id.clone(), category_id.clone(), num(confidence))
+    }
+
+    const UNLABELED: (Json, Json, Json) = (Json::Null, Json::Null, Json::Null);
+
+    /// A transaction's live splits as `(amount, label_budget_id,
+    /// label_category_id, label_category_confidence)`, by amount.
+    async fn splits_of(transaction_id: &str) -> Vec<(f64, Json, Json, Json)> {
+        let query = Query::table(SPLIT_TRANSACTIONS)
+            .index(
+                "idx_split_transactions_transaction_id",
+                KeyRange::eq([transaction_id]),
+            )
+            .filter(live())
+            .order_by(col("amount"));
+        let rows = pool().query(query).await.unwrap().rows;
+        rows.iter()
+            .map(|row| {
+                (
+                    row["amount"].as_f64().unwrap(),
+                    row[LABEL_BUDGET_ID].clone(),
+                    row[LABEL_CATEGORY_ID].clone(),
+                    row[LABEL_CATEGORY_CONFIDENCE].clone(),
+                )
+            })
+            .collect()
+    }
+
+    fn strings(ids: &[&String]) -> Vec<String> {
+        ids.iter().map(|id| id.to_string()).collect()
+    }
+
+    // labelConfirmedRecurring
+
+    #[test]
+    fn labeling_a_recurring_that_is_not_confirmed_changes_nothing() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let tx = new_transaction(&ann, json!({})).await;
+            let (budget, category) = (new_uuid(), new_uuid());
+            let splits =
+                json!([{ "amount": 5, "label": { "budget_id": null, "category_id": null } }]);
+            for status in ["suggested", "dismissed"] {
+                let recurring = new_recurring(
+                    &ann,
+                    json!({ "status": status, "label_budget_id": budget, "label_category_id": category, "splits": splits, "splits_since": "2026-01-01" }),
+                )
+                .await;
+                label_confirmed_recurring(
+                    pool(),
+                    &ann.user_id,
+                    &recurring,
+                    Some(std::slice::from_ref(&tx)),
+                )
+                .await
+                .unwrap();
+                label_confirmed_recurring(pool(), &ann.user_id, &recurring, None)
+                    .await
+                    .unwrap();
+            }
+            // Nor is someone else's recurring labeled.
+            let bob = new_user().await;
+            let recurring = new_recurring(&ann, json!({ "label_budget_id": budget, "label_category_id": category, "transaction_ids": [tx] })).await;
+            label_confirmed_recurring(pool(), &bob.user_id, &recurring, None)
+                .await
+                .unwrap();
+            assert_eq!(label_of(&tx).await, UNLABELED);
+            assert!(splits_of(&tx).await.is_empty());
+        })
+    }
+
+    #[test]
+    fn joining_charges_are_split_then_labeled_with_the_default() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (budget, other_budget, category) = (new_uuid(), new_uuid(), new_uuid());
+            let charge = new_transaction(&ann, json!({ "amount": 50, "date": "2026-03-10" })).await;
+            let refund =
+                new_transaction(&ann, json!({ "amount": -20, "date": "2026-04-01" })).await;
+            // Before the splits' start, too small to leave a remainder, already split.
+            let early = new_transaction(&ann, json!({ "amount": 50, "date": "2026-02-28" })).await;
+            let small = new_transaction(&ann, json!({ "amount": 0.3, "date": "2026-03-10" })).await;
+            let split = new_transaction(&ann, json!({ "amount": 50, "date": "2026-03-10" })).await;
+            split_transaction::TABLE
+                .insert(
+                    &obj(json!({ "user_id": ann.user_id, "transaction_id": split, "account_id": "acc-1", "amount": 1, "date": "2026-03-10" })),
+                    None,
+                    false,
+                )
+                .await
+                .unwrap();
+            // One the user labeled otherwise keeps its label.
+            let exception = new_transaction(&ann, json!({ "label_budget_id": other_budget, "label_category_id": category, "label_category_confidence": 1 })).await;
+            let recurring = new_recurring(
+                &ann,
+                json!({
+                    "label_budget_id": budget,
+                    "label_category_id": null,
+                    "splits": [
+                        { "amount": 0.1, "label": { "budget_id": other_budget, "category_id": null } },
+                        { "amount": 0.2, "label": { "budget_id": null, "category_id": category } },
+                    ],
+                    "splits_since": "2026-03-01",
+                }),
+            )
+            .await;
+            let joining = strings(&[&charge, &refund, &early, &small, &split, &exception]);
+            label_confirmed_recurring(pool(), &ann.user_id, &recurring, Some(&joining))
+                .await
+                .unwrap();
+
+            // Each split takes the charge's sign; a category is a confirmed
+            // label, a budget alone a cleared one.
+            assert_eq!(
+                splits_of(&charge).await,
+                [
+                    (0.1, other_budget.clone(), Json::Null, json!(0)),
+                    (0.2, Json::Null, category.clone(), json!(1))
+                ]
+            );
+            assert_eq!(
+                splits_of(&refund).await,
+                [
+                    (-0.2, Json::Null, category.clone(), json!(1)),
+                    (-0.1, other_budget.clone(), Json::Null, json!(0))
+                ]
+            );
+            for whole in [&early, &small] {
+                assert!(splits_of(whole).await.is_empty(), "{whole}");
+            }
+            assert_eq!(splits_of(&split).await.len(), 1);
+            // Whatever its label, a charge is split.
+            assert_eq!(splits_of(&exception).await.len(), 2);
+            // A budget-only default marks the category empty on purpose (0).
+            for follower in [&charge, &refund, &early, &small, &split] {
+                assert_eq!(
+                    label_of(follower).await,
+                    labeled(&budget, &Json::Null, 0.0),
+                    "{follower}"
+                );
+            }
+            assert_eq!(
+                label_of(&exception).await,
+                labeled(&other_budget, &category, 1.0)
+            );
+            // The recurring's members are not the ones labeled here.
+            assert_eq!(stored(&recurring).await[TRANSACTION_IDS], json!([]));
+        })
+    }
+
+    #[test]
+    fn joining_charges_without_a_default_keep_their_labels() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (budget, category) = (new_uuid(), new_uuid());
+            let member = new_transaction(&ann, json!({ "label_budget_id": budget, "label_category_id": category, "label_category_confidence": 1 })).await;
+            let joining = new_transaction(&ann, json!({})).await;
+            let recurring = new_recurring(&ann, json!({ "transaction_ids": [member] })).await;
+            label_confirmed_recurring(
+                pool(),
+                &ann.user_id,
+                &recurring,
+                Some(std::slice::from_ref(&joining)),
+            )
+            .await
+            .unwrap();
+            // A cleared default stays cleared: nothing is seeded, nothing labeled.
+            let row = stored(&recurring).await;
+            assert_eq!(
+                (row[LABEL_BUDGET_ID].clone(), row[LABEL_CATEGORY_ID].clone()),
+                (Json::Null, Json::Null)
+            );
+            assert_eq!(label_of(&joining).await, UNLABELED);
+
+            // An empty list of joining charges is not a confirm either.
+            let with_splits = new_recurring(
+                &ann,
+                json!({ "transaction_ids": [member], "splits": [{ "amount": 1, "label": { "budget_id": null, "category_id": null } }], "splits_since": "2026-01-01" }),
+            )
+            .await;
+            label_confirmed_recurring(pool(), &ann.user_id, &with_splits, Some(&[]))
+                .await
+                .unwrap();
+            assert_eq!(stored(&with_splits).await[LABEL_CATEGORY_ID], Json::Null);
+            assert!(splits_of(&member).await.is_empty());
+        })
+    }
+
+    #[test]
+    fn splits_need_a_start_date() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let category = new_uuid();
+            let joining = new_transaction(&ann, json!({ "amount": 40 })).await;
+            let recurring = new_recurring(
+                &ann,
+                json!({ "label_category_id": category, "splits": [{ "amount": 1, "label": { "budget_id": null, "category_id": null } }] }),
+            )
+            .await;
+            label_confirmed_recurring(
+                pool(),
+                &ann.user_id,
+                &recurring,
+                Some(std::slice::from_ref(&joining)),
+            )
+            .await
+            .unwrap();
+            assert!(splits_of(&joining).await.is_empty());
+            // A category default is a confirmed label.
+            assert_eq!(
+                label_of(&joining).await,
+                labeled(&Json::Null, &category, 1.0)
+            );
+        })
+    }
+
+    #[test]
+    fn confirming_without_a_default_seeds_one_from_the_members() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (budget, streaming, films) = (new_uuid(), new_uuid(), new_uuid());
+            let confirmed = |category: &Json, date: &str| json!({ "label_budget_id": budget, "label_category_id": category, "label_category_confidence": 1, "date": date });
+            let k1 = new_transaction(&ann, confirmed(&streaming, "2026-03-01")).await;
+            let k2 = new_transaction(&ann, confirmed(&streaming, "2026-04-01")).await;
+            let k3 = new_transaction(&ann, confirmed(&films, "2026-05-01")).await;
+            let k4 = new_transaction(&ann, json!({ "date": "2026-06-01" })).await;
+            let suggested = new_transaction(&ann, json!({ "label_budget_id": budget, "label_category_id": films, "label_category_confidence": 0.6 })).await;
+            let recurring = new_recurring(
+                &ann,
+                json!({
+                    "transaction_ids": [k1, k2, k3, k4, suggested],
+                    "splits": [{ "amount": 1, "label": { "budget_id": null, "category_id": null } }],
+                    "splits_since": "2026-01-01",
+                }),
+            )
+            .await;
+            label_confirmed_recurring(pool(), &ann.user_id, &recurring, None)
+                .await
+                .unwrap();
+            // Streaming was confirmed twice, films once.
+            let row = stored(&recurring).await;
+            assert_eq!(
+                (row[LABEL_BUDGET_ID].clone(), row[LABEL_CATEGORY_ID].clone()),
+                (budget.clone(), streaming.clone())
+            );
+            for follower in [&k1, &k2, &k4, &suggested] {
+                assert_eq!(
+                    label_of(follower).await,
+                    labeled(&budget, &streaming, 1.0),
+                    "{follower}"
+                );
+            }
+            assert_eq!(label_of(&k3).await, labeled(&budget, &films, 1.0));
+            // Confirming splits none of the members.
+            for member in [&k1, &k2, &k3, &k4] {
+                assert!(splits_of(member).await.is_empty());
+            }
+
+            // On a tie, the label confirmed most recently wins.
+            let tied = new_recurring(&ann, json!({ "transaction_ids": [k1, k3] })).await;
+            label_confirmed_recurring(pool(), &ann.user_id, &tied, None)
+                .await
+                .unwrap();
+            assert_eq!(stored(&tied).await[LABEL_CATEGORY_ID], films);
+            // A member listed twice counts once: films, twice, beats streaming.
+            let f1 = new_transaction(&ann, confirmed(&films, "2026-01-01")).await;
+            let f2 = new_transaction(&ann, confirmed(&films, "2026-01-02")).await;
+            let repeated =
+                new_recurring(&ann, json!({ "transaction_ids": [k1, k1, f1, f2] })).await;
+            label_confirmed_recurring(pool(), &ann.user_id, &repeated, None)
+                .await
+                .unwrap();
+            assert_eq!(stored(&repeated).await[LABEL_CATEGORY_ID], films);
+        })
+    }
+
+    #[test]
+    fn nothing_to_seed_from_relabels_nothing() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (budget, category) = (new_uuid(), new_uuid());
+            let unlabeled = new_transaction(&ann, json!({})).await;
+            // Labeled, but only as a suggestion, or confirmed with no category, or deleted.
+            let suggested = new_transaction(&ann, json!({ "label_budget_id": budget, "label_category_id": category, "label_category_confidence": 0.9 })).await;
+            let cleared = new_transaction(
+                &ann,
+                json!({ "label_budget_id": budget, "label_category_confidence": 1 }),
+            )
+            .await;
+            let deleted = new_transaction(&ann, json!({ "label_category_id": category, "label_category_confidence": 1, "is_deleted": true })).await;
+            let recurring = new_recurring(
+                &ann,
+                json!({ "transaction_ids": [unlabeled, suggested, cleared, deleted] }),
+            )
+            .await;
+            label_confirmed_recurring(pool(), &ann.user_id, &recurring, None)
+                .await
+                .unwrap();
+            assert_eq!(stored(&recurring).await[LABEL_CATEGORY_ID], Json::Null);
+            assert_eq!(label_of(&unlabeled).await, UNLABELED);
+            assert_eq!(label_of(&suggested).await, labeled(&budget, &category, 0.9));
+        })
+    }
+
+    #[test]
+    fn stored_splits_that_are_not_a_list_fail_only_when_they_would_be_applied() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let joining = [new_transaction(&ann, json!({ "amount": 40 })).await];
+            for (splits, since, fails) in [
+                (json!({}), json!("2026-01-01"), true),
+                (json!("text"), json!("2026-01-01"), true),
+                (json!(5), json!("2026-01-01"), true),
+                (json!({}), Json::Null, false),
+                (json!(""), json!("2026-01-01"), false),
+            ] {
+                // Stored as is, past the model's checks.
+                let recurring = uuid::Uuid::new_v4().to_string();
+                let insert = Insert::into(RECURRINGS)
+                    .set(
+                        RECURRING_ID,
+                        val(recurring::TABLE
+                            .value(RECURRING_ID, &json!(recurring))
+                            .unwrap()),
+                    )
+                    .set(
+                        USER_ID,
+                        val(recurring::TABLE
+                            .value(USER_ID, &json!(ann.user_id))
+                            .unwrap()),
+                    )
+                    .set(MERCHANT_KEY, new_id("merchant").as_str())
+                    .set(MERCHANT_NAME, "Netflix")
+                    .set(CADENCE, "monthly")
+                    .set(IS_INCOME, false)
+                    .set(STATUS, "confirmed")
+                    .set(SPLITS, val(Value::Json(splits.clone())))
+                    .set(
+                        SPLITS_SINCE,
+                        val(recurring::TABLE.value(SPLITS_SINCE, &since).unwrap()),
+                    );
+                pool().insert(insert).await.unwrap();
+                let result =
+                    label_confirmed_recurring(pool(), &ann.user_id, &recurring, Some(&joining))
+                        .await;
+                assert_eq!(result.is_err(), fails, "{splits} since {since}");
+            }
+            assert!(splits_of(&joining[0]).await.is_empty());
+        })
+    }
+
+    #[test]
+    fn a_split_value_that_is_not_of_its_column_fails_whether_or_not_a_charge_is_split() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            // Before the splits' start: no charge is eligible.
+            let joining =
+                [new_transaction(&ann, json!({ "amount": 40, "date": "2025-01-01" })).await];
+            for split in [
+                json!({ "amount": "lots", "label": { "budget_id": null, "category_id": null } }),
+                json!({ "amount": 1, "label": { "budget_id": "not-a-uuid", "category_id": null } }),
+            ] {
+                let recurring = new_recurring(
+                    &ann,
+                    json!({ "splits": [split], "splits_since": "2026-01-01" }),
+                )
+                .await;
+                let error =
+                    label_confirmed_recurring(pool(), &ann.user_id, &recurring, Some(&joining))
+                        .await
+                        .unwrap_err();
+                assert_eq!(
+                    crate::server::postgres::client::sqlstate(&error).as_deref(),
+                    Some("22P02"),
+                    "{split}"
+                );
+            }
+            // A split without a label fails before anything is read.
+            let recurring = new_recurring(
+                &ann,
+                json!({ "splits": [{ "amount": 1 }], "splits_since": "2026-01-01" }),
+            )
+            .await;
+            let error = label_confirmed_recurring(pool(), &ann.user_id, &recurring, Some(&joining))
+                .await
+                .unwrap_err();
+            assert_eq!(error.to_string(), "A recurring split has no label");
+        })
+    }
+
+    // confirmRecurring
+
+    #[test]
+    fn confirming_flips_the_status_and_labels_the_members() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (budget, category) = (new_uuid(), new_uuid());
+            let member = new_transaction(&ann, json!({})).await;
+            let recurring = new_recurring(
+                &ann,
+                json!({ "status": "suggested", "label_budget_id": budget, "label_category_id": category, "transaction_ids": [member], "updated": "2001-01-01T00:00:00.000Z" }),
+            )
+            .await;
+            assert_eq!(
+                confirm_recurring(&ann, &recurring).await.unwrap(),
+                RecurringConfirmResult::Ok
+            );
+            let row = stored(&recurring).await;
+            assert_eq!(row[STATUS], json!("confirmed"));
+            assert_ne!(row[UPDATED], json!("2001-01-01T00:00:00.000Z"));
+            assert_eq!(label_of(&member).await, labeled(&budget, &category, 1.0));
+        })
+    }
+
+    #[test]
+    fn confirming_a_missing_deleted_or_someone_elses_recurring_is_not_found() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob) = (new_user().await, new_user().await);
+            let missing = uuid::Uuid::new_v4().to_string();
+            assert_eq!(
+                confirm_recurring(&ann, &missing).await.unwrap(),
+                RecurringConfirmResult::not_found()
+            );
+            let deleted =
+                new_recurring(&ann, json!({ "status": "suggested", "is_deleted": true })).await;
+            assert_eq!(
+                confirm_recurring(&ann, &deleted).await.unwrap(),
+                RecurringConfirmResult::not_found()
+            );
+            let anns = new_recurring(&ann, json!({ "status": "suggested" })).await;
+            assert_eq!(
+                confirm_recurring(&bob, &anns).await.unwrap(),
+                RecurringConfirmResult::not_found()
+            );
+            for recurring in [&deleted, &anns] {
+                assert_eq!(stored(recurring).await[STATUS], json!("suggested"));
+            }
+            // An id that is no uuid is an error, as Postgres refused it.
+            let error = confirm_recurring(&ann, "rec-1").await.unwrap_err();
+            assert_eq!(
+                crate::server::postgres::client::sqlstate(&error).as_deref(),
+                Some("22P02")
+            );
+        })
+    }
+
+    // setRecurringLabel
+
+    #[test]
+    fn a_suggested_recurring_keeps_the_label_without_relabeling() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let budget = new_uuid();
+            let member = new_transaction(&ann, json!({})).await;
+            let recurring = new_recurring(
+                &ann,
+                json!({ "status": "suggested", "transaction_ids": [member] }),
+            )
+            .await;
+            let result = set_recurring_label(
+                &ann,
+                &recurring,
+                &obj(json!({ "budget_id": budget, "category_id": null })),
+            )
+            .await
+            .unwrap();
+            assert_eq!(result, RecurringConfirmResult::Ok);
+            let row = stored(&recurring).await;
+            assert_eq!(
+                (row[LABEL_BUDGET_ID].clone(), row[LABEL_CATEGORY_ID].clone()),
+                (budget, Json::Null)
+            );
+            assert_eq!(label_of(&member).await, UNLABELED);
+        })
+    }
+
+    #[test]
+    fn a_confirmed_recurring_moves_the_followers_of_the_old_default() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (old_budget, new_budget, other_budget) = (new_uuid(), new_uuid(), new_uuid());
+            let (old_category, new_category, films) = (new_uuid(), new_uuid(), new_uuid());
+            let follower = new_transaction(&ann, json!({ "label_budget_id": old_budget, "label_category_id": old_category, "label_category_confidence": 1 })).await;
+            let unlabeled = new_transaction(&ann, json!({})).await;
+            let cleared = new_transaction(
+                &ann,
+                json!({ "label_budget_id": old_budget, "label_category_confidence": 0 }),
+            )
+            .await;
+            let exception = new_transaction(&ann, json!({ "label_budget_id": old_budget, "label_category_id": films, "label_category_confidence": 1 })).await;
+            let moved = new_transaction(
+                &ann,
+                json!({ "label_budget_id": other_budget, "label_category_confidence": 0 }),
+            )
+            .await;
+            let recurring = new_recurring(
+                &ann,
+                json!({ "label_budget_id": old_budget, "label_category_id": old_category, "transaction_ids": [follower, unlabeled, cleared, exception, moved] }),
+            )
+            .await;
+            set_recurring_label(
+                &ann,
+                &recurring,
+                &obj(json!({ "budget_id": new_budget, "category_id": new_category })),
+            )
+            .await
+            .unwrap();
+            for member in [&follower, &unlabeled, &cleared] {
+                assert_eq!(
+                    label_of(member).await,
+                    labeled(&new_budget, &new_category, 1.0),
+                    "{member}"
+                );
+            }
+            assert_eq!(
+                label_of(&exception).await,
+                labeled(&old_budget, &films, 1.0)
+            );
+            assert_eq!(
+                label_of(&moved).await,
+                labeled(&other_budget, &Json::Null, 0.0)
+            );
+        })
+    }
+
+    #[test]
+    fn with_no_stored_default_the_followers_are_those_of_the_most_confirmed_label() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (budget, new_budget, category, films) =
+                (new_uuid(), new_uuid(), new_uuid(), new_uuid());
+            let confirmed = |category: &Json| json!({ "label_budget_id": budget, "label_category_id": category, "label_category_confidence": 1 });
+            let (a, b) = (
+                new_transaction(&ann, confirmed(&category)).await,
+                new_transaction(&ann, confirmed(&category)).await,
+            );
+            let exception = new_transaction(&ann, confirmed(&films)).await;
+            let recurring =
+                new_recurring(&ann, json!({ "transaction_ids": [a, b, exception] })).await;
+            set_recurring_label(&ann, &recurring, &obj(json!({ "budget_id": new_budget })))
+                .await
+                .unwrap();
+            // A budget-only default: the category is cleared on purpose.
+            for follower in [&a, &b] {
+                assert_eq!(
+                    label_of(follower).await,
+                    labeled(&new_budget, &Json::Null, 0.0)
+                );
+            }
+            assert_eq!(label_of(&exception).await, labeled(&budget, &films, 1.0));
+        })
+    }
+
+    #[test]
+    fn clearing_the_default_relabels_nothing_and_a_missing_recurring_is_not_found() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob) = (new_user().await, new_user().await);
+            let budget = new_uuid();
+            let member = new_transaction(&ann, json!({})).await;
+            let recurring = new_recurring(
+                &ann,
+                json!({ "label_budget_id": budget, "transaction_ids": [member] }),
+            )
+            .await;
+            // A missing key is null.
+            assert_eq!(
+                set_recurring_label(&ann, &recurring, &Obj::new())
+                    .await
+                    .unwrap(),
+                RecurringConfirmResult::Ok
+            );
+            assert_eq!(stored(&recurring).await[LABEL_BUDGET_ID], Json::Null);
+            assert_eq!(label_of(&member).await, UNLABELED);
+
+            let label = obj(json!({ "budget_id": budget }));
+            assert_eq!(
+                set_recurring_label(&bob, &recurring, &label).await.unwrap(),
+                RecurringConfirmResult::not_found()
+            );
+            let deleted = new_recurring(&ann, json!({ "is_deleted": true })).await;
+            assert_eq!(
+                set_recurring_label(&ann, &deleted, &label).await.unwrap(),
+                RecurringConfirmResult::not_found()
+            );
+            assert_eq!(stored(&recurring).await[LABEL_BUDGET_ID], Json::Null);
+            // A label that is no uuid is an error, and nothing is stored.
+            let error = set_recurring_label(&ann, &recurring, &obj(json!({ "budget_id": "b-1" })))
+                .await
+                .unwrap_err();
+            assert_eq!(
+                crate::server::postgres::client::sqlstate(&error).as_deref(),
+                Some("22P02")
+            );
+        })
+    }
+
+    // createRecurring
+
+    fn input(merchant_key: &str, transaction_ids: &[&String]) -> CreateRecurringInput {
+        CreateRecurringInput {
+            transaction_ids: strings(transaction_ids),
+            merchant_key: merchant_key.into(),
+            merchant_name: "Netflix".into(),
+            name_is_custom: false,
+            cadence: "monthly".into(),
+            is_income: false,
+        }
+    }
+
+    fn created(result: RecurringResult) -> String {
+        match result {
+            RecurringResult::Ok { recurring_id } => recurring_id,
+            RecurringResult::Failed { error } => panic!("{error}"),
+        }
+    }
+
+    #[test]
+    fn creating_inserts_a_confirmed_recurring_and_labels_it() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (budget, category) = (new_uuid(), new_uuid());
+            let labeled_one = new_transaction(&ann, json!({ "label_budget_id": budget, "label_category_id": category, "label_category_confidence": 1 })).await;
+            let unlabeled = new_transaction(&ann, json!({})).await;
+            let merchant = new_id("netflix");
+            let id = created(
+                create_recurring(
+                    &ann,
+                    input(&merchant, &[&unlabeled, &labeled_one, &unlabeled]),
+                )
+                .await
+                .unwrap(),
+            );
+            let row = stored(&id).await;
+            assert_eq!(
+                (
+                    row[STATUS].clone(),
+                    row[MERCHANT_KEY].clone(),
+                    row[TRANSACTION_IDS].clone(),
+                    row[LABEL_CATEGORY_ID].clone()
+                ),
+                (
+                    json!("confirmed"),
+                    json!(merchant),
+                    json!([unlabeled, labeled_one]),
+                    category.clone()
+                )
+            );
+            assert_eq!(label_of(&unlabeled).await, labeled(&budget, &category, 1.0));
+
+            let none = create_recurring(&ann, input(&merchant, &[])).await.unwrap();
+            assert_eq!(
+                none,
+                RecurringResult::failed("A recurring needs at least one transaction.")
+            );
+        })
+    }
+
+    #[test]
+    fn creating_lands_on_the_merchants_row_and_unions_its_members() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (n1, n2, n3) = (
+                new_transaction(&ann, json!({})).await,
+                new_transaction(&ann, json!({})).await,
+                new_transaction(&ann, json!({})).await,
+            );
+            let merchant = new_id("netflix");
+            let dismissed = new_recurring(
+                &ann,
+                json!({ "merchant_key": merchant, "merchant_name": "Netflix", "cadence": "weekly", "status": "dismissed", "transaction_ids": [n1, n2], "is_deleted": true }),
+            )
+            .await;
+            let again = CreateRecurringInput {
+                merchant_name: "NETFLIX.COM".into(),
+                ..input(&merchant, &[&n3, &n2])
+            };
+            assert_eq!(
+                created(create_recurring(&ann, again.clone()).await.unwrap()),
+                dismissed
+            );
+            let row = stored(&dismissed).await;
+            // Undismissed and undeleted; the members are both lists, each
+            // once; the name and the cadence are kept.
+            assert_eq!(
+                (
+                    row[STATUS].clone(),
+                    row[IS_DELETED].clone(),
+                    row[TRANSACTION_IDS].clone(),
+                    row[MERCHANT_NAME].clone(),
+                    row[CADENCE].clone()
+                ),
+                (
+                    json!("confirmed"),
+                    json!(false),
+                    json!([n1, n2, n3]),
+                    json!("Netflix"),
+                    json!("weekly")
+                )
+            );
+            // A custom name replaces the stored one.
+            let renamed = CreateRecurringInput {
+                name_is_custom: true,
+                ..again
+            };
+            let n4 = new_transaction(&ann, json!({})).await;
+            let renamed = CreateRecurringInput {
+                transaction_ids: strings(&[&n4]),
+                ..renamed
+            };
+            assert_eq!(
+                created(create_recurring(&ann, renamed).await.unwrap()),
+                dismissed
+            );
+            let row = stored(&dismissed).await;
+            assert_eq!(
+                (row[MERCHANT_NAME].clone(), row[TRANSACTION_IDS].clone()),
+                (json!("NETFLIX.COM"), json!([n1, n2, n3, n4]))
+            );
+            // The same merchant as income is another recurring.
+            let refund = new_transaction(&ann, json!({ "amount": -15.99 })).await;
+            let income = created(
+                create_recurring(
+                    &ann,
+                    CreateRecurringInput {
+                        is_income: true,
+                        ..input(&merchant, &[&refund])
+                    },
+                )
+                .await
+                .unwrap(),
+            );
+            assert_ne!(income, dismissed);
+        })
+    }
+
+    #[test]
+    fn creating_refuses_missing_and_taken_transactions() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob) = (new_user().await, new_user().await);
+            let mine = new_transaction(&ann, json!({})).await;
+            let deleted = new_transaction(&ann, json!({ "is_deleted": true })).await;
+            let bobs = new_transaction(&bob, json!({})).await;
+            let unknown = new_id("tx");
+            let merchant = new_id("hulu");
+            for stranger in [&deleted, &bobs, &unknown] {
+                let result = create_recurring(&ann, input(&merchant, &[&mine, stranger]))
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    result,
+                    RecurringResult::failed(TRANSACTIONS_GONE),
+                    "{stranger}"
+                );
+            }
+            // In another live recurring that is not dismissed.
+            let taken = new_transaction(&ann, json!({})).await;
+            new_recurring(
+                &ann,
+                json!({ "status": "suggested", "transaction_ids": [taken] }),
+            )
+            .await;
+            let result = create_recurring(&ann, input(&merchant, &[&mine, &taken]))
+                .await
+                .unwrap();
+            assert_eq!(result, RecurringResult::failed(IN_ANOTHER_RECURRING));
+            let ids = recurring::TABLE
+                .query(
+                    filters! { MERCHANT_KEY => merchant.as_str() },
+                    SearchFilters::default(),
+                    None,
+                )
+                .await
+                .unwrap();
+            assert!(ids.is_empty());
+            // A dismissed or deleted recurring holds on to nothing.
+            let released = new_transaction(&ann, json!({})).await;
+            new_recurring(
+                &ann,
+                json!({ "status": "dismissed", "transaction_ids": [released] }),
+            )
+            .await;
+            new_recurring(
+                &ann,
+                json!({ "transaction_ids": [released], "is_deleted": true }),
+            )
+            .await;
+            created(
+                create_recurring(&ann, input(&merchant, &[&released]))
+                    .await
+                    .unwrap(),
+            );
+        })
+    }
+
+    // addToRecurring
+
+    #[test]
+    fn adding_refuses_a_missing_or_dismissed_recurring() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob) = (new_user().await, new_user().await);
+            let tx = new_transaction(&ann, json!({})).await;
+            let ids = strings(&[&tx]);
+            let missing = uuid::Uuid::new_v4().to_string();
+            let bobs = new_recurring(&bob, json!({})).await;
+            let deleted = new_recurring(&ann, json!({ "is_deleted": true })).await;
+            for recurring in [&missing, &bobs, &deleted] {
+                let result = add_to_recurring(&ann, recurring, &ids).await.unwrap();
+                assert_eq!(
+                    result,
+                    RecurringResult::failed("That recurring no longer exists.")
+                );
+            }
+            let dismissed = new_recurring(&ann, json!({ "status": "dismissed" })).await;
+            let result = add_to_recurring(&ann, &dismissed, &ids).await.unwrap();
+            assert_eq!(
+                result,
+                RecurringResult::failed(
+                    "That recurring was dismissed. Confirm it again before adding transactions."
+                )
+            );
+            assert_eq!(stored(&dismissed).await[TRANSACTION_IDS], json!([]));
+            assert_eq!(
+                add_to_recurring(&ann, &dismissed, &[]).await.unwrap(),
+                RecurringResult::failed("No transactions to add.")
+            );
+        })
+    }
+
+    #[test]
+    fn adding_refuses_pending_transactions_and_ones_of_the_other_direction() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            for (is_income, amount, message) in [
+                (
+                    true,
+                    12.5,
+                    "That recurring holds income — only deposits can join it.",
+                ),
+                (
+                    false,
+                    -12.5,
+                    "That recurring holds charges — only expenses can join it.",
+                ),
+            ] {
+                let recurring = new_recurring(&ann, json!({ "is_income": is_income })).await;
+                let tx = new_transaction(&ann, json!({ "amount": amount })).await;
+                assert_eq!(
+                    add_to_recurring(&ann, &recurring, &[tx]).await.unwrap(),
+                    RecurringResult::failed(message)
+                );
+            }
+            let recurring = new_recurring(&ann, json!({})).await;
+            let pending = new_transaction(&ann, json!({ "pending": true })).await;
+            let unknown_pending = new_transaction(&ann, json!({ "pending": null })).await;
+            for tx in [pending, unknown_pending] {
+                assert_eq!(
+                    add_to_recurring(&ann, &recurring, &[tx]).await.unwrap(),
+                    RecurringResult::failed(TRANSACTIONS_GONE)
+                );
+            }
+        })
+    }
+
+    #[test]
+    fn adding_joins_the_members_and_labels_only_the_new_ones() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (budget, category) = (new_uuid(), new_uuid());
+            let (t1, t2, t3) = (
+                new_transaction(&ann, json!({})).await,
+                new_transaction(&ann, json!({})).await,
+                new_transaction(&ann, json!({ "amount": 0 })).await,
+            );
+            let recurring =
+                new_recurring(&ann, json!({ "label_budget_id": budget, "label_category_id": category, "transaction_ids": [t1, t2] })).await;
+            let result = add_to_recurring(&ann, &recurring, &strings(&[&t2, &t3, &t3]))
+                .await
+                .unwrap();
+            assert_eq!(
+                result,
+                RecurringResult::Ok {
+                    recurring_id: recurring.clone()
+                }
+            );
+            assert_eq!(
+                stored(&recurring).await[TRANSACTION_IDS],
+                json!([t1, t2, t3])
+            );
+            assert_eq!(label_of(&t1).await, UNLABELED);
+            for joining in [&t2, &t3] {
+                assert_eq!(label_of(joining).await, labeled(&budget, &category, 1.0));
+            }
+            // A member of another active recurring stays there.
+            let other = new_recurring(&ann, json!({ "status": "suggested", "transaction_ids": [new_transaction(&ann, json!({})).await] })).await;
+            let taken = stored(&other).await[TRANSACTION_IDS][0]
+                .as_str()
+                .unwrap()
+                .to_string();
+            assert_eq!(
+                add_to_recurring(&ann, &recurring, &[taken]).await.unwrap(),
+                RecurringResult::failed(IN_ANOTHER_RECURRING)
+            );
+        })
+    }
+
+    #[test]
+    fn a_failure_rolls_the_whole_transaction_back() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let tx = new_transaction(&ann, json!({ "amount": 40 })).await;
+            // Splits that are no list fail once a charge joins: after the member list was written.
+            let recurring = uuid::Uuid::new_v4().to_string();
+            let insert = Insert::into(RECURRINGS)
+                .set(
+                    RECURRING_ID,
+                    val(recurring::TABLE
+                        .value(RECURRING_ID, &json!(recurring))
+                        .unwrap()),
+                )
+                .set(
+                    USER_ID,
+                    val(recurring::TABLE
+                        .value(USER_ID, &json!(ann.user_id))
+                        .unwrap()),
+                )
+                .set(MERCHANT_KEY, new_id("merchant").as_str())
+                .set(MERCHANT_NAME, "Netflix")
+                .set(CADENCE, "monthly")
+                .set(IS_INCOME, false)
+                .set(STATUS, "confirmed")
+                .set(SPLITS, val(Value::Json(json!({}))))
+                .set(
+                    SPLITS_SINCE,
+                    val(recurring::TABLE
+                        .value(SPLITS_SINCE, &json!("2026-01-01"))
+                        .unwrap()),
+                );
+            pool().insert(insert).await.unwrap();
+            let error = add_to_recurring(&ann, &recurring, &[tx]).await.unwrap_err();
+            assert_eq!(error.to_string(), "A recurring's splits are not a list");
+            let row = pool()
+                .first(
+                    own_recurring(&ann.user_id, &recurring)
+                        .unwrap()
+                        .columns([TRANSACTION_IDS])
+                        .into(),
+                )
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(row[TRANSACTION_IDS], json!([]));
+        })
+    }
+
+    // getRecurrings
+
+    #[test]
+    fn get_recurrings_reads_the_sharing_group_and_resolves_each_member_once() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob, cy) = (new_user().await, new_user().await, new_user().await);
+            let group = uuid::Uuid::new_v4().to_string();
+            for member in [&ann, &bob] {
+                sharing::MEMBERS_TABLE
+                    .insert(
+                        &obj(json!({ "user_id": member.user_id, "group_id": group })),
+                        None,
+                        false,
+                    )
+                    .await
+                    .unwrap();
+            }
+            let (b1, b2) = (
+                new_transaction(&bob, json!({})).await,
+                new_transaction(&bob, json!({})).await,
+            );
+            let a1 = new_transaction(&ann, json!({})).await;
+            let gone = new_transaction(&bob, json!({ "is_deleted": true })).await;
+            let bobs = new_recurring(&bob, json!({ "transaction_ids": [b2, gone, b1] })).await;
+            let anns = new_recurring(&ann, json!({ "status": "suggested", "transaction_ids": [a1, b1], "updated": "2001-01-01T00:00:00.000Z" })).await;
+            let dismissed = new_recurring(
+                &ann,
+                json!({ "status": "dismissed", "transaction_ids": [a1] }),
+            )
+            .await;
+            let memberless = new_recurring(&bob, json!({ "transaction_ids": [gone] })).await;
+            new_recurring(
+                &cy,
+                json!({ "transaction_ids": [new_transaction(&cy, json!({})).await] }),
+            )
+            .await;
+
+            let ids = |recurrings: &[Recurring]| -> Vec<String> {
+                recurrings
+                    .iter()
+                    .map(|recurring| recurring[RECURRING_ID].as_str().unwrap().to_string())
+                    .collect()
+            };
+            let members = |recurring: &Recurring| -> Vec<String> {
+                recurring["transactions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|t| t[TRANSACTION_ID].as_str().unwrap().to_string())
+                    .collect()
+            };
+            let mut visible = vec![bobs.clone(), anns.clone()];
+            visible.sort();
+            let all = get_recurrings(&ann, GetRecurringsOptions::default())
+                .await
+                .unwrap();
+            assert_eq!(ids(&all), visible);
+            let of_bob = all
+                .iter()
+                .find(|recurring| recurring[RECURRING_ID] == json!(bobs))
+                .unwrap();
+            assert_eq!(members(of_bob), [b2.clone(), b1.clone()]);
+            let of_ann = all
+                .iter()
+                .find(|recurring| recurring[RECURRING_ID] == json!(anns))
+                .unwrap();
+            assert_eq!(members(of_ann), [a1.clone(), b1.clone()]);
+            // Bob sees the same group.
+            assert_eq!(
+                ids(&get_recurrings(&bob, GetRecurringsOptions::default())
+                    .await
+                    .unwrap()),
+                visible
+            );
+
+            // Some ids, as a delta, with eviction signals.
+            let options = GetRecurringsOptions {
+                include_deleted: true,
+                start_date: Some("2020-01-01".into()),
+                recurring_ids: Some(vec![anns.clone(), dismissed.clone(), memberless.clone()]),
+            };
+            // The hidden ones first, then those with no live member left.
+            let delta = get_recurrings(&ann, options).await.unwrap();
+            assert_eq!(ids(&delta), [dismissed.clone(), memberless.clone()]);
+            assert!(delta
+                .iter()
+                .all(|recurring| recurring["transactions"] == json!([])));
+        })
     }
 }

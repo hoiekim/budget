@@ -4,13 +4,13 @@
  * database; and the stored rows read back. For what no endpoint creates, and
  * for asserting what a request stored.
  */
-import type { Row } from "../postgres";
+import type { Row } from "../database";
 import type { Stack } from "../stack";
 
 /** The series `GET /inflation` averages: CPI-U, all items, not seasonally adjusted. */
 export const CPI_SERIES_ID = "CUUR0000SA0";
 
-/** A row as plain JSON: a DATE as `YYYY-MM-DD`, a TIMESTAMPTZ as text, a NUMERIC as a number, JSONB as stored. */
+/** A row as plain JSON (`stack.db.stored`): a date as `YYYY-MM-DD`, a timestamp as text, a decimal as a number, json as stored. */
 export type StoredRow = Record<string, unknown>;
 
 const PRIMARY_KEYS: Record<string, string> = {
@@ -27,15 +27,8 @@ const PRIMARY_KEYS: Record<string, string> = {
 };
 
 /** Every row of `table` matching `where`, as plain JSON, in primary-key order. */
-export const storedRows = async (stack: Stack, table: string, where: Row = {}): Promise<StoredRow[]> => {
-  const keys = Object.keys(where);
-  const conditions = keys.map((key, i) => `t.${key} = $${i + 1}`);
-  const rows = await stack.db.query<{ row: StoredRow }>(
-    `SELECT to_jsonb(t) AS row FROM ${table} t${conditions.length ? ` WHERE ${conditions.join(" AND ")}` : ""} ORDER BY t.${PRIMARY_KEYS[table]}`,
-    keys.map((key) => where[key]),
-  );
-  return rows.map(({ row }) => row);
-};
+export const storedRows = async (stack: Stack, table: string, where: Row = {}): Promise<StoredRow[]> =>
+  stack.db.stored(table, where, PRIMARY_KEYS[table]);
 
 /** The row of `table` whose primary key is `id`, as plain JSON; `undefined` when there is none. */
 export const storedRow = async (stack: Stack, table: string, id: string): Promise<StoredRow | undefined> =>
@@ -49,15 +42,15 @@ export const storedRow = async (stack: Stack, table: string, id: string): Promis
 export const updatedLater = (after: StoredRow, before: StoredRow): boolean => String(after.updated) > String(before.updated);
 
 /**
- * Sets a JSONB column to exactly `json`, written into the statement as a
- * literal so a scalar (`"text"`, `5`, `true`) is stored as that scalar.
+ * Sets a json column to exactly the JSON text `json`, so a scalar (`"text"`,
+ * `5`, `true`, `null`) is stored as that scalar.
  */
-export const setJsonb = async (stack: Stack, table: string, id: string, column: string, json: string): Promise<void> => {
-  await stack.db.query(`UPDATE ${table} SET ${column} = '${json.replace(/'/g, "''")}'::jsonb WHERE ${PRIMARY_KEYS[table]} = $1`, [id]);
+export const setJson = async (stack: Stack, table: string, id: string, column: string, json: string): Promise<void> => {
+  await stack.db.update(table, { [PRIMARY_KEYS[table]]: id }, { [column]: json });
 };
 
 export const softDelete = async (stack: Stack, table: string, id: string): Promise<void> => {
-  await stack.db.query(`UPDATE ${table} SET is_deleted = TRUE WHERE ${PRIMARY_KEYS[table]} = $1`, [id]);
+  await stack.db.update(table, { [PRIMARY_KEYS[table]]: id }, { is_deleted: true });
 };
 
 export const seedBudget = async (stack: Stack, user_id: string, row: Row = {}): Promise<string> =>
@@ -96,10 +89,7 @@ export const seedCpi = async (
   value: number | string,
   { series_id = CPI_SERIES_ID, id = `${series_id}-${date.slice(0, 7)}` }: { series_id?: string; id?: string } = {},
 ): Promise<void> => {
-  await stack.db.query(
-    "INSERT INTO cpi_snapshots (cpi_snapshot_id, series_id, snapshot_date, index_value) VALUES ($1, $2, $3::date, $4::numeric)",
-    [id, series_id, date, String(value)],
-  );
+  await stack.db.insert("cpi_snapshots", { cpi_snapshot_id: id, series_id, snapshot_date: date, index_value: String(value) });
 };
 
 export interface Label {
@@ -213,22 +203,4 @@ export const seedApiKey = async (stack: Stack, user_id: string, scopes: string[]
     scopes,
   });
   return plaintext;
-};
-
-/**
- * While `run` runs, an insert into `table` stores no row and reports none,
- * the one way a create can come back empty without failing.
- */
-export const withInsertsDropped = async <T>(stack: Stack, table: string, run: () => Promise<T>): Promise<T> => {
-  await stack.db.query(
-    "CREATE OR REPLACE FUNCTION conformance_drop_row() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$",
-  );
-  await stack.db.query(
-    `CREATE TRIGGER conformance_drop_insert BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION conformance_drop_row()`,
-  );
-  try {
-    return await run();
-  } finally {
-    await stack.db.query(`DROP TRIGGER conformance_drop_insert ON ${table}`);
-  }
 };

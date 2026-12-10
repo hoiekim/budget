@@ -5,6 +5,7 @@ import {
   MONITOR_EVENTS_URL,
   MONITOR_HOST,
   MONITOR_EVENTS_PATH,
+  WRITE_REFUSED,
   startStack,
   type ApiClient,
   type Stack,
@@ -51,13 +52,16 @@ const restart = async (env: Record<string, string | undefined> = {}): Promise<vo
 
 const webhookAlarms = () => stack.upstream.discord.alarms().map((alarm) => [alarm.title, alarm.description]);
 
-/** Fails a route, which the server alarms on after it answers. */
+/**
+ * Fails a route, which the server alarms on after it answers: the database
+ * refuses the chart's update.
+ */
 const failRoute = async (): Promise<void> => {
   const chart_id = (await admin.get<{ chart_id: string }>("/new-chart")).body.chart_id;
-  const refused = await admin.post("/chart", { chart_id, name: "Changed", configuration: "true" });
+  const refused = await stack.db.refuseWrites("charts", { chart_id }, () => admin.post("/chart", { chart_id, name: "Changed" }));
   expect(refused.status).toBe(500);
 };
-const ROUTE_ERROR = 'column "configuration" is of type jsonb but expression is of type boolean';
+const ROUTE_ERROR = WRITE_REFUSED;
 
 describe("an alarm, with the monitor set up", () => {
   test("is pushed with the source's token, and not posted to the webhook", async () => {

@@ -17,7 +17,7 @@ import {
   type SimpleFinConnection,
   type Stack,
 } from "../harness";
-import type { Row } from "../harness/postgres";
+import type { Row } from "../harness/database";
 import {
   rowOf,
   rowsOf,
@@ -43,8 +43,8 @@ beforeAll(async () => {
 afterAll(() => stack.stop());
 
 afterEach(async () => {
-  await stack.db.query("UPDATE items SET is_deleted = TRUE");
-  await stack.db.query("UPDATE holdings SET is_deleted = TRUE");
+  await stack.db.update("items", {}, { is_deleted: true });
+  await stack.db.update("holdings", {}, { is_deleted: true });
 });
 
 const DAY = 86_400;

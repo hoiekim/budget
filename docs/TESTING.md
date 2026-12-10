@@ -36,8 +36,8 @@ variable goes into `.env.example`, and into the table in
 
 `bun run test` and `cargo test` cover units with mocks. What the API does
 over HTTP is covered by `conformance/`: one suite that starts a real server
-(`src/server`) against a real PostgreSQL database, with every outside service
-faked.
+(`src/server`) against a real hoie-database database, with every outside
+service faked.
 
 ```bash
 bun run test:conformance                # builds the server and runs the suite
@@ -53,7 +53,9 @@ refuses, and fails the test for, a request the real service would refuse
 (`conformance/harness/upstreams/`). A field no assertion names is a field
 nothing checks: assert whole bodies.
 
-It needs a local PostgreSQL and is not part of `bun run test`. See
+It needs a hoie-database server it may make databases in
+(`CONFORMANCE_DATABASE_URL`, the administrator's URL) and is not part of
+`bun run test`. See
 `conformance/README.md` for how it works, how answers are checked, how to add
 a header rule or a fake's rule, and how to write its tests.
 

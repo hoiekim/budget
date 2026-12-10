@@ -161,8 +161,8 @@ Auto-categorization (`src/server/src/server/compute_tools/auto_suggest.rs`) writ
 
 | Feature                              | Weight | Match rule                                              |
 | ------------------------------------ | ------ | ------------------------------------------------------- |
-| `merchant_name`                      | 100    | pg_trgm `similarity >= TEXT_SIMILARITY_THRESHOLD` (0.5) |
-| `name`                               | 50     | pg_trgm `similarity >= 0.5`                             |
+| `merchant_name`                      | 100    | trigram `similarity >= TEXT_SIMILARITY_THRESHOLD` (0.5) |
+| `name`                               | 50     | trigram `similarity >= 0.5`                             |
 | `plaid_pfc_primary`                  | 10     | Plaid `personal_finance_category.primary` equal         |
 | amount band                          | 5      | target amount within ±`AMOUNT_BAND_TOLERANCE` (20%), sign-preserving |
 | `payment_channel`                    | 1      | equal                                                   |

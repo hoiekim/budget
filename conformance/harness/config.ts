@@ -1,7 +1,7 @@
 /**
  * Where a conformance run points: the server binary it starts, and the
- * Postgres instance it makes its databases in. Everything is read from the
- * environment.
+ * hoie-database server it makes its databases on. Everything is read from
+ * the environment.
  */
 import path from "node:path";
 
@@ -16,12 +16,12 @@ export const serverCommand = (): string[] => {
 /** The directory the server serves the client from. */
 export const CLIENT_DIR = path.join(REPO_ROOT, "src", "client");
 
-export const POSTGRES = {
-  host: process.env.CONFORMANCE_PG_HOST || "127.0.0.1",
-  port: Number(process.env.CONFORMANCE_PG_PORT || 5432),
-  user: process.env.CONFORMANCE_PG_USER || "postgres",
-  password: process.env.CONFORMANCE_PG_PASSWORD || "postgres",
-};
+/**
+ * The hoie-database server the run makes a database on for each server it
+ * starts: an administrator's URL, which names no database
+ * (`database://:<admin password>@<host>:<port>`).
+ */
+export const DATABASE_URL = process.env.CONFORMANCE_DATABASE_URL || "database://:admin@127.0.0.1:5454";
 
 /** Echo the server's output while tests run. */
 export const VERBOSE = process.env.CONFORMANCE_VERBOSE === "1";

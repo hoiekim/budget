@@ -4,16 +4,18 @@
 //! [`ConfirmResult::Failed`] is `{ ok: false, error }`.
 
 use std::collections::HashMap;
-use std::future::Future;
 
+use hoie_database_client::{
+    case, col, excluded, now, val, when, Expr, Insert, KeyRange, Query, Update,
+};
 use serde_json::json;
 
 use crate::common::constants::{TRANSACTIONS, TRANSACTION_PAIRS};
 use crate::filters;
 use crate::js::{truthy, truthy_opt, Json, Obj};
-use crate::server::postgres::client::{pool, Executor};
+use crate::server::postgres::client::{pool, Executor, Tx};
 use crate::server::postgres::database::{
-    shared_with, shared_with_sql, sharing_lock_key_sql, DateRange, SearchFilters, SHARING_MEMBERSHIP_LOCK_KEY,
+    live, shared_with, shared_with_expr, DateRange, SearchFilters,
 };
 use crate::server::postgres::models::base::{str_of, value_of};
 use crate::server::postgres::models::common::{
@@ -21,24 +23,6 @@ use crate::server::postgres::models::common::{
 };
 use crate::server::postgres::models::transaction_pair::canonicalize_pair_ids;
 use crate::server::postgres::models::{transaction, transaction_pair, MaskedUser, Row};
-
-/// Serializes every transfer-pair write in `user_id`'s sharing group: manual
-/// pairing, confirming, and the detection job. Without it, two concurrent
-/// writers (double-click, two tabs, two people sharing data, the hourly job)
-/// can each pass a collision check before either commits (READ COMMITTED
-/// hides the in-flight write) and leave one transaction in two active pairs.
-/// The group cannot change until the caller's transaction ends, so a pair is
-/// never written across people who have just stopped sharing.
-pub async fn lock_transfer_pairs(client: &dyn Executor, user_id: &str) -> anyhow::Result<()> {
-    client.query(&format!("SELECT pg_advisory_xact_lock_shared({SHARING_MEMBERSHIP_LOCK_KEY})"), &[]).await?;
-    client
-        .query(
-            &format!("SELECT pg_advisory_xact_lock(hashtext({} || ':transfers'))", sharing_lock_key_sql("$1")),
-            &[json!(user_id)],
-        )
-        .await?;
-    Ok(())
-}
 
 /// A transfer pair as the API delivers it, the client's `TransferPair`:
 /// `{ pair_id, status, transactions, updated }`, where `transactions` holds
@@ -179,8 +163,8 @@ async fn get_transfer_pairs_on(
     // `Table::query` excludes soft-deleted rows by default. When the caller
     // opts into tombstone delivery, keep them by unsetting the exclusion,
     // matching the transactions/snapshots delta-delivery contract.
-    // `start_date` narrows the SQL scan to rows whose `updated >= $cursor`, so
-    // a warm sync fetches only the delta instead of the full pair set.
+    // `start_date` narrows the read to rows whose `updated >= cursor`, so a
+    // warm sync fetches only the delta instead of the full pair set.
     let all_pairs = transaction_pair::TABLE
         .query(
             filters! { USER_ID => shared_with(user) },
@@ -206,7 +190,7 @@ async fn get_transfer_pairs_on(
     // Under `include_deleted`, every non-visible pair (soft-deleted OR
     // rejected) is delivered as an eviction signal so the delta-reducing
     // client removes it from its local cache. On the default path `all_pairs`
-    // already excludes soft-deleted rows at the SQL layer and rejected pairs
+    // already excludes soft-deleted rows in the read and rejected pairs
     // are simply omitted, so there are no eviction signals.
     let evictions: Vec<TransferPair> = if options.include_deleted {
         all_pairs.iter().filter(|pair| !is_visible(pair)).map(to_eviction).collect()
@@ -237,14 +221,25 @@ async fn get_transfer_pairs_on(
     Ok(resolve_pairs(&visible_pairs, &txn_by_id, options.include_deleted, evictions))
 }
 
-/// The `catch` both transactions here end with: a failure rolls the
-/// transaction back and is passed on. When the `ROLLBACK` fails too, its
-/// failure is the one passed on.
-async fn or_rollback<T>(client: &dyn Executor, work: impl Future<Output = anyhow::Result<T>>) -> anyhow::Result<T> {
-    match work.await {
-        Ok(value) => Ok(value),
+/// Ends the transaction a pair mutation ran in: commits a mutation that went
+/// through, rolls back a refusal and a failure, and passes the failure on.
+/// When the rollback fails too, its failure is the one passed on.
+async fn settle<T>(
+    tx: Tx,
+    outcome: anyhow::Result<T>,
+    went_through: fn(&T) -> bool,
+) -> anyhow::Result<T> {
+    match outcome {
+        Ok(result) if went_through(&result) => {
+            tx.commit().await?;
+            Ok(result)
+        }
+        Ok(refused) => {
+            tx.rollback().await?;
+            Ok(refused)
+        }
         Err(error) => {
-            client.query("ROLLBACK", &[]).await?;
+            tx.rollback().await?;
             Err(error)
         }
     }
@@ -256,16 +251,105 @@ fn owners_by_transaction(rows: &[Obj]) -> HashMap<String, Json> {
     rows.iter().map(|row| (str_of(row, TRANSACTION_ID).to_string(), value_of(row, USER_ID))).collect()
 }
 
-/// Pair two transactions as a transfer. Wrapped in a single DB transaction so
-/// the collision pre-check, upsert, and cleanup of other suggestions are
-/// atomic. `status` is "suggested" when `None`.
+/// A pair's two id columns, each with the index it is read through. An `OR`
+/// over both columns has no single index, so the pairs that name a
+/// transaction on either side are read one side at a time, a statement each.
+pub(crate) const SIDES: [(&str, &str); 2] = [
+    (TRANSACTION_ID_A, "idx_transaction_pairs_transaction_id_a"),
+    (TRANSACTION_ID_B, "idx_transaction_pairs_transaction_id_b"),
+];
+
+/// The pairs that name one of `transaction_ids` in one column, `side` (one
+/// of [`SIDES`]), read through that column's index.
+pub(crate) fn pairs_naming(side: (&str, &str), transaction_ids: &[&Json]) -> anyhow::Result<Query> {
+    let (column, index) = side;
+    let mut ranges = Vec::new();
+    for (n, id) in transaction_ids.iter().enumerate() {
+        // Each id once: a range given twice would read its pairs twice.
+        if !transaction_ids[..n].contains(id) {
+            ranges.push(KeyRange::eq([val(
+                transaction_pair::TABLE.value(column, id)?
+            )]));
+        }
+    }
+    Ok(Query::table(TRANSACTION_PAIRS).index_ranges(index, ranges))
+}
+
+/// The unique index on `(transaction_id_a, transaction_id_b)`.
+pub(crate) fn pair_index() -> anyhow::Result<String> {
+    transaction_pair::TABLE
+        .unique_index_on(&[TRANSACTION_ID_A, TRANSACTION_ID_B])
+        .ok_or_else(|| anyhow::anyhow!("{TRANSACTION_PAIRS} has no unique index on ({TRANSACTION_ID_A}, {TRANSACTION_ID_B})"))
+}
+
+/// Collision pre-check: whether a live confirmed pair of `user`'s sharing
+/// group names either transaction, leaving out the pair `this_pair` matches.
+async fn confirmed_elsewhere(
+    client: &dyn Executor,
+    user: &MaskedUser,
+    transaction_ids: [&Json; 2],
+    this_pair: Expr,
+) -> anyhow::Result<bool> {
+    for side in SIDES {
+        let others = pairs_naming(side, &transaction_ids)?
+            .filter(shared_with_expr(USER_ID, &user.user_id)?)
+            .filter(live())
+            .filter(col(STATUS).eq("confirmed"))
+            .filter(this_pair.clone().not())
+            .columns([PAIR_ID])
+            .limit(1);
+        if !client.query(others).await?.rows.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Cleanup: REJECTS (status='rejected', `updated` stamped) every OTHER live
+/// SUGGESTED pair of `user`'s sharing group that involves either
+/// transaction. One statement per side: a pair that names the two on both
+/// sides is rejected by the first and no longer suggested for the second.
+///
+/// Rejection (not soft-delete) is the persistent USER-intent denylist:
+/// soft-delete is the SYSTEM cascade for when a referenced transaction
+/// itself is removed, and the per-pair denylist does NOT apply to
+/// soft-deleted rows. Existing rejected rows stay rejected.
+async fn reject_rivals(
+    client: &dyn Executor,
+    user: &MaskedUser,
+    transaction_ids: [&Json; 2],
+    pair_id: &Json,
+) -> anyhow::Result<()> {
+    let pair_id = transaction_pair::TABLE.value(PAIR_ID, pair_id)?;
+    for side in SIDES {
+        let rivals = pairs_naming(side, &transaction_ids)?
+            .filter(shared_with_expr(USER_ID, &user.user_id)?)
+            .filter(live())
+            .filter(col(STATUS).eq("suggested"))
+            .filter(col(PAIR_ID).ne(val(pair_id.clone())));
+        client
+            .update(
+                Update::rows(rivals)
+                    .set(STATUS, "rejected")
+                    .set(UPDATED, now()),
+            )
+            .await?;
+    }
+    Ok(())
+}
+
+/// Pair two transactions as a transfer. Runs in a single exclusive
+/// transaction so the collision pre-check, upsert, and cleanup of other
+/// suggestions are atomic, and no other transfer-pair write (a double-click,
+/// two tabs, two people sharing data, the hourly job) can pass the same
+/// check meanwhile. `status` is "suggested" when `None`.
 ///
 /// Invariants enforced:
 ///   - REJECT if either transaction is already in ANOTHER active confirmed
 ///     pair (i.e. not the same `(a, b)` we're re-pairing). A transaction may
 ///     appear in at most one active confirmed pair.
-///   - ALLOW re-pairing a previously-rejected `(a, b)`: the ON CONFLICT
-///     branch un-rejects.
+///   - ALLOW re-pairing a previously-rejected `(a, b)`: the conflict update
+///     un-rejects.
 ///   - On successful upsert, REJECT (status='rejected') any OTHER active
 ///     SUGGESTED pair that involves either `a` or `b`. The user's explicit
 ///     pairing is an implicit "the other engine guesses for these
@@ -282,8 +366,20 @@ pub async fn pair_transactions(
 ) -> anyhow::Result<PairResult> {
     let status = status.unwrap_or("suggested");
     let pair_id = uuid::Uuid::new_v4().to_string();
-    let client = pool().connect().await?;
-    pair_transactions_on(&client, user, &pair_id, transaction_id_a, transaction_id_b, status).await
+    let tx = pool().begin().await?;
+    let outcome = pair_transactions_on(
+        &tx,
+        user,
+        &pair_id,
+        transaction_id_a,
+        transaction_id_b,
+        status,
+    )
+    .await;
+    settle(tx, outcome, |result| {
+        matches!(result, PairResult::Ok { .. })
+    })
+    .await
 }
 
 async fn pair_transactions_on(
@@ -295,154 +391,129 @@ async fn pair_transactions_on(
     status: &str,
 ) -> anyhow::Result<PairResult> {
     let canonical = canonicalize_pair_ids(transaction_id_a, transaction_id_b);
-    or_rollback(client, async {
-        client.query("BEGIN", &[]).await?;
+    let (a, b) = (
+        json!(canonical.transaction_id_a),
+        json!(canonical.transaction_id_b),
+    );
 
-        lock_transfer_pairs(client, &user.user_id).await?;
+    // Existence pre-check: BOTH transactions must exist, be alive, and
+    // belong to this user or to someone sharing data with them. Returns
+    // 0/1/2 rows; we expect 2 (1 for a transaction paired with itself).
+    // Postgres read them `FOR SHARE` so that a delete could not commit
+    // between this read and the insert; in an exclusive transaction nothing
+    // else writes until the commit.
+    let mut keys = vec![[val(transaction::TABLE.value(TRANSACTION_ID, &a)?)]];
+    if b != a {
+        keys.push([val(transaction::TABLE.value(TRANSACTION_ID, &b)?)]);
+    }
+    let existence = client
+        .query(
+            Query::table(TRANSACTIONS)
+                .keys(keys)
+                .filter(shared_with_expr(USER_ID, &user.user_id)?)
+                .filter(live())
+                .columns([TRANSACTION_ID, USER_ID]),
+        )
+        .await?;
+    let owner_of = owners_by_transaction(&existence.rows);
+    // A pair belongs to an owner of its transactions, never to a third
+    // member of their sharing group: once sharing ends, whoever still
+    // holds both transactions still holds the pair.
+    let pair_owner_id = owner_of
+        .get(canonical.transaction_id_a)
+        .filter(|owner| truthy(owner));
+    let Some(pair_owner_id) =
+        pair_owner_id.filter(|_| owner_of.contains_key(canonical.transaction_id_b))
+    else {
+        return Ok(PairResult::Failed {
+            error:
+                "One or both transactions no longer exist (deleted or never belonged to this user)."
+                    .to_string(),
+        });
+    };
 
-        // Existence pre-check: BOTH transactions must exist, be alive, and
-        // belong to this user or to someone sharing data with them.
-        // `FOR SHARE` takes a row-level share lock that conflicts with the
-        // EXCLUSIVE lock a delete of the transaction takes, serializing the
-        // existence check against any concurrent delete: without it, a delete
-        // could commit between our SELECT and INSERT, leaving a confirmed
-        // pair referencing a soft-deleted transaction. Returns 0/1/2 rows; we
-        // expect 2.
-        let existence = client
-            .query(
-                &format!(
-                    "SELECT {TRANSACTION_ID}, {USER_ID} FROM {TRANSACTIONS}
-       WHERE {}
-         AND {TRANSACTION_ID} = ANY($2::text[])
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-       FOR SHARE",
-                    shared_with_sql(USER_ID, "$1")
-                ),
-                &[json!(user.user_id), json!([canonical.transaction_id_a, canonical.transaction_id_b])],
-            )
-            .await?;
-        let owner_of = owners_by_transaction(&existence.rows);
-        // A pair belongs to an owner of its transactions, never to a third
-        // member of their sharing group: once sharing ends, whoever still
-        // holds both transactions still holds the pair.
-        let pair_owner_id = owner_of.get(canonical.transaction_id_a).filter(|owner| truthy(owner));
-        let Some(pair_owner_id) = pair_owner_id.filter(|_| owner_of.contains_key(canonical.transaction_id_b)) else {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(PairResult::Failed {
-                error: "One or both transactions no longer exist (deleted or never belonged to this user).".to_string(),
-            });
-        };
+    // Collision pre-check: is EITHER transaction in another active
+    // confirmed pair with a different counterparty? If so, refuse:
+    // confirming would put the transaction in two simultaneous confirmed
+    // pairs.
+    let this_pair = col(TRANSACTION_ID_A)
+        .eq(val(transaction_pair::TABLE.value(TRANSACTION_ID_A, &a)?))
+        .and(col(TRANSACTION_ID_B).eq(val(transaction_pair::TABLE.value(TRANSACTION_ID_B, &b)?)));
+    if confirmed_elsewhere(client, user, [&a, &b], this_pair).await? {
+        return Ok(PairResult::Failed {
+            error: ALREADY_PAIRED.to_string(),
+        });
+    }
 
-        // Collision pre-check: is EITHER transaction in another active
-        // confirmed pair with a different counterparty? If so, refuse:
-        // confirming would put the transaction in two simultaneous confirmed
-        // pairs.
-        let collision = client
-            .query(
-                &format!(
-                    "SELECT {PAIR_ID} FROM {TRANSACTION_PAIRS}
-       WHERE {}
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-         AND {STATUS} = 'confirmed'
-         AND ({TRANSACTION_ID_A} = $2 OR {TRANSACTION_ID_B} = $2
-              OR {TRANSACTION_ID_A} = $3 OR {TRANSACTION_ID_B} = $3)
-         AND NOT ({TRANSACTION_ID_A} = $4 AND {TRANSACTION_ID_B} = $5)
-       LIMIT 1",
-                    shared_with_sql(USER_ID, "$1")
-                ),
-                &[
-                    json!(user.user_id),
-                    json!(canonical.transaction_id_a),
-                    json!(canonical.transaction_id_b),
-                    json!(canonical.transaction_id_a),
-                    json!(canonical.transaction_id_b),
+    // A new pair is inserted. One that was soft-deleted or rejected is
+    // revived with the offered status and a fresh `updated`; a live
+    // suggested or confirmed one keeps its status and its `updated`. Either
+    // way the id of the row that now stands comes back.
+    let was_deleted = || col(IS_DELETED).eq(true);
+    let was_rejected = || col(STATUS).eq("rejected");
+    let upsert = Insert::into(TRANSACTION_PAIRS)
+        .set(
+            PAIR_ID,
+            val(transaction_pair::TABLE.value(PAIR_ID, &json!(pair_id))?),
+        )
+        .set(
+            USER_ID,
+            val(transaction_pair::TABLE.value(USER_ID, pair_owner_id)?),
+        )
+        .set(
+            TRANSACTION_ID_A,
+            val(transaction_pair::TABLE.value(TRANSACTION_ID_A, &a)?),
+        )
+        .set(
+            TRANSACTION_ID_B,
+            val(transaction_pair::TABLE.value(TRANSACTION_ID_B, &b)?),
+        )
+        .set(
+            STATUS,
+            val(transaction_pair::TABLE.value(STATUS, &json!(status))?),
+        )
+        .on_conflict_update(&pair_index()?)
+        .update(
+            STATUS,
+            case(
+                [
+                    (was_deleted(), excluded(STATUS)),
+                    (was_rejected(), excluded(STATUS)),
                 ],
-            )
-            .await?;
-        if collision.row_count.unwrap_or(0) > 0 {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(PairResult::Failed { error: ALREADY_PAIRED.to_string() });
-        }
+                col(STATUS),
+            ),
+        )
+        .update(IS_DELETED, false)
+        .update(
+            UPDATED,
+            when(was_deleted().or(was_rejected()), now(), col(UPDATED)),
+        )
+        .returning([PAIR_ID]);
+    let result = client.insert(upsert).await?;
 
-        let result = client
-            .query(
-                &format!(
-                    "INSERT INTO {TRANSACTION_PAIRS}
-         ({PAIR_ID}, {USER_ID}, {TRANSACTION_ID_A}, {TRANSACTION_ID_B}, {STATUS})
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT ({TRANSACTION_ID_A}, {TRANSACTION_ID_B}) DO UPDATE SET
-         {STATUS} = CASE
-           WHEN {TRANSACTION_PAIRS}.{IS_DELETED} = TRUE THEN EXCLUDED.{STATUS}
-           WHEN {TRANSACTION_PAIRS}.{STATUS} = 'rejected' THEN EXCLUDED.{STATUS}
-           ELSE {TRANSACTION_PAIRS}.{STATUS}
-         END,
-         {IS_DELETED} = FALSE,
-         updated = CASE
-           WHEN {TRANSACTION_PAIRS}.{IS_DELETED} = TRUE
-             OR {TRANSACTION_PAIRS}.{STATUS} = 'rejected'
-             THEN CURRENT_TIMESTAMP
-           ELSE {TRANSACTION_PAIRS}.updated
-         END
-       RETURNING {PAIR_ID}"
-                ),
-                &[
-                    json!(pair_id),
-                    pair_owner_id.clone(),
-                    json!(canonical.transaction_id_a),
-                    json!(canonical.transaction_id_b),
-                    json!(status),
-                ],
-            )
-            .await?;
+    let effective_pair_id = result
+        .rows
+        .first()
+        .and_then(|row| row.get(PAIR_ID))
+        .and_then(|id| id.as_str())
+        .ok_or_else(|| anyhow::anyhow!("The transfer pair upsert returned no {PAIR_ID}"))?
+        .to_string();
 
-        let effective_pair_id = result
-            .rows
-            .first()
-            .and_then(|row| row.get(PAIR_ID))
-            .and_then(|id| id.as_str())
-            .ok_or_else(|| anyhow::anyhow!("The transfer pair upsert returned no {PAIR_ID}"))?
-            .to_string();
+    // The user's manual pair is an explicit "this is the right pairing", so
+    // any other engine suggestion for the same transactions is implicitly
+    // wrong; marking them `status='rejected'` keeps the engine's per-pair
+    // denylist from re-suggesting them.
+    reject_rivals(client, user, [&a, &b], &json!(effective_pair_id)).await?;
 
-        // Cleanup: REJECT any OTHER active SUGGESTED pair involving either
-        // transaction. The user's manual pair is an explicit "this is the
-        // right pairing", so any other engine suggestion for the same
-        // transactions is implicitly wrong; marking them `status='rejected'`
-        // keeps the engine's per-pair denylist from re-suggesting them.
-        //
-        // Rejection (not soft-delete) is the persistent USER-intent denylist:
-        // soft-delete is the SYSTEM cascade for when a referenced transaction
-        // itself is removed, and the per-pair denylist does NOT apply to
-        // soft-deleted rows.
-        client
-            .query(
-                &format!(
-                    "UPDATE {TRANSACTION_PAIRS}
-       SET {STATUS} = 'rejected', updated = CURRENT_TIMESTAMP
-       WHERE {}
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-         AND {STATUS} = 'suggested'
-         AND {PAIR_ID} <> $2
-         AND ({TRANSACTION_ID_A} = $3 OR {TRANSACTION_ID_B} = $3
-              OR {TRANSACTION_ID_A} = $4 OR {TRANSACTION_ID_B} = $4)",
-                    shared_with_sql(USER_ID, "$1")
-                ),
-                &[
-                    json!(user.user_id),
-                    json!(effective_pair_id),
-                    json!(canonical.transaction_id_a),
-                    json!(canonical.transaction_id_b),
-                ],
-            )
-            .await?;
-
-        client.query("COMMIT", &[]).await?;
-        Ok(PairResult::Ok { pair_id: effective_pair_id })
+    Ok(PairResult::Ok {
+        pair_id: effective_pair_id,
     })
-    .await
 }
 
-/// Confirm a suggested transfer pair. Wrapped in a single DB transaction so
-/// the lookup, collision pre-check, status update, and cleanup are atomic.
+/// Confirm a suggested transfer pair. Runs in a single exclusive transaction
+/// so the lookup, collision pre-check, status update, and cleanup are atomic,
+/// and a concurrent confirm of a different pair involving the same
+/// transaction cannot slip past the collision check.
 ///
 /// Invariants enforced:
 ///   - REJECT if either of the pair's transactions is already in ANOTHER
@@ -453,114 +524,82 @@ async fn pair_transactions_on(
 ///     SUGGESTED pair involving the pair's transactions (engine-generated
 ///     alternatives for either half are now wrong, and the engine's per-pair
 ///     denylist remembers).
-pub async fn confirm_transfer_pair(user: &MaskedUser, pair_id: &str) -> anyhow::Result<ConfirmResult> {
-    let client = pool().connect().await?;
-    confirm_transfer_pair_on(&client, user, pair_id).await
+pub async fn confirm_transfer_pair(
+    user: &MaskedUser,
+    pair_id: &str,
+) -> anyhow::Result<ConfirmResult> {
+    let tx = pool().begin().await?;
+    let outcome = confirm_transfer_pair_on(&tx, user, pair_id).await;
+    settle(tx, outcome, |result| *result == ConfirmResult::Ok).await
 }
 
-async fn confirm_transfer_pair_on(client: &dyn Executor, user: &MaskedUser, pair_id: &str) -> anyhow::Result<ConfirmResult> {
-    or_rollback(client, async {
-        client.query("BEGIN", &[]).await?;
+async fn confirm_transfer_pair_on(
+    client: &dyn Executor,
+    user: &MaskedUser,
+    pair_id: &str,
+) -> anyhow::Result<ConfirmResult> {
+    let pair_key = transaction_pair::TABLE.value(PAIR_ID, &json!(pair_id))?;
 
-        // A concurrent confirm of a different pair_id involving the same
-        // transaction would otherwise slip past the collision SELECT.
-        lock_transfer_pairs(client, &user.user_id).await?;
+    // Look up the pair's transaction_ids. Missing, soft-deleted, or
+    // rejection records all fail cleanly. The status filter blocks a
+    // client from directly POSTing a rejected pair's pair_id to confirm
+    // it. Postgres locked the row `FOR UPDATE` so a concurrent cascade of a
+    // transaction delete could not turn the status update into a no-op; in
+    // an exclusive transaction nothing else writes until the commit.
+    let lookup = client
+        .query(
+            Query::table(TRANSACTION_PAIRS)
+                .key([val(pair_key.clone())])
+                .filter(shared_with_expr(USER_ID, &user.user_id)?)
+                .filter(live())
+                .filter(col(STATUS).ne("rejected"))
+                .columns([TRANSACTION_ID_A, TRANSACTION_ID_B]),
+        )
+        .await?;
+    let found = if lookup.row_count.unwrap_or(0) == 0 {
+        None
+    } else {
+        lookup.rows.first()
+    };
+    let Some(found) = found else {
+        return Ok(ConfirmResult::Failed {
+            error: "Pair not found.".to_string(),
+        });
+    };
+    let transaction_id_a = value_of(found, TRANSACTION_ID_A);
+    let transaction_id_b = value_of(found, TRANSACTION_ID_B);
+    let transaction_ids = [&transaction_id_a, &transaction_id_b];
 
-        // Look up the pair's transaction_ids. Missing, soft-deleted, or
-        // rejection records all fail cleanly. The status filter blocks a
-        // client from directly POSTing a rejected pair's pair_id to confirm
-        // it.
-        //
-        // `FOR UPDATE` takes a row-level exclusive lock so a concurrent
-        // pair-cascade of a transaction delete blocks until we commit:
-        // without it the cascade could win the lookup→UPDATE gap and turn our
-        // status UPDATE into a silent no-op.
-        let lookup = client
-            .query(
-                &format!(
-                    "SELECT {TRANSACTION_ID_A}, {TRANSACTION_ID_B} FROM {TRANSACTION_PAIRS}
-       WHERE {PAIR_ID} = $1 AND {}
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-         AND {STATUS} <> 'rejected'
-       FOR UPDATE",
-                    shared_with_sql(USER_ID, "$2")
-                ),
-                &[json!(pair_id), json!(user.user_id)],
-            )
-            .await?;
-        let found = if lookup.row_count.unwrap_or(0) == 0 { None } else { lookup.rows.first() };
-        let Some(found) = found else {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(ConfirmResult::Failed { error: "Pair not found.".to_string() });
-        };
-        let transaction_id_a = value_of(found, TRANSACTION_ID_A);
-        let transaction_id_b = value_of(found, TRANSACTION_ID_B);
+    // Collision pre-check: is EITHER transaction already in ANOTHER
+    // active confirmed pair?
+    if confirmed_elsewhere(
+        client,
+        user,
+        transaction_ids,
+        col(PAIR_ID).eq(val(pair_key.clone())),
+    )
+    .await?
+    {
+        return Ok(ConfirmResult::Failed {
+            error: ALREADY_PAIRED.to_string(),
+        });
+    }
 
-        // Collision pre-check: is EITHER transaction already in ANOTHER
-        // active confirmed pair?
-        let collision = client
-            .query(
-                &format!(
-                    "SELECT {PAIR_ID} FROM {TRANSACTION_PAIRS}
-       WHERE {}
-         AND {PAIR_ID} <> $2
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-         AND {STATUS} = 'confirmed'
-         AND ({TRANSACTION_ID_A} = $3 OR {TRANSACTION_ID_B} = $3
-              OR {TRANSACTION_ID_A} = $4 OR {TRANSACTION_ID_B} = $4)
-       LIMIT 1",
-                    shared_with_sql(USER_ID, "$1")
-                ),
-                &[json!(user.user_id), json!(pair_id), transaction_id_a.clone(), transaction_id_b.clone()],
-            )
-            .await?;
-        if collision.row_count.unwrap_or(0) > 0 {
-            client.query("ROLLBACK", &[]).await?;
-            return Ok(ConfirmResult::Failed { error: ALREADY_PAIRED.to_string() });
-        }
+    let confirm = Update::table(TRANSACTION_PAIRS)
+        .key([val(pair_key)])
+        .filter(shared_with_expr(USER_ID, &user.user_id)?)
+        .filter(live())
+        .set(STATUS, "confirmed")
+        .set(UPDATED, now());
+    client.update(confirm).await?;
 
-        client
-            .query(
-                &format!(
-                    "UPDATE {TRANSACTION_PAIRS}
-       SET {STATUS} = 'confirmed', updated = CURRENT_TIMESTAMP
-       WHERE {PAIR_ID} = $1
-         AND {}
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)",
-                    shared_with_sql(USER_ID, "$2")
-                ),
-                &[json!(pair_id), json!(user.user_id)],
-            )
-            .await?;
+    // Same intent and mechanism as in `pair_transactions`: confirming this
+    // pair implicitly rejects any other engine suggestion for these
+    // transactions, and the engine's per-pair denylist remembers the
+    // rejection persistently.
+    reject_rivals(client, user, transaction_ids, &json!(pair_id)).await?;
 
-        // Cleanup: REJECT any OTHER active SUGGESTED pair involving the
-        // pair's transactions. Same intent and mechanism as in
-        // `pair_transactions`: confirming this pair implicitly rejects any
-        // other engine suggestion for these transactions, and the engine's
-        // per-pair denylist remembers the rejection persistently. Existing
-        // rejected rows stay rejected (the filter scopes to
-        // `status='suggested'`).
-        client
-            .query(
-                &format!(
-                    "UPDATE {TRANSACTION_PAIRS}
-       SET {STATUS} = 'rejected', updated = CURRENT_TIMESTAMP
-       WHERE {}
-         AND {PAIR_ID} <> $2
-         AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)
-         AND {STATUS} = 'suggested'
-         AND ({TRANSACTION_ID_A} = $3 OR {TRANSACTION_ID_B} = $3
-              OR {TRANSACTION_ID_A} = $4 OR {TRANSACTION_ID_B} = $4)",
-                    shared_with_sql(USER_ID, "$1")
-                ),
-                &[json!(user.user_id), json!(pair_id), transaction_id_a, transaction_id_b],
-            )
-            .await?;
-
-        client.query("COMMIT", &[]).await?;
-        Ok(ConfirmResult::Ok)
-    })
-    .await
+    Ok(ConfirmResult::Ok)
 }
 
 /// Reject a transfer pairing: marks the pair `status = 'rejected'` so the
@@ -578,33 +617,28 @@ pub async fn reject_transfer_pair(user: &MaskedUser, pair_id: &str) -> anyhow::R
     reject_transfer_pair_on(pool(), user, pair_id).await
 }
 
-async fn reject_transfer_pair_on(executor: &dyn Executor, user: &MaskedUser, pair_id: &str) -> anyhow::Result<()> {
-    executor
-        .query(
-            &format!(
-                "UPDATE {TRANSACTION_PAIRS}
-     SET {STATUS} = 'rejected', updated = CURRENT_TIMESTAMP
-     WHERE {PAIR_ID} = $1
-       AND {}
-       AND ({IS_DELETED} IS NULL OR {IS_DELETED} = FALSE)",
-                shared_with_sql(USER_ID, "$2")
-            ),
-            &[json!(pair_id), json!(user.user_id)],
-        )
-        .await?;
+async fn reject_transfer_pair_on(
+    executor: &dyn Executor,
+    user: &MaskedUser,
+    pair_id: &str,
+) -> anyhow::Result<()> {
+    let reject = Update::table(TRANSACTION_PAIRS)
+        .key([val(transaction_pair::TABLE.value(PAIR_ID, &json!(pair_id))?)])
+        .filter(shared_with_expr(USER_ID, &user.user_id)?)
+        .filter(live())
+        .set(STATUS, "rejected")
+        .set(UPDATED, now());
+    executor.update(reject).await?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use regex::Regex;
-
-    use super::super::transactions::testing::{obj, FakeExecutor};
+    use super::super::transactions::testing::{
+        new_pair, new_transaction, new_user, obj, row_of, share, unique_id, uuid_user, FakeExecutor,
+    };
     use super::*;
-
-    fn matches(pattern: &str, text: &str) -> bool {
-        Regex::new(pattern).unwrap().is_match(text)
-    }
+    use crate::server::postgres::client::{sqlstate, test_database, Statement};
 
     fn user() -> MaskedUser {
         MaskedUser { user_id: "usr-1".into(), username: "tester".into() }
@@ -677,80 +711,195 @@ mod tests {
         pairs.iter().map(|pair| pair["pair_id"].as_str().unwrap()).collect()
     }
 
-    fn statements(executor: &FakeExecutor) -> Vec<String> {
-        executor.calls().into_iter().map(|(sql, _)| sql).collect()
+    // Against the test database.
+
+    /// When a row was written long before the test, as the database gives it back.
+    const LONG_AGO: &str = "2026-01-01T00:00:00.000Z";
+
+    /// Transaction ids of this test's own that sort as their names do: `id("a") < id("b")`.
+    fn namer() -> impl Fn(&str) -> String {
+        let prefix = unique_id("t");
+        move |name| format!("{prefix}-{name}")
     }
 
-    /// The call whose statement matches `pattern`, if any.
-    fn call_matching(executor: &FakeExecutor, pattern: &str) -> Option<(String, Vec<Json>)> {
-        executor.calls().into_iter().find(|(sql, _)| matches(pattern, sql))
+    /// New transactions of `owner`'s with these ids.
+    async fn add_transactions(owner: &MaskedUser, ids: &[&String]) {
+        for id in ids {
+            new_transaction(owner, "acc-1", json!({ "transaction_id": id })).await;
+        }
     }
 
-    fn has(executor: &FakeExecutor, pattern: &str) -> bool {
-        call_matching(executor, pattern).is_some()
+    /// A pair's `(status, is_deleted, updated)`.
+    async fn state_of(pair_id: &str) -> (String, bool, String) {
+        let row = row_of(&transaction_pair::TABLE, pair_id)
+            .await
+            .expect("the pair is there");
+        (
+            str_of(&row, STATUS).to_string(),
+            row[IS_DELETED] == json!(true),
+            str_of(&row, UPDATED).to_string(),
+        )
+    }
+
+    /// Every pair, deleted or not, that names `transaction_id` on either side.
+    async fn pairs_with(transaction_id: &str) -> Vec<Obj> {
+        let mut pairs = Vec::new();
+        for side in SIDES {
+            pairs.extend(
+                pool()
+                    .query(pairs_naming(side, &[&json!(transaction_id)]).unwrap())
+                    .await
+                    .unwrap()
+                    .rows,
+            );
+        }
+        pairs
+    }
+
+    fn pair_id_of(result: &PairResult) -> &str {
+        match result {
+            PairResult::Ok { pair_id } => pair_id,
+            PairResult::Failed { error } => panic!("not paired: {error}"),
+        }
     }
 
     // getTransferPairs
 
     #[tokio::test]
     async fn no_pairs_means_no_transactions_query() {
-        let executor = FakeExecutor::new().rows(vec![]);
-        let result = get_transfer_pairs_on(&executor, &user(), GetTransferPairsOptions::default()).await.unwrap();
+        let executor = FakeExecutor::new();
+        let result =
+            get_transfer_pairs_on(&executor, &uuid_user(), GetTransferPairsOptions::default())
+                .await
+                .unwrap();
         assert!(result.is_empty());
-        assert_eq!(executor.calls().len(), 1);
+        let read = |statement: &Statement| matches!(statement, Statement::Query(query) if query.table == TRANSACTIONS);
+        assert!(!executor.calls().iter().any(read));
     }
 
-    #[tokio::test]
-    async fn loads_paired_transactions_and_returns_one_entry_per_pair() {
-        let executor = FakeExecutor::new()
-            .rows(vec![pair_json(json!({ "status": "confirmed" }))])
-            .rows(vec![tx_json("tx-1"), tx_json("tx-2")]);
-        let result = get_transfer_pairs_on(&executor, &user(), GetTransferPairsOptions::default()).await.unwrap();
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0]["pair_id"], "pair-1");
-        assert_eq!(result[0]["status"], "confirmed");
-        assert_eq!(result[0]["transactions"].as_array().unwrap().len(), 2);
+    #[test]
+    fn loads_the_group_s_pairs_with_their_transactions_one_entry_per_pair() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let id = namer();
+            let (a, b, c, d) = (id("a"), id("b"), id("c"), id("d"));
+            add_transactions(&me, &[&a]).await;
+            add_transactions(&partner, &[&b, &c]).await;
+            add_transactions(&stranger, &[&d]).await;
+            let confirmed = new_pair(&me, &b, &a, json!({ "status": "confirmed" })).await;
+            let theirs = new_pair(&partner, &b, &c, json!({})).await;
+            new_pair(&stranger, &d, &d, json!({})).await;
+
+            let result = get_transfer_pairs(&me, GetTransferPairsOptions::default())
+                .await
+                .unwrap();
+            let mut expected = vec![confirmed.as_str(), theirs.as_str()];
+            expected.sort();
+            assert_eq!(ids(&result), expected);
+            let first = result
+                .iter()
+                .find(|pair| pair["pair_id"] == json!(confirmed))
+                .unwrap();
+            assert_eq!(first["status"], json!("confirmed"));
+            let members: Vec<&Json> = first["transactions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| &t["transaction_id"])
+                .collect();
+            assert_eq!(members, [&json!(b), &json!(a)]);
+        })
     }
 
-    #[tokio::test]
-    async fn drops_a_pair_whose_transactions_are_not_retrievable() {
-        let executor =
-            FakeExecutor::new().rows(vec![pair_json(json!({ "transaction_id_b": "tx-MISSING" }))]).rows(vec![tx_json("tx-1")]);
-        let result = get_transfer_pairs_on(&executor, &user(), GetTransferPairsOptions::default()).await.unwrap();
-        assert!(result.is_empty());
+    #[test]
+    fn drops_a_pair_whose_transactions_are_not_retrievable() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, stranger) = (new_user().await, new_user().await);
+            let id = namer();
+            let (a, b, c) = (id("a"), id("b"), id("c"));
+            add_transactions(&me, &[&a]).await;
+            new_transaction(
+                &me,
+                "acc-1",
+                json!({ "transaction_id": b, "is_deleted": true }),
+            )
+            .await;
+            add_transactions(&stranger, &[&c]).await;
+            let deleted_half = new_pair(&me, &a, &b, json!({})).await;
+            let strangers_half = new_pair(&me, &a, &c, json!({})).await;
+
+            assert!(get_transfer_pairs(&me, GetTransferPairsOptions::default())
+                .await
+                .unwrap()
+                .is_empty());
+            let options = GetTransferPairsOptions {
+                include_deleted: true,
+                start_date: None,
+            };
+            let result = get_transfer_pairs(&me, options).await.unwrap();
+            let mut expected = vec![deleted_half.as_str(), strangers_half.as_str()];
+            expected.sort();
+            assert_eq!(ids(&result), expected);
+            assert!(result.iter().all(|pair| pair["transactions"] == json!([])));
+        })
     }
 
-    #[tokio::test]
-    async fn both_queries_read_the_sharing_group() {
-        let executor = FakeExecutor::new().rows(vec![pair_json(json!({}))]).rows(vec![tx_json("tx-1"), tx_json("tx-2")]);
-        get_transfer_pairs_on(&executor, &user(), GetTransferPairsOptions::default()).await.unwrap();
-        for index in [0, 1] {
-            assert!(executor.sql(index).contains("WHERE user_id = ANY(sharing_user_ids($1))"), "{}", executor.sql(index));
-            assert!(executor.values(index).contains(&json!("usr-1")));
-        }
-        assert_eq!(
-            executor.sql(0),
-            "SELECT * FROM transaction_pairs WHERE user_id = ANY(sharing_user_ids($1)) AND (is_deleted IS NULL OR is_deleted = FALSE) ORDER BY pair_id"
-        );
-        assert_eq!(executor.values(1), vec![json!("usr-1"), json!("tx-1"), json!("tx-2")]);
-    }
+    #[test]
+    fn the_cursor_and_evictions_shape_the_pair_read() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let me = new_user().await;
+            let id = namer();
+            let (a, b, c, d, e) = (id("a"), id("b"), id("c"), id("d"), id("e"));
+            add_transactions(&me, &[&a, &b, &c, &d, &e]).await;
+            let recent = "2026-07-01T00:00:00.000Z";
+            let changed = new_pair(&me, &a, &b, json!({ "updated": recent })).await;
+            let deleted = new_pair(
+                &me,
+                &a,
+                &c,
+                json!({ "updated": recent, "is_deleted": true }),
+            )
+            .await;
+            let rejected = new_pair(
+                &me,
+                &a,
+                &d,
+                json!({ "updated": recent, "status": "rejected" }),
+            )
+            .await;
+            let unchanged = new_pair(&me, &a, &e, json!({ "updated": LONG_AGO })).await;
 
-    #[tokio::test]
-    async fn the_cursor_and_evictions_shape_the_pair_query() {
-        let executor = FakeExecutor::new().rows(vec![]);
-        let options = GetTransferPairsOptions { include_deleted: true, start_date: Some("2026-01-01".into()) };
-        get_transfer_pairs_on(&executor, &user(), options).await.unwrap();
-        assert_eq!(
-            executor.sql(0),
-            "SELECT * FROM transaction_pairs WHERE user_id = ANY(sharing_user_ids($1)) AND updated >= $2 ORDER BY pair_id"
-        );
-        assert_eq!(executor.values(0), vec![json!("usr-1"), json!("2026-01-01")]);
+            let options = GetTransferPairsOptions {
+                include_deleted: true,
+                start_date: Some("2026-06-01".into()),
+            };
+            let result = get_transfer_pairs(&me, options).await.unwrap();
+            // The active pair first, then the evictions in pair_id order.
+            let mut evicted = vec![deleted.as_str(), rejected.as_str()];
+            evicted.sort();
+            assert_eq!(ids(&result), [vec![changed.as_str()], evicted].concat());
+            assert_eq!(result[1]["transactions"], json!([]));
 
-        // An empty cursor narrows nothing.
-        let executor = FakeExecutor::new().rows(vec![]);
-        let options = GetTransferPairsOptions { include_deleted: false, start_date: Some(String::new()) };
-        get_transfer_pairs_on(&executor, &user(), options).await.unwrap();
-        assert_eq!(executor.values(0), vec![json!("usr-1")]);
+            // An empty cursor narrows nothing.
+            let options = GetTransferPairsOptions {
+                include_deleted: false,
+                start_date: Some(String::new()),
+            };
+            let result = get_transfer_pairs(&me, options).await.unwrap();
+            let mut active = vec![changed.as_str(), unchanged.as_str()];
+            active.sort();
+            assert_eq!(ids(&result), active);
+        })
     }
 
     #[test]
@@ -805,287 +954,464 @@ mod tests {
         assert_eq!(ids(&assemble(&pairs, &txns, false)), ["p3"]);
     }
 
-    // pairTransactions. Stages: BEGIN, membership lock, transfer lock,
-    // existence pre-check (FOR SHARE), collision SELECT, INSERT, cleanup
-    // UPDATE, COMMIT (8 calls). A refusal replaces what follows it with a
-    // ROLLBACK.
+    // pairTransactions
 
-    fn ab_owned_by(owner_a: &str, owner_b: &str) -> Vec<Json> {
-        vec![json!({ "transaction_id": "tx-a", "user_id": owner_a }), json!({ "transaction_id": "tx-b", "user_id": owner_b })]
-    }
+    #[test]
+    fn pairing_writes_the_pair_in_canonical_order_and_returns_its_id() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let me = new_user().await;
+            let id = namer();
+            let (a, b, c, d) = (id("a"), id("b"), id("c"), id("d"));
+            add_transactions(&me, &[&a, &b, &c, &d]).await;
 
-    fn stage_opening() -> FakeExecutor {
-        FakeExecutor::new().count(0).rows(vec![json!({})]).rows(vec![json!({})])
-    }
-
-    fn stage_pair_ok(insert_pair_id: &str, collision: Vec<Json>, transactions: Vec<Json>) -> FakeExecutor {
-        stage_opening()
-            .rows(transactions)
-            .rows(collision)
-            .rows(vec![json!({ "pair_id": insert_pair_id })])
-            .count(0)
-            .count(0)
-    }
-
-    async fn pair(executor: &FakeExecutor, a: &str, b: &str, status: &str) -> PairResult {
-        pair_transactions_on(executor, &user(), "pair-generated", a, b, status).await.unwrap()
-    }
-
-    const INSERT: &str = r"(?i)INSERT INTO transaction_pairs";
-
-    #[tokio::test]
-    async fn pairing_inserts_and_returns_the_effective_pair_id() {
-        let executor = stage_pair_ok("pair-new", vec![], ab_owned_by("usr-1", "usr-1"));
-        assert_eq!(pair(&executor, "tx-a", "tx-b", "suggested").await, PairResult::Ok { pair_id: "pair-new".into() });
-        assert_eq!(executor.calls().len(), 8);
-        let (_, values) = call_matching(&executor, INSERT).unwrap();
-        assert_eq!(values, vec![json!("pair-generated"), json!("usr-1"), json!("tx-a"), json!("tx-b"), json!("suggested")]);
-        assert_eq!(statements(&executor)[7], "COMMIT");
-    }
-
-    #[tokio::test]
-    async fn a_duplicate_pair_undeletes_the_existing_row() {
-        let executor = stage_pair_ok("pair-existing", vec![], ab_owned_by("usr-1", "usr-1"));
-        assert_eq!(pair(&executor, "tx-a", "tx-b", "suggested").await, PairResult::Ok { pair_id: "pair-existing".into() });
-        let (sql, _) = call_matching(&executor, INSERT).unwrap();
-        assert!(sql.contains("ON CONFLICT (transaction_id_a, transaction_id_b)"));
-        assert!(sql.contains("is_deleted = FALSE"));
-        assert!(matches(r"CASE\s+WHEN\s+transaction_pairs\.is_deleted\s*=\s*TRUE\s+THEN\s+EXCLUDED\.status", &sql));
-    }
-
-    #[tokio::test]
-    async fn the_pair_belongs_to_the_owner_of_its_first_transaction_whoever_in_the_group_asked() {
-        let rows = vec![json!({ "transaction_id": "tx-b", "user_id": "usr-3" }), json!({ "transaction_id": "tx-a", "user_id": "usr-2" })];
-        for (first, second) in [("tx-a", "tx-b"), ("tx-b", "tx-a")] {
-            let executor = stage_pair_ok("pair-shared", vec![], rows.clone());
-            pair(&executor, first, second, "suggested").await;
-            let (_, values) = call_matching(&executor, INSERT).unwrap();
-            assert_eq!(values[1..], [json!("usr-2"), json!("tx-a"), json!("tx-b"), json!("suggested")]);
-        }
-    }
-
-    #[tokio::test]
-    async fn pairing_refuses_rows_that_are_not_the_two_transactions_asked_for() {
-        let executor = stage_opening()
-            .rows(vec![json!({ "transaction_id": "tx-a", "user_id": "usr-1" }), json!({ "transaction_id": "tx-other", "user_id": "usr-1" })])
-            .count(0);
-        assert!(matches!(pair(&executor, "tx-a", "tx-b", "suggested").await, PairResult::Failed { .. }));
-        assert!(!has(&executor, INSERT));
-    }
-
-    #[tokio::test]
-    async fn one_transaction_paired_with_itself_passes_the_existence_check() {
-        let executor = stage_pair_ok("pair-self", vec![], vec![json!({ "transaction_id": "tx-a", "user_id": "usr-1" })]);
-        assert_eq!(pair(&executor, "tx-a", "tx-a", "suggested").await, PairResult::Ok { pair_id: "pair-self".into() });
-    }
-
-    #[tokio::test]
-    async fn reversed_ids_reach_the_same_row_shape() {
-        let rows = vec![json!({ "transaction_id": "tx-a", "user_id": "usr-1" }), json!({ "transaction_id": "tx-z", "user_id": "usr-1" })];
-        let executor = stage_pair_ok("pair-1", vec![], rows);
-        pair(&executor, "tx-z", "tx-a", "suggested").await;
-        let (_, values) = call_matching(&executor, INSERT).unwrap();
-        assert_eq!(values[2..4], [json!("tx-a"), json!("tx-z")]);
-    }
-
-    #[tokio::test]
-    async fn pairing_accepts_confirmed_status() {
-        let executor = stage_pair_ok("pair-1", vec![], ab_owned_by("usr-1", "usr-1"));
-        pair(&executor, "tx-a", "tx-b", "confirmed").await;
-        let (_, values) = call_matching(&executor, INSERT).unwrap();
-        assert_eq!(values[4], json!("confirmed"));
-    }
-
-    #[tokio::test]
-    async fn pairing_refuses_a_missing_transaction_and_rolls_back() {
-        for alive in ["tx-a", "tx-b"] {
-            let executor = stage_opening().rows(vec![json!({ "transaction_id": alive, "user_id": "usr-1" })]).count(0);
-            let PairResult::Failed { error } = pair(&executor, "tx-a", "tx-b", "suggested").await else { panic!("paired") };
-            assert_eq!(error, "One or both transactions no longer exist (deleted or never belonged to this user).");
-            assert!(!has(&executor, INSERT));
-            assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-            assert_eq!(executor.calls().len(), 5);
-        }
-    }
-
-    #[tokio::test]
-    async fn pairing_refuses_a_transaction_already_in_another_confirmed_pair() {
-        let executor = stage_opening()
-            .rows(ab_owned_by("usr-1", "usr-1"))
-            .rows(vec![json!({ "pair_id": "pair-existing-confirmed" })])
-            .count(0);
-        assert_eq!(pair(&executor, "tx-a", "tx-b", "suggested").await, PairResult::Failed { error: ALREADY_PAIRED.into() });
-        assert!(!has(&executor, INSERT));
-        let sqls = statements(&executor);
-        assert_eq!(sqls.last().unwrap(), "ROLLBACK");
-        assert!(!sqls.contains(&"COMMIT".to_string()));
-    }
-
-    #[tokio::test]
-    async fn the_existence_check_reads_the_sharing_group_alive_and_for_share() {
-        let executor = stage_pair_ok("pair-new", vec![], ab_owned_by("usr-1", "usr-1"));
-        pair(&executor, "tx-a", "tx-b", "suggested").await;
-        let (sql, values) = call_matching(&executor, r"(?i)SELECT transaction_id, user_id FROM transactions").unwrap();
-        assert!(matches(r"WHERE user_id = ANY\(sharing_user_ids\(\$1\)\)\s+AND ", &sql));
-        assert!(matches(r"transaction_id = ANY\(\$2", &sql));
-        assert!(sql.contains("is_deleted IS NULL OR is_deleted = FALSE"));
-        assert!(sql.contains("FOR SHARE"));
-        assert_eq!(values, vec![json!("usr-1"), json!(["tx-a", "tx-b"])]);
-    }
-
-    #[tokio::test]
-    async fn the_collision_check_leaves_out_the_pair_being_re_paired() {
-        let executor = stage_pair_ok("pair-rejected-reactivated", vec![], ab_owned_by("usr-1", "usr-1"));
-        pair(&executor, "tx-a", "tx-b", "suggested").await;
-        let (sql, _) = call_matching(&executor, r"(?i)SELECT pair_id FROM transaction_pairs[\s\S]*status = 'confirmed'").unwrap();
-        assert!(sql.contains("NOT (transaction_id_a = $4 AND transaction_id_b = $5)"));
-        assert!(sql.contains("WHERE user_id = ANY(sharing_user_ids($1))"));
-    }
-
-    #[tokio::test]
-    async fn pairing_rejects_the_other_suggestions_of_both_halves() {
-        let executor = stage_pair_ok("pair-new", vec![], ab_owned_by("usr-1", "usr-1"));
-        pair(&executor, "tx-a", "tx-b", "suggested").await;
-        let (sql, values) =
-            call_matching(&executor, r"(?i)UPDATE transaction_pairs[\s\S]*SET\s+status\s*=\s*'rejected'[\s\S]*status = 'suggested'")
+            let result = pair_transactions(&me, &b, &a, None).await.unwrap();
+            let row = row_of(&transaction_pair::TABLE, pair_id_of(&result))
+                .await
                 .unwrap();
-        assert!(sql.contains("pair_id <> $2"));
-        assert!(sql.contains("WHERE user_id = ANY(sharing_user_ids($1))"));
-        assert!(!matches(r"(?i)is_deleted\s*=\s*TRUE", &sql));
-        assert_eq!(values, vec![json!("usr-1"), json!("pair-new"), json!("tx-a"), json!("tx-b")]);
-    }
+            assert_eq!(
+                (
+                    &row[TRANSACTION_ID_A],
+                    &row[TRANSACTION_ID_B],
+                    &row[STATUS],
+                    &row[USER_ID],
+                    &row[IS_DELETED]
+                ),
+                (
+                    &json!(a),
+                    &json!(b),
+                    &json!("suggested"),
+                    &json!(me.user_id),
+                    &json!(false)
+                )
+            );
 
-    #[tokio::test]
-    async fn a_failed_statement_rolls_back_and_is_passed_on() {
-        let executor = stage_opening().failure("existence failed").count(0);
-        let error = pair_transactions_on(&executor, &user(), "p", "tx-a", "tx-b", "suggested").await.unwrap_err();
-        assert_eq!(error.to_string(), "existence failed");
-        assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-
-        // A ROLLBACK that fails too is the failure passed on.
-        let executor = stage_opening().failure("existence failed").failure("rollback failed");
-        let error = pair_transactions_on(&executor, &user(), "p", "tx-a", "tx-b", "suggested").await.unwrap_err();
-        assert_eq!(error.to_string(), "rollback failed");
-    }
-
-    // confirmTransferPair. Stages: BEGIN, membership lock, transfer lock,
-    // lookup SELECT, collision SELECT, UPDATE confirmed, cleanup UPDATE,
-    // COMMIT (8 calls).
-
-    fn stage_confirm_ok(a: &str, b: &str) -> FakeExecutor {
-        stage_opening()
-            .rows(vec![json!({ "transaction_id_a": a, "transaction_id_b": b })])
-            .rows(vec![])
-            .count(1)
-            .count(0)
-            .count(0)
-    }
-
-    const CONFIRM_UPDATE: &str = r"(?i)UPDATE transaction_pairs[\s\S]*'confirmed'";
-
-    #[tokio::test]
-    async fn confirming_updates_the_pair_by_id() {
-        let executor = stage_confirm_ok("tx-a", "tx-b");
-        assert_eq!(confirm_transfer_pair_on(&executor, &user(), "pair-1").await.unwrap(), ConfirmResult::Ok);
-        assert_eq!(executor.calls().len(), 8);
-        let (sql, values) = call_matching(&executor, CONFIRM_UPDATE).unwrap();
-        assert!(sql.contains("AND user_id = ANY(sharing_user_ids($2))"));
-        assert_eq!(values, vec![json!("pair-1"), json!("usr-1")]);
-        assert_eq!(statements(&executor)[7], "COMMIT");
-    }
-
-    #[tokio::test]
-    async fn confirming_a_missing_pair_fails_and_rolls_back() {
-        let executor = stage_opening().rows(vec![]).count(0);
-        let result = confirm_transfer_pair_on(&executor, &user(), "pair-missing").await.unwrap();
-        assert_eq!(result, ConfirmResult::Failed { error: "Pair not found.".into() });
-        assert!(!has(&executor, CONFIRM_UPDATE));
-        assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-    }
-
-    #[tokio::test]
-    async fn confirming_refuses_a_transaction_already_in_another_confirmed_pair() {
-        let executor = stage_opening()
-            .rows(vec![json!({ "transaction_id_a": "tx-a", "transaction_id_b": "tx-b" })])
-            .rows(vec![json!({ "pair_id": "pair-colliding-confirmed" })])
-            .count(0);
-        let result = confirm_transfer_pair_on(&executor, &user(), "pair-1").await.unwrap();
-        assert_eq!(result, ConfirmResult::Failed { error: ALREADY_PAIRED.into() });
-        assert!(!has(&executor, CONFIRM_UPDATE));
-        assert_eq!(statements(&executor).last().unwrap(), "ROLLBACK");
-        assert_eq!(executor.values(4), vec![json!("usr-1"), json!("pair-1"), json!("tx-a"), json!("tx-b")]);
-    }
-
-    #[tokio::test]
-    async fn the_lookup_leaves_out_rejected_pairs() {
-        let executor = stage_confirm_ok("tx-a", "tx-b");
-        confirm_transfer_pair_on(&executor, &user(), "pair-1").await.unwrap();
-        let (sql, values) = call_matching(&executor, r"(?i)SELECT transaction_id_a, transaction_id_b FROM transaction_pairs").unwrap();
-        assert!(sql.contains("status <> 'rejected'"));
-        assert!(sql.contains("WHERE pair_id = $1 AND user_id = ANY(sharing_user_ids($2))"));
-        assert!(sql.contains("FOR UPDATE"));
-        assert_eq!(values, vec![json!("pair-1"), json!("usr-1")]);
-    }
-
-    #[tokio::test]
-    async fn confirming_rejects_the_other_suggestions_of_both_halves() {
-        let executor = stage_confirm_ok("tx-a", "tx-b");
-        confirm_transfer_pair_on(&executor, &user(), "pair-1").await.unwrap();
-        let (sql, values) =
-            call_matching(&executor, r"(?i)UPDATE transaction_pairs[\s\S]*SET\s+status\s*=\s*'rejected'[\s\S]*status = 'suggested'")
+            let result = pair_transactions(&me, &c, &d, Some("confirmed"))
+                .await
                 .unwrap();
-        assert!(sql.contains("pair_id <> $2"));
-        assert!(!matches(r"(?i)is_deleted\s*=\s*TRUE", &sql));
-        assert_eq!(values, vec![json!("usr-1"), json!("pair-1"), json!("tx-a"), json!("tx-b")]);
+            assert_eq!(state_of(pair_id_of(&result)).await.0, "confirmed");
+        })
+    }
+
+    #[test]
+    fn the_pair_belongs_to_the_owner_of_its_first_transaction_whoever_in_the_group_asked() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, third) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner, &third]).await;
+            let id = namer();
+            let (a, b, c, d) = (id("a"), id("b"), id("c"), id("d"));
+            add_transactions(&partner, &[&a, &c]).await;
+            add_transactions(&third, &[&b, &d]).await;
+            for (first, second) in [(&a, &b), (&d, &c)] {
+                let result = pair_transactions(&me, first, second, None).await.unwrap();
+                let row = row_of(&transaction_pair::TABLE, pair_id_of(&result))
+                    .await
+                    .unwrap();
+                assert_eq!(row[USER_ID], json!(partner.user_id));
+            }
+        })
+    }
+
+    #[test]
+    fn pairing_refuses_a_transaction_that_is_gone_or_not_the_group_s() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, stranger) = (new_user().await, new_user().await);
+            let id = namer();
+            let (a, deleted, strangers, missing) =
+                (id("a"), id("deleted"), id("strangers"), id("missing"));
+            add_transactions(&me, &[&a]).await;
+            new_transaction(
+                &me,
+                "acc-1",
+                json!({ "transaction_id": deleted, "is_deleted": true }),
+            )
+            .await;
+            add_transactions(&stranger, &[&strangers]).await;
+            for other in [&deleted, &strangers, &missing] {
+                for (first, second) in [(&a, other), (other, &a)] {
+                    let PairResult::Failed { error } =
+                        pair_transactions(&me, first, second, None).await.unwrap()
+                    else {
+                        panic!("paired {first} and {second}")
+                    };
+                    assert_eq!(error, "One or both transactions no longer exist (deleted or never belonged to this user).");
+                }
+            }
+            assert!(pairs_with(&a).await.is_empty());
+        })
+    }
+
+    #[test]
+    fn one_transaction_paired_with_itself_passes_the_existence_check() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let me = new_user().await;
+            let a = namer()("a");
+            add_transactions(&me, &[&a]).await;
+            let result = pair_transactions(&me, &a, &a, None).await.unwrap();
+            let row = row_of(&transaction_pair::TABLE, pair_id_of(&result))
+                .await
+                .unwrap();
+            assert_eq!(
+                (&row[TRANSACTION_ID_A], &row[TRANSACTION_ID_B]),
+                (&json!(a), &json!(a))
+            );
+        })
+    }
+
+    #[test]
+    fn pairing_refuses_a_transaction_already_in_another_confirmed_pair_of_the_group() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let id = namer();
+            let (a, b, c, d, e, f) = (id("a"), id("b"), id("c"), id("d"), id("e"), id("f"));
+            add_transactions(&me, &[&a, &b, &c, &d, &e, &f]).await;
+            new_pair(&partner, &c, &b, json!({ "status": "confirmed" })).await;
+            // Pairs that are deleted or not the group's do not count.
+            new_pair(
+                &me,
+                &d,
+                &e,
+                json!({ "status": "confirmed", "is_deleted": true }),
+            )
+            .await;
+            new_pair(&stranger, &d, &f, json!({ "status": "confirmed" })).await;
+
+            assert_eq!(
+                pair_transactions(&me, &a, &b, None).await.unwrap(),
+                PairResult::Failed {
+                    error: ALREADY_PAIRED.into()
+                }
+            );
+            assert!(pairs_with(&a).await.is_empty());
+            assert!(matches!(
+                pair_transactions(&me, &d, &a, None).await.unwrap(),
+                PairResult::Ok { .. }
+            ));
+        })
+    }
+
+    #[test]
+    fn re_pairing_revives_a_rejected_or_deleted_pair_and_leaves_a_live_one_as_it_is() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let me = new_user().await;
+            let id = namer();
+            let (a, b, c, d, e, f) = (id("a"), id("b"), id("c"), id("d"), id("e"), id("f"));
+            add_transactions(&me, &[&a, &b, &c, &d, &e, &f]).await;
+            let rejected = new_pair(
+                &me,
+                &a,
+                &b,
+                json!({ "status": "rejected", "updated": LONG_AGO }),
+            )
+            .await;
+            let deleted = new_pair(
+                &me,
+                &c,
+                &d,
+                json!({ "status": "confirmed", "is_deleted": true, "updated": LONG_AGO }),
+            )
+            .await;
+            let confirmed = new_pair(
+                &me,
+                &e,
+                &f,
+                json!({ "status": "confirmed", "updated": LONG_AGO }),
+            )
+            .await;
+
+            let revived = pair_transactions(&me, &b, &a, Some("confirmed"))
+                .await
+                .unwrap();
+            assert_eq!(
+                revived,
+                PairResult::Ok {
+                    pair_id: rejected.clone()
+                }
+            );
+            let (status, is_deleted, updated) = state_of(&rejected).await;
+            assert_eq!((status.as_str(), is_deleted), ("confirmed", false));
+            assert_ne!(updated, LONG_AGO);
+
+            assert_eq!(
+                pair_transactions(&me, &c, &d, None).await.unwrap(),
+                PairResult::Ok {
+                    pair_id: deleted.clone()
+                }
+            );
+            let (status, is_deleted, updated) = state_of(&deleted).await;
+            assert_eq!((status.as_str(), is_deleted), ("suggested", false));
+            assert_ne!(updated, LONG_AGO);
+
+            // The collision check leaves out the pair being re-paired.
+            assert_eq!(
+                pair_transactions(&me, &e, &f, None).await.unwrap(),
+                PairResult::Ok {
+                    pair_id: confirmed.clone()
+                }
+            );
+            assert_eq!(
+                state_of(&confirmed).await,
+                ("confirmed".to_string(), false, LONG_AGO.to_string())
+            );
+        })
+    }
+
+    #[test]
+    fn pairing_rejects_the_group_s_other_live_suggestions_of_both_halves() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let id = namer();
+            let (a, b, c, d, e) = (id("a"), id("b"), id("c"), id("d"), id("e"));
+            add_transactions(&me, &[&a, &b, &c, &d, &e]).await;
+            let of_a = new_pair(&me, &a, &c, json!({ "updated": LONG_AGO })).await;
+            let of_b = new_pair(&partner, &d, &b, json!({ "updated": LONG_AGO })).await;
+            let deleted = new_pair(
+                &me,
+                &a,
+                &e,
+                json!({ "is_deleted": true, "updated": LONG_AGO }),
+            )
+            .await;
+            let strangers = new_pair(&stranger, &b, &e, json!({ "updated": LONG_AGO })).await;
+            let neither = new_pair(&me, &c, &d, json!({ "updated": LONG_AGO })).await;
+
+            let result = pair_transactions(&me, &a, &b, None).await.unwrap();
+            assert_eq!(state_of(pair_id_of(&result)).await.0, "suggested");
+            for rival in [&of_a, &of_b] {
+                let (status, is_deleted, updated) = state_of(rival).await;
+                assert_eq!(
+                    (status.as_str(), is_deleted),
+                    ("rejected", false),
+                    "{rival}"
+                );
+                assert_ne!(updated, LONG_AGO);
+            }
+            assert_eq!(
+                state_of(&deleted).await,
+                ("suggested".to_string(), true, LONG_AGO.to_string())
+            );
+            for untouched in [&strangers, &neither] {
+                assert_eq!(
+                    state_of(untouched).await,
+                    ("suggested".to_string(), false, LONG_AGO.to_string()),
+                    "{untouched}"
+                );
+            }
+        })
+    }
+
+    #[test]
+    fn a_failed_statement_rolls_back_and_is_passed_on() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let me = new_user().await;
+            let id = namer();
+            let (a, b, c) = (id("a"), id("b"), id("c"));
+            add_transactions(&me, &[&a, &b, &c]).await;
+            let rival = new_pair(&me, &a, &c, json!({ "updated": LONG_AGO })).await;
+            // The rivals are rejected after the insert, so nothing gets that far.
+            let error = pair_transactions(&me, &a, &b, Some("a status that is far too long"))
+                .await
+                .unwrap_err();
+            assert_eq!(sqlstate(&error).as_deref(), Some("22001"));
+            assert_eq!(pairs_with(&b).await.len(), 0);
+            assert_eq!(
+                state_of(&rival).await,
+                ("suggested".to_string(), false, LONG_AGO.to_string())
+            );
+            // The transaction ended: the next write goes through.
+            assert!(matches!(
+                pair_transactions(&me, &a, &b, None).await.unwrap(),
+                PairResult::Ok { .. }
+            ));
+        })
+    }
+
+    // confirmTransferPair
+
+    #[test]
+    fn confirming_confirms_the_group_s_pair_and_rejects_the_other_suggestions_of_both_halves() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner) = (new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let id = namer();
+            let (a, b, c, d) = (id("a"), id("b"), id("c"), id("d"));
+            add_transactions(&partner, &[&a, &b, &c, &d]).await;
+            let target = new_pair(&partner, &a, &b, json!({ "updated": LONG_AGO })).await;
+            let of_a = new_pair(&partner, &a, &c, json!({ "updated": LONG_AGO })).await;
+            let of_b = new_pair(&me, &d, &b, json!({ "updated": LONG_AGO })).await;
+            let neither = new_pair(&me, &c, &d, json!({ "updated": LONG_AGO })).await;
+
+            assert_eq!(
+                confirm_transfer_pair(&me, &target).await.unwrap(),
+                ConfirmResult::Ok
+            );
+            let (status, is_deleted, updated) = state_of(&target).await;
+            assert_eq!((status.as_str(), is_deleted), ("confirmed", false));
+            assert_ne!(updated, LONG_AGO);
+            for rival in [&of_a, &of_b] {
+                assert_eq!(state_of(rival).await.0, "rejected", "{rival}");
+            }
+            assert_eq!(
+                state_of(&neither).await,
+                ("suggested".to_string(), false, LONG_AGO.to_string())
+            );
+        })
+    }
+
+    #[test]
+    fn confirming_a_pair_that_is_missing_deleted_rejected_or_not_the_group_s_fails() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, stranger) = (new_user().await, new_user().await);
+            let id = namer();
+            let (a, b) = (id("a"), id("b"));
+            add_transactions(&me, &[&a, &b]).await;
+            let deleted = new_pair(
+                &me,
+                &a,
+                &b,
+                json!({ "is_deleted": true, "updated": LONG_AGO }),
+            )
+            .await;
+            let rejected = new_pair(
+                &me,
+                &b,
+                &a,
+                json!({ "status": "rejected", "updated": LONG_AGO }),
+            )
+            .await;
+            let strangers = new_pair(&stranger, &a, &a, json!({ "updated": LONG_AGO })).await;
+            let missing = uuid::Uuid::new_v4().to_string();
+
+            for pair in [&deleted, &rejected, &strangers, &missing] {
+                let result = confirm_transfer_pair(&me, pair).await.unwrap();
+                assert_eq!(
+                    result,
+                    ConfirmResult::Failed {
+                        error: "Pair not found.".into()
+                    },
+                    "{pair}"
+                );
+            }
+            assert_eq!(
+                state_of(&deleted).await,
+                ("suggested".to_string(), true, LONG_AGO.to_string())
+            );
+            assert_eq!(
+                state_of(&rejected).await,
+                ("rejected".to_string(), false, LONG_AGO.to_string())
+            );
+            assert_eq!(
+                state_of(&strangers).await,
+                ("suggested".to_string(), false, LONG_AGO.to_string())
+            );
+        })
+    }
+
+    #[test]
+    fn confirming_refuses_a_transaction_already_in_another_confirmed_pair() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let me = new_user().await;
+            let id = namer();
+            let (a, b, c, d) = (id("a"), id("b"), id("c"), id("d"));
+            add_transactions(&me, &[&a, &b, &c, &d]).await;
+            new_pair(&me, &b, &c, json!({ "status": "confirmed" })).await;
+            let target = new_pair(&me, &a, &b, json!({ "updated": LONG_AGO })).await;
+            let rival = new_pair(&me, &a, &d, json!({ "updated": LONG_AGO })).await;
+
+            let result = confirm_transfer_pair(&me, &target).await.unwrap();
+            assert_eq!(
+                result,
+                ConfirmResult::Failed {
+                    error: ALREADY_PAIRED.into()
+                }
+            );
+            for pair in [&target, &rival] {
+                assert_eq!(
+                    state_of(pair).await,
+                    ("suggested".to_string(), false, LONG_AGO.to_string())
+                );
+            }
+        })
     }
 
     // rejectTransferPair
 
-    #[tokio::test]
-    async fn rejecting_sets_the_status_and_keeps_the_row() {
-        let executor = FakeExecutor::new().count(1);
-        reject_transfer_pair_on(&executor, &user(), "pair-1").await.unwrap();
-        assert_eq!(executor.calls().len(), 1);
-        let sql = executor.sql(0);
-        assert!(sql.contains("UPDATE transaction_pairs"));
-        assert!(sql.contains("status = 'rejected'"));
-        assert!(!sql.contains("is_deleted = TRUE"));
-        assert!(sql.contains("is_deleted IS NULL OR is_deleted = FALSE"));
-        assert!(sql.contains("AND user_id = ANY(sharing_user_ids($2))"));
-        assert_eq!(executor.values(0), vec![json!("pair-1"), json!("usr-1")]);
-    }
+    #[test]
+    fn rejecting_sets_the_status_of_the_group_s_live_pair_and_keeps_the_row() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let id = namer();
+            let (a, b) = (id("a"), id("b"));
+            add_transactions(&me, &[&a, &b]).await;
+            let theirs = new_pair(
+                &partner,
+                &a,
+                &b,
+                json!({ "status": "confirmed", "updated": LONG_AGO }),
+            )
+            .await;
+            let deleted = new_pair(
+                &me,
+                &b,
+                &a,
+                json!({ "is_deleted": true, "updated": LONG_AGO }),
+            )
+            .await;
+            let strangers = new_pair(&stranger, &a, &a, json!({ "updated": LONG_AGO })).await;
 
-    // "transfer-pair writes lock the sharing membership, then the group"
-
-    fn opening(executor: &FakeExecutor) -> Vec<(String, Vec<Json>)> {
-        let whitespace = Regex::new(r"\s+").unwrap();
-        executor.calls().into_iter().take(3).map(|(sql, values)| (whitespace.replace_all(&sql, " ").trim().to_string(), values)).collect()
-    }
-
-    fn expected_opening() -> Vec<(String, Vec<Json>)> {
-        vec![
-            ("BEGIN".to_string(), vec![]),
-            ("SELECT pg_advisory_xact_lock_shared(hashtext('sharing'))".to_string(), vec![]),
-            (
-                "SELECT pg_advisory_xact_lock(hashtext((SELECT min(member::text) FROM unnest(sharing_user_ids($1)) member) || ':transfers'))"
-                    .to_string(),
-                vec![json!("usr-1")],
-            ),
-        ]
-    }
-
-    #[tokio::test]
-    async fn pairing_locks_the_sharing_membership_then_the_group() {
-        let executor = stage_pair_ok("pair-new", vec![], ab_owned_by("usr-1", "usr-1"));
-        pair(&executor, "tx-a", "tx-b", "suggested").await;
-        assert_eq!(opening(&executor), expected_opening());
-    }
-
-    #[tokio::test]
-    async fn confirming_locks_the_sharing_membership_then_the_group() {
-        let executor = stage_confirm_ok("tx-a", "tx-b");
-        confirm_transfer_pair_on(&executor, &user(), "pair-1").await.unwrap();
-        assert_eq!(opening(&executor), expected_opening());
+            for pair in [&theirs, &deleted, &strangers] {
+                reject_transfer_pair(&me, pair).await.unwrap();
+            }
+            let (status, is_deleted, updated) = state_of(&theirs).await;
+            assert_eq!((status.as_str(), is_deleted), ("rejected", false));
+            assert_ne!(updated, LONG_AGO);
+            assert_eq!(
+                state_of(&deleted).await,
+                ("suggested".to_string(), true, LONG_AGO.to_string())
+            );
+            assert_eq!(
+                state_of(&strangers).await,
+                ("suggested".to_string(), false, LONG_AGO.to_string())
+            );
+        })
     }
 
     // A route handler is a boxed `Send` future, so what it awaits has to be `Send` too.
@@ -1097,7 +1423,6 @@ mod tests {
         assert_send(pair_transactions(&user, "tx-1", "tx-2", None));
         assert_send(confirm_transfer_pair(&user, "pair-1"));
         assert_send(reject_transfer_pair(&user, "pair-1"));
-        assert_send(lock_transfer_pairs(pool(), "usr-1"));
     }
 
     #[test]

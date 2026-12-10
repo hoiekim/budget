@@ -1,13 +1,16 @@
 //! Mirrors a transaction's category change into the `rejected_categories`
 //! event log.
 
+use hoie_database_client::{val, Query};
 use serde_json::json;
 
 use crate::js::{Json, Obj};
 use crate::server::postgres::client::{pool, Executor};
-use crate::server::postgres::database::shared_with_sql;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::rejected_categories::{add_rejected_category, remove_rejected_category};
+use crate::server::postgres::database::{live, shared_with_expr};
+use crate::server::postgres::models::{transaction, MaskedUser};
+use crate::server::postgres::repositories::rejected_categories::{
+    add_rejected_category, remove_rejected_category,
+};
 
 /// A transaction's label before an update.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -85,17 +88,6 @@ pub async fn record_category_rejection(
     Ok(())
 }
 
-fn get_prev_label_sql() -> String {
-    format!(
-        "SELECT label_category_id, label_budget_id, label_category_confidence
-     FROM transactions
-     WHERE transaction_id = $1 AND {}
-       AND (is_deleted IS NULL OR is_deleted = FALSE)
-     LIMIT 1",
-        shared_with_sql("user_id", "$2")
-    )
-}
-
 fn prev_label_of(row: Option<&Obj>) -> PrevLabel {
     let text = |column: &str| row.and_then(|row| row.get(column)).and_then(|value| value.as_str()).map(str::to_string);
     PrevLabel {
@@ -116,58 +108,39 @@ pub async fn get_prev_label(user: &MaskedUser, transaction_id: &str) -> anyhow::
     get_prev_label_on(pool(), user, transaction_id).await
 }
 
-async fn get_prev_label_on(executor: &dyn Executor, user: &MaskedUser, transaction_id: &str) -> anyhow::Result<PrevLabel> {
-    // A targeted SELECT instead of reading the whole row: this runs on the
-    // hot POST /transaction path. The owner scope makes a transaction outside
-    // the user's sharing group read as "no row found" instead of leaking its
-    // label.
-    let result = executor.query(&get_prev_label_sql(), &[json!(transaction_id), json!(user.user_id)]).await?;
-    Ok(prev_label_of(result.rows.first()))
+async fn get_prev_label_on(
+    executor: &dyn Executor,
+    user: &MaskedUser,
+    transaction_id: &str,
+) -> anyhow::Result<PrevLabel> {
+    // A targeted read of three columns instead of the whole row: this runs on
+    // the hot POST /transaction path. The owner scope makes a transaction
+    // outside the user's sharing group read as "no row found" instead of
+    // leaking its label.
+    let query = Query::table(transaction::TABLE.name)
+        .key([val(
+            transaction::TABLE.value("transaction_id", &json!(transaction_id))?
+        )])
+        .filter(shared_with_expr("user_id", &user.user_id)?)
+        .filter(live())
+        .columns([
+            "label_category_id",
+            "label_budget_id",
+            "label_category_confidence",
+        ])
+        .limit(1);
+    let row = executor.first(query.into()).await?;
+    Ok(prev_label_of(row.as_ref()))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
-    use async_trait::async_trait;
-
     use super::*;
-    use crate::server::postgres::client::QueryResult;
-
-    fn user(user_id: &str) -> MaskedUser {
-        MaskedUser { user_id: user_id.to_string(), username: "alice".to_string() }
-    }
-
-    /// Records each statement and answers the first with `rows`, the rest with nothing.
-    #[derive(Default)]
-    struct FakeExecutor {
-        calls: Mutex<Vec<(String, Vec<Json>)>>,
-        rows: Mutex<Option<Vec<Obj>>>,
-    }
-
-    impl FakeExecutor {
-        fn new() -> Self {
-            FakeExecutor::default()
-        }
-
-        fn respond(&self, rows: Vec<Json>) {
-            *self.rows.lock().unwrap() = Some(rows.into_iter().filter_map(|row| row.as_object().cloned()).collect());
-        }
-
-        fn calls(&self) -> Vec<(String, Vec<Json>)> {
-            self.calls.lock().unwrap().clone()
-        }
-    }
-
-    #[async_trait]
-    impl Executor for FakeExecutor {
-        async fn query(&self, text: &str, values: &[Json]) -> anyhow::Result<QueryResult> {
-            self.calls.lock().unwrap().push((text.to_string(), values.to_vec()));
-            let rows = self.rows.lock().unwrap().take().unwrap_or_default();
-            let row_count = rows.len() as u64;
-            Ok(QueryResult { rows, row_count: Some(row_count) })
-        }
-    }
+    use crate::server::postgres::client::test_database;
+    use crate::server::postgres::models::rejected_category;
+    use crate::server::postgres::repositories::rejected_categories::testing::{
+        new_category, new_section, new_transaction, new_user, share,
+    };
 
     fn prev(category_id: Option<&str>, category_confidence: Option<f64>) -> PrevLabel {
         PrevLabel { category_id: category_id.map(str::to_string), budget_id: None, category_confidence }
@@ -239,32 +212,109 @@ mod tests {
 
     // "getPrevLabel"
 
-    #[tokio::test]
-    async fn the_previous_label_is_read_within_the_sharing_group_and_live_rows_only() {
-        let executor = FakeExecutor::new();
-        executor.respond(vec![json!({
-            "label_category_id": "cat-A",
-            "label_budget_id": "bud-A",
-            "label_category_confidence": 0.7,
-        })]);
-        let label = get_prev_label_on(&executor, &user("u-1"), "tx-1").await.unwrap();
-        assert_eq!(
-            label,
-            PrevLabel { category_id: Some("cat-A".into()), budget_id: Some("bud-A".into()), category_confidence: Some(0.7) }
-        );
-        let calls = executor.calls();
-        assert_eq!(calls.len(), 1);
-        let sql = calls[0].0.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert_eq!(
-            sql,
-            "SELECT label_category_id, label_budget_id, label_category_confidence FROM transactions WHERE transaction_id = $1 AND user_id = ANY(sharing_user_ids($2)) AND (is_deleted IS NULL OR is_deleted = FALSE) LIMIT 1"
-        );
-        assert_eq!(calls[0].1, vec![json!("tx-1"), json!("u-1")]);
+    #[test]
+    fn the_previous_label_is_read_within_the_sharing_group() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob) = (new_user("ann").await, new_user("bob").await);
+            share(&[&ann, &bob]).await;
+            let (budget_id, section_id) = new_section(&ann).await;
+            let category_id = new_category(&ann, &section_id).await;
+            let labeled = json!({ "label_category_id": category_id, "label_budget_id": budget_id, "label_category_confidence": 0.7 });
+            let tx = new_transaction(&ann, labeled).await;
+            let expected = PrevLabel {
+                category_id: Some(category_id),
+                budget_id: Some(budget_id),
+                category_confidence: Some(0.7),
+            };
+            assert_eq!(get_prev_label(&ann, &tx).await.unwrap(), expected);
+            assert_eq!(get_prev_label(&bob, &tx).await.unwrap(), expected);
+        })
     }
 
-    #[tokio::test]
-    async fn a_missing_row_reads_as_no_label() {
-        let executor = FakeExecutor::new();
-        assert_eq!(get_prev_label_on(&executor, &user("u-1"), "tx-1").await.unwrap(), PrevLabel::default());
+    #[test]
+    fn a_missing_deleted_or_outside_row_reads_as_no_label() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, cy) = (new_user("ann").await, new_user("cy").await);
+            let (budget_id, section_id) = new_section(&ann).await;
+            let category_id = new_category(&ann, &section_id).await;
+            let labeled = json!({ "label_category_id": category_id, "label_budget_id": budget_id, "label_category_confidence": 1 });
+            let tx = new_transaction(&ann, labeled.clone()).await;
+            // Outside the sharing group: no label leaks.
+            assert_eq!(
+                get_prev_label(&cy, &tx).await.unwrap(),
+                PrevLabel::default()
+            );
+            assert_eq!(
+                get_prev_label(&ann, "tx-that-does-not-exist")
+                    .await
+                    .unwrap(),
+                PrevLabel::default()
+            );
+            let deleted = new_transaction(&ann, labeled).await;
+            assert!(transaction::TABLE
+                .soft_delete(&json!(deleted), None)
+                .await
+                .unwrap());
+            assert_eq!(
+                get_prev_label(&ann, &deleted).await.unwrap(),
+                PrevLabel::default()
+            );
+            // A row without a label reads as one with every field unset.
+            let bare = new_transaction(&ann, json!({})).await;
+            assert_eq!(
+                get_prev_label(&ann, &bare).await.unwrap(),
+                PrevLabel::default()
+            );
+        })
+    }
+
+    // "recordCategoryRejection"
+
+    #[test]
+    fn rejecting_a_suggestion_records_it_and_picking_it_again_clears_it() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user("ann").await;
+            let (_, section_id) = new_section(&ann).await;
+            let (suggested, picked) = (
+                new_category(&ann, &section_id).await,
+                new_category(&ann, &section_id).await,
+            );
+            let tx = new_transaction(&ann, json!({})).await;
+            let rejected = || async {
+                let rows = rejected_category::TABLE
+                    .query(
+                        crate::filters! { "transaction_id" => tx.as_str() },
+                        Default::default(),
+                        None,
+                    )
+                    .await
+                    .unwrap();
+                rows.iter()
+                    .map(|row| row["category_id"].as_str().unwrap().to_string())
+                    .collect::<Vec<_>>()
+            };
+
+            let label = json!({ "category_id": picked });
+            record_category_rejection(&ann, &tx, Some(&label), &prev(Some(&suggested), Some(0.7)))
+                .await
+                .unwrap();
+            assert_eq!(rejected().await, std::slice::from_ref(&suggested));
+
+            // Changed my mind: the rejected category is picked after all.
+            let label = json!({ "category_id": suggested });
+            record_category_rejection(&ann, &tx, Some(&label), &prev(Some(&picked), Some(1.0)))
+                .await
+                .unwrap();
+            assert!(rejected().await.is_empty());
+        })
     }
 }

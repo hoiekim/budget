@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::base::{Check, Row, Table};
+use super::base::{Check, Column, Row, Table};
 use super::js_object::Literal;
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -9,10 +9,10 @@ pub static TABLE: Table = Table {
     name: "institutions",
     primary_key: "institution_id",
     schema: &[
-        ("institution_id", "VARCHAR(255) PRIMARY KEY"),
-        ("name", "VARCHAR(255)"),
-        ("raw", "JSONB"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
+        Column::varchar("institution_id", 255).primary_key(),
+        Column::varchar("name", 255),
+        Column::json("raw"),
+        Column::timestamp("updated").default_now(),
     ],
     constraints: &[],
     indexes: &[],

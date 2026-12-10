@@ -18,7 +18,7 @@ Multi-round verification pattern: the operator is supposed to run you BEFORE the
 | Diff path prefix | Load |
 |---|---|
 | `src/client/**`, any user-facing rendered surface / client calc | `docs/agents/budget-reviewer/F-client.md` |
-| `src/server/src/server/postgres/**`, transfer/suggestion DETECTION-engine SQL, migrations | `docs/agents/budget-reviewer/F-postgres.md` |
+| `src/server/src/server/postgres/**` (the database layer, on hoie-database), transfer/suggestion DETECTION engines (`compute_tools/detect_transfers.rs`, `compute_tools/auto_suggest.rs`), schema changes (`models/`, `schema.rs`, `budget-server migrate`) | `docs/agents/budget-reviewer/F-postgres.md` |
 | `src/server/src/server/plaid/**`, `src/client/lib/hooks/sync.ts`, SSE / realtime / cache | `docs/agents/budget-reviewer/F-sync.md` |
 | anything else, OR diff spans ≥2 of the above areas | load ALL 3 area files |
 
@@ -145,7 +145,7 @@ The 85 §F rules were split into 4 area files under `docs/agents/budget-reviewer
 
 - **`F-cross-cutting.md`** (31 rules, ~28 KB) — **always loaded**. Code hygiene, PII, verification discipline, scale principles, testing gotchas, type/naming rules, alarm-suppression review.
 - **`F-client.md`** (34 rules, ~33 KB) — React, hooks, IndexedDB, viewport-conditional scroll, dark theme, dead UI + direct-URL E2E, text-vs-visual E2E, capacity/budget/Sankey/investment calc invariants, transfer exclusion semantics, snapshot writes, sorter/format.
-- **`F-postgres.md`** (15 rules, ~16 KB) — Table.query extend-not-bypass, buildFilter undefined-drop, SQL param ordering, transfer/suggestion DETECTION-engine SQL, migration orphan check, index/access-pattern match, upsert routes.
+- **`F-postgres.md`** (17 rules, ~23 KB) — the database layer on hoie-database: Table-method extend-not-bypass and the `updated` bump, positional insert columns, transfer/suggestion DETECTION-engine matching and scoring (in Rust), transfer-pair mutation routes in exclusive transactions, what schema migrate adds (duplicate check, no FK/check on an existing table), index/access-pattern match, upserts (routes, seed/ensure paths, reviving on a unique key), owner scope, tiebreak order, `FakeExecutor` limits.
 - **`F-sync.md`** (7 rules, ~9 KB) — Plaid source-of-truth reconcile-in-DB, delta-sync gating (`min(loaded.date)` is not history depth), realtime `<table>-updated` handler scope, chatty-endpoint fan-out to Plaid, two-client E2E for collaboration, connection idle timeout for SSE.
 
 Load per the Boot section's diff-path map. When in doubt, load all 4 area files — a false-skip misses a bug class. Every §F finding still cites its rule label; the file it lives in doesn't matter to the review output.
@@ -435,7 +435,8 @@ infrastructural"*.
   Do NOT raise a finding asking to redact architecture.
 - **HIGH — never commit:** `.env`, Terraform state, deploy scripts carrying real
   hostnames or IPs, CI secret *names*, private keys, real bucket names + access
-  keys, the real droplet IP, the real Postgres connection string, any third-party
+  keys, the real droplet IP, the real `DATABASE_URL`
+  (`database://<database>:<password>@<host>:<port>`), any third-party
   client secret. Also: a **real client IP address**, a **real Plaid
   `account_id` / `security_id`**, or a **real transaction amount** pasted from
   prod or from a copy of prod data. Ids copied from prod data are still real ids,

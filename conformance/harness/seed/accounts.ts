@@ -6,10 +6,10 @@
  *
  *   import { seedItem, seedAccount, shareData } from "../harness/seed/accounts";
  */
-import type { Row } from "../postgres";
+import { oneOf, type Row } from "../database";
 import type { Stack } from "../stack";
 
-/** A row as plain JSON: a DATE as `YYYY-MM-DD`, a TIMESTAMPTZ as text, a NUMERIC as a number, JSONB as stored. */
+/** A row as plain JSON (`stack.db.stored`): a date as `YYYY-MM-DD`, a timestamp as text, a decimal as a number, json as stored. */
 export type StoredRow = Record<string, unknown>;
 
 export type ItemProvider = "plaid" | "simple_fin" | "manual";
@@ -29,15 +29,8 @@ const PRIMARY_KEYS: Record<string, string> = {
 };
 
 /** Every row of `table` matching `where` (equality per column), as plain JSON, in primary-key order. */
-export const rowsOf = async (stack: Stack, table: string, where: Row = {}): Promise<StoredRow[]> => {
-  const keys = Object.keys(where);
-  const conditions = keys.map((key, i) => `t.${key} = $${i + 1}`);
-  const rows = await stack.db.query<{ row: StoredRow }>(
-    `SELECT to_jsonb(t) AS row FROM ${table} t${conditions.length ? ` WHERE ${conditions.join(" AND ")}` : ""} ORDER BY t.${PRIMARY_KEYS[table]}`,
-    keys.map((key) => where[key]),
-  );
-  return rows.map(({ row }) => row);
-};
+export const rowsOf = async (stack: Stack, table: string, where: Row = {}): Promise<StoredRow[]> =>
+  stack.db.stored(table, where, PRIMARY_KEYS[table]);
 
 /** The row of `table` whose primary key is `id`, as plain JSON; `undefined` when there is none. */
 export const rowOf = async (stack: Stack, table: string, id: string): Promise<StoredRow | undefined> =>
@@ -257,9 +250,9 @@ export const shareData = async (stack: Stack, ...user_ids: string[]): Promise<st
 
 /** Takes the users out of whatever sharing group they are in. */
 export const stopSharing = async (stack: Stack, ...user_ids: string[]): Promise<void> => {
-  await stack.db.query("DELETE FROM sharing_members WHERE user_id = ANY($1::uuid[])", [user_ids]);
+  await stack.db.remove("sharing_members", { user_id: oneOf(user_ids) });
 };
 
 export const softDeleteRow = async (stack: Stack, table: string, id: string): Promise<void> => {
-  await stack.db.query(`UPDATE ${table} SET is_deleted = TRUE WHERE ${PRIMARY_KEYS[table]} = $1`, [id]);
+  await stack.db.update(table, { [PRIMARY_KEYS[table]]: id }, { is_deleted: true });
 };

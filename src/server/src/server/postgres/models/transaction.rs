@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::{nullish_or, or, prop, rest, truthy_only, Literal};
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -7,27 +9,29 @@ pub static TABLE: Table = Table {
     name: "transactions",
     primary_key: "transaction_id",
     schema: &[
-        ("transaction_id", "VARCHAR(255) PRIMARY KEY"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("account_id", "VARCHAR(255) NOT NULL"),
-        ("name", "TEXT"),
-        ("merchant_name", "TEXT"),
-        ("amount", "DECIMAL(15, 2)"),
-        ("iso_currency_code", "VARCHAR(10)"),
-        ("date", "DATE NOT NULL"),
-        ("pending", "BOOLEAN DEFAULT FALSE"),
-        ("pending_transaction_id", "VARCHAR(255)"),
-        ("payment_channel", "TEXT"),
-        ("location_country", "TEXT"),
-        ("location_region", "TEXT"),
-        ("location_city", "TEXT"),
-        ("label_budget_id", "UUID"),
-        ("label_category_id", "UUID"),
-        ("label_memo", "TEXT"),
-        ("label_category_confidence", "FLOAT"),
-        ("raw", "JSONB"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::varchar("transaction_id", 255).primary_key(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::varchar("account_id", 255).not_null(),
+        Column::text("name"),
+        Column::text("merchant_name"),
+        Column::decimal("amount", 15, 2),
+        Column::varchar("iso_currency_code", 10),
+        Column::date("date").not_null(),
+        Column::boolean("pending").default_bool(false),
+        Column::varchar("pending_transaction_id", 255),
+        Column::text("payment_channel"),
+        Column::text("location_country"),
+        Column::text("location_region"),
+        Column::text("location_city"),
+        Column::uuid("label_budget_id"),
+        Column::uuid("label_category_id"),
+        Column::text("label_memo"),
+        Column::float("label_category_confidence"),
+        Column::json("raw"),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
         // Origin marker. `plaid` for anything synced from Plaid or simple-fin
         // (safe default so the auto-migration backfills existing rows without
         // a script). `manual` for rows the user created via
@@ -35,7 +39,9 @@ pub static TABLE: Table = Table {
         // are safe from Plaid overwrite because Plaid uses distinct id shapes,
         // but the column keeps the intent auditable and future-proofs a CSV
         // import path.
-        ("source", "VARCHAR(20) NOT NULL DEFAULT 'plaid'"),
+        Column::varchar("source", 20)
+            .not_null()
+            .default_text("plaid"),
     ],
     constraints: &[],
     indexes: &[

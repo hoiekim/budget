@@ -1,8 +1,8 @@
 # Conformance suite
 
 The tests for the app's HTTP API, run against the server (`src/server`). The
-tests drive a real server process over HTTP against a real PostgreSQL
-database, with every outside service (Plaid, SimpleFin, Polygon, Yahoo, BLS,
+tests drive a real server process over HTTP against a real hoie-database
+server, with every outside service (Plaid, SimpleFin, Polygon, Yahoo, BLS,
 Discord, the monitor, the identity provider) replaced by a fake. The server has no
 test-only code: it is started the way production starts it.
 
@@ -13,10 +13,12 @@ bun conformance/run.ts tests/login.test.ts --tz America/Los_Angeles
 cd conformance && bun test --timeout 30000 tests/login.test.ts   # one file, directly (after `cargo build`)
 ```
 
-It needs a PostgreSQL the run may create databases in (default
-`postgres:postgres@127.0.0.1:5432`; override with `CONFORMANCE_PG_HOST`,
-`_PORT`, `_USER`, `_PASSWORD`), with `max_connections` of a few hundred since
-each started server keeps a pool of 20, and the `openssl` command.
+It needs a running hoie-database server, named by an administrator's URL in
+`CONFORMANCE_DATABASE_URL` (default `database://:admin@127.0.0.1:5454`: no
+database name, the administrator's password), and the `openssl` command. Each
+started server gets a database of its own, made with a password of its own
+and dropped when the server stops; the server is given it as
+`DATABASE_URL=database://<name>:<password>@<host>:<port>`.
 `CONFORMANCE_VERBOSE=1` echoes each server's log. `CONFORMANCE_SERVER_BIN`
 names a server binary to test in place of `target/debug/budget-server`.
 
@@ -163,11 +165,25 @@ stack.upstream.hub.expectViolation({ host: PLAID_PRODUCTION_HOST, path: "/item/r
   (`harness/headers.ts`). Paths are under `/api` unless written with a
   leading `//`. `harness/sse.ts` reads `GET /events` the way a tab's
   `EventSource` does, with the same check.
-- **`harness/postgres.ts`** — `stack.db.query/one/insert/rows` on the
-  server's own database: seed what no endpoint creates, assert what a request
-  stored.
-- **`fixtures/schema.json`** — the schema a server start creates, which
-  `tests/schema.test.ts` compares the database with. After a deliberate
+- **`harness/database.ts`** — `stack.db`, the server's own database: seed
+  what no endpoint creates, assert what a request stored. `insert(table, row)`
+  (answers the row), `insertMany`, `rows(table, where, orderBy)`, `one`,
+  `pick(table, columns, where, orderBy)`, `stored` (rows as plain JSON),
+  `count`, `update(table, where, set)` and `remove(table, where)`; a `where`
+  is `{ column: value }`, with `null` for IS NULL and `oneOf`, `distinctFrom`,
+  `like`, `before` and `after` for the rest. Values are written as their
+  column's type (text into a uuid, date, timestamp or decimal column is
+  parsed) and read back as Bun's driver read Postgres' (a uuid or decimal as
+  text, a timestamp or date as a `Date`). Anything else is written with the
+  client's builders (`Query`, `col`, `call`, `now().sub(hours(1))`) through
+  `stack.db.from(table, where)` and `stack.db.query(query)`. The database has
+  no triggers: `refuseWrites(table, where, run)` makes every write of the
+  matching rows fail while `run` runs (the error `WRITE_REFUSED`), and
+  `refuseDeletes(table, keys, run)` every delete of those rows.
+- **`fixtures/schema.json`** — the schema a server start creates, every
+  table as the database describes it (columns, types, nullability, defaults,
+  primary key, indexes, foreign keys, checks), which `tests/schema.test.ts`
+  compares the database with. After a deliberate
   schema change, write it again with `--update-schema` and commit it with the
   change.
 

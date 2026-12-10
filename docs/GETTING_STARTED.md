@@ -5,7 +5,7 @@
 - [Bun](https://bun.sh) (v1.0 or higher) — JavaScript runtime and package manager
 - [Rust](https://rustup.rs) — builds the server (`rustup` installs the version `rust-toolchain.toml` names)
 - Docker and Docker Compose (optional, for containerized setup)
-- PostgreSQL instance (local or remote)
+- A [hoie-database](https://github.com/hoiekim/database) server (local or remote), with a database for the app
 
 ## Option 1: Docker
 
@@ -31,6 +31,18 @@ Copy the example environment file and configure it:
 ```bash
 cp .env.example .env.local
 ```
+
+Start a database server and make the app's database in it (the Docker setup
+above does this by itself). The password you give `database create` is the
+one `DATABASE_URL` carries:
+
+```bash
+docker run -d --name budget-database -p 127.0.0.1:5454:5454 \
+  -e DATABASE_ADMIN_PASSWORD=admin -v budget-database:/data hoie/database:0.1.5
+docker exec -e DATABASE_PASSWORD=budget budget-database database create budget
+```
+
+The server makes and updates its tables itself when it starts.
 
 Install dependencies:
 
@@ -62,11 +74,7 @@ Copy `.env.example` to `.env.local` and fill in values. `Required` means the val
 |---|---|---|
 | `ADMIN_PASSWORD` | Yes | Password for the admin user. Unset falls back to the literal `budget`, the credential published for the public demo instance, so a private deployment must set it. |
 | `DEMO_PASSWORD` | Yes | Password for the `demo` user, which is created on every startup alongside `admin`. Unset falls back to the literal `budget`, the credential published for the public demo instance, so a private deployment must set it. |
-| `POSTGRES_HOST` | No | Address of your PostgreSQL server (default: `localhost`) |
-| `POSTGRES_PORT` | No | PostgreSQL port (default: 5432) |
-| `POSTGRES_USER` | No | PostgreSQL user |
-| `POSTGRES_PASSWORD` | No | PostgreSQL password |
-| `POSTGRES_DATABASE` | No | PostgreSQL database name (default: `budget`) |
+| `DATABASE_URL` | Yes | Where the app keeps its data: `database://<database>:<password>@<host>:5454`, a database on a hoie-database server. `?pool=N` sets how many connections the server keeps (default 20, at least 2). The server refuses to start without it. |
 | `PLAID_CLIENT_ID` | For Plaid | Plaid API client ID |
 | `PLAID_SECRET_PRODUCTION` | For Plaid | Plaid API secret for the production environment |
 | `PLAID_SECRET_DEVELOPMENT` | For Plaid | Plaid API secret for the development environment, used when `PLAID_SECRET_PRODUCTION` is unset |

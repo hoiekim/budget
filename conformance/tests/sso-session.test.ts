@@ -356,7 +356,7 @@ describe("with single sign-on the only way in", () => {
       };
       const pending = client.get("/login");
       await stack.waitFor(() => refreshRequests(stack).length > before, { what: "the refresh to reach the provider" });
-      await stack.db.query("DELETE FROM sessions WHERE session_id = $1", [sid]);
+      await stack.db.remove("sessions", { session_id: sid });
       release();
       const result = await pending;
       expect(result.json.message).toBe("Not logged in.");
@@ -394,22 +394,14 @@ describe("with single sign-on the only way in", () => {
       const { client, refreshToken } = await signIn(stack);
       const sid = client.cookies.get("session_id") as string;
       const before = revocations().length;
-      await stack.db.query(
-        "CREATE OR REPLACE FUNCTION conformance_refuse_row() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by test'; END $$",
-      );
-      await stack.db.query(
-        "CREATE TRIGGER conformance_refuse_session_delete BEFORE DELETE ON sessions FOR EACH ROW EXECUTE FUNCTION conformance_refuse_row()",
-      );
-      try {
+      await stack.db.refuseDeletes("sessions", [sid], async () => {
         const result = await client.delete("/login");
         expect(result.status).toBe(500);
         expect(result.json).toEqual({ status: "error", message: "Internal server error" });
         expect(result.setCookies).toEqual([SESSION_CLEARED]);
         await stack.waitFor(() => revocations().length > before, { what: "the revocation" });
         expect(revocations().slice(before).map((request) => request.form.get("token"))).toEqual([refreshToken]);
-      } finally {
-        await stack.db.query("DROP TRIGGER conformance_refuse_session_delete ON sessions");
-      }
+      });
       // The provider ends the surviving row at its next re-check; here it is still there.
       expect(await stack.db.rows("sessions", { session_id: sid })).toHaveLength(1);
     });
@@ -618,7 +610,7 @@ describe("with password sign-in kept next to single sign-on (AUTH_LOCAL_LOGIN)",
     expect(refused.setCookies).toEqual([]);
 
     // The link is what refuses it: without it the same password signs in.
-    await stack.db.query("UPDATE users SET auth_sub = NULL WHERE user_id = $1", [linked.user_id]);
+    await stack.db.update("users", { user_id: linked.user_id }, { auth_sub: null });
     const accepted = await passwordLogin(linked.username, linked.password, "10.51.0.1");
     expect(accepted.json).toEqual({ status: "success", body: { user_id: linked.user_id, username: linked.username } });
   });

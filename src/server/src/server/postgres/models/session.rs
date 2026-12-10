@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::base::{str_of, Check, IndexDefinition, Row, Table};
+use super::base::{str_of, Check, Column, IndexDefinition, Row, Table};
 use super::user::MaskedUser;
 use crate::js::{truthy_opt, Json, JsDate, Obj};
 use crate::server::postgres::database::QueryData;
@@ -49,23 +49,23 @@ pub static TABLE: Table = Table {
     name: "sessions",
     primary_key: "session_id",
     schema: &[
-        ("session_id", "VARCHAR(255) PRIMARY KEY"),
-        ("user_user_id", "UUID"),
-        ("user_username", "VARCHAR(255)"),
-        ("cookie_original_max_age", "BIGINT"),
-        ("cookie_max_age", "BIGINT"),
-        ("cookie_signed", "BOOLEAN"),
-        ("cookie_expires", "TIMESTAMPTZ"),
-        ("cookie_http_only", "BOOLEAN"),
-        ("cookie_path", "TEXT"),
-        ("cookie_domain", "TEXT"),
-        ("cookie_secure", "BOOLEAN"),
-        ("cookie_same_site", "VARCHAR(50)"),
-        ("created_at", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("auth_sid", "TEXT"),
-        ("auth_refresh_token", "TEXT"),
-        ("auth_recheck_at", "TIMESTAMPTZ"),
+        Column::varchar("session_id", 255).primary_key(),
+        Column::uuid("user_user_id"),
+        Column::varchar("user_username", 255),
+        Column::bigint("cookie_original_max_age"),
+        Column::bigint("cookie_max_age"),
+        Column::boolean("cookie_signed"),
+        Column::timestamp("cookie_expires"),
+        Column::boolean("cookie_http_only"),
+        Column::text("cookie_path"),
+        Column::text("cookie_domain"),
+        Column::boolean("cookie_secure"),
+        Column::varchar("cookie_same_site", 50),
+        Column::timestamp("created_at").default_now(),
+        Column::timestamp("updated").default_now(),
+        Column::text("auth_sid"),
+        Column::text("auth_refresh_token"),
+        Column::timestamp("auth_recheck_at"),
     ],
     constraints: &[],
     indexes: &[IndexDefinition::column("user_user_id"), IndexDefinition::column("auth_sid")],

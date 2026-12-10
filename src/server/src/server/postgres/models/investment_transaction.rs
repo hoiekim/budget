@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::{nullish_or, prop, rest, truthy_only, Literal};
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -7,27 +9,31 @@ pub static TABLE: Table = Table {
     name: "investment_transactions",
     primary_key: "investment_transaction_id",
     schema: &[
-        ("investment_transaction_id", "VARCHAR(255) PRIMARY KEY"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("account_id", "VARCHAR(255) NOT NULL"),
-        ("security_id", "VARCHAR(255)"),
-        ("date", "DATE NOT NULL"),
-        ("name", "TEXT"),
-        ("amount", "DECIMAL(15, 2)"),
-        ("quantity", "DECIMAL(15, 6)"),
-        ("price", "DECIMAL(15, 6)"),
-        ("iso_currency_code", "VARCHAR(10)"),
-        ("type", "TEXT"),
-        ("subtype", "TEXT"),
-        ("label_budget_id", "UUID"),
-        ("label_category_id", "UUID"),
-        ("label_memo", "TEXT"),
-        ("raw", "JSONB"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::varchar("investment_transaction_id", 255).primary_key(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::varchar("account_id", 255).not_null(),
+        Column::varchar("security_id", 255),
+        Column::date("date").not_null(),
+        Column::text("name"),
+        Column::decimal("amount", 15, 2),
+        Column::decimal("quantity", 15, 6),
+        Column::decimal("price", 15, 6),
+        Column::varchar("iso_currency_code", 10),
+        Column::text("type"),
+        Column::text("subtype"),
+        Column::uuid("label_budget_id"),
+        Column::uuid("label_category_id"),
+        Column::text("label_memo"),
+        Column::json("raw"),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
         // See `transaction.rs`: the `plaid` / `manual` origin marker, with a safe
         // default so pre-existing rows and Plaid inserts don't need touching.
-        ("source", "VARCHAR(20) NOT NULL DEFAULT 'plaid'"),
+        Column::varchar("source", 20)
+            .not_null()
+            .default_text("plaid"),
     ],
     constraints: &[],
     indexes: &[

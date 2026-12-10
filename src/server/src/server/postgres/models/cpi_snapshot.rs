@@ -1,7 +1,7 @@
 //! Monthly Consumer Price Index observations from the scheduled BLS refresh.
 //! Global (no `user_id`); see docs/ARCHITECTURE.md, "BLS".
 
-use super::base::{Check, IndexDefinition, Row, Table};
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::{interpolate, Literal};
 use crate::js::{js_slice_start, to_js_string, Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -10,11 +10,11 @@ pub static TABLE: Table = Table {
     name: "cpi_snapshots",
     primary_key: "cpi_snapshot_id",
     schema: &[
-        ("cpi_snapshot_id", "VARCHAR(255) PRIMARY KEY"),
-        ("series_id", "VARCHAR(50) NOT NULL"),
-        ("snapshot_date", "DATE NOT NULL"),
-        ("index_value", "DECIMAL(15, 6) NOT NULL"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
+        Column::varchar("cpi_snapshot_id", 255).primary_key(),
+        Column::varchar("series_id", 50).not_null(),
+        Column::date("snapshot_date").not_null(),
+        Column::decimal("index_value", 15, 6).not_null(),
+        Column::timestamp("updated").default_now(),
     ],
     constraints: &[],
     indexes: &[IndexDefinition::column("series_id")],

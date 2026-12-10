@@ -58,8 +58,11 @@ pub async fn search_institutions_by_id(institution_ids: &[String]) -> anyhow::Re
 
 #[cfg(test)]
 mod tests {
-    use super::super::items::testing::{obj, update_columns_of, FakeExecutor};
+    use super::super::items::testing::{obj, unique_id, FakeExecutor};
     use super::*;
+    use crate::filters;
+    use crate::server::postgres::client::test_database;
+    use crate::server::postgres::database::SearchFilters;
 
     #[tokio::test]
     async fn no_institutions_and_no_ids_answer_without_a_query() {
@@ -70,22 +73,55 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn institutions_are_written_in_one_statement_and_rewrite_what_they_carry() {
+    async fn institutions_with_the_same_fields_are_written_in_one_statement() {
         let client = FakeExecutor::default();
         let institutions = [
             obj(json!({ "institution_id": "ins_1", "name": "Chase" })),
             obj(json!({ "institution_id": "ins_2", "name": "Fidelity" })),
         ];
         upsert_institutions(&institutions, Some(&client)).await;
+        assert_eq!(client.calls().len(), 1);
+    }
 
-        let calls = client.calls();
-        assert_eq!(calls.len(), 1);
-        let (sql, values) = &calls[0];
-        assert!(sql.starts_with("INSERT INTO institutions (updated, institution_id, name, raw) VALUES "));
-        assert_eq!(update_columns_of(sql), ["name", "raw", "updated"]);
-        assert_eq!(values.len(), 6);
-        assert_eq!(values[0], json!("ins_1"));
-        assert_eq!(values[3], json!("ins_2"));
+    #[test]
+    fn a_written_institution_rewrites_what_it_carries() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (first, second) = (unique_id("ins"), unique_id("ins"));
+            let results = upsert_institutions(
+                &[
+                    obj(json!({ "institution_id": first, "name": "Chase" })),
+                    obj(json!({ "institution_id": second, "name": "Fidelity" })),
+                ],
+                None,
+            )
+            .await;
+            let reported: Vec<(&str, u16)> = results
+                .iter()
+                .map(|result| (result.id.as_str(), result.status))
+                .collect();
+            assert_eq!(reported, [(first.as_str(), 200), (second.as_str(), 200)]);
+
+            let renamed = json!({ "institution_id": first, "name": "JPMorgan Chase", "url": "https://www.chase.com" });
+            assert_eq!(
+                upsert_institutions(&[obj(renamed.clone())], None).await[0].status,
+                200
+            );
+            let rows = institution::TABLE
+                .query(
+                    filters! { "institution_id" => first.as_str() },
+                    SearchFilters::default(),
+                    None,
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                (rows[0]["name"].clone(), rows[0]["raw"].clone()),
+                (json!("JPMorgan Chase"), renamed)
+            );
+        })
     }
 
     #[tokio::test]

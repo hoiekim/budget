@@ -4,22 +4,26 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use indexmap::IndexMap;
+use hoie_database_client::{
+    all, coalesce, col, exists, now, val, Expr, Insert, KeyRange, Query, Type, Update,
+};
+use indexmap::{IndexMap, IndexSet};
 use regex::Regex;
 use serde_json::json;
 
-use crate::common::constants::RECURRINGS;
+use crate::common::constants::{ACCOUNTS, RECURRINGS, TRANSACTIONS, TRANSACTION_PAIRS};
 use crate::ctx;
 use crate::filters;
 use crate::js::{math_round, truthy_opt, Json, JsDate, Obj};
 use crate::server::logger;
-use crate::server::postgres::client::{pool, Client, Executor};
-use crate::server::postgres::database::SearchFilters;
+use crate::server::postgres::client::{with_transaction, Executor};
+use crate::server::postgres::database::{live_in, SearchFilters};
 use crate::server::postgres::models::base::str_of;
 use crate::server::postgres::models::common::{
-    CADENCE, IS_DELETED, IS_INCOME, MERCHANT_KEY, MERCHANT_NAME, RECURRING_ID, STATUS, TRANSACTION_IDS, UPDATED, USER_ID,
+    CADENCE, IS_DELETED, IS_INCOME, MERCHANT_KEY, MERCHANT_NAME, RECURRING_ID, STATUS,
+    TRANSACTION_ID, TRANSACTION_IDS, UPDATED, USER_ID,
 };
-use crate::server::postgres::models::{recurring, user, Row};
+use crate::server::postgres::models::{recurring, transaction, user, Row};
 use crate::server::postgres::repositories::recurrings::label_confirmed_recurring;
 
 /// Minimum settled occurrences in a run before it counts as a recurring.
@@ -584,39 +588,59 @@ fn date_of(row: &Obj) -> String {
     str_of(row, "date").chars().take(10).collect()
 }
 
-async fn fetch_candidates(user_id: &str, executor: &dyn Executor) -> anyhow::Result<Vec<RecurringCandidate>> {
+/// Whether a confirmed, live transfer pair of the transaction's owner names
+/// it on either side. An `OR` over the two columns has no single index, so
+/// each side is probed through its own.
+fn half_of_a_confirmed_transfer() -> Expr {
+    let side = |index: &str| {
+        exists(
+            Query::table(TRANSACTION_PAIRS)
+                .alias("tp")
+                .index(index, KeyRange::eq([col("t.transaction_id")]))
+                .filter(all([
+                    col("tp.user_id").eq(col("t.user_id")),
+                    live_in("tp"),
+                    col("tp.status").eq("confirmed"),
+                ])),
+        )
+    };
+    side("idx_transaction_pairs_transaction_id_a")
+        .or(side("idx_transaction_pairs_transaction_id_b"))
+}
+
+async fn fetch_candidates(
+    user_id: &str,
+    executor: &dyn Executor,
+) -> anyhow::Result<Vec<RecurringCandidate>> {
     // Mirrors the transfer engine's candidate hygiene: hidden accounts are
     // duplicate-data views (their transactions mirror a visible account), and
     // confirmed transfer halves are inter-account money movement, not bills or
     // income: a monthly savings transfer would otherwise read as a recurring
-    // "bill".
-    let result = executor
-        .query(
-            "SELECT
-       t.transaction_id,
-       t.amount,
-       t.date::text AS date,
-       t.merchant_name,
-       t.name
-     FROM transactions t
-     JOIN accounts a ON a.account_id = t.account_id
-     WHERE t.user_id = $1
-       AND (t.is_deleted IS NULL OR t.is_deleted = FALSE)
-       AND COALESCE(t.pending, FALSE) = FALSE
-       AND t.amount <> 0
-       AND COALESCE(a.hide, FALSE) = FALSE
-       AND NOT EXISTS (
-         SELECT 1 FROM transaction_pairs tp
-         WHERE tp.user_id = t.user_id
-           AND (tp.is_deleted IS NULL OR tp.is_deleted = FALSE)
-           AND tp.status = 'confirmed'
-           AND (tp.transaction_id_a = t.transaction_id
-                OR tp.transaction_id_b = t.transaction_id)
-       )
-     ORDER BY t.transaction_id",
-            &[json!(user_id)],
+    // "bill". The join to accounts has no owner or soft-delete condition, on
+    // purpose. Ids are ordered by their bytes, the order the database keeps
+    // text in.
+    let owner = transaction::TABLE.value(USER_ID, &json!(user_id))?;
+    let candidates = Query::table(TRANSACTIONS)
+        .alias("t")
+        .index(
+            "idx_transactions_user_id_transaction_id",
+            KeyRange::eq([val(owner)]),
         )
-        .await?;
+        .join(Query::table(ACCOUNTS).alias("a").key([col("t.account_id")]))
+        .filter(all([
+            live_in("t"),
+            coalesce([col("t.pending"), val(false)]).eq(false),
+            col("t.amount").ne(0),
+            coalesce([col("a.hide"), val(false)]).eq(false),
+            half_of_a_confirmed_transfer().not(),
+        ]))
+        .select("transaction_id", col("t.transaction_id"))
+        .select("amount", col("t.amount"))
+        .select("date", col("t.date").cast(Type::Text))
+        .select("merchant_name", col("t.merchant_name"))
+        .select("name", col("t.name"))
+        .order_by(col("t.transaction_id"));
+    let result = executor.query(candidates).await?;
     Ok(result
         .rows
         .iter()
@@ -634,17 +658,31 @@ async fn fetch_candidates(user_id: &str, executor: &dyn Executor) -> anyhow::Res
 /// candidate list: a member added by hand can sit outside candidacy (hidden
 /// account, later paired as a transfer) and still marks how far the recurring
 /// has collected.
-async fn fetch_members(user_id: &str, transaction_ids: &[String], executor: &dyn Executor) -> anyhow::Result<Vec<RecurringCandidate>> {
-    let result = executor
-        .query(
-            "SELECT t.transaction_id, t.amount, t.date::text AS date, t.merchant_name
-     FROM transactions t
-     WHERE t.user_id = $1
-       AND t.transaction_id = ANY($2::text[])
-       AND (t.is_deleted IS NULL OR t.is_deleted = FALSE)",
-            &[json!(user_id), json!(transaction_ids)],
+async fn fetch_members(
+    user_id: &str,
+    transaction_ids: &[String],
+    executor: &dyn Executor,
+) -> anyhow::Result<Vec<RecurringCandidate>> {
+    let table = &transaction::TABLE;
+    // Each id once, as `= ANY($2)` matched each row once.
+    let ids: IndexSet<&String> = transaction_ids.iter().collect();
+    let keys = ids
+        .into_iter()
+        .map(|id| Ok([val(table.value(TRANSACTION_ID, &json!(id))?)]))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let members = Query::table(TRANSACTIONS)
+        .alias("t")
+        .keys(keys)
+        .filter(
+            col("t.user_id")
+                .eq(val(table.value(USER_ID, &json!(user_id))?))
+                .and(live_in("t")),
         )
-        .await?;
+        .select("transaction_id", col("t.transaction_id"))
+        .select("amount", col("t.amount"))
+        .select("date", col("t.date").cast(Type::Text))
+        .select("merchant_name", col("t.merchant_name"));
+    let result = executor.query(members).await?;
     Ok(result
         .rows
         .iter()
@@ -687,29 +725,50 @@ fn row_key(row: &Row) -> String {
 struct UserRun {
     suggested: i64,
     attached: i64,
+    groups_detected: usize,
 }
 
-/// One user's run, inside the transaction the caller opened on `client`.
-async fn detect_for_user(client: &Client, user_id: &str) -> anyhow::Result<UserRun> {
-    client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':recurrings'))", &[json!(user_id)]).await?;
+/// The user's live recurrings none of whose members is a live transaction of
+/// theirs: ghosts, all of their members soft-deleted.
+fn stale_recurrings(user_id: &str) -> anyhow::Result<Query> {
+    let owner = recurring::TABLE.value(USER_ID, &json!(user_id))?;
+    // No way in named: the server looks each member up by primary key (the
+    // list is the same for every row the subquery reads), where naming the
+    // owner's index would read all of the user's transactions per recurring.
+    let a_live_member = exists(Query::table(TRANSACTIONS).alias("t").filter(all([
+        col("t.user_id").eq(val(owner.clone())),
+        col("t.transaction_id").in_list(col(&format!("r.{TRANSACTION_IDS}"))),
+        live_in("t"),
+    ])));
+    Ok(Query::table(RECURRINGS)
+        .alias("r")
+        .index("idx_recurrings_user_id_updated", KeyRange::eq([val(owner)]))
+        .filter(live_in("r").and(a_live_member.not())))
+}
 
+/// The unique key a merchant's recurring is upserted on: one per user,
+/// merchant and direction, dismissed and deleted rows included.
+fn merchant_direction_key() -> anyhow::Result<String> {
+    recurring::TABLE
+        .unique_index_on(&[USER_ID, MERCHANT_KEY, IS_INCOME])
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "{RECURRINGS} has no unique index on ({USER_ID}, {MERCHANT_KEY}, {IS_INCOME})"
+            )
+        })
+}
+
+/// One user's run, inside the exclusive transaction the caller opened: the
+/// database's only writer, so a manual `create_recurring` or another run
+/// cannot interleave with it.
+async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result<UserRun> {
     // Stale cleanup: a recurring whose members are ALL soft-deleted is a
     // ghost; soft-delete it so it stops rendering and stops claiming nothing.
     let stale_cleanup = client
-        .query(
-            &format!(
-                "UPDATE {RECURRINGS} r
-           SET {IS_DELETED} = TRUE, {UPDATED} = CURRENT_TIMESTAMP
-           WHERE r.{USER_ID} = $1
-             AND (r.{IS_DELETED} IS NULL OR r.{IS_DELETED} = FALSE)
-             AND NOT EXISTS (
-               SELECT 1 FROM transactions t
-               WHERE t.{USER_ID} = $1
-                 AND t.transaction_id = ANY(r.{TRANSACTION_IDS})
-                 AND (t.is_deleted IS NULL OR t.is_deleted = FALSE)
-             )"
-            ),
-            &[json!(user_id)],
+        .update(
+            Update::rows(stale_recurrings(user_id)?)
+                .set(IS_DELETED, true)
+                .set(UPDATED, now()),
         )
         .await?;
     let cleaned = stale_cleanup.row_count.unwrap_or(0);
@@ -750,31 +809,39 @@ async fn detect_for_user(client: &Client, user_id: &str) -> anyhow::Result<UserR
             if ids.is_empty() || (!revives_confirmed && ids.len() < MIN_OCCURRENCES) {
                 continue;
             }
-            let inserted = client
-                .query(
-                    &format!(
-                        "INSERT INTO {RECURRINGS}
-                 ({RECURRING_ID}, {USER_ID}, {MERCHANT_KEY}, {MERCHANT_NAME}, {CADENCE}, {IS_INCOME}, {STATUS}, {TRANSACTION_IDS})
-               VALUES ($1, $2, $3, $4, $5, $6, 'suggested', $7)
-               ON CONFLICT ({USER_ID}, {MERCHANT_KEY}, {IS_INCOME}) DO UPDATE SET
-                 {CADENCE} = EXCLUDED.{CADENCE},
-                 {TRANSACTION_IDS} = EXCLUDED.{TRANSACTION_IDS},
-                 {IS_DELETED} = FALSE,
-                 {UPDATED} = CURRENT_TIMESTAMP
-               WHERE {RECURRINGS}.{IS_DELETED} = TRUE
-               RETURNING {RECURRING_ID}, {STATUS}"
-                    ),
-                    &[
+            // A row already there for the merchant is touched only if it is a
+            // tombstone, revived with its old status; otherwise the condition
+            // declines the update and nothing comes back.
+            let table = &recurring::TABLE;
+            let value = |column: &str, value: Json| table.value(column, &value);
+            let suggestion = Insert::into(RECURRINGS)
+                .set(
+                    RECURRING_ID,
+                    val(value(
+                        RECURRING_ID,
                         json!(uuid::Uuid::new_v4().to_string()),
-                        json!(user_id),
-                        json!(group.merchant_key),
-                        json!(group.merchant_name),
-                        json!(group.cadence),
-                        json!(group.is_income),
-                        json!(ids),
-                    ],
+                    )?),
                 )
-                .await?;
+                .set(USER_ID, val(value(USER_ID, json!(user_id))?))
+                .set(
+                    MERCHANT_KEY,
+                    val(value(MERCHANT_KEY, json!(group.merchant_key))?),
+                )
+                .set(
+                    MERCHANT_NAME,
+                    val(value(MERCHANT_NAME, json!(group.merchant_name))?),
+                )
+                .set(CADENCE, val(value(CADENCE, json!(group.cadence))?))
+                .set(IS_INCOME, val(value(IS_INCOME, json!(group.is_income))?))
+                .set(STATUS, "suggested")
+                .set(TRANSACTION_IDS, val(value(TRANSACTION_IDS, json!(ids))?))
+                .on_conflict_update(&merchant_direction_key()?)
+                .update_excluded([CADENCE, TRANSACTION_IDS])
+                .update(IS_DELETED, false)
+                .update(UPDATED, now())
+                .update_where(col(IS_DELETED).eq(true))
+                .returning([RECURRING_ID, STATUS]);
+            let inserted = client.insert(suggestion).await?;
             if let Some(revived) = inserted.rows.first() {
                 let status = str_of(revived, STATUS);
                 if status != "dismissed" {
@@ -807,16 +874,18 @@ async fn detect_for_user(client: &Client, user_id: &str) -> anyhow::Result<UserR
             let ids: Vec<String> =
                 group.transaction_ids.iter().filter(|id| !claimed.contains(*id) || held.contains(id)).cloned().collect();
             if !same_id_set(&held, &ids) {
-                client
-                    .query(
-                        &format!(
-                            "UPDATE {RECURRINGS}
-                 SET {TRANSACTION_IDS} = $2, {CADENCE} = $3, {UPDATED} = CURRENT_TIMESTAMP
-                 WHERE {RECURRING_ID} = $1"
-                        ),
-                        &[json!(str_of(row, RECURRING_ID)), json!(ids), json!(group.cadence)],
+                let table = &recurring::TABLE;
+                let refresh = Update::table(RECURRINGS)
+                    .key([val(
+                        table.value(RECURRING_ID, &json!(str_of(row, RECURRING_ID)))?
+                    )])
+                    .set(
+                        TRANSACTION_IDS,
+                        val(table.value(TRANSACTION_IDS, &json!(ids))?),
                     )
-                    .await?;
+                    .set(CADENCE, val(table.value(CADENCE, &json!(group.cadence))?))
+                    .set(UPDATED, now());
+                client.update(refresh).await?;
             }
             claimed.extend(ids);
             continue;
@@ -849,17 +918,18 @@ async fn detect_for_user(client: &Client, user_id: &str) -> anyhow::Result<UserR
                 continue;
             }
             let recurring_id = str_of(row, RECURRING_ID);
-            client
-                .query(
-                    &format!(
-                        "UPDATE {RECURRINGS}
-               SET {TRANSACTION_IDS} = {TRANSACTION_IDS} || $2::text[],
-                   {UPDATED} = CURRENT_TIMESTAMP
-               WHERE {RECURRING_ID} = $1"
-                    ),
-                    &[json!(recurring_id), json!(fresh)],
+            // Appended as they are, without looking: `||` keeps an id that is
+            // already there a second time.
+            let table = &recurring::TABLE;
+            let append = Update::table(RECURRINGS)
+                .key([val(table.value(RECURRING_ID, &json!(recurring_id))?)])
+                .set(
+                    TRANSACTION_IDS,
+                    col(TRANSACTION_IDS)
+                        .list_concat(val(table.value(TRANSACTION_IDS, &json!(fresh))?)),
                 )
-                .await?;
+                .set(UPDATED, now());
+            client.update(append).await?;
             // New charges take the recurring's default label.
             label_confirmed_recurring(client, user_id, recurring_id, Some(fresh.as_slice())).await?;
             attached += fresh.len() as i64;
@@ -867,24 +937,16 @@ async fn detect_for_user(client: &Client, user_id: &str) -> anyhow::Result<UserR
         }
     }
 
-    client.query("COMMIT", &[]).await?;
-    if suggested > 0 || attached > 0 {
-        logger::info(
-            "Updated recurrings for user",
-            Some(&ctx! {
-                "userId": user_id,
-                "suggested": suggested,
-                "attached": attached,
-                "groupsDetected": groups.len(),
-            }),
-        );
-    }
-    Ok(UserRun { suggested, attached })
+    Ok(UserRun {
+        suggested,
+        attached,
+        groups_detected: groups.len(),
+    })
 }
 
 /// Background job that scans settled transactions and suggests recurrings.
 ///
-/// Per user (under an advisory lock serializing against manual
+/// Per user (in an exclusive transaction, which serializes it against manual
 /// `create_recurring` calls and concurrent detection runs):
 ///   1. Cascade-soft-delete recurrings whose members are all soft-deleted
 ///      (mirrors the transfer engine's stale-pair cleanup).
@@ -911,28 +973,37 @@ pub async fn run_recurring_detection() -> anyhow::Result<()> {
     match user::TABLE.query(Vec::new(), SearchFilters::default(), None).await {
         Ok(users) => {
             for user in &users {
-                let user_id = str_of(user, USER_ID);
-                let client = match pool().connect().await {
-                    Ok(client) => client,
-                    Err(error) => {
-                        logger::error("Recurring detection failed for user", Some(&ctx! { "userId": user_id }), Some(&error));
-                        continue;
-                    }
+                let user_id = str_of(user, USER_ID).to_string();
+                let run = {
+                    let user_id = user_id.clone();
+                    with_transaction(|client| {
+                        Box::pin(async move { detect_for_user(client, &user_id).await })
+                    })
+                    .await
                 };
-                let run = async {
-                    client.query("BEGIN", &[]).await?;
-                    detect_for_user(&client, user_id).await
-                }
-                .await;
                 match run {
                     Ok(run) => {
                         total_users += 1;
                         total_suggested += run.suggested;
                         total_attached += run.attached;
+                        if run.suggested > 0 || run.attached > 0 {
+                            logger::info(
+                                "Updated recurrings for user",
+                                Some(&ctx! {
+                                    "userId": user_id,
+                                    "suggested": run.suggested,
+                                    "attached": run.attached,
+                                    "groupsDetected": run.groups_detected,
+                                }),
+                            );
+                        }
                     }
                     Err(error) => {
-                        let _ = client.query("ROLLBACK", &[]).await;
-                        logger::error("Recurring detection failed for user", Some(&ctx! { "userId": user_id }), Some(&error));
+                        logger::error(
+                            "Recurring detection failed for user",
+                            Some(&ctx! { "userId": user_id }),
+                            Some(&error),
+                        );
                     }
                 }
             }
@@ -1591,5 +1662,461 @@ mod tests {
         assert_eq!(number_of(Some(&Json::Null)), 0.0);
         assert_eq!(number_of(Some(&json!("4.5"))), 4.5);
         assert!(number_of(None).is_nan());
+    }
+
+    // Against a real database (see `client::test_database`; skipped, passing,
+    // without `TEST_DATABASE_URL`). Every test makes a user, accounts and
+    // charges of its own, dated back from today, as a run reads the clock.
+
+    use crate::server::postgres::client::{pool, test_database};
+    use crate::server::postgres::models::common::{
+        LABEL_BUDGET_ID, LABEL_CATEGORY_CONFIDENCE, LABEL_CATEGORY_ID,
+    };
+    use crate::server::postgres::models::{account, transaction_pair};
+
+    /// The object a `json!` literal wrote.
+    fn obj(value: Json) -> Obj {
+        match value {
+            Json::Object(map) => map,
+            other => panic!("not an object: {other}"),
+        }
+    }
+
+    fn new_id(prefix: &str) -> String {
+        format!("{prefix}-{}", uuid::Uuid::new_v4().simple())
+    }
+
+    fn new_uuid() -> Json {
+        json!(uuid::Uuid::new_v4().to_string())
+    }
+
+    /// The day `days` before today (UTC), as `YYYY-MM-DD`.
+    fn days_ago(days: f64) -> String {
+        let today: String = JsDate::now()
+            .to_iso_string()
+            .unwrap_or_default()
+            .chars()
+            .take(10)
+            .collect();
+        add_days(&today, -days)
+    }
+
+    async fn new_user() -> String {
+        let row = user::TABLE
+            .insert(
+                &obj(json!({ "username": new_id("detect") })),
+                Some(&[USER_ID]),
+                false,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        row[USER_ID].as_str().unwrap().to_string()
+    }
+
+    async fn new_account(owner: &str, hide: Json) -> String {
+        let row = obj(json!({
+            "account_id": new_id("acc"),
+            "user_id": owner,
+            "item_id": "item-1",
+            "institution_id": "ins-1",
+            "hide": hide,
+        }));
+        let inserted = account::TABLE
+            .insert(&row, None, false)
+            .await
+            .unwrap()
+            .unwrap();
+        inserted["account_id"].as_str().unwrap().to_string()
+    }
+
+    /// A settled $15.99 Streamly charge of `owner` five days ago, `fields` over that.
+    async fn new_charge(owner: &str, account_id: &str, fields: Json) -> String {
+        let mut row = obj(json!({
+            "transaction_id": new_id("tx"),
+            "user_id": owner,
+            "account_id": account_id,
+            "amount": 15.99,
+            "date": days_ago(5.0),
+            "pending": false,
+            "merchant_name": "Streamly",
+            "name": "STREAMLY",
+        }));
+        row.extend(obj(fields));
+        let inserted = transaction::TABLE
+            .insert(&row, None, false)
+            .await
+            .unwrap()
+            .unwrap();
+        inserted[TRANSACTION_ID].as_str().unwrap().to_string()
+    }
+
+    /// Monthly Streamly charges `days` days ago, in that order.
+    async fn new_charges(owner: &str, account_id: &str, days: &[f64]) -> Vec<String> {
+        let mut ids = Vec::new();
+        for day in days {
+            ids.push(new_charge(owner, account_id, json!({ "date": days_ago(*day) })).await);
+        }
+        ids
+    }
+
+    async fn new_pair(owner: &str, a: &str, b: &str, status: &str, is_deleted: bool) {
+        let row = obj(json!({
+            "pair_id": new_uuid(),
+            "user_id": owner,
+            "transaction_id_a": a,
+            "transaction_id_b": b,
+            "status": status,
+            "is_deleted": is_deleted,
+        }));
+        transaction_pair::TABLE
+            .insert(&row, None, false)
+            .await
+            .unwrap();
+    }
+
+    /// A confirmed monthly recurring of `owner` with no members, `fields` over that.
+    async fn new_recurring(owner: &str, fields: Json) -> String {
+        let mut row = obj(json!({
+            "recurring_id": new_uuid(),
+            "user_id": owner,
+            "merchant_key": new_id("merchant"),
+            "merchant_name": "Netflix",
+            "cadence": "monthly",
+            "is_income": false,
+            "status": "confirmed",
+            "transaction_ids": [],
+        }));
+        row.extend(obj(fields));
+        let inserted = recurring::TABLE
+            .insert(&row, None, false)
+            .await
+            .unwrap()
+            .unwrap();
+        inserted[RECURRING_ID].as_str().unwrap().to_string()
+    }
+
+    fn with_deleted() -> SearchFilters {
+        SearchFilters {
+            exclude_deleted: Some(false),
+            ..Default::default()
+        }
+    }
+
+    /// A recurring as stored, deleted or not.
+    async fn stored(recurring_id: &str) -> Row {
+        let rows = recurring::TABLE
+            .query(
+                filters! { RECURRING_ID => recurring_id },
+                with_deleted(),
+                None,
+            )
+            .await
+            .unwrap();
+        rows.into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("no recurring {recurring_id}"))
+    }
+
+    /// The user's recurrings, deleted or not, by merchant key.
+    async fn recurrings_of(owner: &str) -> HashMap<String, Row> {
+        let rows = recurring::TABLE
+            .query(filters! { USER_ID => owner }, with_deleted(), None)
+            .await
+            .unwrap();
+        rows.into_iter()
+            .map(|row| (str_of(&row, MERCHANT_KEY).to_string(), row))
+            .collect()
+    }
+
+    /// A transaction's `(label_budget_id, label_category_id, label_category_confidence)`.
+    async fn label_of(transaction_id: &str) -> (Json, Json, Json) {
+        let query = Query::table(TRANSACTIONS).key([transaction_id]).columns([
+            LABEL_BUDGET_ID,
+            LABEL_CATEGORY_ID,
+            LABEL_CATEGORY_CONFIDENCE,
+        ]);
+        let row = pool().first(query.into()).await.unwrap().unwrap();
+        (
+            row[LABEL_BUDGET_ID].clone(),
+            row[LABEL_CATEGORY_ID].clone(),
+            row[LABEL_CATEGORY_CONFIDENCE].clone(),
+        )
+    }
+
+    /// One run for `owner` as the job makes it: `(suggested, attached, groups detected)`.
+    async fn detect_for(owner: &str) -> (i64, i64, usize) {
+        let owner = owner.to_string();
+        let run = with_transaction(|client| {
+            Box::pin(async move { detect_for_user(client, &owner).await })
+        })
+        .await
+        .unwrap();
+        (run.suggested, run.attached, run.groups_detected)
+    }
+
+    #[test]
+    fn candidates_are_the_owners_settled_visible_charges_that_are_not_confirmed_transfers() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob) = (new_user().await, new_user().await);
+            let (shown, unset, hidden) = (
+                new_account(&ann, json!(false)).await,
+                new_account(&ann, Json::Null).await,
+                new_account(&ann, json!(true)).await,
+            );
+            let charge = new_charge(
+                &ann,
+                &shown,
+                json!({ "date": "2026-03-05", "name": "STREAMLY 123" }),
+            )
+            .await;
+            let mut kept = vec![
+                charge.clone(),
+                new_charge(
+                    &ann,
+                    &unset,
+                    json!({ "pending": null, "merchant_name": null }),
+                )
+                .await,
+                new_charge(&ann, &shown, json!({ "amount": -4.5 })).await,
+            ];
+            new_charge(&ann, &shown, json!({ "pending": true })).await;
+            new_charge(&ann, &shown, json!({ "amount": 0 })).await;
+            new_charge(&ann, &shown, json!({ "is_deleted": true })).await;
+            new_charge(&ann, &hidden, json!({})).await;
+            new_charge(&ann, &new_id("acc"), json!({})).await;
+            new_charge(&bob, &shown, json!({})).await;
+            // A live confirmed pair of hers takes both halves out; one that is
+            // only suggested, deleted or someone else's does not.
+            for (owner, status, is_deleted, out) in [
+                (&ann, "confirmed", false, true),
+                (&ann, "suggested", false, false),
+                (&ann, "confirmed", true, false),
+                (&bob, "confirmed", false, false),
+            ] {
+                let (a, b) = (
+                    new_charge(&ann, &shown, json!({})).await,
+                    new_charge(&ann, &shown, json!({ "amount": -15.99 })).await,
+                );
+                new_pair(owner, &a, &b, status, is_deleted).await;
+                if !out {
+                    kept.extend([a, b]);
+                }
+            }
+
+            let candidates = fetch_candidates(&ann, pool()).await.unwrap();
+            kept.sort();
+            assert_eq!(
+                candidates
+                    .iter()
+                    .map(|c| c.transaction_id.clone())
+                    .collect::<Vec<_>>(),
+                kept
+            );
+            let first = candidates
+                .iter()
+                .find(|c| c.transaction_id == charge)
+                .unwrap();
+            assert_eq!(
+                (
+                    first.amount,
+                    first.date.as_str(),
+                    first.merchant_name.as_deref(),
+                    first.name.as_deref()
+                ),
+                (15.99, "2026-03-05", Some("Streamly"), Some("STREAMLY 123"))
+            );
+        })
+    }
+
+    #[test]
+    fn a_run_retires_the_recurrings_none_of_whose_members_is_live() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob) = (new_user().await, new_user().await);
+            let account = new_account(&ann, json!(false)).await;
+            let live = new_charge(&ann, &account, json!({})).await;
+            let gone = new_charge(&ann, &account, json!({ "is_deleted": true })).await;
+            let bobs = new_charge(&bob, &account, json!({})).await;
+            let kept = new_recurring(&ann, json!({ "transaction_ids": [gone, live] })).await;
+            let ghosts = [
+                new_recurring(&ann, json!({ "transaction_ids": [gone] })).await,
+                new_recurring(&ann, json!({ "status": "dismissed" })).await,
+                new_recurring(
+                    &ann,
+                    json!({ "status": "suggested", "transaction_ids": [bobs] }),
+                )
+                .await,
+            ];
+            let retired = new_recurring(&ann, json!({ "transaction_ids": [gone], "is_deleted": true, "updated": "2001-01-01T00:00:00.000Z" })).await;
+            let bobs_ghost = new_recurring(&bob, json!({ "transaction_ids": [gone] })).await;
+
+            assert_eq!(detect_for(&ann).await, (0, 0, 0));
+            for recurring in [&kept, &bobs_ghost] {
+                assert_eq!(stored(recurring).await[IS_DELETED], json!(false));
+            }
+            for ghost in &ghosts {
+                let row = stored(ghost).await;
+                assert_eq!(row[IS_DELETED], json!(true));
+                assert_ne!(row[UPDATED], json!("2001-01-01T00:00:00.000Z"));
+            }
+            assert_eq!(
+                stored(&retired).await[UPDATED],
+                json!("2001-01-01T00:00:00.000Z")
+            );
+        })
+    }
+
+    #[test]
+    fn a_run_suggests_a_detected_bill_and_refreshes_it_as_charges_arrive() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let account = new_account(&ann, json!(false)).await;
+            let mut charges = new_charges(&ann, &account, &[95.0, 65.0, 35.0]).await;
+            assert_eq!(detect_for(&ann).await, (1, 0, 1));
+            let row = recurrings_of(&ann).await.remove("streamly").unwrap();
+            assert_eq!(
+                [
+                    &row[MERCHANT_NAME],
+                    &row[CADENCE],
+                    &row[IS_INCOME],
+                    &row[STATUS],
+                    &row[TRANSACTION_IDS]
+                ],
+                [
+                    &json!("Streamly"),
+                    &json!("monthly"),
+                    &json!(false),
+                    &json!("suggested"),
+                    &json!(charges)
+                ]
+            );
+
+            // Nothing new: the row is left alone, `updated` included.
+            assert_eq!(detect_for(&ann).await, (0, 0, 1));
+            assert_eq!(stored(str_of(&row, RECURRING_ID)).await, row);
+
+            charges.push(new_charge(&ann, &account, json!({ "date": days_ago(5.0) })).await);
+            assert_eq!(detect_for(&ann).await, (0, 0, 1));
+            let refreshed = stored(str_of(&row, RECURRING_ID)).await;
+            assert_eq!(refreshed[TRANSACTION_IDS], json!(charges));
+            assert_ne!(refreshed[UPDATED], row[UPDATED]);
+        })
+    }
+
+    #[test]
+    fn a_run_revives_a_merchants_deleted_recurring_as_it_was() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let account = new_account(&ann, json!(false)).await;
+            let (budget, category) = (new_uuid(), new_uuid());
+            let confirmed = new_recurring(
+                &ann,
+                json!({
+                    "merchant_key": "streamly",
+                    "cadence": "weekly",
+                    "transaction_ids": ["tx-gone"],
+                    "label_budget_id": budget,
+                    "label_category_id": category,
+                    "is_deleted": true,
+                }),
+            )
+            .await;
+            let dismissed = new_recurring(
+                &ann,
+                json!({ "merchant_key": "gymnasia", "status": "dismissed", "is_deleted": true }),
+            )
+            .await;
+            let streamly = new_charges(&ann, &account, &[95.0, 65.0, 35.0]).await;
+            let mut gymnasia = Vec::new();
+            for day in [90.0, 60.0, 30.0] {
+                gymnasia.push(
+                    new_charge(
+                        &ann,
+                        &account,
+                        json!({ "date": days_ago(day), "merchant_name": "Gymnasia", "amount": 40 }),
+                    )
+                    .await,
+                );
+            }
+
+            // Neither counts as a suggestion; the confirmed one's charges are attached.
+            assert_eq!(detect_for(&ann).await, (0, 3, 2));
+            let row = stored(&confirmed).await;
+            assert_eq!(
+                [
+                    &row[IS_DELETED],
+                    &row[STATUS],
+                    &row[MERCHANT_NAME],
+                    &row[CADENCE],
+                    &row[TRANSACTION_IDS]
+                ],
+                [
+                    &json!(false),
+                    &json!("confirmed"),
+                    &json!("Netflix"),
+                    &json!("monthly"),
+                    &json!(streamly)
+                ]
+            );
+            for charge in &streamly {
+                assert_eq!(
+                    label_of(charge).await,
+                    (budget.clone(), category.clone(), json!(1))
+                );
+            }
+            let row = stored(&dismissed).await;
+            assert_eq!(
+                [&row[IS_DELETED], &row[STATUS], &row[TRANSACTION_IDS]],
+                [&json!(false), &json!("dismissed"), &json!(gymnasia)]
+            );
+            assert_eq!(
+                label_of(&gymnasia[0]).await,
+                (Json::Null, Json::Null, Json::Null)
+            );
+        })
+    }
+
+    #[test]
+    fn a_confirmed_recurring_collects_the_next_charge_and_labels_it() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let account = new_account(&ann, json!(false)).await;
+            let (budget, category) = (new_uuid(), new_uuid());
+            let mut members = new_charges(&ann, &account, &[95.0, 65.0, 35.0]).await;
+            let recurring = new_recurring(
+                &ann,
+                json!({ "merchant_key": "streamly", "transaction_ids": members, "label_budget_id": budget, "label_category_id": category }),
+            )
+            .await;
+            let next = new_charge(&ann, &account, json!({})).await;
+
+            assert_eq!(detect_for(&ann).await, (0, 1, 1));
+            members.push(next.clone());
+            assert_eq!(stored(&recurring).await[TRANSACTION_IDS], json!(members));
+            assert_eq!(label_of(&next).await, (budget, category, json!(1)));
+            // Only the new charge takes the default.
+            assert_eq!(
+                label_of(&members[0]).await,
+                (Json::Null, Json::Null, Json::Null)
+            );
+
+            assert_eq!(detect_for(&ann).await, (0, 0, 1));
+            assert_eq!(stored(&recurring).await[TRANSACTION_IDS], json!(members));
+        })
     }
 }

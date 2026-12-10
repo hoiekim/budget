@@ -1,3 +1,4 @@
+use hoie_database_client::{col, val, Query};
 use serde_json::json;
 
 use super::transactions::soft_delete_transaction_pairs_by_accounts;
@@ -5,11 +6,14 @@ use crate::filters;
 use crate::server::postgres::database::shared_with;
 use crate::js::{to_js_string, Json, JsDate, Obj};
 use crate::server::logger;
-use crate::server::postgres::client::{pool, with_transaction, Executor};
-use crate::server::postgres::database::{error_result, success_result, SearchFilters, UpsertResult};
+use crate::server::postgres::client::{pool, to_value_as_given, with_transaction, Executor};
+use crate::server::postgres::database::{
+    error_result, live_in, success_result, SearchFilters, UpsertResult,
+};
 use crate::server::postgres::models::base::str_of;
 use crate::server::postgres::models::{
-    account, holding, investment_transaction, item, snapshot, split_transaction, transaction, MaskedUser, UpdateArgs,
+    account, holding, investment_transaction, item, snapshot, split_transaction, transaction, user,
+    MaskedUser, UpdateArgs,
 };
 
 /// `PartialItem`: an item's `item_id` with any of the other `JSONItem` fields.
@@ -71,20 +75,37 @@ pub async fn get_user_item(item_id: &str) -> anyhow::Result<Option<UserItem>> {
     get_user_item_of(&json!(item_id)).await
 }
 
-/// [`get_user_item`] for an id that may be any value a request carried: it is
-/// bound as it is, so a number fails in the database, and `undefined` is
-/// passed as null.
+/// [`get_user_item`] for an id that may be any value a request carried: a
+/// number or a boolean keeps its own kind, so comparing it with the text key
+/// fails in the database, and `undefined` is passed as null, which names no
+/// item.
 pub async fn get_user_item_of(item_id: &Json) -> anyhow::Result<Option<UserItem>> {
-    // JOIN with users to attach `username`, which is outside `Table::query`'s surface.
-    let result = pool()
-        .query(
-            "SELECT i.*, u.username FROM items i JOIN users u ON i.user_id = u.user_id WHERE i.item_id = $1 AND (i.is_deleted IS NULL OR i.is_deleted = FALSE)",
-            std::slice::from_ref(item_id),
-        )
-        .await?;
-    let Some(row) = result.rows.into_iter().next() else { return Ok(None) };
-    let user = MaskedUser { user_id: str_of(&row, "user_id").to_string(), username: str_of(&row, "username").to_string() };
-    Ok(Some(UserItem { user, item: item::to_json(&item::TABLE.validate(row)?) }))
+    let key = to_value_as_given(item_id, item::TABLE.column_type("item_id").as_ref())?;
+    // The item with its owner's `username`, which is outside `Table::query`'s surface.
+    let mut query = Query::table(item::TABLE.name)
+        .alias("i")
+        .key([val(key)])
+        .filter(live_in("i"))
+        .join(
+            Query::table(user::TABLE.name)
+                .alias("u")
+                .key([col("i.user_id")]),
+        );
+    for column in item::TABLE.columns() {
+        query = query.select(column, col(&format!("i.{column}")));
+    }
+    let query = query.select("username", col("u.username"));
+    let Some(row) = pool().first(query.into()).await? else {
+        return Ok(None);
+    };
+    let user = MaskedUser {
+        user_id: str_of(&row, "user_id").to_string(),
+        username: str_of(&row, "username").to_string(),
+    };
+    Ok(Some(UserItem {
+        user,
+        item: item::to_json(&item::TABLE.validate(row)?),
+    }))
 }
 
 /// Columns an item conflict may rewrite. `Table::upsert` otherwise defaults to
@@ -176,12 +197,33 @@ async fn soft_delete_item(
     let ids: Vec<Json> = account_ids.iter().map(|account_id| json!(account_id)).collect();
     let accounts = Json::Array(ids.clone());
 
-    // Each cascade covers all of the item's accounts in one round trip
-    // (`column = ANY($1)`) instead of six queries per account. An empty list
-    // deletes nothing and queries nothing.
-    transaction::TABLE.bulk_soft_delete_by_column("account_id", &accounts, Some(shared_with(user)), Some(client)).await?;
-    investment_transaction::TABLE.bulk_soft_delete_by_column("account_id", &accounts, Some(shared_with(user)), Some(client)).await?;
-    split_transaction::TABLE.bulk_soft_delete_by_column("account_id", &accounts, Some(shared_with(user)), Some(client)).await?;
+    // Each cascade covers all of the item's accounts in one statement
+    // instead of six per account. An empty list deletes nothing and sends
+    // nothing.
+    transaction::TABLE
+        .bulk_soft_delete_by_column(
+            "account_id",
+            &accounts,
+            Some(shared_with(user)),
+            Some(client),
+        )
+        .await?;
+    investment_transaction::TABLE
+        .bulk_soft_delete_by_column(
+            "account_id",
+            &accounts,
+            Some(shared_with(user)),
+            Some(client),
+        )
+        .await?;
+    split_transaction::TABLE
+        .bulk_soft_delete_by_column(
+            "account_id",
+            &accounts,
+            Some(shared_with(user)),
+            Some(client),
+        )
+        .await?;
     soft_delete_transaction_pairs_by_accounts(user, account_ids, Some(client)).await?;
     // Account-balance snapshots store the account in `account_id`; holding
     // snapshots store it in `holding_account_id` (their `account_id` is NULL).
@@ -204,14 +246,25 @@ pub(super) mod testing {
     use std::sync::Mutex;
 
     use async_trait::async_trait;
+    use serde_json::json;
 
     use crate::js::{Json, Obj};
-    use crate::server::postgres::client::{DbError, Executor, QueryResult};
-    use crate::server::postgres::models::MaskedUser;
+    use crate::server::postgres::client::{DbError, Executor, QueryResult, Statement};
+    use crate::server::postgres::models::{sharing, user, MaskedUser};
 
-    /// The user these tests run as.
+    /// The user these tests run as. Its id is not a uuid, so a statement
+    /// that writes or matches a uuid owner column refuses it (22P02) before
+    /// anything is sent: use [`uuid_user`] for those.
     pub fn test_user() -> MaskedUser {
         MaskedUser { user_id: "usr-1".to_string(), username: "hoie".to_string() }
+    }
+
+    /// A user whose id is a uuid, in no database: for statements a fake executor answers.
+    pub fn uuid_user() -> MaskedUser {
+        MaskedUser {
+            user_id: uuid::Uuid::new_v4().to_string(),
+            username: "hoie".to_string(),
+        }
     }
 
     /// The object a `json!` literal wrote.
@@ -226,7 +279,7 @@ pub(super) mod testing {
     /// and a row count of one; a failing one refuses every statement instead.
     #[derive(Default)]
     pub struct FakeExecutor {
-        calls: Mutex<Vec<(String, Vec<Json>)>>,
+        calls: Mutex<Vec<Statement>>,
         failing: bool,
     }
 
@@ -235,142 +288,291 @@ pub(super) mod testing {
             FakeExecutor { failing: true, ..Default::default() }
         }
 
-        /// Every `(sql, values)` queried so far.
-        pub fn calls(&self) -> Vec<(String, Vec<Json>)> {
+        /// Every statement run so far.
+        pub fn calls(&self) -> Vec<Statement> {
             self.calls.lock().unwrap().clone()
-        }
-
-        /// The SQL of every statement queried so far.
-        pub fn statements(&self) -> Vec<String> {
-            self.calls().into_iter().map(|(sql, _)| sql).collect()
         }
     }
 
     #[async_trait]
     impl Executor for FakeExecutor {
-        async fn query(&self, text: &str, values: &[Json]) -> anyhow::Result<QueryResult> {
-            self.calls.lock().unwrap().push((text.to_string(), values.to_vec()));
+        async fn run(&self, statement: Statement) -> anyhow::Result<QueryResult> {
+            self.calls.lock().unwrap().push(statement);
             if self.failing {
-                return Err(DbError { code: None, message: "DB unavailable".to_string() }.into());
+                return Err(DbError {
+                    code: None,
+                    kind: None,
+                    message: "DB unavailable".to_string(),
+                    constraint: None,
+                    table: None,
+                }
+                .into());
             }
             Ok(QueryResult { rows: Vec::new(), row_count: Some(1) })
         }
     }
 
-    /// The columns an upsert's `DO UPDATE SET` rewrites.
-    pub fn update_columns_of(sql: &str) -> Vec<String> {
-        let Some(clause) = sql.split("DO UPDATE SET").nth(1) else { return Vec::new() };
-        let clause = clause.split(" RETURNING").next().unwrap_or(clause);
-        clause
-            .split(',')
-            .map(|part| part.trim().split('=').next().unwrap_or("").trim().to_string())
-            .filter(|column| !column.is_empty())
+    /// The table of each update among `statements`, in order.
+    pub fn updated_tables(statements: &[Statement]) -> Vec<String> {
+        statements
+            .iter()
+            .filter_map(|statement| match statement {
+                Statement::Update(update) => Some(update.rows.table.clone()),
+                _ => None,
+            })
             .collect()
     }
 
-    /// The table of each `UPDATE` among `statements`, in order.
-    pub fn updated_tables(statements: &[String]) -> Vec<String> {
-        statements
-            .iter()
-            .filter_map(|sql| sql.strip_prefix("UPDATE "))
-            .map(|rest| rest.split(' ').next().unwrap_or("").to_string())
-            .collect()
+    /// An id of this test's own, so tests can share the test database.
+    pub fn unique_id(prefix: &str) -> String {
+        format!("{prefix}-{}", uuid::Uuid::new_v4().simple())
+    }
+
+    /// A new user of the test database, named `<name>-<random>`.
+    pub async fn new_user(name: &str) -> MaskedUser {
+        let username = unique_id(name);
+        let row = user::TABLE
+            .insert(
+                &obj(json!({ "username": username })),
+                Some(&["user_id"]),
+                false,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        MaskedUser {
+            user_id: row["user_id"].as_str().unwrap().to_string(),
+            username,
+        }
+    }
+
+    /// Puts `users` in one new sharing group, as accepting invitations does.
+    pub async fn share(users: &[&MaskedUser]) {
+        let group = uuid::Uuid::new_v4().to_string();
+        for member in users {
+            sharing::MEMBERS_TABLE
+                .insert(
+                    &obj(json!({ "user_id": member.user_id, "group_id": group })),
+                    None,
+                    false,
+                )
+                .await
+                .unwrap();
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use hoie_database_client::OnConflict;
     use serde_json::json;
 
-    use super::testing::{obj, test_user, updated_tables, FakeExecutor};
+    use super::testing::{
+        new_user, obj, share, unique_id, updated_tables, uuid_user, FakeExecutor,
+    };
     use super::*;
+    use crate::server::postgres::client::{sqlstate, test_database, Statement};
+    use crate::server::postgres::models::{transaction_pair, Table};
 
-    async fn delete_item_statements(account_ids: &[&str]) -> Vec<(String, Vec<Json>)> {
+    /// Inserts a row into the test database, answering its primary key.
+    async fn insert(table: &Table, row: Json) -> String {
+        let inserted = table
+            .insert(&obj(row), None, false)
+            .await
+            .unwrap()
+            .expect("inserted");
+        inserted[table.primary_key].as_str().unwrap().to_string()
+    }
+
+    /// The row `id` names, soft-deleted or not.
+    async fn stored(table: &Table, id: &str) -> Obj {
+        let rows = table
+            .query(
+                filters! { table.primary_key => id },
+                SearchFilters {
+                    exclude_deleted: Some(false),
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        rows.into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("no {} {id}", table.name))
+    }
+
+    async fn deleted(table: &Table, id: &str) -> bool {
+        stored(table, id).await["is_deleted"] == json!(true)
+    }
+
+    #[test]
+    fn deleting_an_item_soft_deletes_its_accounts_and_everything_in_them_for_the_whole_group_and_nothing_else(
+    ) {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, bob, cy) = (
+                new_user("ann").await,
+                new_user("bob").await,
+                new_user("cy").await,
+            );
+            share(&[&ann, &bob]).await;
+            let (item_id, account_id, other_account) =
+                (unique_id("item"), unique_id("acc"), unique_id("acc"));
+            insert(
+                &item::TABLE,
+                json!({ "item_id": item_id, "user_id": ann.user_id }),
+            )
+            .await;
+            insert(&account::TABLE, json!({ "account_id": account_id, "user_id": ann.user_id, "item_id": item_id, "institution_id": "ins" }))
+                .await;
+            let other_item = unique_id("item");
+            insert(&account::TABLE, json!({ "account_id": other_account, "user_id": ann.user_id, "item_id": other_item, "institution_id": "ins" }))
+                .await;
+
+            let txn = |owner: &MaskedUser, account: &str| json!({ "transaction_id": unique_id("t"), "user_id": owner.user_id, "account_id": account, "date": "2026-03-05" });
+            let t1 = insert(&transaction::TABLE, txn(&ann, &account_id)).await;
+            let kept = insert(&transaction::TABLE, txn(&ann, &other_account)).await;
+            let kept_too = insert(&transaction::TABLE, txn(&ann, &other_account)).await;
+            // Someone outside the group with an account of the same id.
+            let outsiders = insert(&transaction::TABLE, txn(&cy, &account_id)).await;
+            let investment = insert(
+                &investment_transaction::TABLE,
+                json!({ "investment_transaction_id": unique_id("it"), "user_id": ann.user_id, "account_id": account_id, "date": "2026-03-05" }),
+            )
+            .await;
+            let split = insert(
+                &split_transaction::TABLE,
+                json!({ "user_id": ann.user_id, "transaction_id": t1, "account_id": account_id, "date": "2026-03-05" }),
+            )
+            .await;
+            let snapshot = |extra: Json| {
+                let mut row = obj(
+                    json!({ "snapshot_id": unique_id("s"), "user_id": ann.user_id, "snapshot_date": "2026-03-05T00:00:00.000Z" }),
+                );
+                row.extend(obj(extra));
+                Json::Object(row)
+            };
+            let balance = insert(
+                &snapshot::TABLE,
+                snapshot(json!({ "snapshot_type": "account_balance", "account_id": account_id })),
+            )
+            .await;
+            let position = insert(
+                &snapshot::TABLE,
+                snapshot(json!({ "snapshot_type": "holding", "holding_account_id": account_id })),
+            )
+            .await;
+            let holding = insert(
+                &holding::TABLE,
+                json!({ "holding_id": unique_id("h"), "user_id": ann.user_id, "account_id": account_id, "security_id": "sec" }),
+            )
+            .await;
+            let pair = |a: &str, b: &str| json!({ "pair_id": uuid::Uuid::new_v4().to_string(), "user_id": ann.user_id, "transaction_id_a": a, "transaction_id_b": b, "status": "confirmed" });
+            let pair_a = insert(&transaction_pair::TABLE, pair(&t1, &kept)).await;
+            let pair_b = insert(&transaction_pair::TABLE, pair(&kept, &t1)).await;
+            let pair_kept = insert(&transaction_pair::TABLE, pair(&kept, &kept_too)).await;
+
+            // Not the outsider's to delete: nothing changes.
+            assert!(!delete_item(&cy, &item_id).await.unwrap());
+            assert!(!deleted(&item::TABLE, &item_id).await);
+            assert!(!deleted(&transaction::TABLE, &t1).await);
+
+            // Anyone in the owner's group may.
+            assert!(delete_item(&bob, &item_id).await.unwrap());
+            for (table, id) in [
+                (&item::TABLE, &item_id),
+                (&account::TABLE, &account_id),
+                (&transaction::TABLE, &t1),
+                (&investment_transaction::TABLE, &investment),
+                (&split_transaction::TABLE, &split),
+                // Both kinds of snapshot: an account's balance under
+                // `account_id`, a holding's under `holding_account_id`.
+                (&snapshot::TABLE, &balance),
+                (&snapshot::TABLE, &position),
+                (&holding::TABLE, &holding),
+                // A pair goes with a transaction on either side.
+                (&transaction_pair::TABLE, &pair_a),
+                (&transaction_pair::TABLE, &pair_b),
+            ] {
+                assert!(deleted(table, id).await, "{} {id}", table.name);
+            }
+            for (table, id) in [
+                (&account::TABLE, &other_account),
+                (&transaction::TABLE, &kept),
+                (&transaction::TABLE, &kept_too),
+                (&transaction::TABLE, &outsiders),
+                (&transaction_pair::TABLE, &pair_kept),
+            ] {
+                assert!(!deleted(table, id).await, "{} {id}", table.name);
+            }
+        })
+    }
+
+    #[tokio::test]
+    async fn an_item_that_owns_no_accounts_is_deleted_alone() {
+        // An empty list of accounts writes nothing and reads nothing: the
+        // one read is the sharing group the item's own update is scoped to.
         let client = FakeExecutor::default();
-        let account_ids: Vec<String> = account_ids.iter().map(|id| id.to_string()).collect();
-        soft_delete_item(&test_user(), "item-del", &account_ids, &client).await.unwrap();
-        client.calls()
+        assert!(soft_delete_item(&uuid_user(), "item-del", &[], &client)
+            .await
+            .unwrap());
+        let calls = client.calls();
+        assert_eq!(updated_tables(&calls), ["items"]);
+        assert_eq!(calls.len(), 2);
     }
 
-    #[tokio::test]
-    async fn delete_item_soft_deletes_snapshots_by_both_account_id_and_holding_account_id() {
-        // Account-balance snapshots live under `account_id`; holding snapshots
-        // live under `holding_account_id` (their `account_id` is NULL). Both
-        // passes must fire or the item-delete path orphans the holding history.
-        let calls = delete_item_statements(&["acc-del"]).await;
-        let snapshot_deletes: Vec<&String> =
-            calls.iter().map(|(sql, _)| sql).filter(|sql| sql.starts_with("UPDATE snapshots SET is_deleted")).collect();
-        assert!(snapshot_deletes.iter().any(|sql| sql.contains("WHERE account_id = ")));
-        assert!(snapshot_deletes.iter().any(|sql| sql.contains("WHERE holding_account_id = ")));
-    }
+    #[test]
+    fn an_item_is_found_with_its_owner_by_any_id_a_request_carried() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user("ann").await;
+            let (live, gone) = (unique_id("item"), unique_id("item"));
+            insert(
+                &item::TABLE,
+                json!({ "item_id": live, "user_id": ann.user_id, "provider": "plaid" }),
+            )
+            .await;
+            insert(
+                &item::TABLE,
+                json!({ "item_id": gone, "user_id": ann.user_id, "is_deleted": true }),
+            )
+            .await;
 
-    #[tokio::test]
-    async fn delete_item_cascades_to_transaction_pairs_on_both_join_columns_scoped_to_the_user() {
-        let calls = delete_item_statements(&["acc-del"]).await;
-        let pair_deletes: Vec<&(String, Vec<Json>)> =
-            calls.iter().filter(|(sql, _)| sql.starts_with("UPDATE transaction_pairs")).collect();
-        assert_eq!(pair_deletes.len(), 2);
-        assert!(pair_deletes.iter().any(|(sql, _)| sql.contains("WHERE transaction_id_a IN (SELECT")));
-        assert!(pair_deletes.iter().any(|(sql, _)| sql.contains("WHERE transaction_id_b IN (SELECT")));
-        for (sql, values) in pair_deletes {
-            // The subquery selects transaction ids for the item's accounts, and it
-            // must NOT exclude soft-deleted rows: the transactions this cascade
-            // travels through were soft-deleted earlier in the same transaction.
-            assert!(sql.contains("SELECT transaction_id FROM transactions WHERE account_id = ANY($1))"));
-            assert!(!sql.contains("is_deleted = FALSE"));
-            // Scoped to the owner: a pair is never reachable across users.
-            assert!(sql.contains("AND user_id = ANY(sharing_user_ids($2))"));
-            // The `updated` bump is what lets a delta sync deliver the tombstone.
-            assert!(sql.contains("SET is_deleted = TRUE, updated = CURRENT_TIMESTAMP"));
-            assert_eq!(values, &vec![json!(["acc-del"]), json!("usr-1")]);
-        }
-    }
-
-    #[tokio::test]
-    async fn delete_item_runs_the_pairs_cascade_after_the_transactions_soft_delete() {
-        // The transactions UPDATE holds an exclusive row lock until commit, which
-        // is what stops a concurrent pairing from minting a pair behind this cascade.
-        let calls = delete_item_statements(&["acc-del"]).await;
-        let position = |prefix: &str| calls.iter().position(|(sql, _)| sql.starts_with(prefix)).unwrap();
-        assert!(position("UPDATE transactions SET is_deleted") < position("UPDATE transaction_pairs"));
-    }
-
-    #[tokio::test]
-    async fn delete_item_writes_every_table_of_the_cascade_in_order() {
-        let calls = delete_item_statements(&["acc-del"]).await;
-        let statements: Vec<String> = calls.into_iter().map(|(sql, _)| sql).collect();
-        assert_eq!(
-            updated_tables(&statements),
-            [
-                "transactions",
-                "investment_transactions",
-                "split_transactions",
-                "transaction_pairs",
-                "transaction_pairs",
-                "snapshots",
-                "snapshots",
-                "holdings",
-                "accounts",
-                "items",
-            ]
-        );
-    }
-
-    #[tokio::test]
-    async fn delete_item_skips_every_account_cascade_when_the_item_owns_no_accounts() {
-        let calls = delete_item_statements(&[]).await;
-        assert_eq!(calls.len(), 1);
-        assert_eq!(
-            calls[0].0,
-            "UPDATE items SET is_deleted = TRUE, updated = CURRENT_TIMESTAMP WHERE item_id IN ($1) AND user_id = ANY(sharing_user_ids($2)) RETURNING item_id"
-        );
-        assert_eq!(calls[0].1, vec![json!("item-del"), json!("usr-1")]);
+            let found = get_user_item(&live).await.unwrap().expect("a live item");
+            assert_eq!(found.user, ann);
+            assert_eq!(
+                (
+                    found.item["item_id"].clone(),
+                    found.item["provider"].clone()
+                ),
+                (json!(live), json!("plaid"))
+            );
+            assert!(get_user_item(&gone).await.unwrap().is_none());
+            assert!(get_user_item(&unique_id("item")).await.unwrap().is_none());
+            // `undefined` names no item; a number or a boolean can't be
+            // compared with the text key, and the database says so.
+            assert!(get_user_item_of(&Json::Null).await.unwrap().is_none());
+            for id in [json!(5), json!(2.5), json!(true)] {
+                let error = get_user_item_of(&id).await.unwrap_err();
+                assert_eq!(sqlstate(&error).as_deref(), Some("22P02"), "{id}");
+            }
+        })
     }
 
     #[tokio::test]
     async fn upsert_items_writes_through_the_executor_it_is_handed() {
         let client = FakeExecutor::default();
-        let results = upsert_items(&test_user(), &[obj(json!({ "item_id": "item-1" }))], Some(&client)).await;
+        let results = upsert_items(
+            &uuid_user(),
+            &[obj(json!({ "item_id": "item-1" }))],
+            Some(&client),
+        )
+        .await;
         assert_eq!(client.calls().len(), 1);
         assert_eq!(results.len(), 1);
         assert_eq!((results[0].id.as_str(), results[0].status), ("item-1", 200));
@@ -379,34 +581,77 @@ mod tests {
     #[tokio::test]
     async fn upsert_items_is_an_upsert_so_a_supplied_id_never_keys_a_bare_update() {
         let client = FakeExecutor::default();
-        upsert_items(&test_user(), &[obj(json!({ "item_id": "item-1" }))], Some(&client)).await;
-        let statements = client.statements();
-        assert_eq!(statements.iter().filter(|sql| sql.contains("ON CONFLICT")).count(), 1);
-        assert!(updated_tables(&statements).is_empty());
+        upsert_items(
+            &uuid_user(),
+            &[obj(json!({ "item_id": "item-1" }))],
+            Some(&client),
+        )
+        .await;
+        let calls = client.calls();
+        assert!(
+            matches!(&calls[..], [Statement::Insert(insert)] if matches!(insert.on_conflict, OnConflict::DoUpdate { .. }))
+        );
+        assert!(updated_tables(&calls).is_empty());
     }
 
-    #[tokio::test]
-    async fn a_conflicting_item_id_rewrites_the_items_fields_never_its_owner() {
-        let client = FakeExecutor::default();
-        upsert_items(&test_user(), &[obj(json!({ "item_id": "item-1", "institution_id": "ins-1" }))], Some(&client)).await;
-        let sql = client.statements().remove(0);
-        let set_clause = sql.split("DO UPDATE SET ").nth(1).unwrap().split(" RETURNING").next().unwrap();
-        assert_eq!(set_clause, "institution_id = EXCLUDED.institution_id, raw = EXCLUDED.raw, updated = CURRENT_TIMESTAMP");
+    #[test]
+    fn a_conflicting_item_id_rewrites_the_items_fields_it_carries_never_its_owner() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (ann, cy) = (new_user("ann").await, new_user("cy").await);
+            let item_id = unique_id("item");
+            upsert_items(
+                &ann,
+                &[obj(
+                    json!({ "item_id": item_id, "institution_id": "ins-1", "status": "ok" }),
+                )],
+                None,
+            )
+            .await;
+            let results = upsert_items(
+                &cy,
+                &[obj(
+                    json!({ "item_id": item_id, "institution_id": "ins-2" }),
+                )],
+                None,
+            )
+            .await;
+            assert_eq!(results[0].status, 200);
+            let row = stored(&item::TABLE, &item_id).await;
+            assert_eq!(row["user_id"], json!(ann.user_id));
+            assert_eq!(row["institution_id"], json!("ins-2"));
+            assert_eq!(
+                row["raw"],
+                json!({ "item_id": item_id, "institution_id": "ins-2" })
+            );
+            // What the second write did not carry stays.
+            assert_eq!(row["status"], json!("ok"));
+        })
     }
 
     #[tokio::test]
     async fn upsert_items_answers_500_for_an_item_whose_write_fails() {
         let client = FakeExecutor::failing();
-        let items = [obj(json!({ "item_id": "item-1" })), obj(json!({ "item_id": "item-2" }))];
-        let results = upsert_items(&test_user(), &items, Some(&client)).await;
-        let reported: Vec<(&str, u16)> = results.iter().map(|result| (result.id.as_str(), result.status)).collect();
+        let items = [
+            obj(json!({ "item_id": "item-1" })),
+            obj(json!({ "item_id": "item-2" })),
+        ];
+        let results = upsert_items(&uuid_user(), &items, Some(&client)).await;
+        let reported: Vec<(&str, u16)> = results
+            .iter()
+            .map(|result| (result.id.as_str(), result.status))
+            .collect();
         assert_eq!(reported, [("item-1", 500), ("item-2", 500)]);
     }
 
     #[tokio::test]
     async fn upsert_items_with_no_items_writes_nothing() {
         let client = FakeExecutor::default();
-        assert!(upsert_items(&test_user(), &[], Some(&client)).await.is_empty());
+        assert!(upsert_items(&uuid_user(), &[], Some(&client))
+            .await
+            .is_empty());
         assert!(client.calls().is_empty());
     }
 

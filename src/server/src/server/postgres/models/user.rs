@@ -1,6 +1,8 @@
 use serde_json::json;
 
-use super::base::{str_of, Check, IndexDefinition, IndexKey, Row, Table};
+use hoie_database_client::{col, Expr};
+
+use super::base::{str_of, Check, Column, IndexDefinition, IndexKey, Row, Table};
 use crate::js::Json;
 
 /// A user as the rest of the app may see one: no password.
@@ -23,25 +25,39 @@ pub struct User {
     pub password: String,
 }
 
+/// `lower(email)`: what `idx_users_lower_email` indexes.
+fn lower_email() -> Expr {
+    col("email").lower()
+}
+
+/// `email IS NOT NULL`: the users `idx_users_lower_email` covers.
+fn has_email() -> Expr {
+    col("email").is_not_null()
+}
+
 pub static TABLE: Table = Table {
     name: "users",
     primary_key: "user_id",
     schema: &[
-        ("user_id", "UUID PRIMARY KEY DEFAULT gen_random_uuid()"),
-        ("username", "VARCHAR(255) UNIQUE NOT NULL"),
-        ("password", "VARCHAR(255)"),
-        ("email", "VARCHAR(255)"),
-        ("expiry", "TIMESTAMPTZ"),
-        ("token", "VARCHAR(255)"),
-        ("auth_sub", "TEXT UNIQUE"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::uuid("user_id").primary_key().default_random_uuid(),
+        Column::varchar("username", 255).not_null().unique(),
+        Column::varchar("password", 255),
+        Column::varchar("email", 255),
+        Column::timestamp("expiry"),
+        Column::varchar("token", 255),
+        Column::text("auth_sub").unique(),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
     indexes: &[IndexDefinition {
-        key: IndexKey::Expression { expression: "lower(email)", name: "idx_users_lower_email" },
+        key: IndexKey::Expression {
+            expression: lower_email,
+            label: "lower(email)",
+            name: "idx_users_lower_email",
+        },
         unique: true,
-        predicate: Some("email IS NOT NULL"),
+        predicate: Some(has_email),
     }],
     model: "UserModel",
     checks: &[

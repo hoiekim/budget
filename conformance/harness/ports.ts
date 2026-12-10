@@ -3,7 +3,7 @@
  *
  * A port the operating system picked (listening on port 0) and then released
  * is not safe to hand to a server: until the server binds it, a fake
- * upstream, the Postgres pool or any outgoing connection can be given the
+ * upstream, the database pool or any outgoing connection can be given the
  * same port from the ephemeral range (32768 and up on Linux, 49152 and up on
  * macOS). Then the server fails to start, or a request meant for it reaches
  * someone else.

@@ -1,4 +1,4 @@
-//! The budget app's backend: the HTTP API, and the PostgreSQL schema it keeps.
+//! The budget app's backend: the HTTP API, and the database schema it keeps.
 //!
 //! - `server/…` holds the libraries the routes are built on
 //! - `routes/…` holds the API endpoints

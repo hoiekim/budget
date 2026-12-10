@@ -1,4 +1,6 @@
-use super::base::{Check, IndexDefinition, Row, Table};
+use hoie_database_client::OnDelete;
+
+use super::base::{Check, Column, IndexDefinition, Row, Table};
 use super::js_object::{truthy_only, Literal};
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -7,21 +9,23 @@ pub static TABLE: Table = Table {
     name: "items",
     primary_key: "item_id",
     schema: &[
-        ("item_id", "VARCHAR(255) PRIMARY KEY"),
-        ("user_id", "UUID REFERENCES users(user_id) ON DELETE RESTRICT NOT NULL"),
-        ("access_token", "VARCHAR(255)"),
-        ("institution_id", "VARCHAR(255)"),
-        ("available_products", "TEXT[]"),
-        ("cursor", "TEXT"),
-        ("status", "VARCHAR(50)"),
-        ("status_reason", "VARCHAR(50)"),
-        ("provider", "VARCHAR(50)"),
-        ("last_sync_status", "VARCHAR(20)"),
-        ("last_sync_at", "TIMESTAMPTZ"),
-        ("last_sync_error", "TEXT"),
-        ("raw", "JSONB"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
-        ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+        Column::varchar("item_id", 255).primary_key(),
+        Column::uuid("user_id")
+            .not_null()
+            .references("users", "user_id", OnDelete::Restrict),
+        Column::varchar("access_token", 255),
+        Column::varchar("institution_id", 255),
+        Column::text_array("available_products"),
+        Column::text("cursor"),
+        Column::varchar("status", 50),
+        Column::varchar("status_reason", 50),
+        Column::varchar("provider", 50),
+        Column::varchar("last_sync_status", 20),
+        Column::timestamp("last_sync_at"),
+        Column::text("last_sync_error"),
+        Column::json("raw"),
+        Column::timestamp("updated").default_now(),
+        Column::boolean("is_deleted").default_bool(false),
     ],
     constraints: &[],
     indexes: &[IndexDefinition::column("user_id"), IndexDefinition::column("institution_id")],

@@ -82,9 +82,15 @@ fn normalize_key_order(value: &mut Json) {
 /// `JSON.parse`, or `None` where it would throw.
 pub fn json_parse(text: &str) -> Option<Json> {
     let mut value: Json = serde_json::from_str(text).ok()?;
-    normalize_numbers(&mut value);
-    normalize_key_order(&mut value);
+    normalize_parsed(&mut value);
     Some(value)
+}
+
+/// Holds a JSON value as `JSON.parse` would have read it: every number one
+/// double, every object's keys in JS order. For json read from the database.
+pub fn normalize_parsed(value: &mut Json) {
+    normalize_numbers(value);
+    normalize_key_order(value);
 }
 
 /// Appends `text` as a JSON string literal, escaped as `JSON.stringify`

@@ -1,4 +1,4 @@
-use super::base::{Check, Row, Table};
+use super::base::{Check, Column, Row, Table};
 use super::js_object::{nullish_or, prop, Literal};
 use crate::js::{Json, Obj};
 use crate::server::postgres::database::QueryData;
@@ -7,17 +7,17 @@ pub static TABLE: Table = Table {
     name: "securities",
     primary_key: "security_id",
     schema: &[
-        ("security_id", "VARCHAR(255) PRIMARY KEY"),
-        ("name", "VARCHAR(255)"),
-        ("ticker_symbol", "VARCHAR(50)"),
-        ("type", "VARCHAR(50)"),
-        ("close_price", "DECIMAL(15, 6)"),
-        ("close_price_as_of", "DATE"),
-        ("iso_currency_code", "VARCHAR(10)"),
-        ("isin", "VARCHAR(50)"),
-        ("cusip", "VARCHAR(50)"),
-        ("raw", "JSONB"),
-        ("updated", "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"),
+        Column::varchar("security_id", 255).primary_key(),
+        Column::varchar("name", 255),
+        Column::varchar("ticker_symbol", 50),
+        Column::varchar("type", 50),
+        Column::decimal("close_price", 15, 6),
+        Column::date("close_price_as_of"),
+        Column::varchar("iso_currency_code", 10),
+        Column::varchar("isin", 50),
+        Column::varchar("cusip", 50),
+        Column::json("raw"),
+        Column::timestamp("updated").default_now(),
     ],
     constraints: &[],
     indexes: &[],
