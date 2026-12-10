@@ -45,6 +45,9 @@ const MAX_BACKOFF_MS: f64 = 86_400_000.0;
 /// How often, at most, each kind of push that did not get through is logged.
 const PUSH_LOG_EVERY_MS: f64 = 60_000.0;
 
+/// The `threshold` that has the monitor alarm on every event of the alarm's key.
+const EVERY_EVENT: &str = ">0";
+
 // The monitor's limits on an event's text, in UTF-16 units. It cuts what is
 // longer; cutting here too keeps a push under its 64 KiB whatever a client reports.
 const TITLE_MAX: usize = 200;
@@ -137,9 +140,10 @@ pub struct Alarm {
     /// A source that fires once and is never retried: it may take the
     /// webhook's reserved slots, and gets one short push.
     pub single_shot: bool,
-    /// The event's `notify`: the monitor posts it to Discord. Every alarm
-    /// here does, as each was a Discord post before the monitor took them.
-    pub notify: bool,
+    /// The event's `threshold`: when the monitor alarms on the events of its
+    /// key. Every alarm here has `">0"`, so the monitor alarms on each one, as
+    /// each was a Discord post before the monitor took them.
+    pub threshold: &'static str,
 }
 
 impl Alarm {
@@ -161,7 +165,7 @@ impl Alarm {
             description: String::new(),
             key: None,
             single_shot: false,
-            notify: true,
+            threshold: EVERY_EVENT,
         }
     }
 
@@ -190,6 +194,11 @@ impl Alarm {
 
     fn cooldown_key(&self) -> &str {
         self.key.as_deref().unwrap_or(&self.title)
+    }
+
+    /// Whether the monitor alarms on each of the alarm's events: its threshold is `">0"`.
+    fn alarms_on_every_event(&self) -> bool {
+        self.threshold == EVERY_EVENT
     }
 }
 
@@ -222,7 +231,7 @@ fn event_of(alarm: &Alarm, id: &str) -> Json {
         });
         event.insert("fields".into(), Json::Object(fields.collect()));
     }
-    event.insert("notify".into(), json!(alarm.notify));
+    event.insert("threshold".into(), json!(alarm.threshold));
     Json::Object(event)
 }
 
@@ -384,14 +393,15 @@ fn push_problem_context(alarm: &Alarm, reason: &str, unlogged: u64) -> logger::C
 
 /// Whether the alarm goes to the webhook after its push, and the log line
 /// saying why, at most once a minute: when the monitor did not take it, or
-/// asked to wait (429) and the alarm notifies. One that does not notify is
-/// dropped then, as the monitor reports a flood itself.
+/// asked to wait (429) and the alarm's threshold is `">0"`, so the monitor
+/// would have alarmed on it. One with any other threshold is dropped then, as
+/// the monitor reports a flood itself.
 fn falls_back(alarm: &Alarm, pushed: Pushed) -> bool {
     let now = JsDate::now_ms();
     let mut state = PUSH_STATE.lock().unwrap();
     let (throttle, message, reason, falls_back) = match pushed {
         Pushed::Taken => return false,
-        Pushed::HeldBack(reason) if alarm.notify => (
+        Pushed::HeldBack(reason) if alarm.alarms_on_every_event() => (
             &mut state.held_back,
             "Alarm not pushed: the monitor asked to slow down; posting it to the Discord webhook",
             reason,
@@ -522,7 +532,7 @@ mod tests {
     }
 
     #[test]
-    fn an_event_carries_the_alarm_and_notifies() {
+    fn an_event_carries_the_alarm_and_a_threshold_that_alarms_on_each_event() {
         let alarm =
             Alarm::error("route.error", "Route Error: GET /x").with_error("boom").with_field("method", "GET").with_field("path", "/x");
         assert_eq!(
@@ -535,7 +545,7 @@ mod tests {
                 "detail": "boom",
                 "key": "Route Error: GET /x",
                 "fields": { "method": "GET", "path": "/x" },
-                "notify": true,
+                "threshold": ">0",
             })
         );
         let warning = Alarm::warning("plaid.account_id_churn", "Account ID churn detected").with_key("account-id-churn:a:b");
@@ -547,21 +557,22 @@ mod tests {
                 "severity": "warning",
                 "title": "Account ID churn detected",
                 "key": "account-id-churn:a:b",
-                "notify": true,
+                "threshold": ">0",
             })
         );
-        let quiet = Alarm { notify: false, ..warning };
-        assert_eq!(event_of(&quiet, "id-3")["notify"], json!(false));
+        let windowed = Alarm { threshold: ">20/1h", ..warning };
+        assert_eq!(event_of(&windowed, "id-3")["threshold"], json!(">20/1h"));
     }
 
     #[test]
-    fn after_a_push_the_webhook_takes_what_the_monitor_did_not_unless_it_asked_to_wait_for_an_alarm_that_does_not_notify() {
-        let notifying = Alarm::error("route.error", "Route Error: GET /x");
-        let quiet = Alarm { notify: false, ..Alarm::warning("plaid.account_id_churn", "Account ID churn detected") };
+    fn after_a_push_the_webhook_takes_what_the_monitor_did_not_unless_it_asked_to_wait_for_an_alarm_not_on_every_event() {
+        let every = Alarm::error("route.error", "Route Error: GET /x");
+        let windowed =
+            Alarm { threshold: ">20/1h", ..Alarm::warning("plaid.account_id_churn", "Account ID churn detected") };
         let after = |alarm: &Alarm, pushed: fn(String) -> Pushed| falls_back(alarm, pushed("status 429".into()));
-        assert_eq!([after(&notifying, Pushed::HeldBack), after(&quiet, Pushed::HeldBack)], [true, false]);
-        assert_eq!([after(&notifying, Pushed::Failed), after(&quiet, Pushed::Failed)], [true, true]);
-        assert_eq!([falls_back(&notifying, Pushed::Taken), falls_back(&quiet, Pushed::Taken)], [false, false]);
+        assert_eq!([after(&every, Pushed::HeldBack), after(&windowed, Pushed::HeldBack)], [true, false]);
+        assert_eq!([after(&every, Pushed::Failed), after(&windowed, Pushed::Failed)], [true, true]);
+        assert_eq!([falls_back(&every, Pushed::Taken), falls_back(&windowed, Pushed::Taken)], [false, false]);
     }
 
     #[test]
