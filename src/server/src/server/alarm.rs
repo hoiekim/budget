@@ -566,13 +566,14 @@ mod tests {
 
     #[test]
     fn after_a_push_the_webhook_takes_what_the_monitor_did_not_unless_it_asked_to_wait_for_an_alarm_not_on_every_event() {
-        let every = Alarm::error("route.error", "Route Error: GET /x");
-        let windowed =
-            Alarm { threshold: ">20/1h", ..Alarm::warning("plaid.account_id_churn", "Account ID churn detected") };
-        let after = |alarm: &Alarm, pushed: fn(String) -> Pushed| falls_back(alarm, pushed("status 429".into()));
-        assert_eq!([after(&every, Pushed::HeldBack), after(&windowed, Pushed::HeldBack)], [true, false]);
-        assert_eq!([after(&every, Pushed::Failed), after(&windowed, Pushed::Failed)], [true, true]);
-        assert_eq!([falls_back(&every, Pushed::Taken), falls_back(&windowed, Pushed::Taken)], [false, false]);
+        // Each severity at each threshold: the threshold decides, not the severity.
+        let error = || Alarm::error("route.error", "Route Error: GET /x");
+        let warning = || Alarm::warning("plaid.account_id_churn", "Account ID churn detected");
+        let alarms = [error(), warning(), Alarm { threshold: ">20/1h", ..error() }, Alarm { threshold: ">20/1h", ..warning() }];
+        let after = |pushed: fn(String) -> Pushed| alarms.each_ref().map(|alarm| falls_back(alarm, pushed("status 429".into())));
+        assert_eq!(after(Pushed::HeldBack), [true, true, false, false]);
+        assert_eq!(after(Pushed::Failed), [true, true, true, true]);
+        assert_eq!(alarms.each_ref().map(|alarm| falls_back(alarm, Pushed::Taken)), [false, false, false, false]);
     }
 
     #[test]
