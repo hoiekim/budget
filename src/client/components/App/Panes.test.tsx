@@ -84,6 +84,17 @@ describe("Panes", () => {
     expect(labels(container)).toEqual(["Budgets", "Transactions"]);
   });
 
+  test("a pane that changed in place slides out showing its newest page", () => {
+    const { context } = contextWith([budgets, config]);
+    const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+    const unsorted = route("c", PATH.TRANSACTIONS, "transactions_type=unsorted");
+    rerenderWithContext(contextWith([budgets, unsorted]).context);
+    rerenderWithContext(contextWith([budgets]).context);
+    const leaving = sections(container).find((s) => s.dataset.pane === "c")!;
+    expect(leaving.classList.contains("leaving")).toBe(true);
+    expect(leaving.textContent).toContain("Unsorted");
+  });
+
   test("a pane pushed out on the left slides out at the left", () => {
     setWidth(900); // two panes
     const { context } = contextWith([budgets, accounts]);

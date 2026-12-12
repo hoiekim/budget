@@ -98,7 +98,16 @@ export const getDefaultStack = (path: PATH, params: URLSearchParams): PaneStack 
   const current = toPaneRoute(path, params);
   const parent = getParentPath(path);
   if (!parent || path === PATH.LOGIN) return [current];
-  return [toPaneRoute(parent, sharedParams(params)), current];
+  const stack = [toPaneRoute(parent, sharedParams(params))];
+  // A holding is opened from its account, and its Back, Cancel and Add
+  // return there, so a link to one shows that account too.
+  const accountId = params.get("account_id");
+  if (path === PATH.HOLDING_DETAIL && accountId) {
+    const accountParams = sharedParams(params);
+    accountParams.set("account_id", accountId);
+    stack.push(toPaneRoute(PATH.ACCOUNT_DETAIL, accountParams));
+  }
+  return [...stack, current];
 };
 
 const isPaneRoute = (value: unknown): value is PaneRoute => {
@@ -308,3 +317,13 @@ export const mergePaneKeys = (prev: string[], next: string[]): string[] => {
   result.splice(lastShared + 1, 0, ...pending);
   return result;
 };
+
+/**
+ * Whether a transactions pane on the stack lists one budget section, so a
+ * section that collapses only resets the list it opened.
+ */
+export const isShowingSection = (stack: PaneStack, sectionId: string) =>
+  stack.some(
+    (route) =>
+      route.path === PATH.TRANSACTIONS && getPaneParams(route).get("section_id") === sectionId,
+  );

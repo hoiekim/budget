@@ -268,6 +268,20 @@ describe("history entries", () => {
     expect(paths(getDefaultStack(PATH.LOGIN, p("")))).toEqual([PATH.LOGIN]);
   });
 
+  test("a link to a holding opens beside its account, so going back returns to it", () => {
+    const holding = getDefaultStack(
+      PATH.HOLDING_DETAIL,
+      p("account_id=A&holding_id=H&view_date=2026-05"),
+    );
+    expect(paths(holding)).toEqual([PATH.ACCOUNTS, PATH.ACCOUNT_DETAIL, PATH.HOLDING_DETAIL]);
+    expect(holding[1].search).toBe("view_date=2026-05&account_id=A");
+    // A new holding with no account yet opens beside the list alone.
+    expect(paths(getDefaultStack(PATH.HOLDING_DETAIL, p("")))).toEqual([
+      PATH.ACCOUNTS,
+      PATH.HOLDING_DETAIL,
+    ]);
+  });
+
   test("opening or closing a pane is a step; a filter on an open pane is not", () => {
     const stack = [accounts, account];
     expect(isStackStep(stack, [accounts])).toBe(true);

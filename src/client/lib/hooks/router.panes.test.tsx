@@ -167,27 +167,93 @@ describe("useRouter pane stack", () => {
 
   test("links back to a page open on the left return to it", async () => {
     // Settings > API key > Back or Revoke.
+    // Each steps back to the entry it came from, so the back button
+    // afterwards does not reopen the page that was left.
     start(PATH.CONFIG);
+    let index = historyIndex();
     open(0, PATH.API_KEY_DETAIL, "key_id=K");
     act(() => pane(1).go(PATH.CONFIG));
     await settle(1);
     expect(summary()).toEqual(["config"]);
+    expect(historyIndex()).toBe(index);
 
     // Account > holding > Back, Cancel, Add or last snapshot deleted.
     start(PATH.ACCOUNTS);
     open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    index = historyIndex();
     open(1, PATH.HOLDING_DETAIL, "account_id=A&holding_id=H");
     act(() => pane(2).go(PATH.ACCOUNT_DETAIL, { params: q("account_id=A") }));
     await settle(2);
     expect(summary()).toEqual(["accounts", "account-detail?account_id=A"]);
+    expect(historyIndex()).toBe(index);
 
     // A deleted budget's "Back to Budgets".
     start(PATH.BUDGETS);
+    index = historyIndex();
     open(0, PATH.BUDGET_DETAIL, "budget_id=B");
     act(() => pane(1).go(PATH.BUDGETS));
     await settle(1);
     expect(summary()).toEqual(["budgets"]);
     expect(url()).toBe("/budgets");
+    expect(historyIndex()).toBe(index);
+  });
+
+  test("while a close steps back through history, other closes and links wait", async () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    const realBack = window.history.back.bind(window.history);
+    let backs = 0;
+    // Hold the step back so the second and third clicks land before it.
+    window.history.back = () => {
+      backs += 1;
+    };
+    try {
+      act(() => router().closePane(router().stack[2].id));
+      expect(backs).toBe(1);
+      act(() => router().closePane(router().stack[1].id));
+      open(0, PATH.ACCOUNT_DETAIL, "account_id=B");
+      act(() => router().go(PATH.BUDGETS, { reset: true }));
+      expect(backs).toBe(1);
+      expect(summary()).toEqual([
+        "accounts",
+        "account-detail?account_id=A",
+        "transactions?account_id=A",
+      ]);
+    } finally {
+      window.history.back = realBack;
+    }
+    await act(async () => {
+      realBack();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await settle(2);
+    expect(summary()).toEqual(["accounts", "account-detail?account_id=A"]);
+    // Once the step has landed, the next click works again.
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=B");
+    expect(summary()).toEqual(["accounts", "account-detail?account_id=B"]);
+  });
+
+  test("pages swap at once side by side and slide in on a phone", async () => {
+    const originalWidth = window.innerWidth;
+    const setWidth = (width: number) =>
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    try {
+      // Just above the phone layout: two panes, no slide.
+      setWidth(800);
+      act(() => router().go(PATH.BUDGETS, { reset: true, animate: false }));
+      expect(router().path).toBe(PATH.BUDGETS);
+      open(0, PATH.BUDGET_DETAIL, "budget_id=B");
+      expect(router().path).toBe(PATH.BUDGET_DETAIL);
+
+      // Phone width: the page slides in and lands when the slide ends.
+      setWidth(500);
+      open(1, PATH.TRANSACTIONS, "budget_id=B");
+      expect(router().path).toBe(PATH.BUDGET_DETAIL);
+      await waitFor(() => expect(router().path).toBe(PATH.TRANSACTIONS));
+    } finally {
+      setWidth(originalWidth);
+    }
   });
 
   test("a filter on the transactions list beside a lone page stays beside it", () => {

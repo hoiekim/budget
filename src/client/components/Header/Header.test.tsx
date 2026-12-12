@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { cleanup, fireEvent } from "@testing-library/react";
+import { PATH, PaneStack, ScreenType } from "client";
+import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
+import { Header } from "./index";
+
+afterEach(() => {
+  cleanup();
+  resetDom();
+});
+
+const route = (id: string, path: PATH, search = "") => ({ id, path, search });
+
+const renderHeader = (stack: PaneStack, screenType: ScreenType) => {
+  const top = stack[stack.length - 1];
+  const { router, calls } = buildRouter(top.path, new URLSearchParams(top.search), stack);
+  const result = renderWithContext(<Header />, buildContext({ router, screenType }));
+  const tab = (label: string) =>
+    [...result.container.querySelectorAll<HTMLElement>(".navigators a")].find(
+      (a) => a.textContent === label,
+    )!;
+  const hamburger = result.container.querySelector<HTMLElement>(".hamburger a")!;
+  return { tab, hamburger, calls };
+};
+
+describe("Header", () => {
+  test("side by side, the tab of the leftmost pane is the one lit", () => {
+    const { tab } = renderHeader(
+      [
+        route("a", PATH.ACCOUNTS),
+        route("d", PATH.ACCOUNT_DETAIL, "account_id=A"),
+        route("t", PATH.TRANSACTIONS, "account_id=A"),
+      ],
+      ScreenType.Wide,
+    );
+    expect(tab("Accounts").classList.contains("selected")).toBe(true);
+    expect(tab("Budgets").classList.contains("selected")).toBe(false);
+  });
+
+  test("on a phone, the tab of the page on screen is the one lit", () => {
+    const { tab } = renderHeader(
+      [route("a", PATH.ACCOUNTS), route("t", PATH.TRANSACTION_DETAIL, "transaction_id=T")],
+      ScreenType.Narrow,
+    );
+    expect(tab("Transactions").classList.contains("selected")).toBe(true);
+    expect(tab("Accounts").classList.contains("selected")).toBe(false);
+  });
+
+  test("side by side, the menu opens settings even when a settings page sits on the right", () => {
+    const { hamburger, calls } = renderHeader(
+      [
+        route("a", PATH.ACCOUNTS),
+        route("d", PATH.ACCOUNT_DETAIL, "account_id=A"),
+        route("c", PATH.CONNECTION_DETAIL, "item_id=I"),
+      ],
+      ScreenType.Wide,
+    );
+    fireEvent.click(hamburger);
+    expect(calls.go).toEqual([{ path: PATH.CONFIG, params: undefined, reset: true }]);
+    expect(calls.back).toBe(0);
+  });
+
+  test("side by side, the menu leaves settings when settings is the leftmost pane", () => {
+    const { hamburger, calls } = renderHeader(
+      [route("s", PATH.CONFIG), route("c", PATH.CONNECTION_DETAIL, "item_id=I")],
+      ScreenType.Wide,
+    );
+    fireEvent.click(hamburger);
+    expect(calls.go).toEqual([]);
+    expect(calls.back).toBe(1);
+  });
+});

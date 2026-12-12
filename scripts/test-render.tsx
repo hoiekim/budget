@@ -37,6 +37,7 @@ import {
   Context,
   ContextType,
   Data,
+  PaneStack,
   PATH,
   ScreenType,
   Status,
@@ -70,7 +71,11 @@ export interface RouterCalls {
  * `getActiveParams` always answers `params`, which is what a page reads to
  * find the entity it is configuring.
  */
-export const buildRouter = (path: PATH, params = new URLSearchParams()) => {
+export const buildRouter = (
+  path: PATH,
+  params = new URLSearchParams(),
+  stack: PaneStack = [{ id: "pane-test", path, search: params.toString() }],
+) => {
   const calls: RouterCalls = { go: [], back: 0, forward: 0, closePane: [], closePanesFrom: [] };
   const router: ClientRouter = {
     path,
@@ -83,7 +88,7 @@ export const buildRouter = (path: PATH, params = new URLSearchParams()) => {
       slideAnchorY: 0,
     },
     getActiveParams: () => params,
-    stack: [{ id: "pane-test", path, search: params.toString() }],
+    stack,
     closePane: (paneId) => {
       calls.closePane.push(paneId);
     },
