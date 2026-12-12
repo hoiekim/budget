@@ -100,6 +100,19 @@ describe("Header", () => {
     expect(isLeaving([route("s", PATH.CONFIG), accounts])).toBe(true);
   });
 
+  test("on a phone, the transactions tab filters by the page on screen", () => {
+    const stack = [route("a", PATH.ACCOUNTS), route("d", PATH.ACCOUNT_DETAIL, "account_id=A")];
+    const { tab, calls } = renderHeader(stack, ScreenType.Narrow, 1);
+    fireEvent.click(tab("Transactions"));
+    expect(calls.go).toHaveLength(1);
+    expect(calls.go[0].path).toBe(PATH.TRANSACTIONS);
+    expect(calls.go[0].params?.toString()).toBe("");
+
+    const newest = renderHeader(stack, ScreenType.Narrow);
+    fireEvent.click(newest.tab("Transactions"));
+    expect(newest.calls.go[0].params?.toString()).toBe("account_id=A");
+  });
+
   test("has no back button: it lives in the leftmost pane", () => {
     for (const screenType of [ScreenType.Wide, ScreenType.Narrow]) {
       const { container } = renderHeader(

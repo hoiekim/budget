@@ -1,5 +1,13 @@
 import { MouseEventHandler, ReactNode, useState } from "react";
-import { useAppContext, PATH, ClientRouter, PaneStack, ScreenType, getPaneWindow } from "client";
+import {
+  useAppContext,
+  PATH,
+  ClientRouter,
+  PaneStack,
+  ScreenType,
+  getPaneParams,
+  getPaneWindow,
+} from "client";
 import {
   BankIcon,
   ChartIcon,
@@ -23,6 +31,9 @@ const getSectionPage = (stack: PaneStack, screenType: ScreenType, hiddenRight: n
   const { end } = getPaneWindow(stack.length, 1, hiddenRight);
   return stack[end - 1];
 };
+
+const getShownPage = (router: ClientRouter) =>
+  getSectionPage(router.stack, ScreenType.Narrow, router.hiddenRight);
 
 const getSectionPath = (router: ClientRouter, screenType: ScreenType) =>
   getSectionPage(router.stack, screenType, router.hiddenRight)?.path ?? router.path;
@@ -167,7 +178,7 @@ const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
 
 const TransactionsNavigator = ({ children }: NavigatorProps) => {
   const { router, screenType } = useAppContext();
-  const { path, params, go } = router;
+  const { go } = router;
   const classNames = ["navigator"];
   const { TRANSACTIONS, TRANSACTION_DETAIL } = PATH;
   const sectionPath = getSectionPath(router, screenType);
@@ -175,6 +186,11 @@ const TransactionsNavigator = ({ children }: NavigatorProps) => {
   if (seleted) classNames.push("selected");
   const onClickLink: MouseEventHandler<HTMLAnchorElement> = (e) => {
     e.preventDefault();
+    // The list filters by the page the user is looking at: the newest
+    // side by side, on a phone the one on screen.
+    const page = screenType === ScreenType.Narrow ? getShownPage(router) : undefined;
+    const path = page?.path ?? router.path;
+    const params = page ? getPaneParams(page) : router.params;
     if (path === TRANSACTIONS) {
       go(TRANSACTIONS, { animate: false, reset: true });
     } else {

@@ -495,6 +495,25 @@ describe("useRouter pane stack", () => {
     expect(historyIndex()).toBe(index - 2);
   });
 
+  test("leaving a section starts from the entry before the current one", async () => {
+    start(PATH.ACCOUNTS);
+    act(() => router().go(PATH.CONFIG, { reset: true }));
+    open(0, PATH.CONNECTION_DETAIL, "item_id=I");
+    // An account opened from the connection: on a phone whose back arrow
+    // shows the connection, this entry still reads as settings.
+    open(1, PATH.ACCOUNT_DETAIL, "account_id=A");
+    const index = historyIndex();
+    const isSettings = (entry: { path: PATH }[]) =>
+      [PATH.CONFIG, PATH.CONNECTION_DETAIL].includes(entry[entry.length - 1].path);
+    await act(async () => {
+      router().backOut(isSettings);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await settle(1);
+    expect(summary()).toEqual(["accounts"]);
+    expect(historyIndex()).toBe(index - 3);
+  });
+
   test("opening the page already open after the source changes nothing while it is on screen", () => {
     start(PATH.ACCOUNTS);
     open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
@@ -586,6 +605,59 @@ describe("useRouter pane stack", () => {
         expect(router().path).toBe(PATH.BUDGET_DETAIL);
         expect(router().transition.transitioning).toBe(false);
       } finally {
+        Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+        scrollMemory.clear();
+      }
+    });
+  });
+
+  test("on a phone, a page changing in place keeps its scroll to itself", async () => {
+    const scrollTo = spyOn(window, "scrollTo");
+    await onPhone(async () => {
+      act(() => router().go(PATH.BUDGETS, { reset: true, animate: false }));
+      act(() => pane(0).go(PATH.BUDGET_DETAIL, { params: q("budget_id=B"), animate: false }));
+      try {
+        scrollTo.mockClear();
+        // A section unfolding on the budget: same page, new params.
+        act(() => pane(1).go(PATH.BUDGET_DETAIL, { params: q("budget_id=B&section_id=S") }));
+        expect(router().stack[1].search).toContain("section_id=S");
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        expect(scrollTo).not.toHaveBeenCalled();
+      } finally {
+        scrollTo.mockRestore();
+      }
+    });
+  });
+
+  test("on a phone, a reveal that steps back in history keeps the view until the step lands", async () => {
+    await onPhone(async () => {
+      act(() => router().go(PATH.ACCOUNTS, { reset: true, animate: false }));
+      act(() => pane(0).go(PATH.ACCOUNT_DETAIL, { params: q("account_id=A"), animate: false }));
+      act(() => pane(1).go(PATH.TRANSACTIONS, { params: q("account_id=A"), animate: false }));
+      act(() => router().setHiddenRight(2)); // the list on screen
+      scrollMemory.clear();
+      Object.defineProperty(window, "scrollY", { configurable: true, value: 420 });
+      const realBack = window.history.back.bind(window.history);
+      // Hold the step back, as a browser does until its history event.
+      let held = false;
+      window.history.back = () => {
+        held = true;
+      };
+      try {
+        open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+        expect(held).toBe(true);
+        expect(router().hiddenRight).toBe(2);
+        window.history.back = realBack;
+        await act(async () => {
+          realBack();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        await settle(2);
+        // The list, on screen when the step began, keeps its place.
+        expect(scrollMemory.get("accounts")).toBe(420);
+        expect(router().hiddenRight).toBe(0);
+      } finally {
+        window.history.back = realBack;
         Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
         scrollMemory.clear();
       }
