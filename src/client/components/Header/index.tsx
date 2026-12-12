@@ -1,5 +1,5 @@
 import { MouseEventHandler, ReactNode, useState } from "react";
-import { useAppContext, PATH, ClientRouter, ScreenType, getPaneWindow } from "client";
+import { useAppContext, PATH, ClientRouter, PaneStack, ScreenType, getPaneWindow } from "client";
 import {
   BankIcon,
   ChartIcon,
@@ -18,12 +18,14 @@ import "./index.css";
  * from it, whatever they are. On a phone it is the page on screen, which
  * the pane back button may have moved to an earlier one.
  */
-const getSectionPath = (router: ClientRouter, screenType: ScreenType) => {
-  const { path, stack, hiddenRight } = router;
-  if (screenType !== ScreenType.Narrow) return stack[0]?.path ?? path;
+const getSectionPage = (stack: PaneStack, screenType: ScreenType, hiddenRight: number) => {
+  if (screenType !== ScreenType.Narrow) return stack[0];
   const { end } = getPaneWindow(stack.length, 1, hiddenRight);
-  return stack[end - 1]?.path ?? path;
+  return stack[end - 1];
 };
+
+const getSectionPath = (router: ClientRouter, screenType: ScreenType) =>
+  getSectionPage(router.stack, screenType, router.hiddenRight)?.path ?? router.path;
 
 const SETTINGS_PATHS = [PATH.CONFIG, PATH.CONNECTION_DETAIL];
 
@@ -51,9 +53,14 @@ export const Header = () => {
     // user came in, past every settings page opened since. Config opened
     // directly has no way back, so closing it lands on the dashboard
     // rather than leaving the button inert.
-    const sectionPath = getSectionPath(router, screenType);
-    if (SETTINGS_PATHS.includes(sectionPath)) {
-      if (backOut((route) => SETTINGS_PATHS.includes(route.path))) return;
+    if (SETTINGS_PATHS.includes(getSectionPath(router, screenType))) {
+      // Back/forward show an entry's newest pages, so its section is
+      // read with nothing hidden.
+      const isInSettings = (entry: PaneStack) => {
+        const page = getSectionPage(entry, screenType, 0);
+        return !!page && SETTINGS_PATHS.includes(page.path);
+      };
+      if (backOut(isInSettings)) return;
       if (canGoBack) back();
       else go(DASHBOARD, { reset: true });
     } else go(PATH.CONFIG, { reset: true });

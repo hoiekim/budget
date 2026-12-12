@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createRoot, Root } from "react-dom/client";
 import { act, waitFor } from "@testing-library/react";
 import { resetDom } from "test-render";
@@ -466,14 +466,15 @@ describe("useRouter pane stack", () => {
     expect(router().hiddenRight).toBe(0);
   });
 
-  test("leaving a section steps back past every page of it opened since", async () => {
+  test("leaving a section steps back past every entry of it opened since", async () => {
     start(PATH.ACCOUNTS);
     open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    // A connection opened from the account is still the accounts section.
+    open(1, PATH.CONNECTION_DETAIL, "item_id=I");
     act(() => router().go(PATH.CONFIG, { reset: true }));
     open(0, PATH.CONNECTION_DETAIL, "item_id=I");
     const index = historyIndex();
-    const isSettings = (route: { path: PATH }) =>
-      [PATH.CONFIG, PATH.CONNECTION_DETAIL].includes(route.path);
+    const isSettings = (entry: { path: PATH }[]) => entry[0].path === PATH.CONFIG;
 
     let went = false;
     await act(async () => {
@@ -481,13 +482,79 @@ describe("useRouter pane stack", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     expect(went).toBe(true);
-    await settle(2);
-    expect(summary()).toEqual(["accounts", "account-detail?account_id=A"]);
+    await settle(3);
+    expect(summary()).toEqual([
+      "accounts",
+      "account-detail?account_id=A",
+      "connection-detail?item_id=I",
+    ]);
     expect(historyIndex()).toBe(index - 2);
 
     // No entry of this session is free of what it leaves: nothing happens.
     expect(router().backOut(() => true)).toBe(false);
     expect(historyIndex()).toBe(index - 2);
+  });
+
+  test("opening the page already open after the source changes nothing while it is on screen", () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    const index = historyIndex();
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    expect(summary()).toHaveLength(3);
+    expect(historyIndex()).toBe(index);
+  });
+
+  test("on a phone, a page's own back and leaving a section slide backward", async () => {
+    await onPhone(async () => {
+      act(() => router().go(PATH.BUDGETS, { reset: true, animate: false }));
+      act(() => pane(0).go(PATH.BUDGET_DETAIL, { params: q("budget_id=B"), animate: false }));
+      act(() => pane(1).back());
+      expect(router().transition.transitioning).toBe(true);
+      expect(router().transition.direction).toBe("backward");
+      await waitFor(() => expect(router().transition.transitioning).toBe(false));
+
+      act(() => router().go(PATH.CONFIG, { reset: true, animate: false }));
+      act(() => {
+        router().backOut((entry) => entry[0].path === PATH.CONFIG);
+      });
+      expect(router().transition.transitioning).toBe(true);
+      expect(router().transition.direction).toBe("backward");
+      await waitFor(() => expect(router().transition.transitioning).toBe(false));
+    });
+  });
+
+  test("on a phone, a page opened from an earlier page lands at its own scroll position", async () => {
+    const scrollTo = spyOn(window, "scrollTo");
+    await onPhone(async () => {
+      act(() => router().go(PATH.ACCOUNTS, { reset: true, animate: false }));
+      act(() => pane(0).go(PATH.ACCOUNT_DETAIL, { params: q("account_id=A"), animate: false }));
+      try {
+        scrollMemory.clear();
+        scrollMemory.set("account-detail?account_id=A", 500);
+        Object.defineProperty(window, "scrollY", { configurable: true, value: 300 });
+        // The account, still open but hidden: the list keeps its place.
+        act(() => router().setHiddenRight(1));
+        scrollTo.mockClear();
+        open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+        expect(router().hiddenRight).toBe(0);
+        expect(scrollMemory.get("accounts")).toBe(300);
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 500));
+
+        // Another account, the same kind of page as the hidden one: it
+        // starts at its own place, not at the list's.
+        Object.defineProperty(window, "scrollY", { configurable: true, value: 1500 });
+        act(() => router().setHiddenRight(1));
+        scrollTo.mockClear();
+        open(0, PATH.ACCOUNT_DETAIL, "account_id=B");
+        expect(scrollMemory.get("accounts")).toBe(1500);
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 0));
+      } finally {
+        scrollTo.mockRestore();
+        Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+        scrollMemory.clear();
+      }
+    });
   });
 
   test("on a phone, a move from an earlier page swaps at once and keeps that page's place", async () => {

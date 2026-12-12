@@ -80,11 +80,24 @@ describe("Header", () => {
     fireEvent.click(hamburger);
     expect(calls.backOut).toHaveLength(1);
     const [isLeaving] = calls.backOut;
-    expect(isLeaving(route("x", PATH.CONFIG))).toBe(true);
-    expect(isLeaving(route("x", PATH.CONNECTION_DETAIL))).toBe(true);
-    expect(isLeaving(route("x", PATH.ACCOUNTS))).toBe(false);
+    // An entry is in settings by the page on screen, its newest on a phone.
+    expect(isLeaving([route("x", PATH.CONFIG)])).toBe(true);
+    expect(isLeaving([route("x", PATH.CONFIG), route("y", PATH.CONNECTION_DETAIL)])).toBe(true);
+    expect(isLeaving([route("x", PATH.ACCOUNTS), route("y", PATH.CONNECTION_DETAIL)])).toBe(true);
+    expect(isLeaving([route("x", PATH.CONFIG), route("y", PATH.ACCOUNTS)])).toBe(false);
     // Nowhere known before settings: one step back, as before.
     expect(calls.back).toBe(1);
+  });
+
+  test("side by side, leaving settings stops at a page that only has a connection open", () => {
+    const { hamburger, calls } = renderHeader([route("s", PATH.CONFIG)], ScreenType.Wide);
+    fireEvent.click(hamburger);
+    const [isLeaving] = calls.backOut;
+    // The section is the leftmost page: an account with its connection
+    // open beside it is not settings.
+    const accounts = route("a", PATH.ACCOUNTS);
+    expect(isLeaving([accounts, route("c", PATH.CONNECTION_DETAIL, "item_id=I")])).toBe(false);
+    expect(isLeaving([route("s", PATH.CONFIG), accounts])).toBe(true);
   });
 
   test("has no back button: it lives in the leftmost pane", () => {

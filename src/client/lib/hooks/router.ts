@@ -243,11 +243,11 @@ export interface ClientRouter {
   forward: (options?: NavigateOptions) => void;
   back: (options?: NavigateOptions) => void;
   /**
-   * Steps back through this session's history past every entry that has
-   * a page `isLeaving` matches, to the newest entry before them. False,
-   * with nothing done, when this session does not know such an entry.
+   * Steps back through this session's history past every entry
+   * `isLeaving` matches, to the newest entry before them. False, with
+   * nothing done, when this session does not know such an entry.
    */
-  backOut: (isLeaving: (route: PaneRoute) => boolean) => boolean;
+  backOut: (isLeaving: (entry: PaneStack) => boolean) => boolean;
   /**
    * Whether `back()` has anywhere to go — an earlier page in this session,
    * or a parent in the page tree. False on a section root opened directly.
@@ -654,11 +654,12 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
 
       const top = next[next.length - 1];
       const topParams = getPaneParams(top);
-      // Same-path navigation (control changes query params on the
-      // currently-mounted page) preserves DOM state. Let the caller
+      // The newest page changing in place (a control changing query
+      // params on it) keeps its id and its DOM state. Let the caller
       // handle scroll — see the `skipScrollRestore` comment on
-      // `transition` above.
-      const skipScrollRestore = top.path === currentPathRef.current;
+      // `transition` above. A new page with the same path, opened from
+      // an earlier page a phone shows, gets a new id and its own scroll.
+      const skipScrollRestore = top.id === current[current.length - 1]?.id;
       transition(top.path, topParams, next, skipScrollRestore);
 
       // The URL updates either way, so reload and share keep working.
@@ -779,10 +780,16 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         next.every((route, i) => route.id === current[i].id);
       if (isReturn) close(next);
       else if (!reveals) commitStack(next, animate, transitionDirection);
+      else if (getRevealedOnPhone()) {
+        // The newest page, already open: no history to step, but the
+        // window's scroll moves from the page on screen to it.
+        const top = current[current.length - 1];
+        transition(top.path, getPaneParams(top), current);
+      }
       // A step back in history resets the view when it lands.
       if (reveals && !pendingBack.current) setHiddenRight(0);
     },
-    [commitStack, findPane, close, setHiddenRight],
+    [commitStack, findPane, close, setHiddenRight, getRevealedOnPhone, transition],
   );
 
   const go = useCallback(
@@ -824,12 +831,12 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
   );
 
   const backOut = useCallback(
-    (isLeaving: (route: PaneRoute) => boolean) => {
+    (isLeaving: (entry: PaneStack) => boolean) => {
       const idx = historyIndexRef.current;
       for (let i = idx - 1; i >= 0; i--) {
         const entry = stackByIndex.current.get(i);
         if (!entry) return false;
-        if (entry.some(isLeaving)) continue;
+        if (isLeaving(entry)) continue;
         isAnimationEnabled.current = true;
         setDirection("backward");
         window.history.go(i - idx);

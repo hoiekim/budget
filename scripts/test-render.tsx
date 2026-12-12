@@ -37,7 +37,6 @@ import {
   Context,
   ContextType,
   Data,
-  PaneRoute,
   PaneStack,
   PATH,
   ScreenType,
@@ -69,7 +68,7 @@ export interface RouterCalls {
   /** Counts the pane back/forward buttons asked for, in order. */
   setHiddenRight: number[];
   /** What each `backOut` call steps past; the mock finds nowhere to go. */
-  backOut: ((route: PaneRoute) => boolean)[];
+  backOut: ((entry: PaneStack) => boolean)[];
 }
 
 /**
