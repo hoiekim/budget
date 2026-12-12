@@ -336,4 +336,80 @@ describe("useRouter pane stack", () => {
     const saved = (window.history.state as { stack: { search: string }[] }).stack;
     expect(saved.map((r) => q(r.search).get("view_date"))).toEqual(["2026-05", "2026-05"]);
   });
+
+  test("the pane back button moves the view without history; opening a page shows it", () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    const index = historyIndex();
+    const before = url();
+
+    act(() => router().setHiddenRight(1));
+    expect(router().hiddenRight).toBe(1);
+    expect(summary()).toHaveLength(3);
+    expect(historyIndex()).toBe(index);
+    expect(url()).toBe(before);
+    expect(getVisiblePanes(router().stack, 2, router().hiddenRight).map((v) => v.index)).toEqual([
+      0, 1,
+    ]);
+
+    // Never past the first page.
+    act(() => router().setHiddenRight(9));
+    expect(router().hiddenRight).toBe(2);
+    act(() => router().setHiddenRight(1));
+
+    // A filter or the period on a pane on screen keeps the view.
+    act(() =>
+      pane(1).go(PATH.ACCOUNT_DETAIL, {
+        params: q("account_id=A&view_date=2026-05"),
+      }),
+    );
+    expect(router().hiddenRight).toBe(1);
+
+    // Opening a page from a pane on screen drops the hidden ones and shows it.
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=B");
+    expect(router().hiddenRight).toBe(0);
+    expect(summary()).toEqual([
+      "accounts?view_date=2026-05",
+      "account-detail?account_id=B&view_date=2026-05",
+    ]);
+    // Back to the current period for the tests after this one.
+    act(() => router().go(PATH.ACCOUNTS, { reset: true, preserveViewDate: false }));
+  });
+
+  test("closing a pane on screen keeps the pages the back button hid", () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    open(2, PATH.TRANSACTION_DETAIL, "transaction_id=T");
+    act(() => router().setHiddenRight(1));
+    act(() => router().closePane(router().stack[1].id));
+    expect(summary()).toEqual([
+      "accounts",
+      "transactions?account_id=A",
+      "transaction-detail?transaction_id=T",
+    ]);
+    expect(router().hiddenRight).toBe(1);
+  });
+
+  test("browser back and forward show the newest pages of the entry", async () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    act(() => router().setHiddenRight(2));
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await settle(2);
+    expect(router().hiddenRight).toBe(0);
+  });
+
+  test("a tab starts over with the newest page on screen", () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    act(() => router().setHiddenRight(1));
+    start(PATH.BUDGETS);
+    expect(router().hiddenRight).toBe(0);
+  });
 });

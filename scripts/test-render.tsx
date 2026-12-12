@@ -64,6 +64,8 @@ export interface RouterCalls {
   forward: number;
   closePane: string[];
   closePanesFrom: string[];
+  /** Counts the pane back/forward buttons asked for, in order. */
+  setHiddenRight: number[];
 }
 
 /**
@@ -76,7 +78,14 @@ export const buildRouter = (
   params = new URLSearchParams(),
   stack: PaneStack = [{ id: "pane-test", path, search: params.toString() }],
 ) => {
-  const calls: RouterCalls = { go: [], back: 0, forward: 0, closePane: [], closePanesFrom: [] };
+  const calls: RouterCalls = {
+    go: [],
+    back: 0,
+    forward: 0,
+    closePane: [],
+    closePanesFrom: [],
+    setHiddenRight: [],
+  };
   const router: ClientRouter = {
     path,
     params,
@@ -94,6 +103,10 @@ export const buildRouter = (
     },
     closePanesFrom: (paneId) => {
       calls.closePanesFrom.push(paneId);
+    },
+    hiddenRight: 0,
+    setHiddenRight: (count) => {
+      calls.setHiddenRight.push(count);
     },
     go: (goPath, options) => {
       calls.go.push({ path: goPath, params: options?.params, reset: !!options?.reset });

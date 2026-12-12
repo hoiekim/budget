@@ -280,15 +280,48 @@ export interface VisiblePane {
   isCompanion: boolean;
 }
 
-/** The panes on screen: the last `paneCount` pages, plus the companion. */
-export const getVisiblePanes = (stack: PaneStack, paneCount: number): VisiblePane[] => {
-  const start = Math.max(0, stack.length - paneCount);
+/**
+ * Which pages of the stack are on screen: `stack[start]` to
+ * `stack[end - 1]`. Normally the last `paneCount` pages. The pane back
+ * button moves this window left one page at a time, and the pages it
+ * passes over stay open off screen to the right (`hiddenRight` of them)
+ * until the forward button brings them back or a page opens.
+ *
+ * The right edge stays put as the window narrows, so panes drop off the
+ * left. It moves right only when the screen has room for more pages than
+ * sit left of it, so a window that widens brings hidden pages back from
+ * the right once none are left to show on the left.
+ */
+export const getPaneWindow = (stackLength: number, paneCount: number, hiddenRight = 0) => {
+  const count = Math.min(Math.max(1, paneCount), stackLength);
+  const end = Math.min(stackLength, Math.max(count, stackLength - Math.max(0, hiddenRight)));
+  return { start: end - count, end };
+};
+
+/** The panes on screen (see `getPaneWindow`), plus the companion. */
+export const getVisiblePanes = (
+  stack: PaneStack,
+  paneCount: number,
+  hiddenRight = 0,
+): VisiblePane[] => {
+  const { start, end } = getPaneWindow(stack.length, paneCount, hiddenRight);
   const visible = stack
-    .slice(start)
+    .slice(start, end)
     .map((route, i) => ({ route, index: start + i, isCompanion: false }));
   const companion = paneCount > 1 ? getCompanion(stack) : undefined;
   if (companion) visible.push({ route: companion, index: stack.length, isCompanion: true });
   return visible;
+};
+
+/**
+ * Whether a page opened: `next` holds a pane `current` did not. Closing
+ * panes and changing one in place (a filter, the period) keep the panes
+ * the user moved the window to; opening a page shows it, so the window
+ * goes back to the right end.
+ */
+export const hasNewPane = (current: PaneStack, next: PaneStack) => {
+  const ids = new Set(current.map((route) => route.id));
+  return next.some((route) => !ids.has(route.id));
 };
 
 /**

@@ -10,7 +10,9 @@ import {
   getCompanion,
   getDefaultStack,
   getPaneCount,
+  getPaneWindow,
   getVisiblePanes,
+  hasNewPane,
   isSameRoute,
   isSameStack,
   isStackStep,
@@ -215,6 +217,58 @@ describe("getVisiblePanes", () => {
       ["b-companion", 1, true],
     ]);
     expect(getVisiblePanes([account], 1).map((v) => v.route.id)).toEqual(["b"]);
+  });
+
+  test("shows the pages the back button moved to, with their stack positions", () => {
+    const visible = getVisiblePanes(stack, 2, 1);
+    expect(visible.map((v) => [v.route.id, v.index])).toEqual([
+      ["b", 1],
+      ["c", 2],
+    ]);
+  });
+});
+
+describe("getPaneWindow", () => {
+  test("shows the newest pages until the back button moves the window left", () => {
+    expect(getPaneWindow(5, 2)).toEqual({ start: 3, end: 5 });
+    expect(getPaneWindow(5, 2, 1)).toEqual({ start: 2, end: 4 });
+    expect(getPaneWindow(5, 2, 3)).toEqual({ start: 0, end: 2 });
+  });
+
+  test("never moves past the first page or the last", () => {
+    expect(getPaneWindow(5, 2, 9)).toEqual({ start: 0, end: 2 });
+    expect(getPaneWindow(5, 2, -1)).toEqual({ start: 3, end: 5 });
+    expect(getPaneWindow(2, 4, 1)).toEqual({ start: 0, end: 2 });
+  });
+
+  test("a narrower window drops panes off the left; a wider one fills from the left first", () => {
+    // Four pages, one hidden on the right.
+    expect(getPaneWindow(4, 3, 1)).toEqual({ start: 0, end: 3 });
+    expect(getPaneWindow(4, 2, 1)).toEqual({ start: 1, end: 3 });
+    expect(getPaneWindow(4, 1, 1)).toEqual({ start: 2, end: 3 });
+    // Room for all four brings the hidden page back on the right.
+    expect(getPaneWindow(4, 4, 1)).toEqual({ start: 0, end: 4 });
+  });
+
+  test("a phone shows one page, and the back button steps through the earlier ones", () => {
+    expect(getPaneWindow(3, 1)).toEqual({ start: 2, end: 3 });
+    expect(getPaneWindow(3, 1, 2)).toEqual({ start: 0, end: 1 });
+  });
+});
+
+describe("hasNewPane", () => {
+  const stack = [accounts, account, transactions];
+
+  test("opening a page or starting over is new", () => {
+    expect(hasNewPane(stack, [...stack, transaction])).toBe(true);
+    expect(hasNewPane(stack, [accounts, transaction])).toBe(true);
+    expect(hasNewPane(stack, [route("x", PATH.BUDGETS)])).toBe(true);
+  });
+
+  test("closing panes or changing one in place is not", () => {
+    expect(hasNewPane(stack, [accounts, transactions])).toBe(false);
+    expect(hasNewPane(stack, applyViewDate(stack, "2026-05"))).toBe(false);
+    expect(hasNewPane(stack, stack)).toBe(false);
   });
 });
 

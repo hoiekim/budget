@@ -11,16 +11,17 @@ afterEach(() => {
 
 const route = (id: string, path: PATH, search = "") => ({ id, path, search });
 
-const renderHeader = (stack: PaneStack, screenType: ScreenType) => {
+const renderHeader = (stack: PaneStack, screenType: ScreenType, hiddenRight = 0) => {
   const top = stack[stack.length - 1];
   const { router, calls } = buildRouter(top.path, new URLSearchParams(top.search), stack);
+  router.hiddenRight = hiddenRight;
   const result = renderWithContext(<Header />, buildContext({ router, screenType }));
   const tab = (label: string) =>
     [...result.container.querySelectorAll<HTMLElement>(".navigators a")].find(
       (a) => a.textContent === label,
     )!;
   const hamburger = result.container.querySelector<HTMLElement>(".hamburger a")!;
-  return { tab, hamburger, calls };
+  return { tab, hamburger, calls, container: result.container };
 };
 
 describe("Header", () => {
@@ -68,5 +69,26 @@ describe("Header", () => {
     fireEvent.click(hamburger);
     expect(calls.go).toEqual([]);
     expect(calls.back).toBe(1);
+  });
+
+  test("has no back button: it lives in the leftmost pane", () => {
+    for (const screenType of [ScreenType.Wide, ScreenType.Narrow]) {
+      const { container } = renderHeader(
+        [route("a", PATH.ACCOUNTS), route("d", PATH.ACCOUNT_DETAIL, "account_id=A")],
+        screenType,
+      );
+      expect(container.querySelector(".viewController .backButton button")).toBeNull();
+      cleanup();
+    }
+  });
+
+  test("on a phone showing an earlier page, that page's tab is the one lit", () => {
+    const { tab } = renderHeader(
+      [route("a", PATH.ACCOUNTS), route("t", PATH.TRANSACTION_DETAIL, "transaction_id=T")],
+      ScreenType.Narrow,
+      1,
+    );
+    expect(tab("Accounts").classList.contains("selected")).toBe(true);
+    expect(tab("Transactions").classList.contains("selected")).toBe(false);
   });
 });

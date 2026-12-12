@@ -7,6 +7,7 @@ import {
   VisiblePane,
   canClosePane,
   getPaneCount,
+  getPaneWindow,
   getVisiblePanes,
   mergePaneKeys,
   scopeRouterToPane,
@@ -14,6 +15,7 @@ import {
 } from "client";
 import { CloseIcon } from "client/components";
 import { getPage } from "./getPage";
+import { PaneBackButton, PaneForwardButton, PaneStep } from "./PaneSteps";
 
 /** What each page is called, for its pane's label and close button. */
 export const PANE_LABELS: Record<PATH, string> = {
@@ -53,7 +55,7 @@ const usePaneCount = () => {
   return getPaneCount(width);
 };
 
-const prefersReducedMotion = () =>
+export const prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -71,6 +73,9 @@ interface Shown {
   /** Pane keys in screen order, the leaving ones included. */
   order: string[];
   leaving: Map<string, LeavingPane>;
+  /** Coming in left of every pane that stays, until it has grown in: it
+   *  is anchored to its right edge so it slides in from the left. */
+  enteringLeft: Set<string>;
 }
 
 const keyOf = (pane: VisiblePane) => pane.route.id;
@@ -87,14 +92,55 @@ const keyOf = (pane: VisiblePane) => pane.route.id;
  * at the left; any other is anchored to its left edge, so it slides in
  * from the right. A change that keeps no pane — a navigator tab — swaps
  * at once, and so does every change under reduced motion.
+ *
+ * The leftmost pane has a back button while pages are hidden to its
+ * left, and the rightmost a forward button while pages are hidden to its
+ * right (`router.hiddenRight`). Each moves the view one page, so the
+ * revealed page slides in on its side and the page at the other end
+ * slides out; neither closes a page or leaves a history entry.
  */
 export const Panes = () => {
   const { router } = useAppContext();
+  const { stack, hiddenRight, setHiddenRight } = router;
   const paneCount = usePaneCount();
   const visible = useMemo(
-    () => getVisiblePanes(router.stack, paneCount),
-    [router.stack, paneCount],
+    () => getVisiblePanes(stack, paneCount, hiddenRight),
+    [stack, paneCount, hiddenRight],
   );
+  const paneWindow = getPaneWindow(stack.length, paneCount, hiddenRight);
+  const shownRight = stack.length - paneWindow.end;
+
+  // Keep the count to what the screen shows: after a widening brought
+  // hidden pages back, a narrowing should drop panes off the left as it
+  // does for everyone else, not hide those pages again.
+  useEffect(() => {
+    if (hiddenRight > shownRight) setHiddenRight(shownRight);
+  }, [hiddenRight, shownRight, setHiddenRight]);
+
+  // Set by a step button, so focus follows the button to the pane it
+  // moves to — repeated presses keep stepping — or, at the end of the
+  // stack, lands in the page it revealed.
+  const pendingStepFocus = useRef<"back" | "forward">();
+  const stepBack: PaneStep | undefined =
+    paneWindow.start > 0
+      ? {
+          label: PANE_LABELS[stack[paneWindow.start - 1].path],
+          onClick: () => {
+            pendingStepFocus.current = "back";
+            setHiddenRight(shownRight + 1);
+          },
+        }
+      : undefined;
+  const stepForward: PaneStep | undefined =
+    shownRight > 0
+      ? {
+          label: PANE_LABELS[stack[paneWindow.end].path],
+          onClick: () => {
+            pendingStepFocus.current = "forward";
+            setHiddenRight(shownRight - 1);
+          },
+        }
+      : undefined;
   const visibleKeys = visible.map(keyOf);
   const visibleKey = visibleKeys.join(" ");
 
@@ -102,6 +148,7 @@ export const Panes = () => {
     panes: visible,
     order: visibleKeys,
     leaving: new Map(),
+    enteringLeft: new Set(),
   }));
 
   // What this render shows, derived from what was shown at the last
@@ -125,6 +172,14 @@ export const Panes = () => {
   );
   const entering = animate ? visibleKeys.filter((key) => !shownKeys.includes(key)) : [];
   const firstKeptNow = visibleKeys.indexOf(keptKeys[0]);
+  // Held across the re-render the commit below causes, or the pane would
+  // lose its anchor in the first frame of growing in.
+  const enteringLeft = new Set(
+    [
+      ...(animate ? [...shown.enteringLeft] : []),
+      ...entering.filter((key) => visibleKeys.indexOf(key) < firstKeptNow),
+    ].filter((key) => visibleKeys.includes(key)),
+  );
 
   const container = useRef<HTMLElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -166,6 +221,7 @@ export const Panes = () => {
     entering.forEach((key) => grow(key, 0, 1));
     const newlyLeaving = [...leaving.keys()].filter((key) => !shown.leaving.has(key));
     newlyLeaving.forEach((key) => grow(key, 1, 0));
+    const newlyEnteringLeft = [...enteringLeft].filter((key) => !shown.enteringLeft.has(key));
 
     // Focus follows the user into the page they opened, and out of a
     // page that closed under it. Focus elsewhere (the header, a field) is
@@ -184,14 +240,36 @@ export const Panes = () => {
       });
     };
     const opened = visibleKeys.filter((key) => !shown.panes.some((p) => keyOf(p) === key));
-    if (opened.length && (focusLost || focusInside)) {
+    const step = pendingStepFocus.current;
+    pendingStepFocus.current = undefined;
+    const stepButton =
+      step &&
+      root?.querySelector<HTMLElement>(
+        `:scope > section.Pane:not(.leaving) button.${step === "back" ? "paneBack" : "paneForward"}`,
+      );
+    if (stepButton) {
+      stepButton.focus({ preventScroll: true });
+    } else if (step && opened.length) {
+      focusPane(step === "back" ? opened[0] : opened[opened.length - 1]);
+    } else if (opened.length && (focusLost || focusInside)) {
       focusPane(opened[opened.length - 1]);
     } else if (focusLost && leftKeys.length) {
       const at = order.indexOf(leftKeys[0]);
       focusPane(order.slice(at + 1).find((key) => visibleKeys.includes(key)) ?? visibleKeys.at(-1));
     }
 
-    setShown({ panes: visible, order, leaving });
+    setShown({ panes: visible, order, leaving, enteringLeft });
+    if (newlyEnteringLeft.length) {
+      timers.current.push(
+        setTimeout(() => {
+          setShown((current) => {
+            const remaining = new Set(current.enteringLeft);
+            newlyEnteringLeft.forEach((key) => remaining.delete(key));
+            return { ...current, enteringLeft: remaining };
+          });
+        }, DEFAULT_TRANSITION_DURATION),
+      );
+    }
     if (newlyLeaving.length) {
       timers.current.push(
         setTimeout(() => {
@@ -222,9 +300,8 @@ export const Panes = () => {
         const gone = leaving.get(key);
         const pane = current ?? gone?.pane;
         if (!pane) return null;
-        const anchorEnd = current
-          ? entering.includes(key) && visibleKeys.indexOf(key) < firstKeptNow
-          : !!gone?.anchorEnd;
+        const anchorEnd = current ? enteringLeft.has(key) : !!gone?.anchorEnd;
+        const isStackPane = !!current && !current.isCompanion;
         return (
           <Pane
             key={key}
@@ -232,6 +309,8 @@ export const Panes = () => {
             width={containerWidth / (current ? visible.length : (gone?.count ?? visible.length))}
             isLeaving={!current}
             anchorEnd={anchorEnd}
+            back={isStackPane && pane.index === paneWindow.start ? stepBack : undefined}
+            forward={isStackPane && pane.index === paneWindow.end - 1 ? stepForward : undefined}
           />
         );
       })}
@@ -244,9 +323,13 @@ interface PaneProps {
   width: number;
   isLeaving: boolean;
   anchorEnd: boolean;
+  /** Only on the leftmost pane, while a page is hidden left of it. */
+  back?: PaneStep;
+  /** Only on the rightmost pane, while a page is hidden right of it. */
+  forward?: PaneStep;
 }
 
-const Pane = ({ pane, width, isLeaving, anchorEnd }: PaneProps) => {
+const Pane = ({ pane, width, isLeaving, anchorEnd, back, forward }: PaneProps) => {
   const context = useAppContext();
   const { route, index } = pane;
   const label = PANE_LABELS[route.path];
@@ -290,6 +373,8 @@ const Pane = ({ pane, width, isLeaving, anchorEnd }: PaneProps) => {
     >
       <div className="paneBody" style={{ width }}>
         <div className="paneToolbar">
+          {back && <PaneBackButton {...back} />}
+          {forward && <PaneForwardButton {...forward} />}
           {closable && (
             <button
               className="paneClose"

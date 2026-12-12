@@ -218,6 +218,17 @@ main.Panes div.paneToolbar {
   align-items: center;
 }
 
+main.Panes div.paneToolbar {
+  gap: 4px;
+}
+
+/* The pane back button sits at the toolbar's left end; forward sits by
+ * the close button. Shared with the phone's page toolbar below. */
+button.paneStep.paneBack {
+  margin-right: auto;
+}
+
+button.paneStep,
 main.Panes button.paneClose {
   width: 28px;
   height: 28px;
@@ -230,6 +241,7 @@ main.Panes button.paneClose {
   background-color: transparent;
 }
 
+button.paneStep:hover,
 main.Panes button.paneClose:hover {
   color: inherit;
   background-color: var(--hover);
@@ -249,6 +261,16 @@ div.Router > div {
   background-color: var(--bg);
   padding: calc(50px + env(safe-area-inset-top)) env(safe-area-inset-right)
     calc(110px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
+
+/* A phone's page toolbar: the pane back and forward buttons above the
+ * page, shown only while an open page is hidden on either side. */
+div.Router > div > div.pageToolbar {
+  height: 32px;
+  padding: 4px 8px 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
 }
 
 div.Spinner {

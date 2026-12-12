@@ -1,7 +1,6 @@
 import { MouseEventHandler, ReactNode, useState } from "react";
-import { useAppContext, PATH, PaneStack, ScreenType } from "client";
+import { useAppContext, PATH, ClientRouter, ScreenType, getPaneWindow } from "client";
 import {
-  ArrowLeftIcon,
   BankIcon,
   ChartIcon,
   ChevronLeftIcon,
@@ -16,20 +15,20 @@ import "./index.css";
 /**
  * The page that decides which section the header shows as open. Side by
  * side, it is the leftmost open page: the pages to its right were opened
- * from it, whatever they are.
+ * from it, whatever they are. On a phone it is the page on screen, which
+ * the pane back button may have moved to an earlier one.
  */
-const getSectionPath = (path: PATH, stack: PaneStack, screenType: ScreenType) =>
-  screenType === ScreenType.Narrow ? path : (stack[0]?.path ?? path);
+const getSectionPath = (router: ClientRouter, screenType: ScreenType) => {
+  const { path, stack, hiddenRight } = router;
+  if (screenType !== ScreenType.Narrow) return stack[0]?.path ?? path;
+  const { end } = getPaneWindow(stack.length, 1, hiddenRight);
+  return stack[end - 1]?.path ?? path;
+};
 
 export const Header = () => {
   const { user, router, viewDate, setViewDate, screenType } = useAppContext();
 
-  const { path, stack, go, back, canGoBack } = router;
-
-  const onClickBack: MouseEventHandler<HTMLButtonElement> = (e) => {
-    e.preventDefault();
-    back();
-  };
+  const { go, back, canGoBack } = router;
 
   const {
     DASHBOARD,
@@ -49,7 +48,7 @@ export const Header = () => {
     // A toggle: it opens Config, and closes it by going back the way the
     // user came in. Config opened directly has no way back, so closing it
     // lands on the dashboard rather than leaving the button inert.
-    const sectionPath = getSectionPath(path, stack, screenType);
+    const sectionPath = getSectionPath(router, screenType);
     if ([PATH.CONFIG, PATH.CONNECTION_DETAIL].includes(sectionPath)) {
       if (canGoBack) back();
       else go(DASHBOARD, { reset: true });
@@ -75,13 +74,9 @@ export const Header = () => {
     <div className={classNames.join(" ")} style={{ display: user ? undefined : "none" }}>
       <div className="viewController">
         <div className="centerBox">
-          <div className="backButton">
-            {canGoBack && (
-              <button onClick={onClickBack}>
-                <ArrowLeftIcon size={15} />
-              </button>
-            )}
-          </div>
+          {/* Keeps the date picker centred. The back button lives in the
+              leftmost pane now (`PaneBackButton`). */}
+          <div className="backButton" />
           <div className="datePicker">
             <button className="stepper" onClick={onPrev} aria-label="Previous period">
               <ChevronLeftIcon size={14} />
@@ -140,9 +135,9 @@ interface NavigatorProps {
 
 const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
   const { router, screenType } = useAppContext();
-  const { path, stack, go } = router;
+  const { go } = router;
   const classNames = ["navigator"];
-  const sectionPath = getSectionPath(path, stack, screenType);
+  const sectionPath = getSectionPath(router, screenType);
   const seleted = [...subPages, target].includes(sectionPath);
   if (seleted) classNames.push("selected");
   return (
@@ -162,10 +157,10 @@ const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
 
 const TransactionsNavigator = ({ children }: NavigatorProps) => {
   const { router, screenType } = useAppContext();
-  const { path, params, stack, go } = router;
+  const { path, params, go } = router;
   const classNames = ["navigator"];
   const { TRANSACTIONS, TRANSACTION_DETAIL } = PATH;
-  const sectionPath = getSectionPath(path, stack, screenType);
+  const sectionPath = getSectionPath(router, screenType);
   const seleted = [TRANSACTION_DETAIL, TRANSACTIONS].includes(sectionPath);
   if (seleted) classNames.push("selected");
   const onClickLink: MouseEventHandler<HTMLAnchorElement> = (e) => {
