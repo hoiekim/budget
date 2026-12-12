@@ -58,9 +58,11 @@ export const resetDom = () => {
 
 /** Navigation a page asked for, in call order. */
 export interface RouterCalls {
-  go: { path: PATH; params: URLSearchParams | undefined }[];
+  go: { path: PATH; params: URLSearchParams | undefined; reset: boolean }[];
   back: number;
   forward: number;
+  closePane: string[];
+  closePanesFrom: string[];
 }
 
 /**
@@ -69,7 +71,7 @@ export interface RouterCalls {
  * find the entity it is configuring.
  */
 export const buildRouter = (path: PATH, params = new URLSearchParams()) => {
-  const calls: RouterCalls = { go: [], back: 0, forward: 0 };
+  const calls: RouterCalls = { go: [], back: 0, forward: 0, closePane: [], closePanesFrom: [] };
   const router: ClientRouter = {
     path,
     params,
@@ -81,8 +83,15 @@ export const buildRouter = (path: PATH, params = new URLSearchParams()) => {
       slideAnchorY: 0,
     },
     getActiveParams: () => params,
+    stack: [{ id: "pane-test", path, search: params.toString() }],
+    closePane: (paneId) => {
+      calls.closePane.push(paneId);
+    },
+    closePanesFrom: (paneId) => {
+      calls.closePanesFrom.push(paneId);
+    },
     go: (goPath, options) => {
-      calls.go.push({ path: goPath, params: options?.params });
+      calls.go.push({ path: goPath, params: options?.params, reset: !!options?.reset });
     },
     forward: () => {
       calls.forward += 1;

@@ -1,0 +1,275 @@
+import { describe, test, expect } from "bun:test";
+import { PATH } from "./router";
+import {
+  PaneRoute,
+  PaneStack,
+  applyViewDate,
+  canClosePane,
+  closePaneAt,
+  closePanesFrom,
+  getCompanion,
+  getDefaultStack,
+  getPaneCount,
+  getVisiblePanes,
+  isSameRoute,
+  isSameStack,
+  isStackStep,
+  mergePaneKeys,
+  openFrom,
+  readStackFromHistory,
+} from "./paneStack";
+
+const p = (init: string) => new URLSearchParams(init);
+const route = (id: string, path: PATH, search = "", extra: Partial<PaneRoute> = {}) => ({
+  id,
+  path,
+  search,
+  ...extra,
+});
+const paths = (stack: PaneStack) => stack.map((r) => r.path);
+const ids = (stack: PaneStack) => stack.map((r) => r.id);
+
+const accounts = route("a", PATH.ACCOUNTS);
+const account = route("b", PATH.ACCOUNT_DETAIL, "account_id=A");
+const transactions = route("c", PATH.TRANSACTIONS, "account_id=A");
+const transaction = route("d", PATH.TRANSACTION_DETAIL, "transaction_id=T");
+
+describe("openFrom", () => {
+  test("a page opens to the right of the pane it was opened from", () => {
+    const next = openFrom([accounts], 0, accounts, {
+      path: PATH.ACCOUNT_DETAIL,
+      params: p("account_id=A"),
+    });
+    expect(paths(next)).toEqual([PATH.ACCOUNTS, PATH.ACCOUNT_DETAIL]);
+    expect(next[0]).toBe(accounts);
+    expect(next[1].search).toBe("account_id=A");
+    expect(next[1].id).not.toBe(accounts.id);
+  });
+
+  test("opening from a pane closes every pane further right", () => {
+    const stack = [accounts, account, transactions, transaction];
+    const next = openFrom(stack, 0, accounts, {
+      path: PATH.ACCOUNT_DETAIL,
+      params: p("account_id=B"),
+    });
+    expect(paths(next)).toEqual([PATH.ACCOUNTS, PATH.ACCOUNT_DETAIL]);
+    expect(next[1].search).toBe("account_id=B");
+    // A different account is a new page, not the old pane reused.
+    expect(next[1].id).not.toBe(account.id);
+  });
+
+  test("opening the page already open to the right changes nothing", () => {
+    const stack = [accounts, account, transactions];
+    const next = openFrom(stack, 0, accounts, {
+      path: PATH.ACCOUNT_DETAIL,
+      params: p("account_id=A"),
+    });
+    expect(next).toBe(stack);
+  });
+
+  test("the same page with other params changes in place and keeps the panes after it", () => {
+    const stack = [accounts, account, transactions, transaction];
+    const next = openFrom(stack, 2, transactions, {
+      path: PATH.TRANSACTIONS,
+      params: p("account_id=A&category_id=X"),
+    });
+    expect(ids(next)).toEqual(["a", "b", "c", "d"]);
+    expect(next[2].search).toBe("account_id=A&category_id=X");
+  });
+
+  test("the companion list joins the stack, keeping its id, when a page opens from it", () => {
+    const companion = getCompanion([account])!;
+    const next = openFrom([account], 1, companion, {
+      path: PATH.TRANSACTION_DETAIL,
+      params: p("transaction_id=T"),
+    });
+    expect(paths(next)).toEqual([
+      PATH.ACCOUNT_DETAIL,
+      PATH.TRANSACTIONS,
+      PATH.TRANSACTION_DETAIL,
+    ]);
+    expect(next[1].id).toBe(companion.id);
+  });
+});
+
+describe("closing panes", () => {
+  test("the close button removes only that pane", () => {
+    const stack = [accounts, account, transactions, transaction];
+    expect(ids(closePaneAt(stack, 1))).toEqual(["a", "c", "d"]);
+    expect(ids(closePaneAt(stack, 0))).toEqual(["b", "c", "d"]);
+    expect(ids(closePaneAt(stack, 3))).toEqual(["a", "b", "c"]);
+  });
+
+  test("a page leaving by itself takes the pages opened from it", () => {
+    const stack = [accounts, account, transactions, transaction];
+    expect(ids(closePanesFrom(stack, 1))).toEqual(["a"]);
+    expect(ids(closePanesFrom(stack, 3))).toEqual(["a", "b", "c"]);
+  });
+
+  test("closing the last page leaves its parent, with the period", () => {
+    const lone = route("x", PATH.TRANSACTION_DETAIL, "transaction_id=T&view_date=2026-05");
+    const next = closePaneAt([lone], 0);
+    expect(paths(next)).toEqual([PATH.TRANSACTIONS]);
+    expect(next[0].search).toBe("view_date=2026-05");
+    expect(paths(closePanesFrom([lone], 0))).toEqual([PATH.TRANSACTIONS]);
+  });
+
+  test("a section root alone cannot close", () => {
+    expect(canClosePane([accounts], 0)).toBe(false);
+    expect(closePaneAt([accounts], 0)).toEqual([accounts]);
+    expect(canClosePane([accounts, account], 0)).toBe(true);
+    expect(canClosePane([account], 0)).toBe(true);
+    expect(canClosePane([accounts, account], 5)).toBe(false);
+  });
+
+  test("closing the companion list hides it, and only it", () => {
+    expect(canClosePane([account], 1)).toBe(true);
+    expect(canClosePane([accounts, account], 2)).toBe(false);
+    const next = closePaneAt([account], 1);
+    expect(next).toEqual([{ ...account, companion: false }]);
+    expect(getCompanion(next)).toBeUndefined();
+    expect(closePanesFrom([account], 1)).toEqual(next);
+  });
+
+  test("closing a pane that is not there changes nothing", () => {
+    const stack = [accounts, account];
+    expect(closePaneAt(stack, 4)).toBe(stack);
+    expect(closePanesFrom(stack, 4)).toBe(stack);
+  });
+});
+
+describe("getCompanion", () => {
+  test("a lone page gets the transactions list filtered by its params", () => {
+    expect(getCompanion([account])).toEqual({
+      id: "b-companion",
+      path: PATH.TRANSACTIONS,
+      search: "account_id=A",
+    });
+  });
+
+  test("no companion beside a transactions list, the login page, or two pages", () => {
+    expect(getCompanion([transactions])).toBeUndefined();
+    expect(getCompanion([route("l", PATH.LOGIN)])).toBeUndefined();
+    expect(getCompanion([accounts, account])).toBeUndefined();
+    expect(getCompanion([])).toBeUndefined();
+  });
+});
+
+describe("getPaneCount", () => {
+  test("one pane below the narrow breakpoint, then one per 400px, at least two", () => {
+    expect(getPaneCount(375)).toBe(1);
+    expect(getPaneCount(767)).toBe(1);
+    expect(getPaneCount(768)).toBe(2);
+    expect(getPaneCount(1279)).toBe(2);
+    expect(getPaneCount(1280)).toBe(3);
+    expect(getPaneCount(1679)).toBe(3);
+    expect(getPaneCount(1680)).toBe(4);
+    expect(getPaneCount(2560)).toBe(6);
+  });
+});
+
+describe("getVisiblePanes", () => {
+  const stack = [accounts, account, transactions, transaction];
+
+  test("shows the last pages that fit, with their stack positions", () => {
+    const visible = getVisiblePanes(stack, 2);
+    expect(visible.map((v) => v.route.id)).toEqual(["c", "d"]);
+    expect(visible.map((v) => v.index)).toEqual([2, 3]);
+    expect(getVisiblePanes(stack, 6).map((v) => v.route.id)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  test("adds the companion beside a lone page only when two panes fit", () => {
+    const wide = getVisiblePanes([account], 3);
+    expect(wide.map((v) => [v.route.id, v.index, v.isCompanion])).toEqual([
+      ["b", 0, false],
+      ["b-companion", 1, true],
+    ]);
+    expect(getVisiblePanes([account], 1).map((v) => v.route.id)).toEqual(["b"]);
+  });
+});
+
+describe("mergePaneKeys", () => {
+  test("a pane leaving on the left stays left of the panes that remain", () => {
+    expect(mergePaneKeys(["a", "b"], ["b", "c"])).toEqual(["a", "b", "c"]);
+  });
+
+  test("a pane leaving in the middle stays where it stood", () => {
+    expect(mergePaneKeys(["a", "b", "c"], ["a", "c"])).toEqual(["a", "b", "c"]);
+  });
+
+  test("panes leaving on the right sit before the new pane that replaces them", () => {
+    expect(mergePaneKeys(["a", "b", "c"], ["a", "x"])).toEqual(["a", "b", "c", "x"]);
+  });
+
+  test("with nothing shared, the old panes come first", () => {
+    expect(mergePaneKeys(["a"], ["x"])).toEqual(["a", "x"]);
+    expect(mergePaneKeys([], ["x"])).toEqual(["x"]);
+  });
+});
+
+describe("history entries", () => {
+  test("a saved stack is used when its last page is the URL", () => {
+    const stack = [accounts, account];
+    const state = { idx: 3, stack };
+    expect(readStackFromHistory(state, PATH.ACCOUNT_DETAIL, p("account_id=A"))).toBe(stack);
+  });
+
+  test("an entry with no stack, a broken one, or one for another URL starts over", () => {
+    const stack = [accounts, account];
+    for (const state of [
+      null,
+      { idx: 1 },
+      { idx: 1, stack: [] },
+      { idx: 1, stack: [{ id: 1, path: "nope", search: "" }] },
+      { idx: 1, stack },
+    ]) {
+      const next = readStackFromHistory(state, PATH.ACCOUNT_DETAIL, p("account_id=B"));
+      expect(paths(next)).toEqual([PATH.ACCOUNTS, PATH.ACCOUNT_DETAIL]);
+      expect(next[1].search).toBe("account_id=B");
+    }
+  });
+
+  test("a deep link opens beside its parent; a section root opens alone", () => {
+    const deep = getDefaultStack(PATH.TRANSACTION_DETAIL, p("transaction_id=T&view_date=2026-05"));
+    expect(paths(deep)).toEqual([PATH.TRANSACTIONS, PATH.TRANSACTION_DETAIL]);
+    expect(deep[0].search).toBe("view_date=2026-05");
+    expect(paths(getDefaultStack(PATH.BUDGETS, p("")))).toEqual([PATH.BUDGETS]);
+    expect(paths(getDefaultStack(PATH.LOGIN, p("")))).toEqual([PATH.LOGIN]);
+  });
+
+  test("opening or closing a pane is a step; a filter on an open pane is not", () => {
+    const stack = [accounts, account];
+    expect(isStackStep(stack, [accounts])).toBe(true);
+    expect(isStackStep(stack, [accounts, account, transactions])).toBe(true);
+    expect(isStackStep([account], [{ ...account, companion: false }])).toBe(true);
+    expect(isStackStep(stack, [accounts, { ...account, search: "account_id=B" }])).toBe(true);
+    expect(
+      isStackStep(stack, [accounts, { ...account, search: "account_id=A&view_date=2026-05" }]),
+    ).toBe(false);
+  });
+
+  test("routes compare by page and params in any order, not by id", () => {
+    expect(isSameRoute({ path: PATH.TRANSACTIONS, search: "a=1&b=2" }, route("z", PATH.TRANSACTIONS, "b=2&a=1"))).toBe(true);
+    expect(isSameRoute(transactions, { ...transactions, path: PATH.ACCOUNTS })).toBe(false);
+    expect(isSameStack([accounts], [{ ...accounts, id: "other" }])).toBe(true);
+    expect(isSameStack([accounts], [{ ...accounts, companion: false }])).toBe(false);
+    expect(isSameStack([accounts], [accounts, account])).toBe(false);
+  });
+});
+
+describe("applyViewDate", () => {
+  test("sets, replaces and clears the period on every pane", () => {
+    const stack = [accounts, route("t", PATH.TRANSACTIONS, "view_date=2026-01&account_id=A")];
+    const set = applyViewDate(stack, "2026-05");
+    expect(set.map((r) => p(r.search).get("view_date"))).toEqual(["2026-05", "2026-05"]);
+    expect(p(set[1].search).get("account_id")).toBe("A");
+    expect(set[0].id).toBe("a");
+    const cleared = applyViewDate(set, null);
+    expect(cleared.map((r) => p(r.search).get("view_date"))).toEqual([null, null]);
+  });
+
+  test("leaves a pane that already shows the period untouched", () => {
+    const stack = [route("t", PATH.TRANSACTIONS, "view_date=2026-05")];
+    expect(applyViewDate(stack, "2026-05")[0]).toBe(stack[0]);
+  });
+});

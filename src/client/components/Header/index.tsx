@@ -43,8 +43,8 @@ export const Header = () => {
     // lands on the dashboard rather than leaving the button inert.
     if ([PATH.CONFIG, PATH.CONNECTION_DETAIL].includes(path)) {
       if (canGoBack) back();
-      else go(DASHBOARD);
-    } else go(PATH.CONFIG);
+      else go(DASHBOARD, { reset: true });
+    } else go(PATH.CONFIG, { reset: true });
   };
   const { innerHeight, innerWidth } = window;
   const navigatorsHeight =
@@ -130,10 +130,13 @@ interface NavigatorProps {
 }
 
 const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
-  const { router } = useAppContext();
-  const { path, go } = router;
+  const { router, screenType } = useAppContext();
+  const { path, stack, go } = router;
   const classNames = ["navigator"];
-  const seleted = [...subPages, target].includes(path);
+  // Side by side, the section is the leftmost open page: the pages to its
+  // right were opened from it, whatever they are.
+  const sectionPath = screenType === ScreenType.Narrow ? path : (stack[0]?.path ?? path);
+  const seleted = [...subPages, target].includes(sectionPath);
   if (seleted) classNames.push("selected");
   return (
     <a
@@ -141,7 +144,8 @@ const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
       href={target}
       onClick={(e) => {
         e.preventDefault();
-        go(target, { animate: false });
+        // A tab starts the section over: its page is the only one open.
+        go(target, { animate: false, reset: true });
       }}
     >
       {children}
@@ -150,18 +154,20 @@ const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
 };
 
 const TransactionsNavigator = ({ children }: NavigatorProps) => {
-  const { router } = useAppContext();
-  const { path, params, go } = router;
+  const { router, screenType } = useAppContext();
+  const { path, params, stack, go } = router;
   const classNames = ["navigator"];
   const { TRANSACTIONS, TRANSACTION_DETAIL } = PATH;
-  const seleted = [TRANSACTION_DETAIL, TRANSACTIONS].includes(path);
+  // Same rule as `Navigator`: side by side, the leftmost page is the section.
+  const sectionPath = screenType === ScreenType.Narrow ? path : (stack[0]?.path ?? path);
+  const seleted = [TRANSACTION_DETAIL, TRANSACTIONS].includes(sectionPath);
   if (seleted) classNames.push("selected");
   const onClickLink: MouseEventHandler<HTMLAnchorElement> = (e) => {
     e.preventDefault();
     if (path === TRANSACTIONS) {
-      go(TRANSACTIONS, { animate: false });
+      go(TRANSACTIONS, { animate: false, reset: true });
     } else {
-      go(TRANSACTIONS, { params, animate: false });
+      go(TRANSACTIONS, { params, animate: false, reset: true });
     }
   };
   return (

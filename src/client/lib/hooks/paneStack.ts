@@ -1,0 +1,279 @@
+import { PATH, getParentPath, isPageTreeStep } from "./router";
+
+/**
+ * The pages a user has open, left to right. Narrow screens show the last
+ * one; wider screens show as many of the last ones as fit side by side
+ * (see `getPaneCount`). The last entry is the page the URL names, so a
+ * reload, a shared link and the narrow layout all agree on which page is
+ * "current".
+ *
+ * Kept in `history.state` beside the session index, so back/forward
+ * restore the exact set of panes the user had, and a reload keeps them.
+ * Stored as plain strings because `history.state` is structured-cloned
+ * and `URLSearchParams` is not cloneable.
+ */
+export interface PaneRoute {
+  /** Stable for the life of the pane, so React keeps the page mounted
+   *  (and its scroll and local state) while panes around it change. */
+  id: string;
+  path: PATH;
+  /** `URLSearchParams.toString()` of the page's own params. */
+  search: string;
+  /**
+   * Only read on a stack of one page: `false` once the user closed the
+   * transactions list that wide layouts show beside a lone page. See
+   * `getCompanion`.
+   */
+  companion?: boolean;
+}
+
+export type PaneStack = PaneRoute[];
+
+let idCounter = 0;
+export const newPaneId = () => `pane-${Date.now().toString(36)}-${(idCounter++).toString(36)}`;
+
+export const toPaneRoute = (path: PATH, params: URLSearchParams, id = newPaneId()): PaneRoute => ({
+  id,
+  path,
+  search: params.toString(),
+});
+
+export const getPaneParams = (route: PaneRoute) => new URLSearchParams(route.search);
+
+const sortedSearch = (search: string) => {
+  const params = new URLSearchParams(search);
+  params.sort();
+  return params.toString();
+};
+
+/** Same page with the same params, in any param order. Ids are ignored. */
+export const isSameRoute = (
+  a: Pick<PaneRoute, "path" | "search">,
+  b: Pick<PaneRoute, "path" | "search">,
+) => a.path === b.path && sortedSearch(a.search) === sortedSearch(b.search);
+
+export const isSameStack = (a: PaneStack, b: PaneStack) =>
+  a.length === b.length &&
+  a.every((route, i) => isSameRoute(route, b[i]) && route.companion === b[i].companion);
+
+/**
+ * Whether moving between two stacks is a step the back button should walk
+ * (push a history entry), as opposed to a change of view on pages that
+ * stay open (replace the entry). A pane opening or closing is a step; a
+ * filter chip or the period changing on an open pane is not — the same
+ * contract `isPageTreeStep` gives the single-page URL.
+ */
+export const isStackStep = (from: PaneStack, to: PaneStack) => {
+  if (from.length !== to.length) return true;
+  return from.some((route, i) => {
+    const next = to[i];
+    if (route.companion !== next.companion) return true;
+    return isPageTreeStep(route.path, getPaneParams(route), next.path, getPaneParams(next));
+  });
+};
+
+/** The params every pane shares. Only the period is shared today. */
+const sharedParams = (params: URLSearchParams) => {
+  const shared = new URLSearchParams();
+  const viewDate = params.get("view_date");
+  if (viewDate) shared.set("view_date", viewDate);
+  return shared;
+};
+
+/**
+ * The stack to start from when nothing better is known. A page that has a
+ * parent in the page tree opens beside it — `/account-detail?account_id=A`
+ * from a shared link shows the accounts list and the account — so a wide
+ * screen has the context it would have had if the user clicked there.
+ */
+export const getDefaultStack = (path: PATH, params: URLSearchParams): PaneStack => {
+  const current = toPaneRoute(path, params);
+  const parent = getParentPath(path);
+  if (!parent || path === PATH.LOGIN) return [current];
+  return [toPaneRoute(parent, sharedParams(params)), current];
+};
+
+const isPaneRoute = (value: unknown): value is PaneRoute => {
+  if (!value || typeof value !== "object") return false;
+  const { id, path, search } = value as Record<string, unknown>;
+  return (
+    typeof id === "string" &&
+    typeof search === "string" &&
+    Object.values(PATH).includes(path as PATH)
+  );
+};
+
+/**
+ * The stack saved on a history entry, if it is usable for the URL the
+ * browser is showing. An entry written before panes existed, or a URL the
+ * user edited by hand, has no stack or one whose last page is not the URL;
+ * those fall back to `getDefaultStack`.
+ */
+export const readStackFromHistory = (
+  state: unknown,
+  path: PATH,
+  params: URLSearchParams,
+): PaneStack => {
+  const stack = (state as { stack?: unknown } | null)?.stack;
+  if (Array.isArray(stack) && stack.length && stack.every(isPaneRoute)) {
+    const top = stack[stack.length - 1];
+    if (isSameRoute(top, { path, search: params.toString() })) return stack;
+  }
+  return getDefaultStack(path, params);
+};
+
+/**
+ * Open `target` from the page at `from`. `source` is that page's route —
+ * passed separately because the page may be the companion list, which is
+ * not on the stack yet (`from === stack.length`) and joins it here.
+ *
+ * - Same page as the source (a filter, a period, a section expanding):
+ *   the source pane changes in place and keeps its id, and the panes
+ *   opened from it stay open.
+ * - Any other page: it opens in the pane right after the source, and
+ *   whatever was open further right closes. Opening the page that is
+ *   already there changes nothing.
+ */
+export const openFrom = (
+  stack: PaneStack,
+  from: number,
+  source: PaneRoute,
+  target: { path: PATH; params: URLSearchParams },
+): PaneStack => {
+  const search = target.params.toString();
+  const base = [...stack.slice(0, from), source];
+  if (target.path === source.path) {
+    const replaced: PaneRoute = { ...source, search };
+    return [...stack.slice(0, from), replaced, ...stack.slice(from + 1)];
+  }
+  const next = stack[from + 1];
+  if (from < stack.length && next && isSameRoute(next, { path: target.path, search })) {
+    return stack;
+  }
+  return [...base, toPaneRoute(target.path, target.params)];
+};
+
+/**
+ * What remains when every page from `index` on is gone. An empty result
+ * would leave nothing on screen, so the first page's parent takes its
+ * place; a section root, which has none, stays.
+ */
+const fallBackToParent = (rest: PaneStack, removed: PaneRoute): PaneStack => {
+  if (rest.length) return rest;
+  const parent = getParentPath(removed.path);
+  if (!parent) return [removed];
+  return [toPaneRoute(parent, sharedParams(getPaneParams(removed)))];
+};
+
+/** The close button: this one page goes, the rest stay. */
+export const closePaneAt = (stack: PaneStack, index: number): PaneStack => {
+  if (index === stack.length && stack.length === 1) {
+    // The companion list beside a lone page.
+    return [{ ...stack[0], companion: false }];
+  }
+  const removed = stack[index];
+  if (!removed) return stack;
+  return fallBackToParent([...stack.slice(0, index), ...stack.slice(index + 1)], removed);
+};
+
+/**
+ * A page leaving by itself (`router.back()` after a save, a cancel or a
+ * delete): it closes along with the pages opened from it, which were
+ * about what it showed.
+ */
+export const closePanesFrom = (stack: PaneStack, index: number): PaneStack => {
+  if (index === stack.length && stack.length === 1) return closePaneAt(stack, index);
+  const removed = stack[index];
+  if (!removed) return stack;
+  return fallBackToParent(stack.slice(0, index), removed);
+};
+
+/** Whether the pane at `index` has a close button. */
+export const canClosePane = (stack: PaneStack, index: number) => {
+  if (index === stack.length) return stack.length === 1;
+  const route = stack[index];
+  if (!route) return false;
+  return stack.length > 1 || getParentPath(route.path) !== undefined;
+};
+
+/** Every pane shows the same period, so a period change reaches them all. */
+export const applyViewDate = (stack: PaneStack, viewDate: string | null): PaneStack =>
+  stack.map((route) => {
+    const params = getPaneParams(route);
+    if ((params.get("view_date") ?? null) === viewDate) return route;
+    if (viewDate) params.set("view_date", viewDate);
+    else params.delete("view_date");
+    return { ...route, search: params.toString() };
+  });
+
+/**
+ * Wide layouts show the transactions list beside a page that is open on
+ * its own, filtered by that page's params — what the second column showed
+ * before panes. It is not on the stack until the user opens something
+ * from it, so the narrow layout and the URL never show it.
+ */
+export const getCompanion = (stack: PaneStack): PaneRoute | undefined => {
+  if (stack.length !== 1) return undefined;
+  const [only] = stack;
+  if (only.companion === false) return undefined;
+  if (only.path === PATH.TRANSACTIONS || only.path === PATH.LOGIN) return undefined;
+  return { id: `${only.id}-companion`, path: PATH.TRANSACTIONS, search: only.search };
+};
+
+/** Narrowest a pane gets before one fewer is shown. */
+export const MIN_PANE_WIDTH = 400;
+/** The wide layout's navigator column. */
+export const NAVIGATOR_WIDTH = 80;
+/** Below this the app shows one page at a time (`ScreenType.Narrow`). */
+export const NARROW_BREAKPOINT = 768;
+
+/** How many panes fit side by side in a window this wide. */
+export const getPaneCount = (windowWidth: number) => {
+  if (windowWidth < NARROW_BREAKPOINT) return 1;
+  return Math.max(2, Math.floor((windowWidth - NAVIGATOR_WIDTH) / MIN_PANE_WIDTH));
+};
+
+export interface VisiblePane {
+  route: PaneRoute;
+  /** Position on the stack; `stack.length` for the companion. */
+  index: number;
+  isCompanion: boolean;
+}
+
+/** The panes on screen: the last `paneCount` pages, plus the companion. */
+export const getVisiblePanes = (stack: PaneStack, paneCount: number): VisiblePane[] => {
+  const start = Math.max(0, stack.length - paneCount);
+  const visible = stack
+    .slice(start)
+    .map((route, i) => ({ route, index: start + i, isCompanion: false }));
+  const companion = paneCount > 1 ? getCompanion(stack) : undefined;
+  if (companion) visible.push({ route: companion, index: stack.length, isCompanion: true });
+  return visible;
+};
+
+/**
+ * Ordered union of the panes on screen before and after a change, so the
+ * ones leaving can animate out where they stood while the new ones come
+ * in. Keeps the order of both lists; a leaving key sits before the next
+ * key that both lists share.
+ */
+export const mergePaneKeys = (prev: string[], next: string[]): string[] => {
+  const nextSet = new Set(next);
+  const result = [...next];
+  let pending: string[] = [];
+  let lastShared = -1;
+  for (const key of prev) {
+    if (!nextSet.has(key)) {
+      pending.push(key);
+      continue;
+    }
+    const at = result.indexOf(key);
+    result.splice(at, 0, ...pending);
+    lastShared = at + pending.length;
+    pending = [];
+  }
+  // Leaving after the last shared key: it stood to the right of that key,
+  // so it goes right after it, before any key that is new on the right.
+  result.splice(lastShared + 1, 0, ...pending);
+  return result;
+};

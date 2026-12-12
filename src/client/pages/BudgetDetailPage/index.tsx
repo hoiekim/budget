@@ -9,7 +9,6 @@ import {
   useLocalStorageState,
   DateLabel,
   MoneyLabel,
-  ScreenType,
   TransactionsPageParams,
   Budget,
   Data,
@@ -26,7 +25,7 @@ export type BudgetDetailPageParams = {
 };
 
 export const BudgetDetailPage = () => {
-  const { data, setData, calculations, router, viewDate, screenType } = useAppContext();
+  const { data, setData, calculations, router, viewDate } = useAppContext();
   const { budgets, sections } = data;
   const { budgetData } = calculations;
 
@@ -83,16 +82,9 @@ export const BudgetDetailPage = () => {
   };
 
   const onClickUnsorted = () => {
-    if (screenType === ScreenType.Narrow) {
-      const paramObj: TransactionsPageParams = { transactions_type: "unsorted", budget_id };
-      const params = new URLSearchParams(paramObj);
-      router.go(PATH.TRANSACTIONS, { params });
-    } else {
-      const params = new URLSearchParams(router.params);
-      params.set("transactions_type", "unsorted");
-      params.set("budget_id", budget_id);
-      router.go(router.path, { params, animate: false });
-    }
+    const paramObj: TransactionsPageParams = { transactions_type: "unsorted", budget_id };
+    const params = new URLSearchParams(paramObj);
+    router.go(PATH.TRANSACTIONS, { params });
   };
 
   const { graphData, graphViewDate } = useBudgetGraph(budget || new Budget());
