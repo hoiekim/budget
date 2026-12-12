@@ -71,6 +71,22 @@ describe("Header", () => {
     expect(calls.back).toBe(1);
   });
 
+  test("the menu leaves settings past every settings page opened since", () => {
+    const { hamburger, calls } = renderHeader(
+      [route("s", PATH.CONFIG), route("c", PATH.CONNECTION_DETAIL, "item_id=I")],
+      ScreenType.Narrow,
+      1,
+    );
+    fireEvent.click(hamburger);
+    expect(calls.backOut).toHaveLength(1);
+    const [isLeaving] = calls.backOut;
+    expect(isLeaving(route("x", PATH.CONFIG))).toBe(true);
+    expect(isLeaving(route("x", PATH.CONNECTION_DETAIL))).toBe(true);
+    expect(isLeaving(route("x", PATH.ACCOUNTS))).toBe(false);
+    // Nowhere known before settings: one step back, as before.
+    expect(calls.back).toBe(1);
+  });
+
   test("has no back button: it lives in the leftmost pane", () => {
     for (const screenType of [ScreenType.Wide, ScreenType.Narrow]) {
       const { container } = renderHeader(

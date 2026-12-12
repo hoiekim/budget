@@ -25,10 +25,12 @@ const getSectionPath = (router: ClientRouter, screenType: ScreenType) => {
   return stack[end - 1]?.path ?? path;
 };
 
+const SETTINGS_PATHS = [PATH.CONFIG, PATH.CONNECTION_DETAIL];
+
 export const Header = () => {
   const { user, router, viewDate, setViewDate, screenType } = useAppContext();
 
-  const { go, back, canGoBack } = router;
+  const { go, back, backOut, canGoBack } = router;
 
   const {
     DASHBOARD,
@@ -46,10 +48,12 @@ export const Header = () => {
   const onClickHamburger: MouseEventHandler<HTMLAnchorElement> = (e) => {
     e.preventDefault();
     // A toggle: it opens Config, and closes it by going back the way the
-    // user came in. Config opened directly has no way back, so closing it
-    // lands on the dashboard rather than leaving the button inert.
+    // user came in, past every settings page opened since. Config opened
+    // directly has no way back, so closing it lands on the dashboard
+    // rather than leaving the button inert.
     const sectionPath = getSectionPath(router, screenType);
-    if ([PATH.CONFIG, PATH.CONNECTION_DETAIL].includes(sectionPath)) {
+    if (SETTINGS_PATHS.includes(sectionPath)) {
+      if (backOut((route) => SETTINGS_PATHS.includes(route.path))) return;
       if (canGoBack) back();
       else go(DASHBOARD, { reset: true });
     } else go(PATH.CONFIG, { reset: true });
@@ -74,8 +78,7 @@ export const Header = () => {
     <div className={classNames.join(" ")} style={{ display: user ? undefined : "none" }}>
       <div className="viewController">
         <div className="centerBox">
-          {/* Keeps the date picker centred. The back button lives in the
-              leftmost pane now (`PaneBackButton`). */}
+          {/* Keeps the date picker centred. */}
           <div className="backButton" />
           <div className="datePicker">
             <button className="stepper" onClick={onPrev} aria-label="Previous period">

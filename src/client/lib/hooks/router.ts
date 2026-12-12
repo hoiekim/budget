@@ -243,6 +243,12 @@ export interface ClientRouter {
   forward: (options?: NavigateOptions) => void;
   back: (options?: NavigateOptions) => void;
   /**
+   * Steps back through this session's history past every entry that has
+   * a page `isLeaving` matches, to the newest entry before them. False,
+   * with nothing done, when this session does not know such an entry.
+   */
+  backOut: (isLeaving: (route: PaneRoute) => boolean) => boolean;
+  /**
    * Whether `back()` has anywhere to go — an earlier page in this session,
    * or a parent in the page tree. False on a section root opened directly.
    * Read by the header's menu toggle; the pane back button is a different
@@ -361,9 +367,10 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
   // closing the page the user just opened can step back to the entry
   // before it instead of pushing a copy of it.
   const stackByIndex = useRef(new Map<number, PaneStack>([[historyIndex, stack]]));
-  // Pages the pane back button has moved off screen to the right. Kept
-  // while panes close or change in place; reset when a page opens, so
-  // the page the user just opened is on screen.
+  // Pages the pane back button has moved off screen to the right. Reset
+  // when a page opens, so the page the user just opened is on screen.
+  // When pages close, it counts the hidden ones still open, so the pages
+  // on screen stay on screen.
   const [hiddenRight, _setHiddenRight] = useState(0);
   const hiddenRightRef = useRef(0);
   const setHiddenRight = useCallback((count: number) => {
@@ -372,26 +379,32 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
     _setHiddenRight(next);
   }, []);
   const setStackTo = useCallback((next: PaneStack) => {
-    if (hasNewPane(stackRef.current, next)) {
-      hiddenRightRef.current = 0;
-      _setHiddenRight(0);
+    const current = stackRef.current;
+    const hidden = hiddenRightRef.current;
+    let nextHidden = 0;
+    if (hidden > 0 && !hasNewPane(current, next)) {
+      const hiddenIds = new Set(current.slice(current.length - hidden).map(({ id }) => id));
+      nextHidden = next.filter(({ id }) => hiddenIds.has(id)).length;
+    }
+    if (nextHidden !== hidden) {
+      hiddenRightRef.current = nextHidden;
+      _setHiddenRight(nextHidden);
     }
     stackRef.current = next;
     setStack(next);
   }, []);
 
-  // Whether a phone is showing an earlier page than the newest one. The
-  // one-page slide below animates `path`, the newest page, which is not
-  // the one on screen then, so moves from there swap without it.
+  // The earlier page a phone shows instead of the newest one, if any.
+  // The one-page slide below animates `path`, the newest page, which is
+  // not the one on screen then, so moves from there swap without it.
   const screenTypeRef = useRef(screenType);
   screenTypeRef.current = screenType;
-  const isRevealedOnPhone = useCallback(
-    () =>
-      screenTypeRef.current === ScreenType.Narrow &&
-      getPaneWindow(stackRef.current.length, 1, hiddenRightRef.current).end <
-        stackRef.current.length,
-    [],
-  );
+  const getRevealedOnPhone = useCallback(() => {
+    if (screenTypeRef.current !== ScreenType.Narrow) return undefined;
+    const length = stackRef.current.length;
+    const { end } = getPaneWindow(length, 1, hiddenRightRef.current);
+    return end < length ? stackRef.current[end - 1] : undefined;
+  }, []);
   const recordHistory = useCallback((idx: number, next: PaneStack, isPush: boolean) => {
     const byIndex = stackByIndex.current;
     if (isPush) for (const key of [...byIndex.keys()]) if (key >= idx) byIndex.delete(key);
@@ -444,8 +457,8 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
     ) => {
       // Read before the stack changes: an earlier page on a phone's
       // screen holds the window's scroll, not the newest page.
-      const showsOutgoing = !isRevealedOnPhone();
-      if (!showsOutgoing) isAnimationEnabled.current = false;
+      const revealed = getRevealedOnPhone();
+      if (revealed) isAnimationEnabled.current = false;
 
       // The panes change at once; only the narrow layout's one-page slide
       // below waits for the animation.
@@ -462,13 +475,15 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
       if (rafHandle.current !== undefined) cancelAnimationFrame(rafHandle.current);
 
       // Snapshot OUTGOING scroll position keyed by the outgoing path —
-      // read from the ref (not window.location), see comment above.
+      // read from the ref (not window.location), see comment above — or
+      // by the earlier page a phone shows, whose scroll the window holds.
       const outgoingPath = currentPathRef.current;
       const outgoingParams = currentParamsRef.current;
       const outgoingScrollY = window.scrollY;
-      if (showsOutgoing) {
-        scrollMemory.set(getScrollKey(outgoingPath, outgoingParams), outgoingScrollY);
-      }
+      const outgoingKey = revealed
+        ? getScrollKey(revealed.path, getPaneParams(revealed))
+        : getScrollKey(outgoingPath, outgoingParams);
+      scrollMemory.set(outgoingKey, outgoingScrollY);
 
       // Advance the current-route refs IMMEDIATELY, not in
       // endTransition. endTransition is cancelled by a rapid
@@ -555,7 +570,7 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         endTransition();
       }
     },
-    [setPath, setStackTo, isRevealedOnPhone],
+    [setPath, setStackTo, getRevealedOnPhone],
   );
 
   useEffect(() => {
@@ -687,7 +702,7 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
       const before = stackByIndex.current.get(idx - 1);
       const viewDate = getPaneParams(current[current.length - 1]).get("view_date");
       if (idx > 0 && before && isSameStack(applyViewDate(before, viewDate), next)) {
-        isAnimationEnabled.current = !isRevealedOnPhone();
+        isAnimationEnabled.current = true;
         setDirection("backward");
         pendingBack.current = true;
         clearTimeout(pendingBackTimeout.current);
@@ -697,7 +712,7 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
       }
       commitStack(next, true, "backward");
     },
-    [commitStack, isRevealedOnPhone],
+    [commitStack],
   );
 
   const navigate = useCallback(
@@ -733,6 +748,10 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
       const current = stackRef.current;
       const destination = { path: target, params: finalParams };
       let next: PaneStack;
+      // Set when the page asked for is already open but off screen to the
+      // right: the pages after it close and the view returns to the right
+      // end, so it shows, as opening a page always does.
+      let reveals = false;
       if (reset) {
         next = [toPaneRoute(target, finalParams)];
       } else if (source) {
@@ -744,6 +763,11 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         if (from === undefined) return;
         const sourceNow = current[from] ?? getCompanion(current) ?? source;
         next = openFrom(current, from, sourceNow, destination);
+        const isHidden = from + 1 >= current.length - hiddenRightRef.current;
+        if (next === current && from + 1 < current.length && isHidden) {
+          next = current.slice(0, from + 2);
+          reveals = true;
+        }
       } else {
         const last = current.length - 1;
         next = openFrom(current, last, current[last], destination);
@@ -754,9 +778,11 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         next.length < current.length &&
         next.every((route, i) => route.id === current[i].id);
       if (isReturn) close(next);
-      else commitStack(next, animate, transitionDirection);
+      else if (!reveals) commitStack(next, animate, transitionDirection);
+      // A step back in history resets the view when it lands.
+      if (reveals && !pendingBack.current) setHiddenRight(0);
     },
-    [commitStack, findPane, close],
+    [commitStack, findPane, close, setHiddenRight],
   );
 
   const go = useCallback(
@@ -795,6 +821,23 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
       }
     },
     [commitStack],
+  );
+
+  const backOut = useCallback(
+    (isLeaving: (route: PaneRoute) => boolean) => {
+      const idx = historyIndexRef.current;
+      for (let i = idx - 1; i >= 0; i--) {
+        const entry = stackByIndex.current.get(i);
+        if (!entry) return false;
+        if (entry.some(isLeaving)) continue;
+        isAnimationEnabled.current = true;
+        setDirection("backward");
+        window.history.go(i - idx);
+        return true;
+      }
+      return false;
+    },
+    [],
   );
 
   const closePane = useCallback(
@@ -870,6 +913,7 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
     go,
     forward,
     back,
+    backOut,
     canGoBack: historyIndex > 0 || canClosePane(stack, stack.length - 1),
   };
 };

@@ -5,13 +5,16 @@ import {
   PATH,
   PaneRoute,
   ScreenType,
+  getPaneParams,
   getPaneWindow,
+  getScrollKey,
   scopeRouterToPane,
+  scrollMemory,
   useAppContext,
 } from "client";
 import { Spinner } from "./Spinner";
 import { getPage } from "./getPage";
-import { PANE_LABELS, Panes, paneScrollMemory, prefersReducedMotion } from "./Panes";
+import { PANE_LABELS, Panes, prefersReducedMotion } from "./Panes";
 import { PaneBackButton, PaneForwardButton } from "./PaneSteps";
 
 const Router = () => {
@@ -69,6 +72,8 @@ const Router = () => {
 
 export default Router;
 
+const getPageScrollKey = (page: PaneRoute) => getScrollKey(page.path, getPaneParams(page));
+
 interface PhonePagesProps {
   className: string;
   slidePanelStyle: { top: number } | undefined;
@@ -106,9 +111,10 @@ const PhonePages = ({ className, slidePanelStyle, currentPage, incomingPage }: P
   const pendingStep = useRef<"back" | "forward">();
   const currentPanel = useRef<HTMLDivElement>(null);
   const step = (to: "back" | "forward") => {
-    // The window scrolls on a phone, so each page's place is kept here
-    // by pane, as the wide layout keeps each pane's.
-    if (shown) paneScrollMemory.set(shown.id, window.scrollY);
+    // The window scrolls on a phone. Each page's place is kept where the
+    // router keeps it when a page opens from it, so either way of leaving
+    // a page finds it again.
+    if (shown) scrollMemory.set(getPageScrollKey(shown), window.scrollY);
     pendingStep.current = to;
     const shownRight = stack.length - end;
     setHiddenRight(to === "back" ? shownRight + 1 : shownRight - 1);
@@ -118,7 +124,7 @@ const PhonePages = ({ className, slidePanelStyle, currentPage, incomingPage }: P
     const to = pendingStep.current;
     pendingStep.current = undefined;
     if (!to || !shown) return;
-    window.scrollTo(0, paneScrollMemory.get(shown.id) ?? 0);
+    window.scrollTo(0, scrollMemory.get(getPageScrollKey(shown)) ?? 0);
     const panel = currentPanel.current;
     if (panel && typeof panel.animate === "function" && !prefersReducedMotion()) {
       const from = to === "back" ? "-30%" : "30%";
@@ -153,7 +159,14 @@ const PhonePages = ({ className, slidePanelStyle, currentPage, incomingPage }: P
   );
 
   // While the router slides a page in, the toolbar belongs to it: the
-  // stack already holds the page arriving, not the one leaving.
+  // stack already holds the page arriving, not the one leaving. The page
+  // leaving keeps an empty row in its place if it had one, so it slides
+  // out without moving up. The slide only runs from the newest page,
+  // which had a toolbar when it had a page before it.
+  const settledStack = useRef(stack);
+  if (!transitioning) settledStack.current = stack;
+  const leavingHadToolbar = transitioning && settledStack.current.length > 1;
+
   return (
     <div className={className}>
       <div className="previousPage" style={slidePanelStyle}>
@@ -166,6 +179,7 @@ const PhonePages = ({ className, slidePanelStyle, currentPage, incomingPage }: P
       </div>
       <div className="currentPage" ref={currentPanel}>
         {!transitioning && toolbar}
+        {leavingHadToolbar && <div className="pageToolbar" aria-hidden="true" />}
         {revealedPage ?? currentPage}
       </div>
       <div className="nextPage" style={slidePanelStyle}>

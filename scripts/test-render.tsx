@@ -37,6 +37,7 @@ import {
   Context,
   ContextType,
   Data,
+  PaneRoute,
   PaneStack,
   PATH,
   ScreenType,
@@ -59,13 +60,16 @@ export const resetDom = () => {
 
 /** Navigation a page asked for, in call order. */
 export interface RouterCalls {
-  go: { path: PATH; params: URLSearchParams | undefined; reset: boolean }[];
+  /** `source` is the id of the pane a scoped router opened from. */
+  go: { path: PATH; params: URLSearchParams | undefined; reset: boolean; source?: string }[];
   back: number;
   forward: number;
   closePane: string[];
   closePanesFrom: string[];
   /** Counts the pane back/forward buttons asked for, in order. */
   setHiddenRight: number[];
+  /** What each `backOut` call steps past; the mock finds nowhere to go. */
+  backOut: ((route: PaneRoute) => boolean)[];
 }
 
 /**
@@ -85,6 +89,7 @@ export const buildRouter = (
     closePane: [],
     closePanesFrom: [],
     setHiddenRight: [],
+    backOut: [],
   };
   const router: ClientRouter = {
     path,
@@ -109,13 +114,22 @@ export const buildRouter = (
       calls.setHiddenRight.push(count);
     },
     go: (goPath, options) => {
-      calls.go.push({ path: goPath, params: options?.params, reset: !!options?.reset });
+      calls.go.push({
+        path: goPath,
+        params: options?.params,
+        reset: !!options?.reset,
+        source: options?.source?.id,
+      });
     },
     forward: () => {
       calls.forward += 1;
     },
     back: () => {
       calls.back += 1;
+    },
+    backOut: (isLeaving) => {
+      calls.backOut.push(isLeaving);
+      return false;
     },
     canGoBack: true,
   };

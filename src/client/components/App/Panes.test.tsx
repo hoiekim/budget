@@ -197,6 +197,15 @@ describe("Panes", () => {
       expect(calls.setHiddenRight).toEqual([0, 2]);
     });
 
+    test("the forward button names the page just right of the window", () => {
+      setWidth(900); // two panes
+      const stack = [budgets, accounts, config, dashboard, route("s", PATH.CONFIG)];
+      const { container } = renderWithContext(<Panes />, contextWith(stack, 2).context);
+      expect(labels(container)).toEqual(["Accounts", "Transactions"]);
+      const forward = container.querySelector("button.paneForward")!;
+      expect(forward.getAttribute("aria-label")).toBe("Show Dashboard");
+    });
+
     test("revealing a page slides it in on the left and the rightmost pane out to the right", async () => {
       setWidth(900); // two panes
       const stack = [budgets, accounts, config];

@@ -3,7 +3,7 @@ import { createRoot, Root } from "react-dom/client";
 import { act, waitFor } from "@testing-library/react";
 import { resetDom } from "test-render";
 import { ScreenType } from "./context";
-import { ClientRouter, PATH, scopeRouterToPane, useRouter } from "./router";
+import { ClientRouter, PATH, scopeRouterToPane, scrollMemory, useRouter } from "./router";
 import { getVisiblePanes } from "./paneStack";
 
 /**
@@ -15,9 +15,27 @@ import { getVisiblePanes } from "./paneStack";
  */
 let current: ClientRouter;
 let root: Root;
+let screenType = ScreenType.Wide;
 const Probe = () => {
-  current = useRouter(ScreenType.Wide);
+  current = useRouter(screenType);
   return null;
+};
+
+/** Runs `body` with the router laid out as on a phone. */
+const onPhone = async (body: () => void | Promise<void>) => {
+  const originalWidth = window.innerWidth;
+  const setWidth = (width: number) =>
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  setWidth(500);
+  screenType = ScreenType.Narrow;
+  act(() => root.render(<Probe />));
+  try {
+    await body();
+  } finally {
+    setWidth(originalWidth);
+    screenType = ScreenType.Wide;
+    act(() => root.render(<Probe />));
+  }
 };
 
 beforeAll(() => {
@@ -411,5 +429,99 @@ describe("useRouter pane stack", () => {
     act(() => router().setHiddenRight(1));
     start(PATH.BUDGETS);
     expect(router().hiddenRight).toBe(0);
+  });
+
+  test("opening a page that the back button hid on the right shows it", async () => {
+    // Side by side: the page asked for is the hidden one on the right.
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    const index = historyIndex();
+    act(() => router().setHiddenRight(1));
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    expect(summary()).toHaveLength(3);
+    expect(router().hiddenRight).toBe(0);
+    expect(historyIndex()).toBe(index);
+
+    // With pages after it, those close: here the entry before holds the
+    // rest, so it steps back to it.
+    act(() => router().setHiddenRight(2));
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    await settle(2);
+    expect(summary()).toEqual(["accounts", "account-detail?account_id=A"]);
+    expect(router().hiddenRight).toBe(0);
+    expect(historyIndex()).toBe(index - 1);
+  });
+
+  test("a page closing itself keeps on screen the pages that were", () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    open(2, PATH.TRANSACTION_DETAIL, "transaction_id=T");
+    // A phone showing the transactions list, the detail hidden on the right.
+    act(() => router().setHiddenRight(1));
+    // The list's own back closes it and the hidden detail opened from it.
+    act(() => pane(2).back());
+    expect(summary()).toEqual(["accounts", "account-detail?account_id=A"]);
+    expect(router().hiddenRight).toBe(0);
+  });
+
+  test("leaving a section steps back past every page of it opened since", async () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    act(() => router().go(PATH.CONFIG, { reset: true }));
+    open(0, PATH.CONNECTION_DETAIL, "item_id=I");
+    const index = historyIndex();
+    const isSettings = (route: { path: PATH }) =>
+      [PATH.CONFIG, PATH.CONNECTION_DETAIL].includes(route.path);
+
+    let went = false;
+    await act(async () => {
+      went = router().backOut(isSettings);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(went).toBe(true);
+    await settle(2);
+    expect(summary()).toEqual(["accounts", "account-detail?account_id=A"]);
+    expect(historyIndex()).toBe(index - 2);
+
+    // No entry of this session is free of what it leaves: nothing happens.
+    expect(router().backOut(() => true)).toBe(false);
+    expect(historyIndex()).toBe(index - 2);
+  });
+
+  test("on a phone, a move from an earlier page swaps at once and keeps that page's place", async () => {
+    await onPhone(async () => {
+      act(() => router().go(PATH.BUDGETS, { reset: true, animate: false }));
+      act(() => pane(0).go(PATH.BUDGET_DETAIL, { params: q("budget_id=B"), animate: false }));
+      act(() => pane(1).go(PATH.TRANSACTIONS, { params: q("budget_id=B"), animate: false }));
+      act(() => router().setHiddenRight(1)); // the budget on screen
+      scrollMemory.clear();
+      Object.defineProperty(window, "scrollY", { configurable: true, value: 300 });
+      try {
+        // Another budget from the list behind it: no slide, and the budget
+        // on screen, not the hidden list, keeps its place.
+        act(() => router().setHiddenRight(2)); // the list on screen
+        open(0, PATH.BUDGET_DETAIL, "budget_id=C");
+        expect(router().path).toBe(PATH.BUDGET_DETAIL);
+        expect(router().transition.transitioning).toBe(false);
+        expect(scrollMemory.get("budgets")).toBe(300);
+        expect(scrollMemory.has("transactions?budget_id=B")).toBe(false);
+        expect(router().hiddenRight).toBe(0);
+
+        // Back on the list, the budget that was open: the entry before
+        // holds it, so history steps back, also without a slide.
+        open(1, PATH.TRANSACTIONS, "budget_id=C");
+        await waitFor(() => expect(router().transition.transitioning).toBe(false));
+        act(() => router().setHiddenRight(2));
+        open(0, PATH.BUDGET_DETAIL, "budget_id=C");
+        await settle(2);
+        expect(router().path).toBe(PATH.BUDGET_DETAIL);
+        expect(router().transition.transitioning).toBe(false);
+      } finally {
+        Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+        scrollMemory.clear();
+      }
+    });
   });
 });
