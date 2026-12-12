@@ -42,6 +42,7 @@ pub enum Check {
     NullableObject,
     NullableArray,
     OptionalNullableObject,
+    OptionalNullableString,
     StringArray,
     Custom(fn(Option<&Json>) -> bool),
 }
@@ -68,6 +69,7 @@ impl Check {
                     None | Some(Json::Null) | Some(Json::Object(_)) | Some(Json::Array(_))
                 )
             }
+            Check::OptionalNullableString => matches!(value, None | Some(Json::Null) | Some(Json::String(_))),
             Check::StringArray => match value {
                 Some(Json::Array(items)) => items.iter().all(|item| item.is_string()),
                 _ => false,

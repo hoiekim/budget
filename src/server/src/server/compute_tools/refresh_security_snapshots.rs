@@ -1,11 +1,11 @@
-//! Keeps a current price snapshot for every held security and the benchmark.
+//! Keeps a current price snapshot for every held security and every benchmark.
 
 use std::collections::HashSet;
 
 use hoie_database_client::{self as hoie, col, val, KeyRange, Query};
 use serde_json::json;
 
-use crate::common::constants::{BENCHMARK_HISTORY_THROUGH, BENCHMARK_TICKER};
+use crate::common::constants::{BENCHMARK_HISTORY_THROUGH, BENCHMARK_TICKERS};
 use crate::common::date::{get_date_string, get_squashed_date_string};
 use crate::js::{truthy, Json, JsDate, Obj};
 use crate::server::logger;
@@ -57,9 +57,21 @@ impl RefreshSecuritySnapshotsResult {
 /// fresh price by about a day.
 const REFRESH_SKIP_WINDOW_HOURS: i64 = 22;
 
-/// The id of the benchmark's security row when no provider has written one.
-pub fn benchmark_security_id() -> String {
-    format!("benchmark-{BENCHMARK_TICKER}")
+/// The id of a benchmark's security row when no provider has written one.
+pub fn benchmark_security_id(ticker: &str) -> String {
+    format!("benchmark-{ticker}")
+}
+
+/// The name a benchmark's security row is written with when no provider has written one.
+fn benchmark_name(ticker: &str) -> &'static str {
+    match ticker {
+        "VOO" => "Vanguard S&P 500 ETF",
+        "SPY" => "SPDR S&P 500 ETF Trust",
+        "QQQ" => "Invesco QQQ Trust",
+        "VTI" => "Vanguard Total Stock Market ETF",
+        "AGG" => "iShares Core U.S. Aggregate Bond ETF",
+        _ => "Benchmark index fund",
+    }
 }
 
 fn text<'a>(security: &'a Json, key: &str) -> Option<&'a str> {
@@ -70,42 +82,64 @@ fn is_cash(security: &Json) -> bool {
     text(security, "type") == Some("cash") || text(security, "ticker_symbol").map(|t| t.starts_with("CUR:")).unwrap_or(false)
 }
 
-/// The benchmark's security row: the latest one with its ticker, or one
-/// written for it when there is none, so its prices sync to every user
-/// whether or not anyone holds it.
-async fn get_benchmark_security_id() -> anyhow::Result<Option<String>> {
-    let existing = search_securities(SearchSecuritiesOptions { ticker_symbol: Some(BENCHMARK_TICKER.to_string()), ..Default::default() }).await?;
-    if let Some(security) = existing.iter().find(|security| !is_cash(security)) {
-        return Ok(text(security, "security_id").map(str::to_string));
+/// Each benchmark's security row, in `BENCHMARK_TICKERS` order: the latest
+/// one with its ticker, or one written for it when there is none, so its
+/// prices sync to every user whether or not anyone holds it. A row that can't
+/// be written is left out.
+async fn get_benchmark_security_ids() -> anyhow::Result<Vec<String>> {
+    let mut ids: Vec<Option<String>> = Vec::new();
+    let mut missing = Vec::new();
+    for ticker in BENCHMARK_TICKERS {
+        let existing = search_securities(SearchSecuritiesOptions { ticker_symbol: Some(ticker.to_string()), ..Default::default() }).await?;
+        let id = existing.iter().find(|security| !is_cash(security)).and_then(|security| text(security, "security_id")).map(str::to_string);
+        if id.is_none() {
+            missing.push(ticker);
+        }
+        ids.push(id);
     }
-    let security = json!({
-        "security_id": benchmark_security_id(),
-        "ticker_symbol": BENCHMARK_TICKER,
-        "name": "Vanguard S&P 500 ETF",
-        "iso_currency_code": "USD",
-        "type": "etf",
-        "close_price": null,
-        "close_price_as_of": null,
-        "isin": null,
-        "cusip": null,
-        "sedol": null,
-        "institution_security_id": null,
-        "institution_id": null,
-        "proxy_security_id": null,
-        "is_cash_equivalent": null,
-        "update_datetime": null,
-        "unofficial_currency_code": null,
-        "market_identifier_code": null,
-        "sector": null,
-        "industry": null,
-        "option_contract": null,
-        "fixed_income": null,
-    });
-    let written = upsert_securities(&[security.as_object().cloned().unwrap_or_default()]).await;
-    Ok(match written.first() {
-        Some(result) if result.status < 400 => Some(benchmark_security_id()),
-        _ => None,
-    })
+    if missing.is_empty() {
+        return Ok(ids.into_iter().flatten().collect());
+    }
+    let rows: Vec<Obj> = missing
+        .iter()
+        .map(|ticker| {
+            json!({
+                "security_id": benchmark_security_id(ticker),
+                "ticker_symbol": ticker,
+                "name": benchmark_name(ticker),
+                "iso_currency_code": "USD",
+                "type": "etf",
+                "close_price": null,
+                "close_price_as_of": null,
+                "isin": null,
+                "cusip": null,
+                "sedol": null,
+                "institution_security_id": null,
+                "institution_id": null,
+                "proxy_security_id": null,
+                "is_cash_equivalent": null,
+                "update_datetime": null,
+                "unofficial_currency_code": null,
+                "market_identifier_code": null,
+                "sector": null,
+                "industry": null,
+                "option_contract": null,
+                "fixed_income": null,
+            })
+            .as_object()
+            .cloned()
+            .unwrap_or_default()
+        })
+        .collect();
+    let written = upsert_securities(&rows).await;
+    for (ticker, result) in missing.iter().zip(written.iter()) {
+        if result.status < 400 {
+            if let Some(slot) = BENCHMARK_TICKERS.iter().position(|t| t == ticker) {
+                ids[slot] = Some(benchmark_security_id(ticker));
+            }
+        }
+    }
+    Ok(ids.into_iter().flatten().collect())
 }
 
 /// Noon UTC of a trading day, the instant its snapshot is dated by.
@@ -331,18 +365,17 @@ async fn get_recently_refreshed(security_ids: &[Json]) -> anyhow::Result<HashSet
 /// empty, or Polygon refuses it for the plan, only the latest close is
 /// written. A failure that may pass writes nothing, so the next pass asks for
 /// the whole range again.
-async fn get_closes_to_write(security: &Json, benchmark: Option<&str>, today: JsDate) -> anyhow::Result<PolygonResult<Vec<Close>>> {
+async fn get_closes_to_write(security: &Json, benchmarks: &HashSet<String>, today: JsDate) -> anyhow::Result<PolygonResult<Vec<Close>>> {
     let ticker = text(security, "ticker_symbol").unwrap_or("");
     let options = LookupOptions { security_type: text(security, "type").map(str::to_string), ..Default::default() };
     let latest = || async {
         let fetched = get_latest_close_price_on_or_before_with_fallback(ticker, today, &options).await?;
         anyhow::Ok(fetched.map(|close| vec![close]))
     };
-    let security_id = text(security, "security_id");
-    if security_id != benchmark || security_id.is_none() {
+    let Some(security_id) = text(security, "security_id").filter(|id| benchmarks.contains(*id)) else {
         return latest().await;
-    }
-    let since = get_latest_snapshot_date(security_id.unwrap_or("")).await?.unwrap_or_else(|| BENCHMARK_HISTORY_THROUGH.to_string());
+    };
+    let since = get_latest_snapshot_date(security_id).await?.unwrap_or_else(|| BENCHMARK_HISTORY_THROUGH.to_string());
     let from = shift_day(&since, 1)?;
     let to = shift_day(&get_date_string(today), -1)?;
     if from > to {
@@ -377,13 +410,12 @@ pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result
     let mut result = RefreshSecuritySnapshotsResult::default();
 
     let held = get_held_security_ids().await?;
-    let benchmark = get_benchmark_security_id().await?;
+    let benchmark_ids = get_benchmark_security_ids().await?;
+    let benchmarks: HashSet<String> = benchmark_ids.iter().cloned().collect();
     let mut seen = HashSet::new();
     let security_ids: Vec<String> = held
         .into_iter()
-        .chain(std::iter::once(
-            benchmark.clone().map(Json::String).unwrap_or(Json::Null),
-        ))
+        .chain(benchmark_ids.iter().cloned().map(Json::String))
         .filter(truthy)
         .filter_map(|id| id.as_str().map(str::to_string))
         .filter(|id| seen.insert(id.clone()))
@@ -420,7 +452,7 @@ pub async fn refresh_active_security_snapshots_at(now: JsDate) -> anyhow::Result
             continue;
         }
 
-        let closes = match get_closes_to_write(security, benchmark.as_deref(), today).await? {
+        let closes = match get_closes_to_write(security, &benchmarks, today).await? {
             Ok(closes) => closes,
             Err(failure) => {
                 if failure.error == PolygonErrorKind::NoData {

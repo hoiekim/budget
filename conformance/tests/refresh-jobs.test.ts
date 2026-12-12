@@ -1,7 +1,7 @@
 /**
  * The two refresh jobs every server start runs, and the hourly sync after it:
  * stored CPI history from BLS, and a current price snapshot for every held
- * security and the benchmark. They have no route; a test sets the fakes up,
+ * security and every benchmark. They have no route; a test sets the fakes up,
  * starts or restarts the server, and reads what the job stored and logged.
  */
 import { afterAll, describe, expect, test } from "bun:test";
@@ -210,29 +210,59 @@ describe("the security price refresh", () => {
       .reverse()
       .map((ago, i) => ({ date: localDay(-ago + 1), close: base + i }));
 
-  test("writes the benchmark's settled days since its static history, and its row when nobody holds it", async () => {
+  /** The index funds an account can compare against, with the names their rows are written with. */
+  const BENCHMARKS = [
+    ["VOO", "Vanguard S&P 500 ETF"],
+    ["SPY", "SPDR S&P 500 ETF Trust"],
+    ["QQQ", "Invesco QQQ Trust"],
+    ["VTI", "Vanguard Total Stock Market ETF"],
+    ["AGG", "iShares Core U.S. Aggregate Bond ETF"],
+  ] as const;
+  /** Gives every benchmark but `except` ordinary recent bars, so it refreshes without a story of its own. */
+  const priceBenchmarks = (stack: Stack, except?: string) => {
+    for (const [ticker] of BENCHMARKS) if (ticker !== except) stack.upstream.polygon.setTicker(ticker, { bars: recentBars(60, 500) });
+  };
+
+  test("writes every benchmark's settled days since its static history, and its row when nobody holds it", async () => {
     const stack = await start({
       beforeStart: (s) => {
-        s.upstream.polygon.setTicker("VOO", { detail: { name: "Vanguard S&P 500 ETF" }, bars: recentBars(60, 500) });
+        for (const [ticker, name] of BENCHMARKS) s.upstream.polygon.setTicker(ticker, { detail: { name }, bars: recentBars(60, 500) });
       },
     });
-    const security = await stack.db.one("securities", { security_id: "benchmark-VOO" });
-    expect(security && { security_id: security.security_id, ticker_symbol: security.ticker_symbol, name: security.name, type: security.type }).toEqual({
-      security_id: "benchmark-VOO",
-      ticker_symbol: "VOO",
-      name: "Vanguard S&P 500 ETF",
-      type: "etf",
+    for (const [ticker, name] of BENCHMARKS) {
+      const security_id = `benchmark-${ticker}`;
+      const security = await stack.db.one("securities", { security_id });
+      expect(security && { security_id: security.security_id, ticker_symbol: security.ticker_symbol, name: security.name, type: security.type }).toEqual({
+        security_id,
+        ticker_symbol: ticker,
+        name,
+        type: "etf",
+      });
+      const snapshots = await stack.db.rows<{ snapshot_id: string }>("snapshots", { security_id, snapshot_type: "security" }, "snapshot_id");
+      expect(snapshots.length).toBeGreaterThan(0);
+      for (const { snapshot_id } of snapshots) expect(snapshot_id).toMatch(new RegExp(`^${security_id}-\\d{8}$`));
+    }
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({
+      refreshed: BENCHMARKS.length,
+      fresh: 0,
+      cash: 0,
+      empty: 0,
+      errors: 0,
+      anomalous: 0,
     });
-    const snapshots = await stack.db.rows<{ snapshot_id: string }>("snapshots", { security_id: "benchmark-VOO", snapshot_type: "security" }, "snapshot_id");
-    expect(snapshots.length).toBeGreaterThan(0);
-    for (const { snapshot_id } of snapshots) expect(snapshot_id).toMatch(/^benchmark-VOO-\d{8}$/);
-    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
 
     // The next start is inside the skip window and asks nothing.
     stack.upstream.hub.clearSeen();
     await stack.restart();
     expect(stack.upstream.polygon.seen()).toEqual([]);
-    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 0, fresh: 1, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({
+      refreshed: 0,
+      fresh: BENCHMARKS.length,
+      cash: 0,
+      empty: 0,
+      errors: 0,
+      anomalous: 0,
+    });
   });
 
   test("prices every held security, skips cash and tickerless ones, falls back to Yahoo, and counts what failed", async () => {
@@ -264,13 +294,21 @@ describe("the security price refresh", () => {
     await s.db.insert("holdings", { holding_id: "h-sold", user_id: owner.user_id, account_id: "acct-1", security_id: "sec-sold", is_deleted: true });
 
     s.upstream.polygon.setTicker("AAPL", { bars: recentBars(5, 190) });
-    s.upstream.polygon.setTicker("VOO", { bars: recentBars(60, 500) });
+    priceBenchmarks(s);
     s.upstream.polygon.respond({ ticker: "DOWN" }, polygonAnswer.status(503));
     s.upstream.yahoo.setTicker("VFIAX", { bars: recentBars(5, 450).map((bar) => ({ ...bar, adjclose: bar.close })) });
     s.upstream.hub.clearSeen();
     await s.restart();
 
-    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 2, empty: 1, errors: 1, anomalous: 0 });
+    // AAPL, VFIAX (from Yahoo) and the benchmarks.
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({
+      refreshed: 2 + BENCHMARKS.length,
+      fresh: 0,
+      cash: 2,
+      empty: 1,
+      errors: 1,
+      anomalous: 0,
+    });
     const priced = await stack.db.rows<{ security_id: string }>("snapshots", {
       snapshot_type: "security",
       security_id: oneOf(["sec-aapl", "sec-fund", "sec-gone", "sec-down", "sec-sold"]),
@@ -315,10 +353,18 @@ describe("the security price refresh", () => {
     s.upstream.polygon.setTicker("ZERO", { bars: recentBars(5, 0).map((bar) => ({ ...bar, close: 0 })) });
     s.upstream.polygon.setTicker("STDY", { bars: recentBars(5, 101) });
     s.upstream.polygon.setTicker("OLDS", { bars: recentBars(5, 50) });
-    s.upstream.polygon.setTicker("VOO", { bars: recentBars(60, 500) });
+    priceBenchmarks(s);
     await s.restart();
 
-    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 3, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 2 });
+    // STDY, OLDS and the benchmarks.
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({
+      refreshed: 2 + BENCHMARKS.length,
+      fresh: 0,
+      cash: 0,
+      empty: 0,
+      errors: 0,
+      anomalous: 2,
+    });
     const snapshotsOf = (security_id: string) => securitySnapshots(stack, security_id);
     // Rejected closes write nothing.
     expect(await snapshotsOf("sec-jump")).toEqual([{ snapshot_id: "sec-jump-stored", close_price: "10.000000" }]);
@@ -334,7 +380,7 @@ describe("the security price refresh", () => {
   });
 
   test("judges each close against the last close kept, not only the stored one", async () => {
-    // The first start creates the benchmark's row; Polygon has nothing for it yet.
+    // The first start creates the benchmarks' rows; Polygon has nothing for them yet.
     const stack = await start();
     await seedSnapshot(stack, {
       snapshot_id: "benchmark-VOO-seed",
@@ -351,9 +397,17 @@ describe("the security price refresh", () => {
         { date: localDay(-1), close: 300 },
       ],
     });
+    priceBenchmarks(stack, "VOO");
     await stack.restart();
 
-    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({
+      refreshed: BENCHMARKS.length,
+      fresh: 0,
+      cash: 0,
+      empty: 0,
+      errors: 0,
+      anomalous: 0,
+    });
     const closes = await securitySnapshots(stack, "benchmark-VOO");
     expect(closes.map((row) => Number(row.close_price))).toEqual([1, 15, 300]);
   });
@@ -371,9 +425,17 @@ describe("the security price refresh", () => {
     });
     // Its range runs from the day after it to yesterday: seven settled days, all about 400x the wrong close.
     stack.upstream.polygon.setTicker("VOO", { bars: range(1, 7).reverse().map((ago, i) => ({ date: localDay(-ago), close: 400 + i })) });
+    priceBenchmarks(stack, "VOO");
     await stack.restart();
 
-    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({ refreshed: 1, fresh: 0, cash: 0, empty: 0, errors: 0, anomalous: 0 });
+    expect(stack.loggedContext("Refreshed active security snapshots")).toEqual({
+      refreshed: BENCHMARKS.length,
+      fresh: 0,
+      cash: 0,
+      empty: 0,
+      errors: 0,
+      anomalous: 0,
+    });
     const closes = await securitySnapshots(stack, "benchmark-VOO");
     expect(closes.map((row) => Number(row.close_price))).toEqual([1, 400, 401, 402, 403, 404, 405, 406]);
   });

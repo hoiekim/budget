@@ -4,6 +4,7 @@ import {
   AccountBaseVerificationStatusEnum,
   AccountBalance,
 } from "client/common/lib/plaid-enums";
+import type { BenchmarkTicker } from "client/common/constants";
 import {
   getRandomId,
   assign,
@@ -69,6 +70,11 @@ export class Account implements JSONAccount {
     useHoldingSnapshots: true,
     useTransactions: true,
   };
+  /**
+   * The index fund this account's investment performance is compared against.
+   * Absent until the user picks one, which means `BENCHMARK_TICKER`.
+   */
+  benchmark?: BenchmarkTicker | null;
   /** How each fund in this account's plan statements maps to a security. */
   plan_fund_mappings?: PlanFundMapping[];
 
