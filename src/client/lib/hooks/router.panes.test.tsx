@@ -234,6 +234,39 @@ describe("useRouter pane stack", () => {
     expect(summary()).toEqual(["accounts", "account-detail?account_id=B"]);
   });
 
+  test("closing a pane after changing the period still steps back", async () => {
+    start(PATH.ACCOUNTS, q("view_date=2026-01"));
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    const index = historyIndex();
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    act(() =>
+      router().go(PATH.TRANSACTIONS, { params: q("account_id=A&view_date=2026-07") }),
+    );
+    act(() => router().closePane(router().stack[2].id));
+    await settle(2);
+    expect(historyIndex()).toBe(index);
+    expect(router().stack[1].search).toContain("view_date=2026-07");
+    // Leave no period behind for the tests after this one.
+    act(() => router().go(PATH.ACCOUNTS, { reset: true, preserveViewDate: false }));
+  });
+
+  test("a deep link can go back to its parent without a new history entry", async () => {
+    const stack = [
+      { id: "deep-list", path: PATH.ACCOUNTS, search: "" },
+      { id: "deep-account", path: PATH.ACCOUNT_DETAIL, search: "account_id=A" },
+    ];
+    await act(async () => {
+      window.history.replaceState({ idx: 0, stack }, "", "/account-detail?account_id=A");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: { idx: 0, stack } }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(historyIndex()).toBe(0);
+    expect(router().canGoBack).toBe(true);
+    act(() => router().back());
+    expect(summary()).toEqual(["accounts"]);
+    expect(historyIndex()).toBe(0);
+  });
+
   test("pages swap at once side by side and slide in on a phone", async () => {
     const originalWidth = window.innerWidth;
     const setWidth = (width: number) =>

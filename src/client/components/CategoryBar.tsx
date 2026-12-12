@@ -19,8 +19,7 @@ export const CategoryBar = ({ category, onSetOrder }: Props) => {
 
   const onClickInfo = () => {
     const params = new URLSearchParams(router.params);
-    if (params.get("category_id") === category_id) params.delete("category_id");
-    else params.set("category_id", category_id);
+    params.set("category_id", category_id);
     params.delete("transactions_type");
     router.go(PATH.TRANSACTIONS, { params });
   };

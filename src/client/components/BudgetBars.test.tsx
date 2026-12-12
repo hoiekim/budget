@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent } from "@testing-library/react";
-import { Budget, Data, PATH, ScreenType, Section } from "client";
+import { Budget, Category, Data, PATH, ScreenType, Section } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
 import { BudgetBar } from "./BudgetBar";
+import { CategoryBar } from "./CategoryBar";
 import { SectionBar } from "./SectionBar";
 
 afterEach(() => {
@@ -76,6 +77,22 @@ describe("bars on the budget page", () => {
     expect(opened(calls)).toEqual(["transactions?budget_id=B&section_id=S4"]);
   });
 
+  test("side by side, closing a section leaves a settings page open beside it", () => {
+    const section = sectionFor("S5");
+    const stack = [
+      { id: "budget", path: PATH.BUDGET_DETAIL, search: "budget_id=B" },
+      { id: "cfg", path: PATH.BUDGET_CONFIG, search: "section_id=S5" },
+    ];
+    const { bar, calls, openLabel } = renderOnBudgetDetail(
+      <SectionBar section={section} />,
+      ScreenType.Wide,
+      stack,
+    );
+    fireEvent.click(bar);
+    fireEvent.click(openLabel());
+    expect(opened(calls)).toEqual(["transactions?budget_id=B&section_id=S5"]);
+  });
+
   test("on a phone, opening a section only opens it", () => {
     const section = sectionFor("S2");
     const { bar, calls } = renderOnBudgetDetail(<SectionBar section={section} />, ScreenType.Narrow);
@@ -93,5 +110,20 @@ describe("bars on the budget page", () => {
     const { bar, calls } = renderOnBudgetDetail(<BudgetBar budget={budget} />, ScreenType.Narrow);
     fireEvent.click(bar);
     expect(calls.go).toEqual([]);
+  });
+
+  test("a category always opens its own transactions, even from an old link that named it", () => {
+    const data = new Data();
+    data.budgets.set("B", budget);
+    data.sections.set("S6", sectionFor("S6"));
+    const category = new Category({ category_id: "C", section_id: "S6", name: "Rent" });
+    const params = new URLSearchParams("budget_id=B&category_id=C");
+    const { router, calls } = buildRouter(PATH.BUDGET_DETAIL, params);
+    const result = renderWithContext(
+      <CategoryBar category={category} />,
+      buildContext({ data, router, screenType: ScreenType.Wide }),
+    );
+    fireEvent.click(result.container.querySelector<HTMLElement>(".LabeledBar")!);
+    expect(opened(calls)).toEqual(["transactions?budget_id=B&category_id=C"]);
   });
 });
