@@ -1,25 +1,35 @@
 import { test, expect } from "bun:test";
-import { getHitScore } from "./search";
+import { matchesSearch } from "./search";
 
-test("getHitScore should ignore cases", () => {
-  expect(getHitScore("Banana", "Banana")).toBe(1);
-  expect(getHitScore("Banana", "banana")).toBe(1);
-  expect(getHitScore("Banana", "BaNaNa")).toBe(1);
-  expect(getHitScore("banana", "Banana")).toBe(1);
-  expect(getHitScore("BaNANa", "Banana")).toBe(1);
+test("matchesSearch ignores case on both sides", () => {
+  expect(matchesSearch("Banana", "banana")).toBe(true);
+  expect(matchesSearch("banana", "BaNaNa")).toBe(true);
 });
 
-test("getHitScore should return reasonable scores", () => {
-  expect(getHitScore("Apple", "Apple")).toBe(1);
-  expect(getHitScore("Apple", "Appple")).toBeCloseTo(0.83);
-  expect(getHitScore("Apple", "An Apple")).toBeCloseTo(0.8);
-  expect(getHitScore("Apple", "An Apple Juice")).toBeCloseTo(0.73);
-  expect(getHitScore("Apple", "App")).toBeCloseTo(0.6);
-  expect(getHitScore("Apple", "Pineapple")).toBeCloseTo(0.56);
-  expect(getHitScore("Apple", "Ap ple")).toBeCloseTo(0.55);
-  expect(getHitScore("Apple", "Nice App")).toBeCloseTo(0.5);
-  expect(getHitScore("Apple", "Very Nice App")).toBeCloseTo(0.43);
-  expect(getHitScore("Apple", "A")).toBeCloseTo(0.2);
-  expect(getHitScore("Apple", "I love lemon")).toBeCloseTo(0.13);
-  expect(getHitScore("Apple", "I go to gym")).toBe(0);
+test("matchesSearch matches a substring of a longer word or phrase", () => {
+  expect(matchesSearch("costco", "Costco Gas")).toBe(true);
+  expect(matchesSearch("apple", "Pineapple")).toBe(true);
+  expect(matchesSearch("roy's", "Roy's Station Coffee")).toBe(true);
+});
+
+test("matchesSearch tolerates a typo on a word of the document", () => {
+  expect(matchesSearch("Appple", "An Apple Juice")).toBe(true);
+  expect(matchesSearch("costo", "Costco Gas")).toBe(true);
+});
+
+test("matchesSearch rejects a document that only shares letters with the query", () => {
+  expect(matchesSearch("zzzznomatch", "Amazon Canopy Dyper Shop Groceries Checking")).toBe(false);
+  expect(matchesSearch("costco", "U.S. Post Office Shipping Checking")).toBe(false);
+  expect(matchesSearch("Apple", "I love lemon")).toBe(false);
+  expect(matchesSearch("cotsco", "Costco")).toBe(false);
+});
+
+test("matchesSearch requires every term of a multi-word query", () => {
+  expect(matchesSearch("costco gas", "Costco Gas Station")).toBe(true);
+  expect(matchesSearch("costco gas", "Costco Wholesale")).toBe(false);
+});
+
+test("matchesSearch treats a blank query as matching everything", () => {
+  expect(matchesSearch("", "anything")).toBe(true);
+  expect(matchesSearch("   ", "anything")).toBe(true);
 });
