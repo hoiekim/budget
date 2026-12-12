@@ -1,5 +1,5 @@
 import { MouseEventHandler, ReactNode, useState } from "react";
-import { useAppContext, PATH, ScreenType } from "client";
+import { useAppContext, PATH, PaneStack, ScreenType } from "client";
 import {
   ArrowLeftIcon,
   BankIcon,
@@ -13,10 +13,18 @@ import {
 } from "client/components";
 import "./index.css";
 
+/**
+ * The page that decides which section the header shows as open. Side by
+ * side, it is the leftmost open page: the pages to its right were opened
+ * from it, whatever they are.
+ */
+const getSectionPath = (path: PATH, stack: PaneStack, screenType: ScreenType) =>
+  screenType === ScreenType.Narrow ? path : (stack[0]?.path ?? path);
+
 export const Header = () => {
   const { user, router, viewDate, setViewDate, screenType } = useAppContext();
 
-  const { path, go, back, canGoBack } = router;
+  const { path, stack, go, back, canGoBack } = router;
 
   const onClickBack: MouseEventHandler<HTMLButtonElement> = (e) => {
     e.preventDefault();
@@ -41,7 +49,8 @@ export const Header = () => {
     // A toggle: it opens Config, and closes it by going back the way the
     // user came in. Config opened directly has no way back, so closing it
     // lands on the dashboard rather than leaving the button inert.
-    if ([PATH.CONFIG, PATH.CONNECTION_DETAIL].includes(path)) {
+    const sectionPath = getSectionPath(path, stack, screenType);
+    if ([PATH.CONFIG, PATH.CONNECTION_DETAIL].includes(sectionPath)) {
       if (canGoBack) back();
       else go(DASHBOARD, { reset: true });
     } else go(PATH.CONFIG, { reset: true });
@@ -133,9 +142,7 @@ const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
   const { router, screenType } = useAppContext();
   const { path, stack, go } = router;
   const classNames = ["navigator"];
-  // Side by side, the section is the leftmost open page: the pages to its
-  // right were opened from it, whatever they are.
-  const sectionPath = screenType === ScreenType.Narrow ? path : (stack[0]?.path ?? path);
+  const sectionPath = getSectionPath(path, stack, screenType);
   const seleted = [...subPages, target].includes(sectionPath);
   if (seleted) classNames.push("selected");
   return (
@@ -158,8 +165,7 @@ const TransactionsNavigator = ({ children }: NavigatorProps) => {
   const { path, params, stack, go } = router;
   const classNames = ["navigator"];
   const { TRANSACTIONS, TRANSACTION_DETAIL } = PATH;
-  // Same rule as `Navigator`: side by side, the leftmost page is the section.
-  const sectionPath = screenType === ScreenType.Narrow ? path : (stack[0]?.path ?? path);
+  const sectionPath = getSectionPath(path, stack, screenType);
   const seleted = [TRANSACTION_DETAIL, TRANSACTIONS].includes(sectionPath);
   if (seleted) classNames.push("selected");
   const onClickLink: MouseEventHandler<HTMLAnchorElement> = (e) => {

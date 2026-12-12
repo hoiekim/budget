@@ -10,6 +10,7 @@ import {
   closePaneAt,
   closePanesFrom,
   getCompanion,
+  NARROW_BREAKPOINT,
   getPaneParams,
   isSameStack,
   isStackStep,
@@ -367,6 +368,12 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
 
   const isAnimationEnabled = useRef(false);
 
+  // Set while a close waits for the browser to step back, so a second
+  // click landing before the step does not act on the stack it leaves.
+  // Cleared by the popstate listener, or after a second if none comes.
+  const pendingBack = useRef(false);
+  const pendingBackTimeout = useRef<Timeout>();
+
   // Mirror current path/params into refs so `transition()` can read the
   // OUTGOING route at the moment it's invoked. `getPath()`/`getParams()`
   // (which read window.location) are NOT safe here: the popstate
@@ -496,7 +503,7 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         isAnimationEnabled.current = false;
       }
 
-      if (window.innerWidth < 950 && isAnimationEnabled.current) {
+      if (window.innerWidth < NARROW_BREAKPOINT && isAnimationEnabled.current) {
         timeout.current = setTimeout(endTransition, DEFAULT_TRANSITION_DURATION);
       } else {
         endTransition();
@@ -513,6 +520,7 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         // moved. Browser back/forward reach the router only through here,
         // and without this they would animate in whatever direction the
         // last programmatic navigation happened to set.
+        pendingBack.current = false;
         const nextIndex = getHistoryIndex(event.state);
         const isBackward = nextIndex < historyIndexRef.current;
         setDirection(isBackward ? "backward" : "forward");
@@ -614,6 +622,34 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
     return undefined;
   }, []);
 
+  /**
+   * Closing panes. When the result is the stack the previous history
+   * entry holds — closing the page the user just opened — this goes back
+   * to that entry rather than pushing a copy of it, so the back button
+   * afterwards does not reopen the page.
+   */
+  const close = useCallback(
+    (next: PaneStack) => {
+      if (pendingBack.current) return;
+      const current = stackRef.current;
+      if (isSameStack(current, next)) return;
+      const idx = historyIndexRef.current;
+      const before = stackByIndex.current.get(idx - 1);
+      const viewDate = getPaneParams(current[current.length - 1]).get("view_date");
+      if (idx > 0 && before && isSameStack(applyViewDate(before, viewDate), next)) {
+        isAnimationEnabled.current = true;
+        setDirection("backward");
+        pendingBack.current = true;
+        clearTimeout(pendingBackTimeout.current);
+        pendingBackTimeout.current = setTimeout(() => (pendingBack.current = false), 1000);
+        window.history.back();
+        return;
+      }
+      commitStack(next, true, "backward");
+    },
+    [commitStack],
+  );
+
   const navigate = useCallback(
     (target: PATH, options: GoOptions | undefined, transitionDirection: TransitionDirection) => {
       const {
@@ -623,6 +659,7 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         reset = false,
         source,
       } = options || {};
+      if (pendingBack.current) return;
 
       // Preserve `view_date` across every cross-page navigation. Users
       // expect the period they're viewing to persist as they move
@@ -655,16 +692,21 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         // A pane that has already closed — a click landing while it
         // slides out — opens nothing.
         if (from === undefined) return;
-        next = openFrom(current, from, current[from] ?? source, destination);
+        const sourceNow = current[from] ?? getCompanion(current) ?? source;
+        next = openFrom(current, from, sourceNow, destination);
       } else {
         const last = current.length - 1;
         next = openFrom(current, last, current[last], destination);
       }
-      // Every pane shows the same period.
       next = applyViewDate(next, finalParams.get("view_date"));
-      commitStack(next, animate, transitionDirection);
+      const isReturn =
+        !reset &&
+        next.length < current.length &&
+        next.every((route, i) => route.id === current[i].id);
+      if (isReturn) close(next);
+      else commitStack(next, animate, transitionDirection);
     },
-    [commitStack, findPane],
+    [commitStack, findPane, close],
   );
 
   const go = useCallback(
@@ -701,30 +743,6 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
       if (canClosePane(current, last)) {
         commitStack(closePanesFrom(current, last), animate, "backward", true);
       }
-    },
-    [commitStack],
-  );
-
-  /**
-   * Closing panes. When the result is the stack the previous history
-   * entry holds — closing the page the user just opened — this goes back
-   * to that entry rather than pushing a copy of it, so the back button
-   * afterwards does not reopen the page.
-   */
-  const close = useCallback(
-    (next: PaneStack) => {
-      const current = stackRef.current;
-      if (isSameStack(current, next)) return;
-      const idx = historyIndexRef.current;
-      const before = stackByIndex.current.get(idx - 1);
-      const viewDate = getPaneParams(current[current.length - 1]).get("view_date");
-      if (idx > 0 && before && isSameStack(applyViewDate(before, viewDate), next)) {
-        isAnimationEnabled.current = true;
-        setDirection("backward");
-        window.history.back();
-        return;
-      }
-      commitStack(next, true, "backward");
     },
     [commitStack],
   );

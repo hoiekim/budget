@@ -114,4 +114,30 @@ describe("Panes", () => {
     rerenderWithContext(contextWith([budgets, accounts, config]).context);
     expect(document.activeElement).toBe(scrollOf("c"));
   });
+
+  test("focus moves to the nearest open pane when the focused pane closes", () => {
+    const { context } = contextWith([budgets, accounts, config]);
+    const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+    const scrollOf = (key: string) =>
+      container.querySelector<HTMLElement>(`section[data-pane="${key}"] .paneScroll`)!;
+    scrollOf("a").focus();
+    rerenderWithContext(contextWith([budgets, config]).context);
+    expect(document.activeElement).toBe(scrollOf("c"));
+  });
+
+  test("a pane that slid out comes back where the user left it", async () => {
+    setWidth(900); // two panes
+    const { context } = contextWith([budgets, accounts]);
+    const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+    const scrollOf = (key: string) =>
+      container.querySelector<HTMLElement>(`section[data-pane="${key}"] .paneScroll`);
+    scrollOf("g")!.scrollTop = 120;
+
+    rerenderWithContext(contextWith([budgets, accounts, config]).context);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+    expect(scrollOf("g")).toBeNull();
+
+    rerenderWithContext(contextWith([budgets, accounts]).context);
+    expect(scrollOf("g")!.scrollTop).toBe(120);
+  });
 });

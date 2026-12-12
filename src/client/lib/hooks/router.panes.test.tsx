@@ -1,148 +1,240 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createRoot, Root } from "react-dom/client";
+import { act, waitFor } from "@testing-library/react";
 import { resetDom } from "test-render";
 import { ScreenType } from "./context";
-import { PATH, scopeRouterToPane, useRouter } from "./router";
+import { ClientRouter, PATH, scopeRouterToPane, useRouter } from "./router";
 import { getVisiblePanes } from "./paneStack";
 
 /**
  * `useRouter` registers its popstate listener once per process, bound to
- * the first router mounted. No other test file mounts it, so the scenario
- * that walks history back runs first here, against that first router.
+ * the first router mounted, so every test here drives one shared router
+ * and starts over with a navigator-tab reset. It is mounted with its own
+ * root because Testing Library unmounts what it rendered after each test.
+ * No other test file mounts the router.
  */
+let current: ClientRouter;
+let root: Root;
+const Probe = () => {
+  current = useRouter(ScreenType.Wide);
+  return null;
+};
 
-afterEach(() => {
-  cleanup();
+beforeAll(() => {
+  window.history.replaceState(null, "", "/accounts");
+  root = createRoot(document.createElement("div"));
+  act(() => root.render(<Probe />));
+});
+
+afterAll(() => {
+  act(() => root.unmount());
   resetDom();
 });
 
-const mount = (url: string) => {
-  window.history.replaceState(null, "", url);
-  return renderHook(() => useRouter(ScreenType.Wide));
-};
+const router = () => current;
+const q = (init: string) => new URLSearchParams(init);
 
-/** The router the page in pane `index` would see. */
-const paneRouter = (router: ReturnType<typeof useRouter>, index: number) => {
-  const pane = getVisiblePanes(router.stack, 10).find((v) => v.index === index)!;
-  return scopeRouterToPane(router, pane);
-};
+/** Start a test from `path` alone, as a navigator tab would. */
+const start = (path: PATH, params = q("")) => act(() => router().go(path, { params, reset: true }));
 
-const summary = (router: ReturnType<typeof useRouter>) =>
-  router.stack.map((route) => (route.search ? `${route.path}?${route.search}` : route.path));
+/** The pane at `index`; `stack.length` is the companion list. */
+const visiblePane = (index: number) =>
+  getVisiblePanes(router().stack, 10).find((v) => v.index === index)!;
+
+/** The router the page in pane `index` sees. */
+const pane = (index: number) => scopeRouterToPane(router(), visiblePane(index));
+
+const open = (from: number, path: PATH, params = "") =>
+  act(() => pane(from).go(path, { params: q(params) }));
+
+const summary = () =>
+  router().stack.map((route) => (route.search ? `${route.path}?${route.search}` : route.path));
+const url = () => window.location.pathname + window.location.search;
+const historyIndex = () => (window.history.state as { idx: number }).idx;
+
+/** Waits for a close that steps back through history to land. */
+const settle = (length: number) => waitFor(() => expect(router().stack.length).toBe(length));
 
 describe("useRouter pane stack", () => {
-  test("open from a pane, close the newest pane, and back/forward restore the panes", async () => {
-    const { result } = mount("/accounts");
-    expect(summary(result.current)).toEqual(["accounts"]);
-
-    act(() => paneRouter(result.current, 0).go(PATH.ACCOUNT_DETAIL, { params: new URLSearchParams("account_id=A") }));
-    act(() => paneRouter(result.current, 1).go(PATH.TRANSACTIONS, { params: new URLSearchParams("account_id=A") }));
-    act(() => paneRouter(result.current, 2).go(PATH.TRANSACTION_DETAIL, { params: new URLSearchParams("transaction_id=T") }));
-    expect(summary(result.current)).toEqual([
+  test("open from panes, close the newest pane, and back/forward restore the panes", async () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    open(2, PATH.TRANSACTION_DETAIL, "transaction_id=T");
+    expect(summary()).toEqual([
       "accounts",
       "account-detail?account_id=A",
       "transactions?account_id=A",
       "transaction-detail?transaction_id=T",
     ]);
-    expect(window.location.pathname + window.location.search).toBe(
-      "/transaction-detail?transaction_id=T",
-    );
-    expect(result.current.canGoBack).toBe(true);
+    expect(url()).toBe("/transaction-detail?transaction_id=T");
 
     // The X on the page just opened steps back to the entry before it, so
     // the back button afterwards does not reopen it.
-    const indexBefore = window.history.state.idx;
-    act(() => result.current.closePane(result.current.stack[3].id));
-    await waitFor(() => expect(result.current.stack.length).toBe(3));
-    expect(window.history.state.idx).toBe(indexBefore - 1);
-    expect(window.location.pathname).toBe("/transactions");
+    const indexBefore = historyIndex();
+    act(() => router().closePane(router().stack[3].id));
+    await settle(3);
+    expect(historyIndex()).toBe(indexBefore - 1);
+    expect(url()).toBe("/transactions?account_id=A");
 
-    // Browser back restores the two panes before that, by id.
-    const accountId = result.current.stack[1].id;
-    act(() => window.history.back());
-    await waitFor(() => expect(result.current.stack.length).toBe(2));
-    expect(result.current.stack[1].id).toBe(accountId);
-    expect(window.location.pathname).toBe("/account-detail");
+    const accountId = router().stack[1].id;
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await settle(2);
+    expect(router().stack[1].id).toBe(accountId);
+    expect(url()).toBe("/account-detail?account_id=A");
 
-    act(() => window.history.forward());
-    await waitFor(() => expect(result.current.stack.length).toBe(3));
-    expect(window.location.pathname).toBe("/transactions");
+    await act(async () => {
+      window.history.forward();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await settle(3);
+    expect(url()).toBe("/transactions?account_id=A");
+  });
+
+  test("a double click on the X closes one pane", async () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    const id = router().stack[2].id;
+    act(() => {
+      router().closePane(id);
+      router().closePane(id);
+    });
+    await settle(2);
+    expect(summary()).toEqual(["accounts", "account-detail?account_id=A"]);
   });
 
   test("closing a pane in the middle keeps the panes on both sides", () => {
-    const { result } = mount("/accounts");
-    act(() => paneRouter(result.current, 0).go(PATH.ACCOUNT_DETAIL, { params: new URLSearchParams("account_id=A") }));
-    act(() => paneRouter(result.current, 1).go(PATH.TRANSACTIONS, { params: new URLSearchParams("account_id=A") }));
-    const [first, , third] = result.current.stack;
-    act(() => result.current.closePane(result.current.stack[1].id));
-    expect(result.current.stack.map((r) => r.id)).toEqual([first.id, third.id]);
-    expect(window.location.pathname).toBe("/transactions");
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    const [first, , third] = router().stack;
+    act(() => router().closePane(router().stack[1].id));
+    expect(router().stack.map((r) => r.id)).toEqual([first.id, third.id]);
+    expect(url()).toBe("/transactions?account_id=A");
   });
 
   test("a page going back closes itself and the panes opened from it", () => {
-    const { result } = mount("/accounts");
-    act(() => paneRouter(result.current, 0).go(PATH.ACCOUNT_DETAIL, { params: new URLSearchParams("account_id=A") }));
-    act(() => paneRouter(result.current, 1).go(PATH.TRANSACTIONS, { params: new URLSearchParams("account_id=A") }));
-    act(() => paneRouter(result.current, 1).back());
-    expect(summary(result.current)).toEqual(["accounts"]);
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    act(() => pane(1).back());
+    expect(summary()).toEqual(["accounts"]);
   });
 
   test("clicking another row in a list replaces the detail pane and drops the ones after it", () => {
-    const { result } = mount("/accounts");
-    act(() => paneRouter(result.current, 0).go(PATH.ACCOUNT_DETAIL, { params: new URLSearchParams("account_id=A") }));
-    act(() => paneRouter(result.current, 1).go(PATH.TRANSACTIONS, { params: new URLSearchParams("account_id=A") }));
-    act(() => paneRouter(result.current, 0).go(PATH.ACCOUNT_DETAIL, { params: new URLSearchParams("account_id=B") }));
-    expect(summary(result.current)).toEqual(["accounts", "account-detail?account_id=B"]);
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=B");
+    expect(summary()).toEqual(["accounts", "account-detail?account_id=B"]);
   });
 
   test("a click from a pane that already closed opens nothing", () => {
-    const { result } = mount("/accounts");
-    act(() => paneRouter(result.current, 0).go(PATH.ACCOUNT_DETAIL, { params: new URLSearchParams("account_id=A") }));
-    const stale = paneRouter(result.current, 1);
-    // Another account replaces the one `stale` belongs to.
-    act(() => paneRouter(result.current, 0).go(PATH.ACCOUNT_DETAIL, { params: new URLSearchParams("account_id=B") }));
-    const before = result.current.stack;
-    act(() => stale.go(PATH.TRANSACTIONS, { params: new URLSearchParams("account_id=A") }));
-    expect(result.current.stack).toBe(before);
-    expect(summary(result.current)).toEqual(["accounts", "account-detail?account_id=B"]);
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    const stale = pane(1);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=B");
+    const before = router().stack;
+    act(() => stale.go(PATH.TRANSACTIONS, { params: q("account_id=A") }));
+    expect(router().stack).toBe(before);
   });
 
-  test("a navigator tab starts over with one page", () => {
-    const { result } = mount("/accounts");
-    act(() => paneRouter(result.current, 0).go(PATH.ACCOUNT_DETAIL, { params: new URLSearchParams("account_id=A") }));
-    act(() => result.current.go(PATH.BUDGETS, { reset: true }));
-    expect(summary(result.current)).toEqual(["budgets"]);
-  });
-
-  test("a deep link opens beside its parent, and the period reaches every pane", () => {
-    const { result } = mount("/transaction-detail?transaction_id=T&view_date=2026-05");
-    expect(summary(result.current)).toEqual([
-      "transactions?view_date=2026-05",
-      "transaction-detail?transaction_id=T&view_date=2026-05",
-    ]);
-    act(() =>
-      paneRouter(result.current, 0).go(PATH.TRANSACTIONS, {
-        params: new URLSearchParams("view_date=2026-06"),
-      }),
-    );
-    expect(summary(result.current)).toEqual([
-      "transactions?view_date=2026-06",
-      "transaction-detail?transaction_id=T&view_date=2026-06",
+  test("a page opened from a pane that changed in place keeps that change", () => {
+    start(PATH.TRANSACTIONS);
+    const held = pane(0);
+    act(() => held.go(PATH.TRANSACTIONS, { params: q("transactions_type=unsorted") }));
+    act(() => held.go(PATH.TRANSACTION_DETAIL, { params: q("transaction_id=T") }));
+    expect(summary()).toEqual([
+      "transactions?transactions_type=unsorted",
+      "transaction-detail?transaction_id=T",
     ]);
   });
 
-  test("opening from the companion list keeps it as a pane", () => {
-    const { result } = mount("/accounts");
-    act(() => paneRouter(result.current, 0).go(PATH.ACCOUNT_DETAIL, { params: new URLSearchParams("account_id=A") }));
-    act(() => result.current.closePane(result.current.stack[0].id));
-    expect(summary(result.current)).toEqual(["account-detail?account_id=A"]);
-    const companion = paneRouter(result.current, 1);
+  test("a navigator tab starts over, and the section already open keeps its pane", () => {
+    start(PATH.ACCOUNTS);
+    const accountsId = router().stack[0].id;
+    act(() => router().go(PATH.ACCOUNTS, { reset: true }));
+    expect(router().stack[0].id).toBe(accountsId);
+
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    act(() => router().go(PATH.BUDGETS, { reset: true }));
+    expect(summary()).toEqual(["budgets"]);
+  });
+
+  test("links back to a page open on the left return to it", async () => {
+    // Settings > API key > Back or Revoke.
+    start(PATH.CONFIG);
+    open(0, PATH.API_KEY_DETAIL, "key_id=K");
+    act(() => pane(1).go(PATH.CONFIG));
+    await settle(1);
+    expect(summary()).toEqual(["config"]);
+
+    // Account > holding > Back, Cancel, Add or last snapshot deleted.
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.HOLDING_DETAIL, "account_id=A&holding_id=H");
+    act(() => pane(2).go(PATH.ACCOUNT_DETAIL, { params: q("account_id=A") }));
+    await settle(2);
+    expect(summary()).toEqual(["accounts", "account-detail?account_id=A"]);
+
+    // A deleted budget's "Back to Budgets".
+    start(PATH.BUDGETS);
+    open(0, PATH.BUDGET_DETAIL, "budget_id=B");
+    act(() => pane(1).go(PATH.BUDGETS));
+    await settle(1);
+    expect(summary()).toEqual(["budgets"]);
+    expect(url()).toBe("/budgets");
+  });
+
+  test("a filter on the transactions list beside a lone page stays beside it", () => {
+    start(PATH.BUDGETS);
+    const index = historyIndex();
+    const companion = pane(1);
     expect(companion.path).toBe(PATH.TRANSACTIONS);
-    act(() => companion.go(PATH.TRANSACTION_DETAIL, { params: new URLSearchParams("transaction_id=T") }));
-    expect(summary(result.current)).toEqual([
+    act(() => companion.go(PATH.TRANSACTIONS, { params: q("transactions_type=unsorted") }));
+    expect(summary()).toEqual(["budgets"]);
+    expect(url()).toBe("/budgets");
+    expect(historyIndex()).toBe(index);
+    expect(pane(1).params.get("transactions_type")).toBe("unsorted");
+  });
+
+  test("opening from the companion list keeps it as a pane, with its id", () => {
+    start(PATH.ACCOUNT_DETAIL, q("account_id=A"));
+    const companionId = visiblePane(1).route.id;
+    open(1, PATH.TRANSACTION_DETAIL, "transaction_id=T");
+    expect(summary()).toEqual([
       "account-detail?account_id=A",
       "transactions?account_id=A",
       "transaction-detail?transaction_id=T",
     ]);
+    expect(router().stack[1].id).toBe(companionId);
+  });
+
+  test("the period reaches every pane, and back keeps it on every pane and in the entry", async () => {
+    start(PATH.ACCOUNTS);
+    open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
+    open(1, PATH.TRANSACTIONS, "account_id=A");
+    act(() => router().go(PATH.TRANSACTIONS, { params: q("account_id=A&view_date=2026-05") }));
+    expect(summary()).toEqual([
+      "accounts?view_date=2026-05",
+      "account-detail?account_id=A&view_date=2026-05",
+      "transactions?account_id=A&view_date=2026-05",
+    ]);
+
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await settle(2);
+    expect(summary()).toEqual([
+      "accounts?view_date=2026-05",
+      "account-detail?account_id=A&view_date=2026-05",
+    ]);
+    const saved = (window.history.state as { stack: { search: string }[] }).stack;
+    expect(saved.map((r) => q(r.search).get("view_date"))).toEqual(["2026-05", "2026-05"]);
   });
 });

@@ -190,7 +190,7 @@ main.Panes > section.Pane {
 }
 
 main.Panes > section.Pane + section.Pane {
-  border-left: 1px solid var(--border);
+  box-shadow: inset 1px 0 0 var(--border);
 }
 
 main.Panes > section.Pane.anchorEnd {

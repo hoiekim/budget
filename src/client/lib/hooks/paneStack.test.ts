@@ -77,6 +77,36 @@ describe("openFrom", () => {
     expect(next[2].search).toBe("account_id=A&category_id=X");
   });
 
+  test("a page already open on the left becomes the last pane again", () => {
+    const stack = [accounts, account, transactions, transaction];
+    const next = openFrom(stack, 3, transaction, {
+      path: PATH.ACCOUNT_DETAIL,
+      params: p("account_id=A"),
+    });
+    expect(ids(next)).toEqual(["a", "b"]);
+    const other = openFrom(stack, 3, transaction, {
+      path: PATH.ACCOUNT_DETAIL,
+      params: p("account_id=B"),
+    });
+    expect(paths(other)).toEqual([...paths(stack), PATH.ACCOUNT_DETAIL]);
+  });
+
+  test("a filter on the companion list stays on the companion", () => {
+    const companion = getCompanion([account])!;
+    const next = openFrom([account], 1, companion, {
+      path: PATH.TRANSACTIONS,
+      params: p("account_id=A&transactions_type=unsorted"),
+    });
+    expect(next).toEqual([{ ...account, companionSearch: "account_id=A&transactions_type=unsorted" }]);
+    expect(getCompanion(next)?.search).toBe("account_id=A&transactions_type=unsorted");
+    expect(getCompanion(next)?.id).toBe(companion.id);
+    expect(isStackStep([account], next)).toBe(false);
+    expect(isSameStack([account], next)).toBe(false);
+    const dated = applyViewDate(next, "2026-05");
+    expect(p(dated[0].companionSearch!).get("view_date")).toBe("2026-05");
+    expect(p(dated[0].search).get("view_date")).toBe("2026-05");
+  });
+
   test("the companion list joins the stack, keeping its id, when a page opens from it", () => {
     const companion = getCompanion([account])!;
     const next = openFrom([account], 1, companion, {
@@ -221,6 +251,7 @@ describe("history entries", () => {
       { idx: 1 },
       { idx: 1, stack: [] },
       { idx: 1, stack: [{ id: 1, path: "nope", search: "" }] },
+      { idx: 1, stack: [{ id: "x", path: PATH.ACCOUNT_DETAIL, search: "account_id=B", companionSearch: 1 }] },
       { idx: 1, stack },
     ]) {
       const next = readStackFromHistory(state, PATH.ACCOUNT_DETAIL, p("account_id=B"));

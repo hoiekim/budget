@@ -7,6 +7,7 @@ import {
   Data,
   CategoryDictionary,
   PATH,
+  ScreenType,
   call,
   compareByOrder,
   useAppContext,
@@ -24,7 +25,7 @@ interface Props {
 export const SectionBar = ({ section, onSetOrder }: Props) => {
   const { budget_id, section_id } = section;
 
-  const { data, setData, router } = useAppContext();
+  const { data, setData, router, screenType } = useAppContext();
   const { budgets, categories } = data;
 
   const isOpenKey = `section_${section_id}_isOpen`;
@@ -144,6 +145,9 @@ export const SectionBar = ({ section, onSetOrder }: Props) => {
       openCategory();
     }
     router.go(router.path, { params, animate: false });
+    if (!isOpen && screenType !== ScreenType.Narrow) {
+      router.go(PATH.TRANSACTIONS, { params: new URLSearchParams({ budget_id, section_id }) });
+    }
   };
 
   const onClickEdit = () => {

@@ -57,11 +57,10 @@ const prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const paneWidth = (count: number) => `calc((100vw - ${NAVIGATOR_WIDTH}px) / ${count})`;
 
 interface LeavingPane {
   pane: VisiblePane;
-  /** How many panes shared the screen when it left: it keeps that width. */
+  /** How many panes shared the screen when it left: it keeps that share. */
   count: number;
   /** Left of every pane that stays, so it slides out to the left. */
   anchorEnd: boolean;
@@ -131,9 +130,27 @@ export const Panes = () => {
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
+  // The panes' width, measured: `100vw` would count a page scrollbar's
+  // gutter and push each pane's right edge out of its box.
+  const [containerWidth, setContainerWidth] = useState(() => window.innerWidth - NAVIGATOR_WIDTH);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const width = container.current?.clientWidth;
+      if (width) setContainerWidth(width);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+
   useLayoutEffect(() => {
     const isChange = shown.panes.map(keyOf).join(" ") !== visibleKey;
-    if (!isChange) return;
+    if (!isChange) {
+      // A pane changed in place: remember its newest route, which it
+      // shows if it later slides out.
+      if (shown.panes !== visible) setShown((current) => ({ ...current, panes: visible }));
+      return;
+    }
     const root = container.current;
     const find = (key: string) =>
       root?.querySelector<HTMLElement>(`:scope > section.Pane[data-pane="${key}"]`);
@@ -192,9 +209,7 @@ export const Panes = () => {
         }, DEFAULT_TRANSITION_DURATION),
       );
     }
-    // Runs once per change of what is visible: `visibleKey` stands for
-    // `visible`, and the rest is derived from it and `shown` in this render.
-  }, [visibleKey]);
+  }, [visible]);
 
   // A pane changing in place (a filter, the period) keeps its key; the
   // newest route for it comes from `visible`, not from the last commit.
@@ -214,7 +229,7 @@ export const Panes = () => {
           <Pane
             key={key}
             pane={pane}
-            count={current ? visible.length : (gone?.count ?? visible.length)}
+            width={containerWidth / (current ? visible.length : (gone?.count ?? visible.length))}
             isLeaving={!current}
             anchorEnd={anchorEnd}
           />
@@ -226,12 +241,12 @@ export const Panes = () => {
 
 interface PaneProps {
   pane: VisiblePane;
-  count: number;
+  width: number;
   isLeaving: boolean;
   anchorEnd: boolean;
 }
 
-const Pane = ({ pane, count, isLeaving, anchorEnd }: PaneProps) => {
+const Pane = ({ pane, width, isLeaving, anchorEnd }: PaneProps) => {
   const context = useAppContext();
   const { route, index } = pane;
   const label = PANE_LABELS[route.path];
@@ -273,7 +288,7 @@ const Pane = ({ pane, count, isLeaving, anchorEnd }: PaneProps) => {
       aria-label={label}
       aria-hidden={isLeaving || undefined}
     >
-      <div className="paneBody" style={{ width: paneWidth(count) }}>
+      <div className="paneBody" style={{ width }}>
         <div className="paneToolbar">
           {closable && (
             <button

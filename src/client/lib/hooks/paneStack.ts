@@ -25,6 +25,9 @@ export interface PaneRoute {
    * `getCompanion`.
    */
   companion?: boolean;
+  /** Only read on a stack of one page: the companion list's own params
+   *  once the user filtered it, in place of this page's. */
+  companionSearch?: string;
 }
 
 export type PaneStack = PaneRoute[];
@@ -54,7 +57,12 @@ export const isSameRoute = (
 
 export const isSameStack = (a: PaneStack, b: PaneStack) =>
   a.length === b.length &&
-  a.every((route, i) => isSameRoute(route, b[i]) && route.companion === b[i].companion);
+  a.every(
+    (route, i) =>
+      isSameRoute(route, b[i]) &&
+      route.companion === b[i].companion &&
+      route.companionSearch === b[i].companionSearch,
+  );
 
 /**
  * Whether moving between two stacks is a step the back button should walk
@@ -95,10 +103,11 @@ export const getDefaultStack = (path: PATH, params: URLSearchParams): PaneStack 
 
 const isPaneRoute = (value: unknown): value is PaneRoute => {
   if (!value || typeof value !== "object") return false;
-  const { id, path, search } = value as Record<string, unknown>;
+  const { id, path, search, companionSearch } = value as Record<string, unknown>;
   return (
     typeof id === "string" &&
     typeof search === "string" &&
+    (companionSearch === undefined || typeof companionSearch === "string") &&
     Object.values(PATH).includes(path as PATH)
   );
 };
@@ -130,6 +139,10 @@ export const readStackFromHistory = (
  * - Same page as the source (a filter, a period, a section expanding):
  *   the source pane changes in place and keeps its id, and the panes
  *   opened from it stay open.
+ * - The same page on the companion list: the list's own params change,
+ *   and it stays beside the lone page rather than joining the stack.
+ * - A page already open at or left of the source (a "back to the list"
+ *   link): that pane becomes the last one, and the panes after it close.
  * - Any other page: it opens in the pane right after the source, and
  *   whatever was open further right closes. Opening the page that is
  *   already there changes nothing.
@@ -142,14 +155,19 @@ export const openFrom = (
 ): PaneStack => {
   const search = target.params.toString();
   const base = [...stack.slice(0, from), source];
+  const isCompanion = from === stack.length;
+  if (isCompanion && target.path === source.path) {
+    return [{ ...stack[0], companionSearch: search }];
+  }
   if (target.path === source.path) {
     const replaced: PaneRoute = { ...source, search };
     return [...stack.slice(0, from), replaced, ...stack.slice(from + 1)];
   }
+  const destination = { path: target.path, search };
+  const open = stack.slice(0, from).findIndex((route) => isSameRoute(route, destination));
+  if (open !== -1) return stack.slice(0, open + 1);
   const next = stack[from + 1];
-  if (from < stack.length && next && isSameRoute(next, { path: target.path, search })) {
-    return stack;
-  }
+  if (next && isSameRoute(next, destination)) return stack;
   return [...base, toPaneRoute(target.path, target.params)];
 };
 
@@ -196,14 +214,26 @@ export const canClosePane = (stack: PaneStack, index: number) => {
   return stack.length > 1 || getParentPath(route.path) !== undefined;
 };
 
+const withViewDate = (search: string, viewDate: string | null) => {
+  const params = new URLSearchParams(search);
+  if ((params.get("view_date") ?? null) === viewDate) return search;
+  if (viewDate) params.set("view_date", viewDate);
+  else params.delete("view_date");
+  return params.toString();
+};
+
 /** Every pane shows the same period, so a period change reaches them all. */
 export const applyViewDate = (stack: PaneStack, viewDate: string | null): PaneStack =>
   stack.map((route) => {
-    const params = getPaneParams(route);
-    if ((params.get("view_date") ?? null) === viewDate) return route;
-    if (viewDate) params.set("view_date", viewDate);
-    else params.delete("view_date");
-    return { ...route, search: params.toString() };
+    const search = withViewDate(route.search, viewDate);
+    const companionSearch =
+      route.companionSearch === undefined
+        ? undefined
+        : withViewDate(route.companionSearch, viewDate);
+    if (search === route.search && companionSearch === route.companionSearch) return route;
+    return companionSearch === undefined
+      ? { ...route, search }
+      : { ...route, search, companionSearch };
   });
 
 /**
@@ -217,7 +247,8 @@ export const getCompanion = (stack: PaneStack): PaneRoute | undefined => {
   const [only] = stack;
   if (only.companion === false) return undefined;
   if (only.path === PATH.TRANSACTIONS || only.path === PATH.LOGIN) return undefined;
-  return { id: `${only.id}-companion`, path: PATH.TRANSACTIONS, search: only.search };
+  const search = only.companionSearch ?? only.search;
+  return { id: `${only.id}-companion`, path: PATH.TRANSACTIONS, search };
 };
 
 /** Narrowest a pane gets before one fewer is shown. */
