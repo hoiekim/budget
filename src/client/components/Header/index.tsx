@@ -186,9 +186,9 @@ const TransactionsNavigator = ({ children }: NavigatorProps) => {
   if (seleted) classNames.push("selected");
   const onClickLink: MouseEventHandler<HTMLAnchorElement> = (e) => {
     e.preventDefault();
-    // The list filters by the page the user is looking at: the newest
-    // side by side, on a phone the one on screen.
-    const page = screenType === ScreenType.Narrow ? getShownPage(router) : undefined;
+    // This tab shows on phones only. The list filters by the page on
+    // screen, which the back arrow may have moved to an earlier one.
+    const page = getShownPage(router);
     const path = page?.path ?? router.path;
     const params = page ? getPaneParams(page) : router.params;
     if (path === TRANSACTIONS) {
