@@ -17,6 +17,9 @@ import {
   rowAtIn,
   buildBenchmarkPriceAt,
   computeHoldingBenchmark,
+  guardImplausibleReturn,
+  describeLastSync,
+  IMPLAUSIBLE_ANNUALIZED_RETURN,
   type PriceRow,
 } from "./benchmark";
 import {
@@ -1551,5 +1554,79 @@ describe("computeHoldingBenchmark (dynamic distribution)", () => {
         benchmarkPriceAt: priceAt,
       }),
     ).toBeNull();
+  });
+});
+describe("guardImplausibleReturn", () => {
+  test("leaves a return at or under 300%/yr alone", () => {
+    expect(guardImplausibleReturn({ cumulative: 0.25, annualized: 0.25 }, 1, true)).toEqual({
+      cumulative: 0.25,
+      annualized: 0.25,
+      capped: false,
+    });
+    const atCap = guardImplausibleReturn({ cumulative: 3, annualized: 3 }, 1, true);
+    expect(atCap.capped).toBe(false);
+    expect(atCap.annualized).toBe(3);
+  });
+
+  test("caps an implausible 1Y return at 300% on both lines", () => {
+    const r = guardImplausibleReturn({ cumulative: 5.7, annualized: 5.7 }, 1, true);
+    expect(r.capped).toBe(true);
+    expect(r.annualized).toBe(IMPLAUSIBLE_ANNUALIZED_RETURN);
+    expect(r.cumulative).toBeCloseTo(3, 10);
+  });
+
+  test("caps the total at what 300%/yr compounds to over a longer window", () => {
+    // 3 years at +300%/yr: 4^3 - 1 = 6300%.
+    const r = guardImplausibleReturn({ cumulative: 200, annualized: 4.8 }, 3, true);
+    expect(r.capped).toBe(true);
+    expect(r.annualized).toBe(3);
+    expect(r.cumulative).toBeCloseTo(63, 8);
+  });
+
+  test("never raises a total that is already under the cap", () => {
+    const r = guardImplausibleReturn({ cumulative: 1, annualized: 3.5 }, 1, true);
+    expect(r.capped).toBe(true);
+    expect(r.cumulative).toBe(1);
+  });
+
+  test("leaves a short window alone, where annualizing inflates an ordinary gain", () => {
+    // +50% over two months annualizes to ~1039%/yr; that is not a data problem.
+    const r = guardImplausibleReturn({ cumulative: 0.5, annualized: 10.39 }, 2 / 12, false);
+    expect(r).toEqual({ cumulative: 0.5, annualized: 10.39, capped: false });
+  });
+
+  test("passes through missing and non-finite rates", () => {
+    expect(guardImplausibleReturn({ cumulative: null, annualized: null }, 1, true).capped).toBe(false);
+    expect(guardImplausibleReturn({ cumulative: 1, annualized: Number.NaN }, 1, true).capped).toBe(false);
+  });
+});
+
+describe("describeLastSync", () => {
+  const now = new Date("2026-12-03T12:00:00.000Z");
+  const at = (last_sync_at: string | null, last_sync_status = "success") => ({ last_sync_at, last_sync_status });
+
+  test("names the oldest sync time among the items", () => {
+    expect(
+      describeLastSync([at("2026-12-03T11:00:00.000Z"), at("2026-12-03T07:00:00.000Z")], now),
+    ).toBe("last sync 5 hours ago");
+  });
+
+  test("uses singular, under-an-hour and day wording", () => {
+    expect(describeLastSync([at("2026-12-03T10:30:00.000Z")], now)).toBe("last sync 1 hour ago");
+    expect(describeLastSync([at("2026-12-03T11:30:00.000Z")], now)).toBe("last sync under an hour ago");
+    expect(describeLastSync([at("2026-11-29T12:00:00.000Z")], now)).toBe("last sync 4 days ago");
+  });
+
+  test("says the last sync failed, whatever time the failed attempt was stamped with", () => {
+    // The server stamps last_sync_at on failed attempts too, so a recent time
+    // with a failed status is the stalest case, not a fresh one.
+    expect(
+      describeLastSync([at("2026-12-03T11:50:00.000Z", "failed"), at("2026-12-03T11:00:00.000Z")], now),
+    ).toBe("the last sync failed");
+  });
+
+  test("is null when no item has a sync time", () => {
+    expect(describeLastSync([{}, at(null), at("")], now)).toBeNull();
+    expect(describeLastSync([at("not a date")], now)).toBeNull();
   });
 });
