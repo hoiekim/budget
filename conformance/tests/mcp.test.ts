@@ -1086,7 +1086,7 @@ describe("the tools", () => {
   test("list_budgets gives each budget's sections and categories with their capacities", async () => {
     // Budgets and the categories of a section come in no set order: sort them by name.
     type Named = { name: string } & Record<string, unknown>;
-    const answer = (await callTool(token, "list_budgets")) as { budgets: (Named & { sections: { categories: Named[] }[] })[] };
+    const answer = (await callTool(token, "list_budgets")) as { budgets: (Named & { sections: (Record<string, unknown> & { categories: Named[] })[] })[] };
     answer.budgets.sort((a, b) => a.name.localeCompare(b.name));
     for (const budget of answer.budgets) for (const section of budget.sections) section.categories.sort((a, b) => a.name.localeCompare(b.name));
     expect(answer).toEqual({
