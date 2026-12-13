@@ -53,7 +53,7 @@ const TOOLS = [
   {
     "name": "list_transactions",
     "title": "List transactions",
-    "description": "Bank and card transactions in a date range, newest first, from every account including hidden ones (account_hidden). amount keeps the sign of the account's feed, named by provider: for plaid and manual, positive is money leaving the account (spending) and negative money coming in; for simple_fin it is the other way round. category is the category the user confirmed; suggested_category one the app suggested and the user has not confirmed. A transaction split in the app lists its splits: each carries its own amount and category, and the transaction's own category covers the rest. A confirmed transfer between the user's accounts is marked is_transfer. budget is the budget the transaction counts toward: its own, or else its account's. The app's budgets leave out transfers and hidden accounts; a transaction with no confirmed category counts toward its budget as unsorted, not toward any category. next_offset is set while there are more. Investment trades are not included.",
+    "description": "Bank and card transactions in a date range, newest first, from every account including hidden ones (account_hidden). amount keeps the sign of the account's feed, named by provider: for plaid and manual, positive is money leaving the account (spending) and negative money coming in; for simple_fin it is the other way round. category is the category the user confirmed; suggested_category one the app suggested and the user has not confirmed. A transaction split in the app lists its splits: each carries its own amount and category, and the transaction's own category covers the rest. A confirmed transfer between the user's accounts is marked is_transfer. budget is the budget the transaction counts toward: for a confirmed category, the budget that category is in; otherwise its own, or else its account's. The app's budgets leave out transfers and hidden accounts; a transaction with no confirmed category counts toward its budget as unsorted, not toward any category. next_offset is set while there are more. Investment trades are not included.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -323,6 +323,28 @@ describe("client registration", () => {
     expect(await stack.db.count("api_keys")).toBe(keysBefore);
   });
 
+  test("a client may ask for refresh tokens beside codes, and is told it gets codes only", async () => {
+    const result = await stack.anonymous().post("//oauth/register", {
+      client_name: "Claude",
+      redirect_uris: [CALLBACK],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    });
+    expect(result.status).toBe(201);
+    const { client_id, client_id_issued_at } = result.json as { client_id: string; client_id_issued_at: number };
+    expect(result.json).toEqual({
+      client_id,
+      client_id_issued_at,
+      client_name: "Claude",
+      redirect_uris: [CALLBACK],
+      grant_types: ["authorization_code"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      scope: "mcp:read",
+    });
+  });
+
   test("a confidential client also gets a secret that never expires", async () => {
     const result = await stack.anonymous().post("//oauth/register", { redirect_uris: [CALLBACK], token_endpoint_auth_method: "client_secret_post" });
     expect(result.status).toBe(201);
@@ -361,6 +383,8 @@ describe("client registration", () => {
       ["[]", "application/json", { error: "invalid_client_metadata", error_description: "The registration must be a JSON object." }],
       [`{"redirect_uris":["${CALLBACK}"]}`, "text/plain", { error: "invalid_client_metadata", error_description: "The registration must be a JSON object." }],
       [`{"redirect_uris":["${CALLBACK}"],"grant_types":["refresh_token"]}`, "application/json", { error: "invalid_client_metadata", error_description: "Only the authorization_code grant is supported." }],
+      [`{"redirect_uris":["${CALLBACK}"],"grant_types":[]}`, "application/json", { error: "invalid_client_metadata", error_description: "Only the authorization_code grant is supported." }],
+      [`{"redirect_uris":["${CALLBACK}"],"response_types":[]}`, "application/json", { error: "invalid_client_metadata", error_description: "Only the code response type is supported." }],
       [`{"redirect_uris":["${CALLBACK}"],"token_endpoint_auth_method":"private_key_jwt"}`, "application/json", { error: "invalid_client_metadata", error_description: "Unsupported token_endpoint_auth_method." }],
     ];
     for (const [body, type, expected] of cases) {
@@ -818,7 +842,7 @@ describe("the tools", () => {
     account_hidden: false,
     category: null,
     suggested_category: null,
-    // The checking account's budget, which its transactions count toward unless they name their own.
+    // The checking account's budget, which its transactions count toward unless their confirmed category or their own label names another.
     budget: "Household",
     memo: null,
     is_transfer: false,
@@ -910,6 +934,7 @@ describe("the tools", () => {
       name: "MONTH END",
       amount: "12",
       date: "2026-03-31",
+      label_budget_id: travel,
       label_category_id: groceries,
       label_category_confidence: 0.4,
     });
@@ -987,8 +1012,9 @@ describe("the tools", () => {
       end_date: "2026-03-31",
       next_offset: null,
       transactions: [
-        // A category the app only suggested is not the transaction's category.
-        transaction({ transaction_id: ids.monthEnd, date: "2026-03-31", name: "MONTH END", amount: 12, suggested_category: "Groceries" }),
+        // A category the app only suggested is not the transaction's category, and the budget it names counts.
+        transaction({ transaction_id: ids.monthEnd, date: "2026-03-31", name: "MONTH END", amount: 12, suggested_category: "Groceries", budget: "Travel" }),
+        // A confirmed category's budget counts, whatever budget the label names.
         transaction({
           transaction_id: ids.coffee,
           date: "2026-03-10",
@@ -997,7 +1023,7 @@ describe("the tools", () => {
           amount: 6.5,
           iso_currency_code: "USD",
           category: "Dining",
-          budget: "Travel",
+          budget: "Household",
           memo: "Team offsite",
         }),
         transaction({

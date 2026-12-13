@@ -54,11 +54,11 @@ pub fn definitions() -> Value {
                 simple_fin it is the other way round. category is the category the user confirmed; suggested_category one the app suggested \
                 and the user has not confirmed. A transaction split in the app lists its splits: each carries its own \
                 amount and category, and the transaction's own category covers the rest. A confirmed transfer between \
-                the user's accounts is marked is_transfer. budget is the budget the transaction counts toward: its own, or \
-                else its account's. The app's budgets leave out transfers and hidden accounts; a transaction with no \
-                confirmed category counts toward its budget as unsorted, not toward any category. next_offset is set \
-                while there are more. Investment trades are \
-                not included.",
+                the user's accounts is marked is_transfer. budget is the budget the transaction counts toward: for a \
+                confirmed category, the budget that category is in; otherwise its own, or else its account's. The \
+                app's budgets leave out transfers and hidden accounts; a transaction with no confirmed category counts \
+                toward its budget as unsorted, not toward any category. next_offset is set while there are more. \
+                Investment trades are not included.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -322,23 +322,35 @@ async fn list_transactions(user: &MaskedUser, query: &TransactionsQuery) -> Tool
     page.truncate(limit);
     let page_ids: Vec<String> = page.iter().filter_map(|t| str_field(t, "transaction_id").map(str::to_string)).collect();
 
-    let (splits, transfers, categories, budgets) = futures::join!(
+    let (splits, transfers, categories, sections, budgets) = futures::join!(
         search_split_transactions_by_transaction_ids(user, &page_ids),
         confirmed_transfer_transaction_ids(user, &page_ids),
         get_categories(user, None),
+        get_sections(user, None),
         search_budgets(user, None),
     );
-    let (splits, transfers, categories, budgets) = (splits?, transfers?, categories?, budgets?);
+    let (splits, transfers, categories, sections, budgets) = (splits?, transfers?, categories?, sections?, budgets?);
     let names = |rows: &[Json], key: &str| -> HashMap<String, Json> {
         rows.iter().filter_map(|row| Some((str_field(row, key)?.to_string(), field(row, "name")))).collect()
     };
     let (category_names, budget_names) = (names(&categories, "category_id"), names(&budgets, "budget_id"));
     let name_of = |names: &HashMap<String, Json>, id: Option<&str>| id.and_then(|id| names.get(id)).cloned().unwrap_or(Json::Null);
-    // The budget a transaction counts toward: its own, or else its account's, as the app has it.
+    let parents = |rows: &[Json], key: &str, parent_key: &str| -> HashMap<String, String> {
+        rows.iter().filter_map(|row| Some((str_field(row, key)?.to_string(), str_field(row, parent_key)?.to_string()))).collect()
+    };
+    let (category_sections, section_budgets) = (parents(&categories, "category_id", "section_id"), parents(&sections, "section_id", "budget_id"));
+    // The budget a transaction counts toward, as the app has it: a confirmed
+    // one's category's (none when that category is gone); any other's own,
+    // or else its account's.
     let label_fields = |label: &Json, account: Option<&Json>| {
         let (confirmed, suggested) = label_categories(label);
-        let account_budget = account.and_then(|account| account.get("label")).and_then(|label| str_field(label, "budget_id"));
-        let budget = str_field(label, "budget_id").filter(|id| !id.is_empty()).or(account_budget.filter(|id| !id.is_empty()));
+        let budget = match confirmed {
+            Some(category) => category_sections.get(category).and_then(|section| section_budgets.get(section)).map(String::as_str),
+            None => {
+                let account_budget = account.and_then(|account| account.get("label")).and_then(|label| str_field(label, "budget_id"));
+                str_field(label, "budget_id").filter(|id| !id.is_empty()).or(account_budget.filter(|id| !id.is_empty()))
+            }
+        };
         (name_of(&category_names, confirmed), name_of(&category_names, suggested), name_of(&budget_names, budget))
     };
     let account_of = |item: &Json| str_field(item, "account_id").and_then(|id| accounts_by_id.get(id)).copied();

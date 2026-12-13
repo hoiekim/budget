@@ -150,14 +150,19 @@ pub fn register(req: &McpRequest, config: &McpConfig) -> McpResponse {
         }
         Some(_) => return invalid("Unsupported token_endpoint_auth_method."),
     };
+    // MCP clients commonly ask for refresh_token beside authorization_code.
+    // It is taken, and the answer's grant_types tells the client that only
+    // the code grant is issued; a list without the code grant is refused.
     match string_list(&body, "grant_types") {
         Ok(None) => {}
-        Ok(Some(grants)) if grants.iter().all(|grant| grant == "authorization_code") => {}
+        Ok(Some(grants))
+            if grants.iter().any(|grant| grant == "authorization_code")
+                && grants.iter().all(|grant| grant == "authorization_code" || grant == "refresh_token") => {}
         _ => return invalid("Only the authorization_code grant is supported."),
     }
     match string_list(&body, "response_types") {
         Ok(None) => {}
-        Ok(Some(types)) if types.iter().all(|kind| kind == "code") => {}
+        Ok(Some(types)) if !types.is_empty() && types.iter().all(|kind| kind == "code") => {}
         _ => return invalid("Only the code response type is supported."),
     }
     let name = match body.get("client_name") {
@@ -816,6 +821,34 @@ mod tests {
         let form = [("client_id".to_string(), "id".to_string())];
         let plain = McpRequest { headers: HashMap::new(), ..req };
         assert_eq!(client_credentials(&plain, &form), Ok((Some("id".into()), None, false)));
+    }
+
+    #[test]
+    fn a_registration_may_ask_for_refresh_tokens_beside_codes_but_must_ask_for_codes() {
+        let config = config();
+        let register_with = |extra: &str| {
+            let req = McpRequest {
+                method: "POST".into(),
+                path: "/oauth/register".into(),
+                query: Vec::new(),
+                headers: HashMap::from([("content-type".to_string(), "application/json".to_string())]),
+                body: format!("{{\"redirect_uris\":[\"{CALLBACK}\"]{extra}}}"),
+                ip: "127.0.0.1".into(),
+            };
+            let response = register(&req, &config);
+            (response.status, serde_json::from_str::<Value>(&response.body).unwrap())
+        };
+        for extra in ["", r#","grant_types":["authorization_code"]"#, r#","grant_types":["authorization_code","refresh_token"]"#] {
+            let (status, body) = register_with(extra);
+            assert_eq!(status, 201, "{extra}");
+            assert_eq!(body["grant_types"], json!(["authorization_code"]), "{extra}");
+        }
+        for extra in [r#","grant_types":[]"#, r#","grant_types":["refresh_token"]"#, r#","grant_types":["authorization_code","implicit"]"#] {
+            assert_eq!(register_with(extra), (400, json!({ "error": "invalid_client_metadata", "error_description": "Only the authorization_code grant is supported." })), "{extra}");
+        }
+        for extra in [r#","response_types":[]"#, r#","response_types":["token"]"#] {
+            assert_eq!(register_with(extra), (400, json!({ "error": "invalid_client_metadata", "error_description": "Only the code response type is supported." })), "{extra}");
+        }
     }
 
     #[test]
