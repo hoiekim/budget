@@ -15,6 +15,7 @@ import { seedTransactionPair } from "../harness/seed/accounts";
 import { seedApiKey, seedBudget, seedCategory, seedSection } from "../harness/seed/budgets";
 import { seedHolding, seedSecurity } from "../harness/seed/snapshots";
 import { seedAccount, seedItem, seedSplit, seedTransaction, shareData, storedRejections, storedTransaction } from "../harness/seed/transactions";
+import { openEventStream } from "../harness/sse";
 
 // Tests here start, restart and wait on real server processes: give each the suite's 30 seconds
 // rather than the runner's default of five.
@@ -130,7 +131,7 @@ const TOOLS = [
   {
     "name": "update_transaction",
     "title": "Update a transaction",
-    "description": "Changes a transaction's category, budget or memo, as the user can in the app. Make only changes the user asked for. Fields left out stay as they are. category_id is a category's id from list_budgets: setting it confirms that category for the transaction; null clears it, and the app then stops suggesting the category it had. budget_id is a budget's id from list_budgets: it decides the budget of a transaction with no confirmed category (a confirmed category counts toward its own budget); null clears it, so the transaction counts toward its account's budget. memo is the user's note; null or an empty string clears it. A split transaction's splits keep their own categories. It answers with what it set.",
+    "description": "Changes a transaction's category, budget or memo, as the user can in the app. Make only changes the user asked for. Fields left out stay as they are. category_id is a category's id from list_budgets: setting it confirms that category for the transaction; null clears it, and the app then stops suggesting a category for the transaction. budget_id is a budget's id from list_budgets: it decides the budget of a transaction with no confirmed category (a confirmed category counts toward its own budget); null clears it, so the transaction counts toward its account's budget. memo is the user's note; null or an empty string clears it. A split transaction's splits keep their own categories. It answers with what it set.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -177,7 +178,7 @@ const TOOLS = [
 /** What `tools/list` answers a connection that may only read. */
 const READ_TOOLS = TOOLS.filter((tool) => tool.name !== "update_transaction");
 /** What `initialize` tells the model a connection that may write. */
-const WRITE_INSTRUCTIONS = `${INSTRUCTIONS} This connection may also change things: use update_transaction to set a transaction's category, budget or memo, and only when the user asked for that change.`;
+const WRITE_INSTRUCTIONS = `${INSTRUCTIONS.replace("Read-only access", "Read and write access")} Use update_transaction to set a transaction's category, budget or memo, and only when the user asked for that change.`;
 
 let stack: Stack;
 beforeAll(async () => {
@@ -1407,6 +1408,7 @@ describe("the tools", () => {
 
 describe("update_transaction", () => {
   let me: SeededUser;
+  let browser: ApiClient;
   let token: string;
   let ids: Record<string, string>;
 
@@ -1425,6 +1427,7 @@ describe("update_transaction", () => {
   beforeAll(async () => {
     const signedIn = await newUser();
     me = signedIn.user;
+    browser = signedIn.client;
     const partner = await createUser(stack, `mcp-partner-${++users}`);
     const stranger = await createUser(stack, `mcp-stranger-${++users}`);
     await shareData(stack, me.user_id, partner.user_id);
@@ -1439,6 +1442,8 @@ describe("update_transaction", () => {
     const dining = await seedCategory(stack, me.user_id, section, { name: "Dining" });
     const strangersBudget = await seedBudget(stack, stranger.user_id, { name: "Stranger's budget" });
     const strangersCategory = await seedCategory(stack, stranger.user_id, await seedSection(stack, stranger.user_id, strangersBudget));
+    const deletedBudget = await seedBudget(stack, me.user_id, { name: "Old budget", is_deleted: true });
+    const deletedCategory = await seedCategory(stack, me.user_id, section, { name: "Old category", is_deleted: true });
 
     const lunch = await seedTransaction(stack, me.user_id, { account_id: account, name: "LUNCH", amount: "14", date: "2026-03-10", label_memo: "Old note" });
     const suggested = await seedTransaction(stack, me.user_id, {
@@ -1453,7 +1458,7 @@ describe("update_transaction", () => {
     const strangersTransaction = await seedTransaction(stack, stranger.user_id, { account_id: strangers, name: "STRANGER", amount: "3", date: "2026-03-12" });
     const deleted = await seedTransaction(stack, me.user_id, { account_id: account, name: "GONE", amount: "1", date: "2026-03-12", is_deleted: true });
 
-    ids = { budget, travel, groceries, dining, strangersBudget, strangersCategory, lunch, suggested, shared, strangersTransaction, deleted };
+    ids = { budget, travel, groceries, dining, strangersBudget, strangersCategory, deletedBudget, deletedCategory, lunch, suggested, shared, strangersTransaction, deleted };
     token = await connect(signedIn.client, true);
   });
 
@@ -1523,7 +1528,26 @@ describe("update_transaction", () => {
     expect(await toolRefusal(token, "update_transaction", { transaction_id: ids.shared, budget_id: ids.strangersBudget, memo: "x" })).toEqual(
       refusal("No budget has that id: use a budget_id from list_budgets."),
     );
+    // Deleted ones are not in list_budgets, so they are refused too.
+    expect(await toolRefusal(token, "update_transaction", { transaction_id: ids.shared, category_id: ids.deletedCategory })).toEqual(
+      refusal("No category has that id: use a category_id from list_budgets."),
+    );
+    expect(await toolRefusal(token, "update_transaction", { transaction_id: ids.shared, budget_id: ids.deletedBudget })).toEqual(
+      refusal("No budget has that id: use a budget_id from list_budgets."),
+    );
     expect(await labelOf(ids.shared)).toEqual(before);
+  });
+
+  test("tells the user's open tabs to re-sync their transactions", async () => {
+    const stream = await openEventStream(browser);
+    try {
+      expect(stream.status).toBe(200);
+      await stream.next((block) => block.event === "connected");
+      await callTool(token, "update_transaction", { transaction_id: ids.lunch, memo: "Seen in the app" });
+      expect(await stream.nextEvent()).toMatchObject({ event: "transactions-updated", data: {} });
+    } finally {
+      await stream.close();
+    }
   });
 
   test("refuses arguments it cannot use, telling the model why", async () => {

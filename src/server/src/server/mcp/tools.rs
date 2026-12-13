@@ -22,6 +22,7 @@ use crate::server::postgres::repositories::transactions::page_transactions_by_ac
 use crate::server::postgres::repositories::transfers::confirmed_transfer_transaction_ids;
 use crate::server::transaction_label::update_transaction as apply_transaction_update;
 use crate::server::logger;
+use crate::server::realtime::spawn_emit_to_sharing_group;
 
 const DEFAULT_DAYS: i64 = 30;
 /// The longest range `list_transactions` reads at once, in days.
@@ -108,8 +109,8 @@ pub fn definitions() -> Value {
             "title": "Update a transaction",
             "description": "Changes a transaction's category, budget or memo, as the user can in the app. Make only \
                 changes the user asked for. Fields left out stay as they are. category_id is a category's id from \
-                list_budgets: setting it confirms that category for the transaction; null clears the category, and clearing \
-                a suggested_category turns that suggestion down. budget_id is a budget's id from list_budgets: it decides \
+                list_budgets: setting it confirms that category for the transaction; null clears it, and the app then stops \
+                suggesting a category for the transaction. budget_id is a budget's id from list_budgets: it decides \
                 the budget of a transaction with no confirmed category (a confirmed category counts toward its own \
                 budget); null clears it, so the transaction counts toward its account's budget. memo is the user's \
                 note; null or an empty string clears it. A split transaction's splits keep their own categories. \
@@ -595,6 +596,9 @@ async fn update_transaction(user: &MaskedUser, change: &TransactionChange) -> To
         Some(422) => return Ok(Err("No category or budget has that id: use one from list_budgets.".into())),
         status => anyhow::bail!("The transaction update answered {status:?}."),
     }
+    // The app's own write tells the open tabs of the user's sharing group to
+    // re-sync from the router, which `/mcp` does not pass through.
+    spawn_emit_to_sharing_group(&user.user_id, "transactions", None);
     let fields: Vec<&str> = label.keys().map(String::as_str).collect();
     logger::info(
         "Connector updated a transaction",
