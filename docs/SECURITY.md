@@ -50,6 +50,18 @@ Optional, and off unless `AUTH_ISSUER` is set; the README's "Single sign-on (opt
 - **Password sign-in** answers `403` unless `AUTH_LOCAL_LOGIN` is true. Users created by single sign-on have no password, and an account linked to the provider signs in only through it, so both fail password sign-in the same way an unknown user does. A provider-side disable therefore can't be undone with a local password.
 - **Access-ending events** (`access.changed` with no role, `user.disabled`, `user.deleted`) also revoke the API keys budget itself issued to the account, which never ask the provider. Giving access back doesn't restore them.
 
+## MCP Connector
+
+Optional, and off unless `MCP_SECRET` is set; the README's "Connecting an AI agent" section is the operator's guide. Code in `src/server/src/server/mcp/`. The pieces:
+
+- **Configuration** is checked at boot (`config.rs`): `MCP_SECRET` of at least 32 characters, a bare `HOST_NAME`, and `MCP_REDIRECT_URIS` entries a code may be sent to. A bad value stops the start with every problem listed.
+- **Stateless OAuth.** Client ids (dynamic registration, RFC 7591) and authorization codes are JSON payloads signed with HMAC-SHA256 under a key derived from `MCP_SECRET` (`token.rs`); nothing is stored for them. A confidential client's secret is an HMAC of its id. Codes last five minutes, are bound to the client, the redirect URI and a PKCE S256 challenge, and are redeemed once per server process (an in-memory set of spent ids; a replayed code still needs its verifier).
+- **Redirect URIs.** A client may register https URIs, loopback http ones, and app schemes, never `javascript:`, `data:`, `file:` and the like, nor a URI with a fragment or credentials. `MCP_REDIRECT_URIS` narrows the list. Registration is open, so the consent page names where access goes, and a request whose client or redirect URI cannot be trusted gets an error page instead of a redirect.
+- **Consent** (`GET`/`POST /oauth/authorize`) uses the browser's ordinary session: the `SameSite=Strict` cookie is left off when another site opens the page but is sent with the page's own form. The post is accepted only from this origin (`Sec-Fetch-Site: same-origin`, or an `Origin` equal to `https://<HOST_NAME>`). The pages carry no script, under their own CSP (`default-src 'none'`, `frame-ancestors 'none'`, `form-action` limited to this origin and the redirect URI's).
+- **Access tokens are API keys.** Redeeming a code creates an API key holding the `mcp:read` scope, named after the client and expiring after 30 days, with no refresh token. It is listed, revoked and expired like any key, and no route under `/api` declares that scope, so it opens nothing there.
+- **The endpoint** (`POST /mcp`, JSON-RPC) checks the key as bearer auth does (`resolve_bearer_auth` with the `mcp:read` scope); without one it answers `401` with a `WWW-Authenticate` challenge pointing at the discovery documents. Every tool reads through the repositories the routes use, so it sees the user's data and their sharing group's, never anyone else's, and changes nothing.
+- **Logging.** Each request is logged by method, path, status and duration, never its query or body, which carry codes and tokens.
+
 ## Session Fixation Prevention
 
 On successful login, the session ID is regenerated to prevent session fixation attacks:

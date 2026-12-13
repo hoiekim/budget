@@ -13,6 +13,7 @@ pub mod infer_label_confidence;
 pub mod inflation;
 pub mod logger;
 pub mod market_data;
+pub mod mcp;
 pub mod object;
 pub mod password;
 pub mod plaid;
