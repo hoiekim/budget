@@ -5,7 +5,9 @@ import {
   MONITOR_EVENTS_URL,
   MONITOR_HOST,
   MONITOR_EVENTS_PATH,
+  NOTIFY_REFUSED,
   WRITE_REFUSED,
+  monitorContract,
   startStack,
   type ApiClient,
   type Stack,
@@ -82,8 +84,9 @@ describe("an alarm, with the monitor set up", () => {
       detail: "TypeError: x is undefined\nat render (app.js:1:2)\nat main (app.js:9:9)",
       key: "client-error",
       fields: { url: "https://budget.example.test/accounts" },
-      notify: true,
+      threshold: ">0",
     });
+    expect(pushes[0].json).not.toHaveProperty("notify");
     expect(stack.upstream.discord.posts()).toHaveLength(0);
   });
 
@@ -111,7 +114,7 @@ describe("an alarm, with the monitor set up", () => {
         detail: ROUTE_ERROR,
         key: "Route Error: POST /chart",
         fields: { method: "POST", path: "/chart" },
-        notify: true,
+        threshold: ">0",
       },
     ]);
     expect(stack.upstream.discord.posts()).toHaveLength(0);
@@ -213,8 +216,8 @@ describe("an alarm the monitor cannot take goes to the webhook as before, and th
   });
 });
 
-describe("after a 429, which the monitor sends only for a push with no event that notifies", () => {
-  test("nothing is pushed until its Retry-After has passed, and alarms, which notify, go to the webhook meanwhile", async () => {
+describe('after a 429, which the monitor sends only for a push with no event whose threshold is ">0"', () => {
+  test('nothing is pushed until its Retry-After has passed, and alarms, whose threshold is ">0", go to the webhook meanwhile', async () => {
     await restart();
     stack.upstream.monitor.status = 429;
     stack.upstream.monitor.retryAfter = "3";
@@ -255,6 +258,38 @@ describe("without the monitor set up, an alarm goes to the webhook only", () => 
       expect(stack.upstream.monitor.pushes()).toHaveLength(0);
       expect(webhookAlarms()).toEqual([[CLIENT_ERROR_TITLE, `**Message:** ${name}`]]);
     });
+  }
+});
+
+test("the fake monitor refuses an event with notify, and a threshold it cannot read, as the monitor does", async () => {
+  const event = (fields: Record<string, unknown>) => ({ kind: "client.js_error", severity: "error", title: "Client JS Error", ...fields });
+  const answerTo = async (body: unknown) => {
+    const refusal = monitorContract({
+      host: MONITOR_HOST,
+      method: "POST",
+      path: MONITOR_EVENTS_PATH,
+      search: "",
+      query: {},
+      headers: { authorization: `Bearer ${MONITOR_EVENTS_TOKEN}` },
+      body: JSON.stringify(body),
+      json: body,
+      form: new URLSearchParams(),
+      at: Date.now(),
+    });
+    return refusal && [refusal.answer.status, ((await refusal.answer.json()) as { error: string }).error];
+  };
+  const answer = (fields: Record<string, unknown>) => answerTo(event(fields));
+  for (const notify of [true, false, null]) {
+    expect(await answer({ notify })).toEqual([400, NOTIFY_REFUSED]);
+    expect(await answer({ notify, threshold: ">0" })).toEqual([400, NOTIFY_REFUSED]);
+  }
+  // In a list, the event is named, as for any field the monitor refuses.
+  expect(await answerTo([event({}), event({ notify: true })])).toEqual([400, `event 1: ${NOTIFY_REFUSED}`]);
+  for (const threshold of [">0", ">20/1h", ">0/1s", ">100000/7d", ">5/168h", ">1/10080m", null]) {
+    expect(await answer({ threshold })).toBeUndefined();
+  }
+  for (const threshold of [">20", "0", ">0/1w", ">100001/1h", ">1/0s", ">1/8d", ">1/604801s", ">-1", " >0", 0]) {
+    expect(await answer({ threshold })).toEqual([400, expect.stringContaining("threshold")]);
   }
 });
 
