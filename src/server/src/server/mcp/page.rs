@@ -99,6 +99,22 @@ pub fn render_error(message: &str) -> String {
     )
 }
 
+/// A page for an invalid request from a client this site may not send the
+/// browser back to unasked: it names where the client is and links there, so
+/// going back is the user's choice.
+pub fn render_refusal(message: &str, destination: &str, href: &str) -> String {
+    document(
+        "Cannot connect",
+        &format!(
+            "<h1>This connection request is not valid</h1><p class=\"error\">{}</p><p class=\"muted\">The app that \
+             asked is at {}. <a href=\"{}\" rel=\"noreferrer\">Go back to it</a> to tell it so.</p>",
+            escape(message),
+            escape(destination),
+            escape(href)
+        ),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,6 +139,10 @@ mod tests {
         assert!(html.contains("<strong>a&amp;b&lt;i&gt;</strong>"));
         assert!(html.contains("<p class=\"error\" role=\"alert\">&lt;i&gt;bad&lt;/i&gt;</p>"));
         assert!(render_error("<x>").contains("<p class=\"error\">&lt;x&gt;</p>"));
+        let refusal = render_refusal("<x>", "a<b", "https://c.example/cb?error=x&state=\"><script>");
+        assert!(!refusal.contains("<script>") && !refusal.contains("a<b"));
+        assert!(refusal.contains("<p class=\"error\">&lt;x&gt;</p>"));
+        assert!(refusal.contains("<a href=\"https://c.example/cb?error=x&amp;state=&quot;&gt;&lt;script&gt;\" rel=\"noreferrer\">"));
         assert_eq!(escape("'&\""), "&#39;&amp;&quot;");
     }
 

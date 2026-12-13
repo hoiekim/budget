@@ -14,7 +14,7 @@ use base64::Engine;
 use serde_json::{json, Map, Value};
 
 use super::config::redirect_destination;
-use super::page::{render_consent, render_error, ConsentPage};
+use super::page::{render_consent, render_error, render_refusal, ConsentPage};
 use super::token::{
     client_digest, is_valid_verifier, now, random_id, s256_challenge, Client, Code, CODE_LIFETIME,
     MAX_TOKEN_LENGTH, TYP_CLIENT, TYP_CODE,
@@ -303,18 +303,23 @@ fn redirect_to(location: &str, status: u16) -> McpResponse {
         .with_header("Cache-Control", "no-store")
 }
 
-/// Sends the browser back to the client with an error, carrying `state`
-/// and, as RFC 9207 has it, `iss`.
+/// Where an error goes back to the client: its redirect URI, carrying the
+/// error, `state` and, as RFC 9207 has it, `iss`.
+fn error_location(redirect_uri: &str, state: &Option<String>, error: &str, description: &str, config: &McpConfig) -> String {
+    let mut pairs = vec![("error", error), ("error_description", description)];
+    if let Some(state) = state {
+        pairs.push(("state", state));
+    }
+    pairs.push(("iss", &config.base_url));
+    with_query(redirect_uri, &pairs)
+}
+
+/// Sends the browser back to the client with an error.
 fn refusal_response(refusal: Refusal, config: &McpConfig, status: u16) -> McpResponse {
     match refusal {
         Refusal::Page(message) => html(render_error(&message), 400, None),
         Refusal::Redirect { redirect_uri, state, error, description } => {
-            let mut pairs = vec![("error", error), ("error_description", description)];
-            if let Some(state) = &state {
-                pairs.push(("state", state));
-            }
-            pairs.push(("iss", &config.base_url));
-            redirect_to(&with_query(&redirect_uri, &pairs), status)
+            redirect_to(&error_location(&redirect_uri, &state, error, description, config), status)
         }
     }
 }
@@ -378,6 +383,13 @@ fn carried_params(params: &Params) -> Vec<(&'static str, String)> {
 pub fn authorize_page(req: &McpRequest, config: &McpConfig) -> McpResponse {
     match parse_authorize(&req.query, config) {
         Ok(request) => consent_response(&request, &carried_params(&req.query), None, 200),
+        // Anyone can register a client, so an error goes back unasked only
+        // to a redirect URI the operator trusts; any other gets a page that
+        // links there (RFC 9700 §4.11.2).
+        Err(Refusal::Redirect { redirect_uri, state, error, description }) if !config.is_trusted_redirect_uri(&redirect_uri) => {
+            let location = error_location(&redirect_uri, &state, error, description, config);
+            html(render_refusal(description, &redirect_destination(&redirect_uri), &location), 400, None)
+        }
         Err(refusal) => refusal_response(refusal, config, 302),
     }
 }

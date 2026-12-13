@@ -54,8 +54,10 @@ pub fn definitions() -> Value {
                 simple_fin it is the other way round. category is the category the user confirmed; suggested_category one the app suggested \
                 and the user has not confirmed. A transaction split in the app lists its splits: each carries its own \
                 amount and category, and the transaction's own category covers the rest. A confirmed transfer between \
-                the user's accounts is marked is_transfer. The app's budgets leave out transfers, hidden accounts and \
-                transactions with no confirmed category. next_offset is set while there are more. Investment trades are \
+                the user's accounts is marked is_transfer. budget is the budget the transaction counts toward: its own, or \
+                else its account's. The app's budgets leave out transfers and hidden accounts; a transaction with no \
+                confirmed category counts toward its budget as unsorted, not toward any category. next_offset is set \
+                while there are more. Investment trades are \
                 not included.",
             "inputSchema": {
                 "type": "object",
@@ -332,14 +334,18 @@ async fn list_transactions(user: &MaskedUser, query: &TransactionsQuery) -> Tool
     };
     let (category_names, budget_names) = (names(&categories, "category_id"), names(&budgets, "budget_id"));
     let name_of = |names: &HashMap<String, Json>, id: Option<&str>| id.and_then(|id| names.get(id)).cloned().unwrap_or(Json::Null);
-    let label_fields = |label: &Json| {
+    // The budget a transaction counts toward: its own, or else its account's, as the app has it.
+    let label_fields = |label: &Json, account: Option<&Json>| {
         let (confirmed, suggested) = label_categories(label);
-        (name_of(&category_names, confirmed), name_of(&category_names, suggested), name_of(&budget_names, str_field(label, "budget_id")))
+        let account_budget = account.and_then(|account| account.get("label")).and_then(|label| str_field(label, "budget_id"));
+        let budget = str_field(label, "budget_id").filter(|id| !id.is_empty()).or(account_budget.filter(|id| !id.is_empty()));
+        (name_of(&category_names, confirmed), name_of(&category_names, suggested), name_of(&budget_names, budget))
     };
+    let account_of = |item: &Json| str_field(item, "account_id").and_then(|id| accounts_by_id.get(id)).copied();
     let mut splits_by_transaction: HashMap<String, Vec<Json>> = HashMap::new();
     for split in &splits {
         let label = field(split, "label");
-        let (category, suggested_category, budget) = label_fields(&label);
+        let (category, suggested_category, budget) = label_fields(&label, account_of(split));
         splits_by_transaction.entry(str_field(split, "transaction_id").unwrap_or_default().to_string()).or_default().push(json!({
             "split_transaction_id": field(split, "split_transaction_id"),
             "name": field(split, "custom_name"),
@@ -356,8 +362,8 @@ async fn list_transactions(user: &MaskedUser, query: &TransactionsQuery) -> Tool
         .map(|transaction| {
             let id = str_field(transaction, "transaction_id").unwrap_or_default();
             let label = field(transaction, "label");
-            let (category, suggested_category, budget) = label_fields(&label);
-            let account = str_field(transaction, "account_id").and_then(|id| accounts_by_id.get(id)).copied();
+            let account = account_of(transaction);
+            let (category, suggested_category, budget) = label_fields(&label, account);
             json!({
                 "transaction_id": id,
                 "date": field(transaction, "date"),

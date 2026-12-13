@@ -41,6 +41,12 @@ impl McpConfig {
     pub fn is_allowed_redirect_uri(&self, uri: &str) -> bool {
         is_allowed_redirect_uri_with(uri, &self.redirect_uris)
     }
+
+    /// Whether an error may send the browser to `uri` with no one pressing
+    /// anything (RFC 9700 §4.11.2).
+    pub fn is_trusted_redirect_uri(&self, uri: &str) -> bool {
+        is_trusted_redirect_uri_with(uri, &self.redirect_uris)
+    }
 }
 
 /// The environment the connector reads.
@@ -179,6 +185,17 @@ pub fn is_allowed_redirect_uri_with(uri: &str, configured: &[String]) -> bool {
     }
 }
 
+/// Whether an error may send the browser to `uri` unasked: a loopback URI,
+/// which is the user's own machine, or one the operator listed in
+/// `configured`. Registration is open, so any other URI may be anyone's, and
+/// a redirect to it from this site, unasked, would lend it this site's name.
+pub fn is_trusted_redirect_uri_with(uri: &str, configured: &[String]) -> bool {
+    if !is_allowed_redirect_uri_with(uri, configured) {
+        return false;
+    }
+    Url::parse(uri).is_ok_and(|parsed| is_loopback(&parsed)) || configured.iter().any(|allowed| allowed == uri)
+}
+
 /// Where a redirect URI sends the browser, as the consent page names it:
 /// the host of a web callback, or the app scheme of a desktop one.
 pub fn redirect_destination(uri: &str) -> String {
@@ -300,6 +317,21 @@ mod tests {
             assert!(!is_allowed_redirect_uri_with(uri, &[]), "{uri}");
         }
         assert!(!is_allowed_redirect_uri_with(&format!("https://agent.example/{}", "a".repeat(2000)), &[]));
+    }
+
+    #[test]
+    fn only_a_loopback_or_configured_uri_is_trusted_with_an_error() {
+        let configured = vec!["https://claude.ai/api/mcp/auth_callback".to_string()];
+        for uri in ["http://127.0.0.1:33418/callback", "http://localhost/cb", "http://[::1]:9/cb"] {
+            assert!(is_trusted_redirect_uri_with(uri, &[]), "{uri}");
+            assert!(is_trusted_redirect_uri_with(uri, &configured), "{uri}");
+        }
+        assert!(is_trusted_redirect_uri_with("https://claude.ai/api/mcp/auth_callback", &configured));
+        for uri in ["https://claude.ai/api/mcp/auth_callback", "https://evil.example/login", "cursor://anysphere.cursor-mcp/oauth/callback"] {
+            assert!(!is_trusted_redirect_uri_with(uri, &[]), "{uri}");
+        }
+        assert!(!is_trusted_redirect_uri_with("https://evil.example/login", &configured));
+        assert!(!is_trusted_redirect_uri_with("javascript:alert(1)", &["javascript:alert(1)".to_string()]));
     }
 
     #[test]

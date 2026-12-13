@@ -51,7 +51,7 @@ const TOOLS = [
   {
     "name": "list_transactions",
     "title": "List transactions",
-    "description": "Bank and card transactions in a date range, newest first, from every account including hidden ones (account_hidden). amount keeps the sign of the account's feed, named by provider: for plaid and manual, positive is money leaving the account (spending) and negative money coming in; for simple_fin it is the other way round. category is the category the user confirmed; suggested_category one the app suggested and the user has not confirmed. A transaction split in the app lists its splits: each carries its own amount and category, and the transaction's own category covers the rest. A confirmed transfer between the user's accounts is marked is_transfer. The app's budgets leave out transfers, hidden accounts and transactions with no confirmed category. next_offset is set while there are more. Investment trades are not included.",
+    "description": "Bank and card transactions in a date range, newest first, from every account including hidden ones (account_hidden). amount keeps the sign of the account's feed, named by provider: for plaid and manual, positive is money leaving the account (spending) and negative money coming in; for simple_fin it is the other way round. category is the category the user confirmed; suggested_category one the app suggested and the user has not confirmed. A transaction split in the app lists its splits: each carries its own amount and category, and the transaction's own category covers the rest. A confirmed transfer between the user's accounts is marked is_transfer. budget is the budget the transaction counts toward: its own, or else its account's. The app's budgets leave out transfers and hidden accounts; a transaction with no confirmed category counts toward its budget as unsorted, not toward any category. next_offset is set while there are more. Investment trades are not included.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -425,8 +425,9 @@ describe("the consent page", () => {
     expect(pageOf(repeated.text).texts).toEqual(["This connection request is not valid", "The request repeats state."]);
   });
 
-  test("any other bad request goes back to the client with an error, its state and the issuer", async () => {
-    const { client_id } = await register();
+  test("any other bad request goes back to a client on this computer with an error, its state and the issuer", async () => {
+    const loopback = "http://127.0.0.1:33418/callback";
+    const { client_id } = await register({ redirect_uris: [loopback] });
     const { challenge } = pkce();
     const cases: [Record<string, string>, Record<string, string>][] = [
       [{ code_challenge_method: "plain" }, { error: "invalid_request", error_description: "PKCE with the S256 method is required." }],
@@ -436,10 +437,40 @@ describe("the consent page", () => {
       [{ resource: "https://elsewhere.example/mcp" }, { error: "invalid_target", error_description: "This server issues tokens for its own MCP endpoint only." }],
     ];
     for (const [extra, error] of cases) {
-      const result = await stack.anonymous().get("//oauth/authorize", { query: authorizeQuery(client_id, challenge, extra) });
+      const result = await stack.anonymous().get("//oauth/authorize", { query: authorizeQuery(client_id, challenge, { redirect_uri: loopback, ...extra }) });
       expect(result.status).toBe(302);
       expect(result.headers.get("cache-control")).toBe("no-store");
-      expect(callbackParams(result)).toEqual({ ...error, state: "state-123", iss: BASE });
+      const location = new URL(result.headers.get("location") ?? "");
+      expect(`${location.origin}${location.pathname}`).toBe(loopback);
+      expect(Object.fromEntries(location.searchParams)).toEqual({ ...error, state: "state-123", iss: BASE });
+    }
+  });
+
+  test("a bad request from a client anyone could have registered gets a page that links back, not a redirect", async () => {
+    // Registration is open: a redirect to any registered site, unasked, would lend it this site's name.
+    for (const callback of [CALLBACK, "https://evil.example/login"]) {
+      const { client_id } = await register({ redirect_uris: [callback] });
+      const result = await stack.anonymous().get("//oauth/authorize", {
+        query: authorizeQuery(client_id, pkce().challenge, { redirect_uri: callback, response_type: "token" }),
+      });
+      expect(result.status).toBe(400);
+      expect(result.headers.get("location")).toBeNull();
+      expect(result.headers.get("content-security-policy")).toBe(PAGE_POLICY("'self'"));
+      const host = new URL(callback).host;
+      expect(pageOf(result.text)).toEqual({
+        title: "Cannot connect",
+        texts: ["This connection request is not valid", "Only the code response type is supported.", `The app that asked is at ${host}. Go back to it to tell it so.`],
+        fields: [],
+        buttons: [],
+      });
+      const link = new URL(unescape(/<a href="([^"]*)"/.exec(result.text)?.[1] ?? ""));
+      expect(`${link.origin}${link.pathname}`).toBe(callback);
+      expect(Object.fromEntries(link.searchParams)).toEqual({
+        error: "unsupported_response_type",
+        error_description: "Only the code response type is supported.",
+        state: "state-123",
+        iss: BASE,
+      });
     }
   });
 });
@@ -538,7 +569,7 @@ describe("the token endpoint", () => {
     expect(expires).toBeLessThanOrEqual(Date.now() + 30 * DAY_MS + 1000);
 
     // It is listed with the user's other keys, where they can revoke it.
-    const listed = await client.get<{ api_keys: { key_id: string; created_at: string; expires_at: string }[] }>("/api-keys");
+    const listed = await client.get<{ api_keys: ({ key_id: string } & Record<string, unknown>)[] }>("/api-keys");
     const [entry] = listed.body.api_keys;
     expect(listed.body.api_keys).toEqual([
       {
@@ -785,7 +816,8 @@ describe("the tools", () => {
     account_hidden: false,
     category: null,
     suggested_category: null,
-    budget: null,
+    // The checking account's budget, which its transactions count toward unless they name their own.
+    budget: "Household",
     memo: null,
     is_transfer: false,
     splits: [],
@@ -842,6 +874,8 @@ describe("the tools", () => {
       ],
     });
     const dining = await seedCategory(stack, me.user_id, section, { name: "Dining" });
+    const travel = await seedBudget(stack, me.user_id, { name: "Travel", iso_currency_code: "USD" });
+    await stack.db.update("accounts", { account_id: checking }, { label_budget_id: budget });
     await seedBudget(stack, stranger.user_id, { name: "Stranger's budget" });
 
     // Transaction ids sort in the order the tool gives transactions of one day: the larger first.
@@ -853,7 +887,7 @@ describe("the tools", () => {
       amount: "6.5",
       iso_currency_code: "USD",
       date: "2026-03-10",
-      label_budget_id: budget,
+      label_budget_id: travel,
       label_category_id: dining,
       label_category_confidence: 1,
       label_memo: "Team offsite",
@@ -890,7 +924,7 @@ describe("the tools", () => {
       label_category_confidence: 0.5,
       label_memo: "For the table",
     });
-    await stack.db.insert("transaction_pairs", { user_id: partner.user_id, transaction_id_a: market, transaction_id_b: cardPayment, status: "confirmed" });
+    await stack.db.insert("transaction_pairs", { pair_id: crypto.randomUUID(), user_id: partner.user_id, transaction_id_a: market, transaction_id_b: cardPayment, status: "confirmed" });
 
     const fund = await seedSecurity(stack, "sec-mcp-fund", { name: "Total Market Fund", ticker_symbol: "TMF", type: "mutual fund" });
     await seedHolding(stack, me.user_id, brokerage, fund, {
@@ -902,12 +936,12 @@ describe("the tools", () => {
       iso_currency_code: "USD",
     });
 
-    ids = { checking, card, brokerage, budget, section, groceries, dining, coffee, market, payroll, monthEnd, cardPayment, lastMonth, split };
+    ids = { checking, card, brokerage, budget, travel, section, groceries, dining, coffee, market, payroll, monthEnd, cardPayment, lastMonth, split };
     token = await connect(signedIn.client);
   });
 
   test("list_accounts gives the user's and their group's accounts, under the names they show in the app", async () => {
-    const { accounts } = (await callTool(token, "list_accounts")) as { accounts: { account_id: string }[] };
+    const { accounts } = (await callTool(token, "list_accounts")) as { accounts: ({ account_id: string } & Record<string, unknown>)[] };
     expect([...accounts].sort((a, b) => a.account_id.localeCompare(b.account_id))).toEqual([
       {
         account_id: ids.brokerage,
@@ -961,7 +995,7 @@ describe("the tools", () => {
           amount: 6.5,
           iso_currency_code: "USD",
           category: "Dining",
-          budget: "Household",
+          budget: "Travel",
           memo: "Team offsite",
         }),
         transaction({
@@ -978,7 +1012,7 @@ describe("the tools", () => {
               amount: 20,
               category: null,
               suggested_category: "Dining",
-              budget: null,
+              budget: "Household",
               memo: "For the table",
             },
           ],
@@ -993,6 +1027,7 @@ describe("the tools", () => {
           account_id: ids.card,
           account_name: "Partner Card",
           account_hidden: true,
+          budget: null,
           is_transfer: true,
         }),
         transaction({ transaction_id: ids.payroll, date: "2026-03-01", name: "PAYROLL", amount: -2500, pending: true }),
@@ -1048,8 +1083,10 @@ describe("the tools", () => {
   });
 
   test("list_budgets gives each budget's sections and categories with their capacities", async () => {
-    // The categories of a section come in no set order: sort them by name.
-    const answer = (await callTool(token, "list_budgets")) as { budgets: { sections: { categories: { name: string }[] }[] }[] };
+    // Budgets and the categories of a section come in no set order: sort them by name.
+    type Named = { name: string } & Record<string, unknown>;
+    const answer = (await callTool(token, "list_budgets")) as { budgets: (Named & { sections: { categories: Named[] }[] })[] };
+    answer.budgets.sort((a, b) => a.name.localeCompare(b.name));
     for (const budget of answer.budgets) for (const section of budget.sections) section.categories.sort((a, b) => a.name.localeCompare(b.name));
     expect(answer).toEqual({
       budgets: [
@@ -1080,6 +1117,7 @@ describe("the tools", () => {
             },
           ],
         },
+        { budget_id: ids.travel, name: "Travel", iso_currency_code: "USD", roll_over: false, capacities: [], sections: [] },
       ],
     });
   });
