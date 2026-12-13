@@ -162,7 +162,7 @@ div.Router.wideScreen {
   display: flex;
   overflow: hidden;
   height: 100vh;
-  padding-left: 80px;
+  padding-left: var(--navigatorWidth);
   justify-content: center;
 }
 
@@ -189,8 +189,9 @@ main.Panes > section.Pane {
   background-color: var(--bg);
 }
 
+/* The same hairline as the navigator column's edge. */
 main.Panes > section.Pane + section.Pane {
-  box-shadow: inset 1px 0 0 var(--border);
+  border-left: 0.5px solid var(--paneBorder);
 }
 
 main.Panes > section.Pane.anchorEnd {
