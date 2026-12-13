@@ -153,9 +153,11 @@ describe("closing panes", () => {
     expect(closePaneAt([budgets, budget, section], 1)[1].search).toBe("");
     // A page on its left that filters: a holding left of its account.
     const holding = route("i", PATH.HOLDING_DETAIL, "account_id=A&holding_id=H");
-    const list = route("c", PATH.TRANSACTIONS, "account_id=A&transactions_type=expense");
+    const list = route("c", PATH.TRANSACTIONS, "transactions_type=expense&account_id=A");
     const kept = closePaneAt([accounts, holding, account, list], 2);
     expect(kept[2]).toBe(list);
+    // A budget filter is copied the same way.
+    expect(closePaneAt([budget, account, transactions], 1)[1].search).toBe("budget_id=B");
     // Nothing left on its left: every transaction.
     expect(closePaneAt([account, transactions], 0)).toEqual([{ ...transactions, search: "" }]);
     // Params it carried from a companion's host go too.
