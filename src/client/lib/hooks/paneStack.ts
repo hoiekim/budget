@@ -192,27 +192,33 @@ const fallBackToParent = (rest: PaneStack, removed: PaneRoute): PaneStack => {
   return [toPaneRoute(parent, sharedParams(getPaneParams(removed)))];
 };
 
-/** The params a transactions list takes from the page it was opened
- *  from, as the companion list takes them from a lone page. */
+/** The params that filter a transactions list by the page it was opened
+ *  from. */
 const SOURCE_FILTERS = ["account_id", "budget_id", "section_id", "category_id"];
+/** The list's own params: its type filter and the shared period. */
+const LIST_PARAMS = ["transactions_type", "view_date"];
 
 /**
  * A transactions list whose source page closed: it takes its filter from
  * the page now on its left, as if it had been opened from there, or shows
- * every transaction when nothing is left on its left. Its own filter (the
- * transaction types) and the period stay. It keeps its id, as any change
- * of view in place does.
+ * every transaction when nothing is left on its left. Its own params stay
+ * and anything else it carried from the closed page goes. It keeps its id,
+ * as any change of view in place does.
  */
 const refilterFrom = (list: PaneRoute, source: PaneRoute | undefined): PaneRoute => {
-  const params = getPaneParams(list);
-  SOURCE_FILTERS.forEach((key) => params.delete(key));
-  const sourceParams = source ? getPaneParams(source) : new URLSearchParams();
+  const own = getPaneParams(list);
+  const from = source ? getPaneParams(source) : new URLSearchParams();
+  const params = new URLSearchParams();
   SOURCE_FILTERS.forEach((key) => {
-    const value = sourceParams.get(key);
+    const value = from.get(key);
+    if (value) params.set(key, value);
+  });
+  LIST_PARAMS.forEach((key) => {
+    const value = own.get(key);
     if (value) params.set(key, value);
   });
   const search = params.toString();
-  return search === list.search ? list : { ...list, search };
+  return isSameRoute(list, { path: list.path, search }) ? list : { ...list, search };
 };
 
 /**

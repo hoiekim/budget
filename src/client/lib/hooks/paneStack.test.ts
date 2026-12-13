@@ -144,13 +144,24 @@ describe("closing panes", () => {
   });
 
   test("a transactions list takes the filter of the page now on its left", () => {
-    const budget = route("e", PATH.BUDGET_DETAIL, "budget_id=B");
-    const section = route("f", PATH.TRANSACTIONS, "budget_id=B&section_id=S");
-    const category = route("g", PATH.TRANSACTIONS, "budget_id=B&category_id=K");
-    const middle = route("h", PATH.ACCOUNT_DETAIL, "account_id=A");
-    expect(closePaneAt([budget, middle, section], 1)[1].search).toBe("budget_id=B");
+    const budgets = route("e", PATH.BUDGETS);
+    const budget = route("f", PATH.BUDGET_DETAIL, "budget_id=B");
+    const category = route("g", PATH.TRANSACTIONS, "budget_id=B&category_id=K&view_date=2026-05");
+    const section = route("h", PATH.TRANSACTIONS, "budget_id=B&section_id=S");
+    // A budget's category list beside the budgets list: every transaction.
+    expect(closePaneAt([budgets, budget, category], 1)[1].search).toBe("view_date=2026-05");
+    expect(closePaneAt([budgets, budget, section], 1)[1].search).toBe("");
+    // A page on its left that filters: a holding left of its account.
+    const holding = route("i", PATH.HOLDING_DETAIL, "account_id=A&holding_id=H");
+    const list = route("c", PATH.TRANSACTIONS, "account_id=A&transactions_type=expense");
+    const kept = closePaneAt([accounts, holding, account, list], 2);
+    expect(kept[2]).toBe(list);
     // Nothing left on its left: every transaction.
     expect(closePaneAt([account, transactions], 0)).toEqual([{ ...transactions, search: "" }]);
+    // Params it carried from a companion's host go too.
+    const fromChart = route("j", PATH.TRANSACTIONS, "chart_id=X&transactions_type=income");
+    const chart = route("k", PATH.CHART_DETAIL, "chart_id=X");
+    expect(closePaneAt([chart, fromChart], 0)[0].search).toBe("transactions_type=income");
     // Closing a list next to another list leaves it alone.
     expect(closePaneAt([budget, section, category], 1)[1]).toBe(category);
   });

@@ -125,7 +125,7 @@ describe("useRouter pane stack", () => {
     expect(summary()).toEqual(["accounts", "account-detail?account_id=A"]);
   });
 
-  test("closing a pane in the middle keeps the panes on both sides", () => {
+  test("closing a pane in the middle keeps the panes on both sides", async () => {
     start(PATH.ACCOUNTS);
     open(0, PATH.ACCOUNT_DETAIL, "account_id=A");
     open(1, PATH.TRANSACTIONS, "account_id=A");
@@ -135,6 +135,20 @@ describe("useRouter pane stack", () => {
     // The list was the account's; beside the accounts list it shows every
     // account's transactions.
     expect(summary()).toEqual(["accounts", "transactions"]);
+    expect(url()).toBe("/transactions");
+    // Browser back brings the account and its filtered list back.
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await settle(3);
+    expect(summary()[2]).toBe("transactions?account_id=A");
+    expect(router().stack[2].id).toBe(third.id);
+    await act(async () => {
+      window.history.forward();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await settle(2);
     expect(url()).toBe("/transactions");
   });
 
