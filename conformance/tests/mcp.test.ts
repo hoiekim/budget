@@ -12,9 +12,9 @@ import net from "node:net";
 import { HOST_NAME, createUser, createUserClient, startStack, type ApiClient, type ApiResult, type SeededUser, type Stack } from "../harness";
 import { startExpectingFailure } from "../harness/boot";
 import { seedTransactionPair } from "../harness/seed/accounts";
-import { seedApiKey, seedBudget, seedCategory, seedRejection, seedSection } from "../harness/seed/budgets";
+import { seedApiKey, seedBudget, seedCategory, seedSection, storedRow } from "../harness/seed/budgets";
 import { seedHolding, seedSecurity } from "../harness/seed/snapshots";
-import { seedAccount, seedItem, seedSplit, seedTransaction, shareData, storedRejections, storedTransaction } from "../harness/seed/transactions";
+import { seedAccount, seedItem, seedRejection, seedSplit, seedTransaction, shareData, storedRejections, storedTransaction } from "../harness/seed/transactions";
 import { openEventStream } from "../harness/sse";
 
 // Tests here start, restart and wait on real server processes: give each the suite's 30 seconds
@@ -1769,9 +1769,9 @@ describe("create_budget_item and update_budget_item", () => {
 
   const refusal = (text: string) => ({ content: [{ type: "text", text }], isError: true });
   const TABLES = { budget: "budgets", section: "sections", category: "categories" } as const;
-  /** The stored row of a budget, section or category, with the columns the tools set. */
+  /** The stored row of a budget, section or category, with the columns the tools set, dates as YYYY-MM-DD. */
   const storedItem = async (kind: keyof typeof TABLES, id: string) => {
-    const row = await stack.db.one(TABLES[kind], { [`${kind}_id`]: id });
+    const row = await storedRow(stack, TABLES[kind], id);
     if (!row) return undefined;
     const { user_id, name, roll_over, roll_over_start_date, capacities, is_deleted } = row;
     return { user_id, name, roll_over, roll_over_start_date, capacities, is_deleted, ...(kind === "budget" ? { iso_currency_code: row.iso_currency_code } : {}) };

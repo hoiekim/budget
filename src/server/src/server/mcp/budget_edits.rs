@@ -8,12 +8,14 @@ use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Map, Value};
 
 use super::tools::{overwrites, ToolResult};
-use crate::js::{Json, Obj};
+use crate::js::{num, Json, Obj};
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
+use crate::filters;
+use crate::server::postgres::database::shared_with;
+use crate::server::postgres::models::{budget, category, section};
 use crate::server::postgres::repositories::budgets::{
-    create_budget, create_category, create_section, get_categories, get_sections, search_budgets, update_budget, update_category,
-    update_section,
+    create_budget, create_category, create_section, update_budget, update_category, update_section,
 };
 use crate::server::realtime::spawn_emit_to_sharing_group;
 
@@ -202,7 +204,7 @@ impl CapacityInput {
     }
 
     fn answer(&self) -> Value {
-        json!({ "month": self.month, "active_from": self.active_from.map(|day| day.to_string()), "synced": self.synced })
+        json!({ "month": num(self.month), "active_from": self.active_from.map(|day| day.to_string()), "synced": self.synced })
     }
 }
 
@@ -326,7 +328,7 @@ impl Fields {
                 .map(|capacity| {
                     let mut stored = Obj::new();
                     stored.insert("capacity_id".into(), json!(id_of(capacity.active_from)));
-                    stored.insert("month".into(), json!(capacity.month));
+                    stored.insert("month".into(), num(capacity.month));
                     if let Some(day) = capacity.active_from {
                         stored.insert("active_from".into(), json!(format!("{day}T00:00:00")));
                     }
@@ -430,18 +432,15 @@ impl ItemChange {
     }
 }
 
-/// The user's live items of `kind`: what list_budgets lists.
-async fn items_of(user: &MaskedUser, kind: Kind) -> anyhow::Result<Vec<Json>> {
-    match kind {
-        Kind::Budget => search_budgets(user, None).await,
-        Kind::Section => get_sections(user, None).await,
-        Kind::Category => get_categories(user, None).await,
-    }
-}
-
+/// One of the user's live items of `kind`, as list_budgets would list it.
 async fn find(user: &MaskedUser, kind: Kind, id: &str) -> anyhow::Result<Option<Json>> {
-    let items = items_of(user, kind).await?;
-    Ok(items.into_iter().find(|item| item.get(kind.id_key()).and_then(Json::as_str) == Some(id)))
+    let (table, to_json): (_, fn(&_) -> Json) = match kind {
+        Kind::Budget => (&budget::TABLE, budget::to_json),
+        Kind::Section => (&section::TABLE, section::to_json),
+        Kind::Category => (&category::TABLE, category::to_json),
+    };
+    let row = table.query_one(filters! { kind.id_key() => json!(id), "user_id" => shared_with(user) }).await?;
+    Ok(row.as_ref().map(to_json))
 }
 
 /// Tells the open tabs, logs the change and gives the answer.
@@ -458,10 +457,7 @@ pub async fn create_item(user: &MaskedUser, creation: &ItemCreation) -> ToolResu
     let kind = creation.kind;
     let mut data = creation.fields.data(&[]);
     if let (Some(parent), Some(parent_id)) = (kind.parent(), &creation.parent_id) {
-        // An item may go only in a live one the user sees; the repository checks the owner, not that it is live.
-        if find(user, parent, parent_id).await?.is_none() {
-            return Ok(Err(parent.not_found()));
-        }
+        // The repository adds it only to a live parent the user or their sharing group own.
         data.insert(parent.id_key().into(), json!(parent_id));
     }
     let created = match kind {
@@ -630,8 +626,8 @@ mod tests {
         ];
         let data = change.fields.data(&existing);
         let capacities = data["capacities"].as_array().unwrap();
-        assert_eq!(capacities[0], json!({ "capacity_id": "c1", "month": 600.0, "is_synced": false }));
-        assert_eq!(capacities[1]["month"], json!(700.0));
+        assert_eq!(capacities[0], json!({ "capacity_id": "c1", "month": 600, "is_synced": false }));
+        assert_eq!(capacities[1]["month"], json!(700));
         assert_eq!(capacities[1]["active_from"], json!("2026-02-01T00:00:00"));
         assert_eq!(capacities[1]["is_synced"], json!(false));
         let new_id = capacities[1]["capacity_id"].as_str().unwrap();
@@ -641,8 +637,8 @@ mod tests {
             json!({
                 "category_id": "x",
                 "capacities": [
-                    { "month": 600.0, "active_from": null, "synced": false },
-                    { "month": 700.0, "active_from": "2026-02-01", "synced": false },
+                    { "month": 600, "active_from": null, "synced": false },
+                    { "month": 700, "active_from": "2026-02-01", "synced": false },
                 ],
             })
         );
