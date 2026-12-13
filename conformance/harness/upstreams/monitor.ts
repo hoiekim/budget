@@ -23,9 +23,10 @@
  * none, an error's is `">0"`, and a warning or info is kept, never alarmed.
  *
  * Over its rate limit or a source's daily cap (`limited`), the monitor
- * answers a push that holds an event whose threshold is `">0"` with a 503
- * asking the source to post its alarms itself, and any other push with a
- * 429; both carry a `Retry-After`, which can run to the end of the day.
+ * answers a push that holds an event whose threshold reads as `">0"` (`">00"`
+ * does) with a 503 asking the source to post its alarms itself, and any
+ * other push with a 429; both carry a `Retry-After`, which can run to the
+ * end of the day. The fake gives both the rate limit's words.
  */
 import { jsonResponse, type Refusal, type UpstreamHub, type UpstreamRequest } from "./hub";
 
@@ -42,12 +43,18 @@ const BATCH_MAX = 50;
 const SEVERITIES = ["info", "warning", "error"];
 /** The threshold that alarms on every event. */
 const EVERY_EVENT = ">0";
-const THRESHOLD = /^>(\d{1,7})(?:\/(\d{1,7})([smhd]))?$/;
-const THRESHOLD_COUNT_MAX = 100_000;
-const WINDOW_UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3_600, d: 86_400 };
-const WINDOW_MAX_SECONDS = 7 * 86_400;
+const THRESHOLD_OVER_MAX = 100_000;
+const WINDOW_UNIT_MS = new Map([
+  ["s", 1_000],
+  ["m", 60_000],
+  ["h", 3_600_000],
+  ["d", 86_400_000],
+]);
+const WINDOW_MAX_MS = 7 * 86_400_000;
 /** The monitor's 400 for a push with an event that has a `notify`. */
 export const NOTIFY_REFUSED = `notify is no longer read: send threshold "${EVERY_EVENT}" to alarm on every event`;
+/** Why the monitor refuses a push over its rate limit (2 events a second), as it says it. */
+export const OVER_THE_RATE = "over the rate limit of 120 events a minute";
 
 export interface MonitorEvent {
   id?: string;
@@ -60,38 +67,60 @@ export interface MonitorEvent {
   threshold?: string;
 }
 
-/** Why the monitor cannot read a `threshold`, or `undefined`. */
-const thresholdError = (threshold: string): string | undefined => {
-  const shape = `threshold must be "${EVERY_EVENT}" or ">N/<window>", such as ">20/1h"`;
-  const match = THRESHOLD.exec(threshold);
-  if (!match) return shape;
-  const [, count, length, unit] = match;
-  if (Number(count) > THRESHOLD_COUNT_MAX) return `a threshold's N must be 0 to ${THRESHOLD_COUNT_MAX}`;
-  if (length === undefined) return Number(count) === 0 ? undefined : shape;
-  const seconds = Number(length) * WINDOW_UNIT_SECONDS[unit];
-  if (seconds < 1 || seconds > WINDOW_MAX_SECONDS) return "a threshold's window must be 1s to 7d";
-  return undefined;
+/**
+ * A `threshold` as the monitor reads it: whether it alarms on every event
+ * (`">0"`, however many zeros), or why the monitor refuses it, in its words.
+ */
+const readThreshold = (text: string): { alarmsAlone: boolean } | { error: string } => {
+  const shape = { error: `threshold must be "${EVERY_EVENT}", or ">N/<window>" such as ">20/1h"` };
+  if (!text.startsWith(">")) return shape;
+  const rest = text.slice(1);
+  const slash = rest.indexOf("/");
+  const [overText, window] = slash < 0 ? [rest, undefined] : [rest.slice(0, slash), rest.slice(slash + 1)];
+  const digits = (part: string) => /^[0-9]{1,7}$/.test(part);
+  if (!digits(overText)) return shape;
+  const over = Number(overText);
+  if (over > THRESHOLD_OVER_MAX) return { error: `a threshold's N is at most ${THRESHOLD_OVER_MAX}` };
+  if (window === undefined) {
+    if (over === 0) return { alarmsAlone: true };
+    return { error: `a threshold over 0 needs a window: ">${over}/1h" alarms once more than ${over} come within an hour` };
+  }
+  const unitMs = WINDOW_UNIT_MS.get(window.slice(-1));
+  const length = window.slice(0, -1);
+  if (unitMs === undefined || !digits(length)) return shape;
+  const ms = Number(length) * unitMs;
+  if (ms < 1_000 || ms > WINDOW_MAX_MS) return { error: "a threshold's window is 1s to 7d" };
+  return { alarmsAlone: false };
 };
 
-/** Why the monitor cannot read one event, in its words, or `undefined`. */
+/**
+ * Why the monitor cannot read one event, in its words, or `undefined`. The
+ * fields are checked in the order the monitor reads them, so an event wrong
+ * in two ways is refused for the one the monitor names.
+ */
 const eventError = (value: unknown): string | undefined => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return "an event is a JSON object";
   const event = value as Record<string, unknown>;
-  for (const name of ["kind", "severity", "title", "detail", "key", "id", "threshold"]) {
-    if (event[name] !== undefined && event[name] !== null && typeof event[name] !== "string") return `${name} must be a string`;
-  }
-  const { kind, severity, title, id, threshold, fields } = event;
+  // Missing or null is none; anything else that isn't a string is refused when the monitor reads it.
+  const notText = (name: string) => event[name] != null && typeof event[name] !== "string";
+  const { kind, severity, title, threshold, id, fields } = event;
+  if (notText("kind")) return "kind must be a string";
   if (typeof kind !== "string") return "kind is required";
   if (!/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(kind)) return "kind must be 1-64 of a-z, 0-9, _ . - starting with a letter or digit";
+  if (notText("severity")) return "severity must be a string";
   if (typeof severity !== "string") return "severity is required";
   if (!SEVERITIES.includes(severity)) return "severity must be info, warning or error";
+  if (notText("title")) return "title must be a string";
   if (typeof title !== "string" || title.trim() === "") return "title is required";
+  for (const name of ["detail", "key"]) if (notText(name)) return `${name} must be a string`;
   if (Object.hasOwn(event, "notify")) return NOTIFY_REFUSED;
-  if (typeof id === "string" && (id === "" || Buffer.byteLength(id) > 128)) return "id must be 1-128 bytes";
+  if (notText("threshold")) return "threshold must be a string";
   if (typeof threshold === "string") {
-    const problem = thresholdError(threshold);
-    if (problem) return problem;
+    const read = readThreshold(threshold);
+    if ("error" in read) return read.error;
   }
+  if (notText("id")) return "id must be a string";
+  if (typeof id === "string" && (id === "" || Buffer.byteLength(id) > 128)) return "id must be 1-128 bytes";
   if (fields !== undefined && fields !== null) {
     if (typeof fields !== "object" || Array.isArray(fields)) return "fields must be an object";
     const entries = Object.entries(fields);
@@ -133,9 +162,12 @@ export const monitorContract = (request: UpstreamRequest): Refusal | undefined =
   return error === undefined ? undefined : { rule: `a push the monitor can read: ${error}`, answer: jsonResponse(400, { error }) };
 };
 
-/** Whether the monitor alarms on every event like this one: its threshold is `">0"`, as an error's is when it has none. */
-const alarmsOnEveryEvent = (event: MonitorEvent): boolean =>
-  (event.threshold ?? (event.severity === "error" ? EVERY_EVENT : "")) === EVERY_EVENT;
+/** Whether the monitor alarms on every event like this one: its threshold reads as `">0"`, as an error's does when it has none. */
+const alarmsOnEveryEvent = (event: MonitorEvent): boolean => {
+  if (typeof event.threshold !== "string") return event.severity === "error";
+  const read = readThreshold(event.threshold);
+  return "alarmsAlone" in read && read.alarmsAlone;
+};
 
 export class FakeMonitor {
   /**
@@ -157,10 +189,10 @@ export class FakeMonitor {
       const events = (Array.isArray(request.json) ? request.json : [request.json]) as MonitorEvent[];
       const retryAfter = { "Retry-After": this.retryAfter };
       if (this.limited && events.some(alarmsOnEveryEvent)) {
-        return jsonResponse(503, { error: "over the rate limit of 2 events a second: post its alarms yourself" }, retryAfter);
+        return jsonResponse(503, { error: `${OVER_THE_RATE}: post its alarms yourself` }, retryAfter);
       }
       if (this.limited || this.status === 429) {
-        return jsonResponse(429, { error: "over the rate limit of 2 events a second" }, retryAfter);
+        return jsonResponse(429, { error: OVER_THE_RATE }, retryAfter);
       }
       if (this.status === 202) {
         const fresh = events.filter((event) => event.id === undefined || !this.taken.has(event.id));
