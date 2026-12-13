@@ -8,11 +8,14 @@
  *
  * Like `bearer.test.ts`, this is about who a request to `POST
  * /suggest-category` is taken to be from, not about what that route does.
+ * The MCP connector's `POST /mcp` checks the same keys, and opens the tools
+ * of the connector scopes the provider says a key holds.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   CLIENT_ID,
   CLIENT_SECRET,
+  HOST_NAME,
   ISSUER_HOST,
   jsonResponse,
   loopbackAddress,
@@ -109,15 +112,18 @@ describe("a key the provider issued, at the MCP connector", () => {
     issuer().state.introspect = () => jsonResponse(200, active({ scope: "mcp:budgets transactions:suggest" }));
     const result = await listTools(providerKey());
     expect(result.status).toBe(200);
-    const { tools } = (result.json as { result: { tools: { name: string }[] } }).result;
-    expect(tools.map((tool) => tool.name)).toEqual(["list_budgets"]);
+    const { tools } = (result.json as { result: { tools: Record<string, unknown>[] } }).result;
+    expect(tools).toEqual([expect.objectContaining({ name: "list_budgets", title: "List budgets" })]);
   });
 
   test("is refused as invalid when it holds no connector scope", async () => {
     issuer().state.introspect = () => jsonResponse(200, active());
     const result = await listTools(providerKey());
     expect(result.status).toBe(401);
-    expect(result.headers.get("www-authenticate")).toMatch(/, error="invalid_token"$/);
+    expect(result.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="https://${HOST_NAME}/.well-known/oauth-protected-resource", scope="mcp:accounts mcp:transactions mcp:budgets mcp:holdings", error="invalid_token"`,
+    );
+    expect(result.json).toEqual({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "The access token is not valid." } });
   });
 });
 

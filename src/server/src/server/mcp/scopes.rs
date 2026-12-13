@@ -81,14 +81,14 @@ fn by_scope(scope: &str) -> Option<&'static DataScope> {
 
 /// The kinds of data an authorization request's `scope` asks for, in the
 /// consent page's order: every kind when it names none, or names
-/// [`ALL_DATA`]. `Err` names a scope this server does not know.
-pub fn requested(scope: Option<&str>) -> Result<Vec<&'static DataScope>, String> {
+/// [`ALL_DATA`]. `None` when it names a scope this server does not know.
+pub fn requested(scope: Option<&str>) -> Option<Vec<&'static DataScope>> {
     let names: Vec<&str> = scope.unwrap_or("").split(' ').filter(|name| !name.is_empty()).collect();
-    if let Some(unknown) = names.iter().find(|name| **name != ALL_DATA && by_scope(name).is_none()) {
-        return Err(unknown.to_string());
+    if names.iter().any(|name| *name != ALL_DATA && by_scope(name).is_none()) {
+        return None;
     }
     let all = names.is_empty() || names.contains(&ALL_DATA);
-    Ok(DATA_SCOPES.iter().filter(|data| all || names.contains(&data.scope)).collect())
+    Some(DATA_SCOPES.iter().filter(|data| all || names.contains(&data.scope)).collect())
 }
 
 /// The kinds of data a key's scopes open, in the consent page's order.
@@ -126,8 +126,8 @@ mod tests {
 
     #[test]
     fn a_request_naming_an_unknown_scope_is_refused() {
-        assert_eq!(requested(Some("mcp:accounts admin")), Err("admin".to_string()));
-        assert_eq!(requested(Some("MCP:ACCOUNTS")), Err("MCP:ACCOUNTS".to_string()));
+        assert_eq!(requested(Some("mcp:accounts admin")), None);
+        assert_eq!(requested(Some("MCP:ACCOUNTS")), None);
     }
 
     #[test]

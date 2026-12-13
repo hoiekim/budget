@@ -950,7 +950,6 @@ describe("a connection given some kinds of data", () => {
     expect((listed.json as { result: { tools: unknown[] } }).result.tools).toEqual(TOOLS);
     const initialized = await rpc(older, "initialize", { protocolVersion: "2025-11-25" });
     expect((initialized.json as { result: { instructions: string } }).result.instructions).toBe(INSTRUCTIONS);
-    // Every tool runs for it.
     expect(Array.isArray((await callTool(older, "list_accounts")).accounts)).toBe(true);
     expect(Array.isArray((await callTool(older, "list_transactions")).transactions)).toBe(true);
     expect(Array.isArray((await callTool(older, "list_budgets")).budgets)).toBe(true);

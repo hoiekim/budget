@@ -270,7 +270,7 @@ fn parse_authorize(params: &Params, config: &McpConfig) -> Result<AuthorizeReque
     if get("code_challenge_method").as_deref() != Some("S256") || !is_valid_verifier(&challenge) {
         return refuse("invalid_request", "PKCE with the S256 method is required.");
     }
-    let Ok(offered) = scopes::requested(get("scope").as_deref()) else {
+    let Some(offered) = scopes::requested(get("scope").as_deref()) else {
         return refuse("invalid_scope", "The scopes are mcp:accounts, mcp:transactions, mcp:budgets and mcp:holdings.");
     };
     if let Some(requested) = get("resource").filter(|resource| !resource.is_empty()) {
