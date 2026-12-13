@@ -3,7 +3,7 @@
 //! is `{ ok: false, error }`; [`ConfirmResult::Ok`] is `{ ok: true }` and
 //! [`ConfirmResult::Failed`] is `{ ok: false, error }`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use hoie_database_client::{
     case, col, excluded, now, val, when, Expr, Insert, KeyRange, Query, Update,
@@ -273,6 +273,29 @@ pub(crate) fn pairs_naming(side: (&str, &str), transaction_ids: &[&Json]) -> any
         }
     }
     Ok(Query::table(TRANSACTION_PAIRS).index_ranges(index, ranges))
+}
+
+/// Which of `transaction_ids` are in a live confirmed transfer pair of the
+/// user's sharing group: the transactions budgets leave out.
+pub async fn confirmed_transfer_transaction_ids(user: &MaskedUser, transaction_ids: &[String]) -> anyhow::Result<HashSet<String>> {
+    let ids: Vec<Json> = transaction_ids.iter().map(|id| json!(id)).collect();
+    let ids: Vec<&Json> = ids.iter().collect();
+    let mut confirmed = HashSet::new();
+    if ids.is_empty() {
+        return Ok(confirmed);
+    }
+    for side in SIDES {
+        let (column, _) = side;
+        let pairs = pairs_naming(side, &ids)?
+            .filter(shared_with_expr(USER_ID, &user.user_id)?)
+            .filter(live())
+            .filter(col(STATUS).eq("confirmed"))
+            .columns([column]);
+        for row in pool().query(pairs).await?.rows {
+            confirmed.insert(str_of(&row, column).to_string());
+        }
+    }
+    Ok(confirmed)
 }
 
 /// The unique index on `(transaction_id_a, transaction_id_b)`.
@@ -812,6 +835,35 @@ mod tests {
                 .map(|t| &t["transaction_id"])
                 .collect();
             assert_eq!(members, [&json!(b), &json!(a)]);
+        })
+    }
+
+    #[test]
+    fn confirmed_transfers_are_the_group_s_live_confirmed_pairs_on_either_side() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let id = namer();
+            let [a, b, c, d, e, f, g, h, i, j, k, l] = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"].map(id);
+            add_transactions(&me, &[&a, &b, &e, &f, &g, &h, &i, &j]).await;
+            add_transactions(&partner, &[&c, &d]).await;
+            add_transactions(&stranger, &[&k, &l]).await;
+            new_pair(&me, &a, &b, json!({ "status": "confirmed" })).await;
+            new_pair(&partner, &c, &d, json!({ "status": "confirmed" })).await;
+            new_pair(&me, &e, &f, json!({})).await;
+            new_pair(&me, &g, &h, json!({ "status": "rejected" })).await;
+            new_pair(&me, &i, &j, json!({ "status": "confirmed", "is_deleted": true })).await;
+            new_pair(&stranger, &k, &l, json!({ "status": "confirmed" })).await;
+
+            let asked: Vec<String> = [&a, &d, &e, &g, &i, &k].into_iter().cloned().collect();
+            let mut confirmed: Vec<String> = confirmed_transfer_transaction_ids(&me, &asked).await.unwrap().into_iter().collect();
+            confirmed.sort();
+            // `b` and `c` are confirmed too, but were not asked about.
+            assert_eq!(confirmed, [a, d]);
+            assert!(confirmed_transfer_transaction_ids(&me, &[]).await.unwrap().is_empty());
         })
     }
 

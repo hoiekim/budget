@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { isApiPath } from "client/common/utils";
+import { isApiPath, isConnectorPath } from "client/common/utils";
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE_NAME = "budget-v1";
@@ -79,6 +79,10 @@ sw.addEventListener("fetch", (event) => {
     );
     return;
   }
+
+  // The AI agent connector's pages are not the app: leave them to the
+  // network, so its consent page is never stored as the app's offline copy.
+  if (isConnectorPath(url.pathname)) return;
 
   // Network-first for HTML navigation so fresh index.html is always used.
   // Always store under "/" so the SPA shell is found regardless of which

@@ -172,6 +172,7 @@ dependencies = [
  "ed25519-dalek",
  "futures",
  "hex",
+ "hmac",
  "hoie-database-client",
  "http",
  "http-body-util",

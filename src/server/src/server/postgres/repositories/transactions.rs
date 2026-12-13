@@ -482,6 +482,33 @@ async fn search_transactions_by_account_id_on(
     })
 }
 
+/// A page of the live transactions on `account_ids` of `user`'s sharing
+/// group dated `start` to `end` (`YYYY-MM-DD`, both included), newest first
+/// and then by id, so every page is cut from the same order: `limit` of
+/// them after `offset`, or all of them from `offset` when `limit` is `None`.
+pub async fn page_transactions_by_account_id(
+    user: &MaskedUser,
+    account_ids: &[String],
+    start: &str,
+    end: &str,
+    limit: Option<i64>,
+    offset: i64,
+) -> anyhow::Result<Vec<Json>> {
+    if account_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let options = SearchFilters {
+        in_filters: vec![("account_id".to_string(), ids_of(account_ids))],
+        date_range: Some(DateRange { column: "date".to_string(), start: Some(start.to_string()), end: Some(end.to_string()) }),
+        order_by: Some("date DESC, transaction_id DESC".to_string()),
+        limit,
+        offset: (offset > 0).then_some(offset),
+        ..Default::default()
+    };
+    let models = transaction::TABLE.query(filters! { "user_id" => shared_with(user) }, options, None).await?;
+    Ok(models.iter().map(transaction::to_json).collect())
+}
+
 /// What the repositories' tests share.
 #[cfg(test)]
 pub(crate) mod testing {
@@ -1513,6 +1540,37 @@ mod tests {
                 .await
                 .unwrap();
             assert!(executor.calls().is_empty());
+        })
+    }
+
+    #[test]
+    fn a_page_is_the_group_s_live_transactions_on_those_accounts_in_the_range_newest_first() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let (mine, theirs, other) = (unique_id("acc"), unique_id("acc"), unique_id("acc"));
+            let first_day = new_transaction(&me, &mine, json!({ "date": "2026-03-01", "transaction_id": unique_id("tx-a") })).await;
+            let last_day_low = new_transaction(&me, &mine, json!({ "date": "2026-03-31", "transaction_id": unique_id("tx-b") })).await;
+            let last_day_high = new_transaction(&partner, &theirs, json!({ "date": "2026-03-31", "transaction_id": unique_id("tx-c") })).await;
+            let middle = new_transaction(&me, &mine, json!({ "date": "2026-03-15" })).await;
+            new_transaction(&me, &mine, json!({ "date": "2026-02-28" })).await;
+            new_transaction(&me, &mine, json!({ "date": "2026-04-01" })).await;
+            new_transaction(&me, &mine, json!({ "date": "2026-03-10", "is_deleted": true })).await;
+            new_transaction(&me, &other, json!({ "date": "2026-03-10" })).await;
+            new_transaction(&stranger, &mine, json!({ "date": "2026-03-10" })).await;
+            new_investment_transaction(&me, &mine, json!({ "date": "2026-03-10" })).await;
+
+            let accounts = [mine.clone(), theirs.clone()];
+            let page = |limit, offset| page_transactions_by_account_id(&me, &accounts, "2026-03-01", "2026-03-31", limit, offset);
+            let all = ids_of_rows(&page(None, 0).await.unwrap(), "transaction_id");
+            assert_eq!(all, vec![last_day_high.clone(), last_day_low.clone(), middle.clone(), first_day.clone()]);
+            assert_eq!(ids_of_rows(&page(Some(2), 0).await.unwrap(), "transaction_id"), vec![last_day_high, last_day_low]);
+            assert_eq!(ids_of_rows(&page(Some(2), 2).await.unwrap(), "transaction_id"), vec![middle.clone(), first_day.clone()]);
+            assert_eq!(ids_of_rows(&page(None, 3).await.unwrap(), "transaction_id"), vec![first_day]);
+            assert!(page_transactions_by_account_id(&me, &[], "2026-03-01", "2026-03-31", None, 0).await.unwrap().is_empty());
         })
     }
 }

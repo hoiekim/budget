@@ -32,6 +32,9 @@ const SECURITY: Record<string, string> = {
     "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.plaid.com; frame-src https://cdn.plaid.com; font-src 'self' data:; object-src 'none'; base-uri 'self'",
 };
 
+/** `text` as a pattern that matches it exactly. */
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** What `response_security_headers` (security_headers.rs) adds to `SECURITY_HEADERS`. */
 const HSTS: Record<string, string> = { "strict-transport-security": "max-age=31536000; includeSubDomains" };
 
@@ -82,6 +85,7 @@ export type AnswerKind =
   | "event stream"
   | "redirect"
   | "client file"
+  | "connector"
   | "body too large"
   | "internal error";
 
@@ -148,6 +152,34 @@ export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
     optional: { "accept-ranges": /^bytes$/, "content-range": /^bytes (?:\d+-\d+|\*)\/\d+$/ },
     cookies: [],
   },
+  // The MCP connector's answers, while `MCP_SECRET` turns it on: its
+  // discovery documents, client registration, consent page, token endpoint
+  // and the JSON-RPC endpoint itself. Each sets its own type and its OAuth
+  // headers (`Cache-Control: no-store` on what carries a code, a token or a
+  // client, `Allow` on a 405, a `WWW-Authenticate` challenge on a 401, the
+  // `Location` of a redirect back to the client); the HTTP server adds the
+  // baseline and HSTS it did not set. Its pages set a policy of their own
+  // instead of the app's: no script, nothing loaded, never framed, a form
+  // that may lead only back here or to the client's redirect URI. No
+  // session cookie: the connector reads the session, never writes it.
+  connector: {
+    source: "server/mcp (oauth.rs, server.rs); start.rs handle_mcp, mcp_response",
+    headers: {
+      ...SECURITY,
+      ...HSTS,
+      "content-security-policy": new RegExp(
+        `^(?:${escapeRegExp(SECURITY["content-security-policy"])}|default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'(?: [a-z][a-z0-9+.-]*:(?://[^\\s;]+)?)?)$`,
+      ),
+    },
+    optional: {
+      "content-type": /^(?:application\/json|text\/html; charset=utf-8)$/,
+      "cache-control": /^no-store$/,
+      allow: /^(?:GET|POST|GET, POST)$/,
+      "www-authenticate": /^(?:Bearer resource_metadata="https:\/\/[^"]+\/\.well-known\/oauth-protected-resource", scope="mcp:read"(?:, error="invalid_token")?|Basic realm="Budget")$/,
+      location: PRESENT,
+    },
+    cookies: [],
+  },
   // Refused by its size before anything reads it. It carries none of the
   // security headers: recorded here as the server answers it.
   "body too large": {
@@ -205,6 +237,30 @@ export interface Exchange {
   eventStream?: boolean;
 }
 
+/** `is_mcp_path` (server/mcp/mod.rs): the paths the connector answers while it is on. */
+const CONNECTOR_PATHS = new Set([
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-protected-resource/mcp",
+  "/.well-known/oauth-authorization-server",
+  "/oauth/register",
+  "/oauth/authorize",
+  "/oauth/token",
+  "/mcp",
+]);
+
+/**
+ * Whether the connector answered: one of its paths, and not the app shell
+ * the same path loads while it is off. Its only HTML is its own pages, which
+ * carry their own policy, never the app's.
+ */
+const isConnectorAnswer = (path: string, exchange: Exchange): boolean => {
+  const lower = path.toLowerCase();
+  const normalized = lower.length > 1 && lower.endsWith("/") ? lower.slice(0, -1) : lower;
+  if (!CONNECTOR_PATHS.has(normalized)) return false;
+  const shell = exchange.headers.get("content-type")?.startsWith("text/html") && exchange.headers.get("content-security-policy") === SECURITY["content-security-policy"];
+  return !shell;
+};
+
 /** `is_api_path` in start.rs. */
 const isApiPath = (path: string): boolean => path === "/api" || path.startsWith("/api/");
 
@@ -248,6 +304,7 @@ export const answerKind = (exchange: Exchange): AnswerKind => {
     const json = parseJson(text);
     if (json?.status === "error" && json.message === "Internal server error") return "internal error";
   }
+  if (isConnectorAnswer(path, exchange)) return "connector";
   if (!isApiPath(path)) return "client file";
   // No route declares HEAD (src/server/src/routes/), so a HEAD under /api is
   // always answered before routing, without its body (start.rs `handle`).

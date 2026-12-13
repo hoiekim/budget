@@ -34,6 +34,7 @@ use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::bearer_auth::resolve_bearer_auth;
 use crate::server::connection::{self, IdleTimeout, Tracked};
 use crate::server::logger;
+use crate::server::mcp::{self, initialize_mcp, is_mcp_path, mcp_config, McpConfig, McpRequest, McpResponse};
 use crate::server::postgres::client::configure_pool;
 use crate::server::postgres::{initialize_database, pool};
 use crate::server::rate_limit::{
@@ -92,7 +93,8 @@ pub fn is_api_path(path: &str) -> bool {
 // Session
 // ---------------------------------------------------------------------------
 
-async fn load_session(headers: &HashMap<String, String>) -> Session {
+/// The session the request's cookie names, or a new one with no user.
+pub async fn load_session(headers: &HashMap<String, String>) -> Session {
     let cookie_header = headers.get("cookie").map(String::as_str).unwrap_or("");
     let cookies = parse_cookies(cookie_header);
     // An empty session id is never looked up.
@@ -596,6 +598,14 @@ async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeou
     };
     let full_path = url.path().to_string();
 
+    // The connector's paths, while it is on, before the client's files would
+    // answer them with the single-page app.
+    if let Some(config) = mcp_config().filter(|_| is_mcp_path(&full_path)) {
+        let is_head = head.method == Method::HEAD;
+        let response = handle_mcp(config, McpParts { method, url, headers, body, socket_ip: peer.ip().to_string() }).await;
+        return Ok(if is_head { without_body(response).await } else { response });
+    }
+
     // Serve static files for non-API paths. `/api-anything` is a client route.
     if !is_api_path(&full_path) {
         // A chunked body has no declared length; one past the limit is still refused.
@@ -639,13 +649,86 @@ async fn handle(request: hyper::Request<Incoming>, peer: SocketAddr, idle_timeou
     }
 
     if is_head {
-        // A HEAD response describes the body without carrying it.
-        let (parts, body) = response.into_parts();
-        let length = body.collect().await.map(|collected| collected.to_bytes().len()).unwrap_or(0);
-        response = Response::from_parts(parts, empty());
-        set_header(&mut response, "content-length", &length.to_string());
+        response = without_body(response).await;
     }
     Ok(response)
+}
+
+/// A HEAD response: it describes the body without carrying it.
+async fn without_body(response: HttpResponse) -> HttpResponse {
+    let (parts, body) = response.into_parts();
+    let length = body.collect().await.map(|collected| collected.to_bytes().len()).unwrap_or(0);
+    let mut response = Response::from_parts(parts, empty());
+    set_header(&mut response, "content-length", &length.to_string());
+    response
+}
+
+struct McpParts {
+    method: String,
+    url: url::Url,
+    headers: HashMap<String, String>,
+    body: Incoming,
+    socket_ip: String,
+}
+
+/// The connector's answer with the baseline security headers it does not
+/// set itself: a consent page sets a stricter policy of its own.
+fn mcp_response(answer: McpResponse) -> HttpResponse {
+    let mut response = Response::new(if answer.body.is_empty() { empty() } else { full(answer.body.clone()) });
+    *response.status_mut() = StatusCode::from_u16(answer.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    for (name, value) in &answer.headers {
+        set_header(&mut response, name, value);
+    }
+    for (name, value) in response_security_headers() {
+        if answer.header(name).is_none() {
+            set_header(&mut response, name, value);
+        }
+    }
+    response
+}
+
+/// A request for one of the connector's paths ([`mcp`]). Logged as an API
+/// request is, without its query, which can carry a code or a state.
+async fn handle_mcp(config: &McpConfig, parts: McpParts) -> HttpResponse {
+    let McpParts { method, url, headers, body, socket_ip } = parts;
+    let started = Instant::now();
+    let ip = get_client_ip(&headers, Some(&socket_ip));
+    let path = url.path().to_string();
+    let mut log = crate::ctx! { "method": method, "path": path, "ip": ip };
+    let response = match read_text(body).await {
+        Err(error) if error.to_string().contains("length limit exceeded") => payload_too_large(),
+        // A body that cannot be read is the client's doing (one that hangs
+        // up partway, say), before anyone is signed in: logged as a warning,
+        // with no alarm, which anyone could otherwise set off.
+        Err(error) => {
+            logger::warn("Connector request body could not be read", Some(&log), Some(&error));
+            json_response(&ApiResponse::error("The request body could not be read.").to_json(), 400)
+        }
+        Ok(body) => {
+            let query = url.query_pairs().into_owned().collect();
+            let request = McpRequest { method: method.clone(), path: path.clone(), query, headers, body, ip };
+            match mcp::handle(&request, config).await {
+                Ok(Some(answer)) => mcp_response(answer),
+                Ok(None) => internal_error(),
+                Err(error) => {
+                    logger::error("Unhandled connector error", Some(&log), Some(&error));
+                    // One title and key for every path: the connector answers each
+                    // of its paths in any case and with a trailing slash.
+                    let alarm = Alarm::error("mcp.error", "Connector error")
+                        .with_key("mcp.error")
+                        .with_error(&error)
+                        .with_field("method", method.as_str())
+                        .with_field("path", path.as_str());
+                    tokio::spawn(send_alarm(alarm));
+                    internal_error()
+                }
+            }
+        }
+    };
+    log.insert("status".into(), json!(response.status().as_u16()));
+    log.insert("durationMs".into(), json!(started.elapsed().as_millis() as u64));
+    logger::info("Connector request", Some(&log));
+    response
 }
 
 async fn shutdown_signal() -> &'static str {
@@ -669,8 +752,13 @@ pub async fn run() -> anyhow::Result<()> {
     // Settings only: nothing here contacts the identity provider, so the app
     // starts whether or not it is reachable. A bad setting stops the start.
     initialize_sso()?;
+    // MCP_SECRET and the settings that go with it: a bad one stops the start.
+    initialize_mcp()?;
     // DATABASE_URL, checked as the other settings are: a bad one stops the start.
     configure_pool()?;
+    if let Some(config) = mcp_config() {
+        logger::info("The MCP connector is on", Some(&crate::ctx! { "resource": config.resource() }));
+    }
     if let Some(sso) = get_sso() {
         logger::info(
             "Single sign-on is on",

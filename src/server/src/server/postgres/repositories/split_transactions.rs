@@ -74,6 +74,22 @@ async fn search_split_transactions_on(
     Ok(models.iter().map(split_transaction::to_json).collect())
 }
 
+/// The live splits of any of `transaction_ids`, of the user's sharing group.
+pub async fn search_split_transactions_by_transaction_ids(user: &MaskedUser, transaction_ids: &[String]) -> anyhow::Result<Vec<Json>> {
+    if transaction_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids = transaction_ids.iter().map(|id| json!(id)).collect();
+    let models = split_transaction::TABLE
+        .query(
+            filters! { "user_id" => shared_with(user) },
+            SearchFilters { in_filters: vec![("transaction_id".to_string(), ids)], ..Default::default() },
+            None,
+        )
+        .await?;
+    Ok(models.iter().map(split_transaction::to_json).collect())
+}
+
 /// The columns an update of `tx` sets: never its id or its owner.
 fn update_row(tx: &PartialSplitTransaction, user_id: &str) -> QueryData {
     let mut row = split_transaction::from_json(tx, user_id);
@@ -306,6 +322,31 @@ mod tests {
             assert_eq!(ids_of(&found), [theirs, deleted, mine]);
             assert_eq!(found[1]["is_deleted"], json!(true));
             assert_eq!(found[0]["is_deleted"], json!(false));
+        })
+    }
+
+    #[test]
+    fn search_by_transaction_ids_reads_the_group_s_live_splits_of_those_transactions() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let (first, second, other) = (unique_id("tx"), unique_id("tx"), unique_id("tx"));
+            let mine = new_split(&me, &first, json!({})).await;
+            let theirs = new_split(&partner, &second, json!({})).await;
+            new_split(&me, &first, json!({ "is_deleted": true })).await;
+            new_split(&me, &other, json!({})).await;
+            new_split(&stranger, &first, json!({})).await;
+
+            let found = search_split_transactions_by_transaction_ids(&me, &[first.clone(), second.clone()]).await.unwrap();
+            let mut found = ids_of(&found);
+            found.sort();
+            let mut expected = vec![mine, theirs];
+            expected.sort();
+            assert_eq!(found, expected);
+            assert!(search_split_transactions_by_transaction_ids(&me, &[]).await.unwrap().is_empty());
         })
     }
 
