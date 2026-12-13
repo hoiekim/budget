@@ -100,7 +100,7 @@ fn success(value: Value) -> Value {
 }
 
 /// A tool's refusal, which the model reads and can correct.
-fn failure(message: &str) -> Value {
+pub fn failure(message: &str) -> Value {
     json!({ "content": [{ "type": "text", "text": message }], "isError": true })
 }
 

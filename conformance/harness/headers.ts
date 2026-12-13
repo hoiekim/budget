@@ -175,7 +175,7 @@ export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
       "content-type": /^(?:application\/json|text\/html; charset=utf-8)$/,
       "cache-control": /^no-store$/,
       allow: /^(?:GET|POST|GET, POST)$/,
-      "www-authenticate": /^(?:Bearer resource_metadata="https:\/\/[^"]+\/\.well-known\/oauth-protected-resource", scope="mcp:read"(?:, error="invalid_token")?|Basic realm="Budget")$/,
+      "www-authenticate": /^(?:Bearer resource_metadata="https:\/\/[^"]+\/\.well-known\/oauth-protected-resource", scope="mcp:accounts mcp:transactions mcp:budgets mcp:holdings"(?:, error="invalid_token")?|Basic realm="Budget")$/,
       location: PRESENT,
     },
     cookies: [],

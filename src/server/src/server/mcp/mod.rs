@@ -8,13 +8,14 @@
 //! dynamic client registration (RFC 7591), and the authorization-code grant
 //! with PKCE. Client ids and codes are values this server signed
 //! ([`token`]); nothing is stored for them. The access token a grant ends in
-//! is an API key holding the connector's scope, so it is listed, expires and
+//! is an API key holding the [`scopes`] the user allowed, so it is listed, expires and
 //! is revoked as every API key is, and `/mcp` checks it as bearer auth does
 //! for the API.
 
 pub mod config;
 pub mod oauth;
 mod page;
+pub mod scopes;
 pub mod server;
 pub mod token;
 pub mod tools;
