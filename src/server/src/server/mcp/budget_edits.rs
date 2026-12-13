@@ -432,8 +432,17 @@ impl ItemChange {
     }
 }
 
+/// Whether `id` can name an item: the ids are uuids, and the database
+/// refuses to compare anything else with one.
+fn is_id(id: &str) -> bool {
+    hoie_database_client::Uuid::parse(id.trim()).is_some()
+}
+
 /// One of the user's live items of `kind`, as list_budgets would list it.
 async fn find(user: &MaskedUser, kind: Kind, id: &str) -> anyhow::Result<Option<Json>> {
+    if !is_id(id) {
+        return Ok(None);
+    }
     let (table, to_json): (_, fn(&_) -> Json) = match kind {
         Kind::Budget => (&budget::TABLE, budget::to_json),
         Kind::Section => (&section::TABLE, section::to_json),
@@ -458,6 +467,9 @@ pub async fn create_item(user: &MaskedUser, creation: &ItemCreation) -> ToolResu
     let mut data = creation.fields.data(&[]);
     if let (Some(parent), Some(parent_id)) = (kind.parent(), &creation.parent_id) {
         // The repository adds it only to a live parent the user or their sharing group own.
+        if !is_id(parent_id) {
+            return Ok(Err(parent.not_found()));
+        }
         data.insert(parent.id_key().into(), json!(parent_id));
     }
     let created = match kind {
@@ -610,6 +622,14 @@ mod tests {
                 CapacityInput { month: NO_LIMIT, active_from: Some(day("2027-01-01")), synced: false },
             ]
         );
+    }
+
+    #[test]
+    fn only_a_uuid_can_name_an_item() {
+        assert!(is_id("6f1c2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b"));
+        for id in ["no-such-budget", "", "6f1c2a3b", "{6f1c2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b}"] {
+            assert!(!is_id(id), "{id}");
+        }
     }
 
     #[test]

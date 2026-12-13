@@ -1949,12 +1949,12 @@ describe("create_budget_item and update_budget_item", () => {
 
     const sections = (await stack.db.rows("sections")).length;
     const categories = (await stack.db.rows("categories")).length;
-    for (const parent_id of [ids.strangersBudget, ids.deletedBudget, ids.section]) {
+    for (const parent_id of [ids.strangersBudget, ids.deletedBudget, ids.section, "no-such-budget"]) {
       expect(await toolRefusal(token, "create_budget_item", { kind: "section", parent_id, name: "Sneaky" })).toEqual(
         refusal("No budget has that id: use a budget_id from list_budgets."),
       );
     }
-    for (const parent_id of [ids.strangersSection, ids.deletedSection, ids.budget]) {
+    for (const parent_id of [ids.strangersSection, ids.deletedSection, ids.budget, "no-such-section"]) {
       expect(await toolRefusal(token, "create_budget_item", { kind: "category", parent_id, name: "Sneaky" })).toEqual(
         refusal("No section has that id: use a section_id from list_budgets."),
       );
