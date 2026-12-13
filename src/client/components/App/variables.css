@@ -56,6 +56,10 @@
 
   --headerHeight: 50px;
   --navigatorHeight: 80px;
+  /* The wide layout's navigator column (NAVIGATOR_WIDTH in paneStack.ts). */
+  --navigatorWidth: 80px;
+  /* Edges between the navigator column and the panes, and between panes. */
+  --paneBorder: var(--divider);
   --edgeSpace: 10px;
   --maxWidth: 950px;
 }
