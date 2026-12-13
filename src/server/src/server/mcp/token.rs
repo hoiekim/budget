@@ -174,7 +174,7 @@ mod tests {
             exp,
             jti: random_id(),
             redirect_given: true,
-            scopes: vec!["mcp:accounts".into()],
+            scopes: vec!["mcp:read".into()],
         }
     }
 

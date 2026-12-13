@@ -2,7 +2,7 @@
 //! registration, the consent page, the token endpoint, and the check of the
 //! bearer token every MCP request carries.
 //!
-//! A code is redeemed for an API key holding the scopes the user picked on
+//! A code is redeemed for an API key holding the access the user picked on
 //! the consent page ([`scopes`](super::scopes)), which expires
 //! [`GRANT_LIFETIME_DAYS`] after the user allowed it: there is no refresh
 //! token, so once it expires, or the user revokes it under API keys, the
@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 
 use super::config::redirect_destination;
 use super::page::{render_consent, render_error, render_refusal, ConsentPage};
-use super::scopes::{self, DataScope};
+use super::scopes::{self, Access};
 use super::token::{
     client_digest, is_valid_verifier, now, random_id, s256_challenge, Client, Code, CODE_LIFETIME,
     MAX_TOKEN_LENGTH, TYP_CLIENT, TYP_CODE,
@@ -75,7 +75,7 @@ pub fn protected_resource_metadata(config: &McpConfig) -> McpResponse {
         &json!({
             "resource": config.resource(),
             "authorization_servers": [config.base_url],
-            "scopes_supported": scopes::supported(),
+            "scopes_supported": scopes::SUPPORTED,
             "bearer_methods_supported": ["header"],
             "resource_name": NAME,
         }),
@@ -92,7 +92,7 @@ pub fn authorization_server_metadata(config: &McpConfig) -> McpResponse {
             "authorization_endpoint": format!("{base}/oauth/authorize"),
             "token_endpoint": format!("{base}/oauth/token"),
             "registration_endpoint": format!("{base}/oauth/register"),
-            "scopes_supported": scopes::supported(),
+            "scopes_supported": scopes::SUPPORTED,
             "response_types_supported": ["code"],
             "response_modes_supported": ["query"],
             "grant_types_supported": ["authorization_code"],
@@ -212,8 +212,8 @@ struct AuthorizeRequest {
     code_challenge: String,
     /// The request named its redirect URI, rather than leaving the client's only one.
     redirect_given: bool,
-    /// The kinds of data the client asked for: the consent page offers these.
-    offered: Vec<&'static DataScope>,
+    /// The most the client asked for: the consent page offers up to this.
+    offered: Access,
 }
 
 /// Why an authorization request is refused.
@@ -271,7 +271,7 @@ fn parse_authorize(params: &Params, config: &McpConfig) -> Result<AuthorizeReque
         return refuse("invalid_request", "PKCE with the S256 method is required.");
     }
     let Some(offered) = scopes::requested(get("scope").as_deref()) else {
-        return refuse("invalid_scope", "The scopes are mcp:accounts, mcp:transactions, mcp:budgets and mcp:holdings.");
+        return refuse("invalid_scope", "The scopes are mcp:read and mcp:write.");
     };
     if let Some(requested) = get("resource").filter(|resource| !resource.is_empty()) {
         let requested = without_trailing_slash(&requested);
@@ -362,19 +362,19 @@ fn html(body: String, status: u16, redirect_uri: Option<&str>) -> McpResponse {
         .with_header("Content-Security-Policy", page_policy(redirect_uri))
 }
 
-/// The consent page for `request`, with the kinds of data in `chosen` ticked.
+/// The consent page for `request`, with `chosen` picked.
 fn consent_response(
     request: &AuthorizeRequest,
     params: &[(&str, String)],
-    chosen: &[&'static DataScope],
+    chosen: Access,
     error: Option<&str>,
     status: u16,
 ) -> McpResponse {
     let redirect_host = redirect_destination(&request.redirect_uri);
-    let choices: Vec<(&DataScope, bool)> = request.offered.iter().map(|data| (*data, chosen.contains(data))).collect();
     let page = ConsentPage {
         params,
-        choices: &choices,
+        offered: request.offered,
+        chosen,
         client_name: &request.client.name,
         redirect_host: &redirect_host,
         lifetime_days: GRANT_LIFETIME_DAYS,
@@ -395,7 +395,8 @@ fn carried_params(params: &Params) -> Vec<(&'static str, String)> {
 /// request does carry the cookie.
 pub fn authorize_page(req: &McpRequest, config: &McpConfig) -> McpResponse {
     match parse_authorize(&req.query, config) {
-        Ok(request) => consent_response(&request, &carried_params(&req.query), &request.offered, None, 200),
+        // Reading is picked until the user picks more.
+        Ok(request) => consent_response(&request, &carried_params(&req.query), Access::Read, None, 200),
         // Anyone can register a client, so an error goes back unasked only
         // to a redirect URI the operator trusts; any other gets a page that
         // links there (RFC 9700 §4.11.2).
@@ -425,18 +426,19 @@ fn read_form(req: &McpRequest) -> Result<Vec<(String, String)>, McpResponse> {
     Ok(url::form_urlencoded::parse(req.body.as_bytes()).into_owned().collect())
 }
 
-/// The kinds of data the consent form ticked, in the page's order; `Err`
-/// when it names one the request did not offer.
-fn chosen_scopes(form: &Params, request: &AuthorizeRequest) -> Result<Vec<&'static DataScope>, ()> {
-    let ticked: Vec<&str> = form.iter().filter(|(key, _)| key == "grant").map(|(_, value)| value.as_str()).collect();
-    if ticked.iter().any(|scope| !request.offered.iter().any(|data| data.scope == *scope)) {
-        return Err(());
+/// The access the consent form picked: reading when it picked nothing;
+/// `Err` when it picked more than the request offered, or answered twice.
+fn chosen_access(form: &Params, request: &AuthorizeRequest) -> Result<Access, ()> {
+    let picked: Vec<&str> = form.iter().filter(|(key, _)| key == "access").map(|(_, value)| value.as_str()).collect();
+    match picked.as_slice() {
+        [] | ["read"] => Ok(Access::Read),
+        ["write"] if request.offered.can_write() => Ok(Access::ReadWrite),
+        _ => Err(()),
     }
-    Ok(request.offered.iter().copied().filter(|data| ticked.contains(&data.scope)).collect())
 }
 
 /// `POST /oauth/authorize`: the consent page's answer. Allow grants the
-/// account this browser is signed in to, for the kinds of data ticked.
+/// account this browser is signed in to, with the access picked.
 pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow::Result<McpResponse> {
     // Only the consent page itself posts here.
     if !is_same_origin_post(req, config) {
@@ -465,17 +467,13 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         }
         _ => return Ok(html(render_error("The form was not answered."), 400, None)),
     }
-    let Ok(chosen) = chosen_scopes(&form, &request) else {
-        return Ok(html(render_error("The form names data the app did not ask for."), 400, None));
+    let Ok(chosen) = chosen_access(&form, &request) else {
+        return Ok(html(render_error("The form names access the app did not ask for."), 400, None));
     };
-    if chosen.is_empty() {
-        let message = "Choose at least one kind of data to share, or press Cancel.";
-        return Ok(consent_response(&request, &params, &chosen, Some(message), 400));
-    }
 
     let Some(user) = crate::start::load_session(&req.headers).await.user else {
         let message = "You are not signed in to Budget in this browser. Open Budget, sign in, then press Allow again.";
-        return Ok(consent_response(&request, &params, &chosen, Some(message), 401));
+        return Ok(consent_response(&request, &params, chosen, Some(message), 401));
     };
     let code = config.signer.seal(&Code {
         typ: TYP_CODE.into(),
@@ -486,9 +484,9 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         exp: now() + CODE_LIFETIME,
         jti: random_id(),
         redirect_given: request.redirect_given,
-        scopes: chosen.iter().map(|data| data.scope.to_string()).collect(),
+        scopes: chosen.scopes(),
     });
-    let granted = chosen.iter().map(|data| data.scope).collect::<Vec<_>>().join(" ");
+    let granted = chosen.scopes().join(" ");
     logger::info("Connector authorized", Some(&crate::ctx! { "userId": user.user_id, "client": request.client.name, "scopes": granted }));
     let mut pairs = vec![("code", code.as_str())];
     if let Some(state) = &request.state {
@@ -633,8 +631,8 @@ pub enum Bearer {
     Invalid,
     /// The identity provider could not say whether the token is good.
     Unavailable,
-    /// The key's user, and the kinds of data it may read.
-    User(MaskedUser, Vec<&'static DataScope>),
+    /// The key's user, and what it may do.
+    User(MaskedUser, Access),
 }
 
 /// Checks the access token an MCP request carries, as bearer auth does for
@@ -644,10 +642,10 @@ pub async fn authenticate(req: &McpRequest) -> anyhow::Result<Bearer> {
     if !header.is_some_and(|value| value.starts_with("Bearer ")) {
         return Ok(Bearer::Missing);
     }
-    Ok(match resolve_bearer_scopes(header, &scopes::accepted(), &req.ip).await? {
+    Ok(match resolve_bearer_scopes(header, &scopes::SUPPORTED, &req.ip).await? {
         Ok(Some((user, held))) => match scopes::granted(&held) {
-            granted if granted.is_empty() => Bearer::Invalid,
-            granted => Bearer::User(user, granted),
+            Some(access) => Bearer::User(user, access),
+            None => Bearer::Invalid,
         },
         Ok(None) => Bearer::Invalid,
         Err(_) => Bearer::Unavailable,
@@ -739,33 +737,31 @@ mod tests {
         assert!(parse_authorize(&with(params(&config), "scope", Some("mcp:read")), &config).is_ok());
     }
 
-    fn offered(params: &[(String, String)], config: &McpConfig) -> Vec<&'static str> {
-        parse_authorize(params, config).unwrap().offered.iter().map(|data| data.scope).collect()
+    #[test]
+    fn the_page_offers_writing_only_when_the_client_asked_for_it() {
+        let config = config();
+        let offered = |params: &[(String, String)]| parse_authorize(params, &config).unwrap().offered;
+        assert_eq!(offered(&params(&config)), Access::Read);
+        assert_eq!(offered(&with(params(&config), "scope", Some("mcp:read"))), Access::Read);
+        assert_eq!(offered(&with(params(&config), "scope", Some("mcp:read mcp:write"))), Access::ReadWrite);
+        assert_eq!(redirect_error(parse_authorize(&with(params(&config), "scope", Some("mcp:accounts")), &config)), "invalid_scope");
     }
 
     #[test]
-    fn the_page_offers_the_kinds_of_data_the_client_asked_for() {
+    fn the_form_may_pick_only_what_was_offered() {
         let config = config();
-        let every = ["mcp:accounts", "mcp:transactions", "mcp:budgets", "mcp:holdings"];
-        assert_eq!(offered(&params(&config), &config), every);
-        assert_eq!(offered(&with(params(&config), "scope", Some("mcp:read")), &config), every);
-        assert_eq!(offered(&with(params(&config), "scope", Some("mcp:holdings mcp:budgets")), &config), ["mcp:budgets", "mcp:holdings"]);
-        assert_eq!(redirect_error(parse_authorize(&with(params(&config), "scope", Some("mcp:write")), &config)), "invalid_scope");
-    }
-
-    #[test]
-    fn the_form_may_tick_only_what_was_offered() {
-        let config = config();
-        let request = parse_authorize(&with(params(&config), "scope", Some("mcp:accounts mcp:budgets")), &config).unwrap();
-        let ticked = |values: &[&str]| -> Vec<(String, String)> {
-            values.iter().map(|value| ("grant".to_string(), value.to_string())).collect()
+        let picked = |scope: &str, values: &[&str]| {
+            let request = parse_authorize(&with(params(&config), "scope", Some(scope)), &config).unwrap();
+            let form: Vec<(String, String)> = values.iter().map(|value| ("access".to_string(), value.to_string())).collect();
+            chosen_access(&form, &request)
         };
-        let chosen = |values: &[&str]| chosen_scopes(&ticked(values), &request).map(|data| data.iter().map(|data| data.scope).collect::<Vec<_>>());
-        assert_eq!(chosen(&["mcp:budgets", "mcp:accounts"]), Ok(vec!["mcp:accounts", "mcp:budgets"]));
-        assert_eq!(chosen(&["mcp:budgets", "mcp:budgets"]), Ok(vec!["mcp:budgets"]));
-        assert_eq!(chosen(&[]), Ok(vec![]));
-        assert_eq!(chosen(&["mcp:accounts", "mcp:transactions"]), Err(()));
-        assert_eq!(chosen(&["mcp:read"]), Err(()));
+        assert_eq!(picked("mcp:read mcp:write", &["write"]), Ok(Access::ReadWrite));
+        assert_eq!(picked("mcp:read mcp:write", &["read"]), Ok(Access::Read));
+        assert_eq!(picked("mcp:read mcp:write", &[]), Ok(Access::Read));
+        assert_eq!(picked("mcp:read", &["read"]), Ok(Access::Read));
+        assert_eq!(picked("mcp:read", &["write"]), Err(()));
+        assert_eq!(picked("mcp:read mcp:write", &["read", "write"]), Err(()));
+        assert_eq!(picked("mcp:read mcp:write", &["admin"]), Err(()));
     }
 
     #[test]
@@ -864,7 +860,7 @@ mod tests {
             exp: now() + 60,
             jti: random_id(),
             redirect_given: true,
-            scopes: vec!["mcp:accounts".into()],
+            scopes: vec!["mcp:read".into()],
         };
         assert!(redeem(&code));
         assert!(!redeem(&code));
@@ -936,7 +932,7 @@ mod tests {
         assert_eq!(
             bearer_challenge(&config, false),
             "Bearer resource_metadata=\"https://budget.example.test/.well-known/oauth-protected-resource\", \
-             scope=\"mcp:accounts mcp:transactions mcp:budgets mcp:holdings\""
+             scope=\"mcp:read mcp:write\""
         );
         assert!(bearer_challenge(&config, true).ends_with(", error=\"invalid_token\""));
     }

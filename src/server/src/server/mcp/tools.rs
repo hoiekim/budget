@@ -1,7 +1,8 @@
-//! The connector's tools. All of them read: none changes anything. Each
-//! reads through the repositories the web app's routes use, so it sees what
-//! the user sees in the app: their own data and that of the people sharing
-//! data with them.
+//! The connector's tools. Most of them read; the ones in [`WRITE_TOOLS`]
+//! change something, and only a connection that may write lists or runs
+//! them. Each goes through the repositories the web app's routes use, so it
+//! sees and changes what the user can in the app: their own data and that of
+//! the people sharing data with them.
 
 use std::collections::HashMap;
 
@@ -19,6 +20,8 @@ use crate::server::postgres::repositories::securities::get_securities_for_user;
 use crate::server::postgres::repositories::split_transactions::search_split_transactions_by_transaction_ids;
 use crate::server::postgres::repositories::transactions::page_transactions_by_account_id;
 use crate::server::postgres::repositories::transfers::confirmed_transfer_transaction_ids;
+use crate::server::transaction_label::update_transaction as apply_transaction_update;
+use crate::server::logger;
 
 const DEFAULT_DAYS: i64 = 30;
 /// The longest range `list_transactions` reads at once, in days.
@@ -28,9 +31,19 @@ const MAX_LIMIT: u64 = 200;
 const MAX_QUERY_CHARS: usize = 200;
 /// The years a date argument, and the range it leads to, may fall in.
 const YEARS: std::ops::RangeInclusive<i32> = 1900..=9999;
+/// The longest memo `update_transaction` sets.
+const MAX_MEMO_CHARS: usize = 1000;
+
+/// The tools that change something.
+pub const WRITE_TOOLS: [&str; 1] = ["update_transaction"];
 
 fn read_only() -> Value {
     json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false })
+}
+
+/// A tool that overwrites what it changes, the same way each time it is called with the same arguments.
+fn overwrites() -> Value {
+    json!({ "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false })
 }
 
 /// What `tools/list` answers.
@@ -90,6 +103,30 @@ pub fn definitions() -> Value {
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": read_only(),
         },
+        {
+            "name": "update_transaction",
+            "title": "Update a transaction",
+            "description": "Changes a transaction's category, budget or memo, as the user can in the app. Make only \
+                changes the user asked for. Fields left out stay as they are. category_id is a category's id from \
+                list_budgets: setting it confirms that category for the transaction; null clears the category, and clearing \
+                a suggested_category turns that suggestion down. budget_id is a budget's id from list_budgets: it decides \
+                the budget of a transaction with no confirmed category (a confirmed category counts toward its own \
+                budget); null clears it, so the transaction counts toward its account's budget. memo is the user's \
+                note; null or an empty string clears it. A split transaction's splits keep their own categories. \
+                It answers with what it set.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "transaction_id": { "type": "string", "description": "The transaction, as list_transactions gives it." },
+                    "category_id": { "type": ["string", "null"], "description": "A category's id from list_budgets, or null to clear it." },
+                    "budget_id": { "type": ["string", "null"], "description": "A budget's id from list_budgets, or null to clear it." },
+                    "memo": { "type": ["string", "null"], "maxLength": MAX_MEMO_CHARS, "description": "The note, or null to clear it." },
+                },
+                "required": ["transaction_id"],
+                "additionalProperties": false,
+            },
+            "annotations": overwrites(),
+        },
     ])
 }
 
@@ -120,6 +157,10 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
         },
         "list_budgets" => list_budgets(user).await,
         "list_holdings" => list_holdings(user).await,
+        "update_transaction" => match TransactionChange::parse(arguments) {
+            Ok(change) => update_transaction(user, &change).await,
+            Err(message) => Ok(Err(message)),
+        },
         _ => return Ok(None),
     };
     Ok(Some(match result? {
@@ -161,6 +202,64 @@ fn date_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<Nai
         return Err(invalid());
     }
     NaiveDate::parse_from_str(&text, "%Y-%m-%d").map(Some).map_err(|_| invalid())
+}
+
+/// An argument that may be a string or null: `None` when it is left out,
+/// `Some(None)` when it is null or empty, which clears what it names.
+fn clearable_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<Option<String>>, String> {
+    match arguments.get(key) {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::String(value)) if value.is_empty() => Ok(Some(None)),
+        Some(Value::String(value)) => Ok(Some(Some(value.clone()))),
+        Some(_) => Err(format!("{key} must be a string or null.")),
+    }
+}
+
+/// `update_transaction`'s arguments, checked.
+#[derive(Debug, Clone, PartialEq)]
+struct TransactionChange {
+    transaction_id: String,
+    category_id: Option<Option<String>>,
+    budget_id: Option<Option<String>>,
+    memo: Option<Option<String>>,
+}
+
+impl TransactionChange {
+    const ARGUMENTS: [&'static str; 4] = ["transaction_id", "category_id", "budget_id", "memo"];
+
+    fn parse(arguments: &Map<String, Value>) -> Result<TransactionChange, String> {
+        if let Some(unknown) = arguments.keys().find(|key| !Self::ARGUMENTS.contains(&key.as_str())) {
+            return Err(format!("Unknown argument: {unknown}. update_transaction takes transaction_id, category_id, budget_id and memo."));
+        }
+        let Some(transaction_id) = string_argument(arguments, "transaction_id")?.filter(|id| !id.is_empty()) else {
+            return Err("transaction_id is required.".into());
+        };
+        let change = TransactionChange {
+            transaction_id,
+            category_id: clearable_argument(arguments, "category_id")?,
+            budget_id: clearable_argument(arguments, "budget_id")?,
+            memo: clearable_argument(arguments, "memo")?,
+        };
+        if change.category_id.is_none() && change.budget_id.is_none() && change.memo.is_none() {
+            return Err("Nothing to change: give category_id, budget_id or memo.".into());
+        }
+        if change.memo.as_ref().and_then(Option::as_ref).is_some_and(|memo| memo.chars().count() > MAX_MEMO_CHARS) {
+            return Err(format!("memo can be at most {MAX_MEMO_CHARS} characters."));
+        }
+        Ok(change)
+    }
+
+    /// The label fields it sets, as `POST /transaction` takes them.
+    fn label(&self) -> Map<String, Value> {
+        let mut label = Map::new();
+        for (key, value) in [("category_id", &self.category_id), ("budget_id", &self.budget_id), ("memo", &self.memo)] {
+            if let Some(value) = value {
+                label.insert(key.into(), value.clone().map(Value::String).unwrap_or(Value::Null));
+            }
+        }
+        label
+    }
 }
 
 /// `list_transactions`' arguments, checked.
@@ -468,6 +567,45 @@ async fn list_budgets(user: &MaskedUser) -> ToolResult {
     Ok(Ok(json!({ "budgets": budgets })))
 }
 
+async fn update_transaction(user: &MaskedUser, change: &TransactionChange) -> ToolResult {
+    // The ids must be ones list_budgets gives: the update refuses others too,
+    // but this says which.
+    if change.category_id.as_ref().is_some_and(Option::is_some) || change.budget_id.as_ref().is_some_and(Option::is_some) {
+        let (categories, budgets) = futures::join!(get_categories(user, None), search_budgets(user, None));
+        let (categories, budgets) = (categories?, budgets?);
+        let has = |rows: &[Json], key: &str, id: &Option<Option<String>>| match id {
+            Some(Some(id)) => rows.iter().any(|row| str_field(row, key) == Some(id.as_str())),
+            _ => true,
+        };
+        if !has(&categories, "category_id", &change.category_id) {
+            return Ok(Err("No category has that id: use a category_id from list_budgets.".into()));
+        }
+        if !has(&budgets, "budget_id", &change.budget_id) {
+            return Ok(Err("No budget has that id: use a budget_id from list_budgets.".into()));
+        }
+    }
+    let label = change.label();
+    let mut body = Map::new();
+    body.insert("transaction_id".into(), json!(change.transaction_id));
+    body.insert("label".into(), Value::Object(label.clone()));
+    let result = apply_transaction_update(user, &change.transaction_id, &body).await?;
+    match result.map(|result| result.status) {
+        Some(200) => {}
+        Some(304 | 404) => return Ok(Err("No transaction has that id: use a transaction_id from list_transactions.".into())),
+        Some(422) => return Ok(Err("No category or budget has that id: use one from list_budgets.".into())),
+        status => anyhow::bail!("The transaction update answered {status:?}."),
+    }
+    let fields: Vec<&str> = label.keys().map(String::as_str).collect();
+    logger::info(
+        "Connector updated a transaction",
+        Some(&crate::ctx! { "userId": user.user_id, "transactionId": change.transaction_id, "fields": fields.join(",") }),
+    );
+    let mut answer = Map::new();
+    answer.insert("transaction_id".into(), json!(change.transaction_id));
+    answer.extend(label);
+    Ok(Ok(Value::Object(answer)))
+}
+
 async fn list_holdings(user: &MaskedUser) -> ToolResult {
     let (holdings, securities, accounts) = futures::join!(get_holdings(user), get_securities_for_user(user), get_accounts(user));
     let (holdings, securities, accounts) = (holdings?, securities?, accounts?);
@@ -513,14 +651,48 @@ mod tests {
     }
 
     #[test]
-    fn every_tool_only_reads() {
+    fn every_tool_reads_but_the_ones_that_write() {
         let definitions = definitions();
         let names: Vec<&str> = definitions.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["list_accounts", "list_transactions", "list_budgets", "list_holdings"]);
+        assert_eq!(names, ["list_accounts", "list_transactions", "list_budgets", "list_holdings", "update_transaction"]);
         for tool in definitions.as_array().unwrap() {
-            assert_eq!(tool["annotations"], read_only(), "{}", tool["name"]);
+            let writes = WRITE_TOOLS.contains(&tool["name"].as_str().unwrap());
+            assert_eq!(tool["annotations"], if writes { overwrites() } else { read_only() }, "{}", tool["name"]);
             assert_eq!(tool["inputSchema"]["type"], "object");
         }
+    }
+
+    #[test]
+    fn a_transaction_change_sets_only_what_it_names() {
+        let change = TransactionChange::parse(&args(json!({ "transaction_id": "t-1", "category_id": "c-1", "memo": null }))).unwrap();
+        assert_eq!(
+            change,
+            TransactionChange { transaction_id: "t-1".into(), category_id: Some(Some("c-1".into())), budget_id: None, memo: Some(None) }
+        );
+        assert_eq!(Value::Object(change.label()), json!({ "category_id": "c-1", "memo": null }));
+        let cleared = TransactionChange::parse(&args(json!({ "transaction_id": "t-1", "budget_id": "", "category_id": null }))).unwrap();
+        assert_eq!(Value::Object(cleared.label()), json!({ "category_id": null, "budget_id": null }));
+        let memo = TransactionChange::parse(&args(json!({ "transaction_id": "t-1", "memo": "Dinner with Sam" }))).unwrap();
+        assert_eq!(Value::Object(memo.label()), json!({ "memo": "Dinner with Sam" }));
+    }
+
+    #[test]
+    fn a_transaction_change_is_refused_when_it_is_not_one() {
+        let refused = |value: Value| TransactionChange::parse(&args(value)).unwrap_err();
+        assert_eq!(refused(json!({ "memo": "x" })), "transaction_id is required.");
+        assert_eq!(refused(json!({ "transaction_id": "", "memo": "x" })), "transaction_id is required.");
+        assert_eq!(refused(json!({ "transaction_id": 7, "memo": "x" })), "transaction_id must be a string.");
+        assert_eq!(refused(json!({ "transaction_id": "t-1" })), "Nothing to change: give category_id, budget_id or memo.");
+        assert_eq!(refused(json!({ "transaction_id": "t-1", "category_id": 3 })), "category_id must be a string or null.");
+        assert_eq!(
+            refused(json!({ "transaction_id": "t-1", "amount": 3 })),
+            "Unknown argument: amount. update_transaction takes transaction_id, category_id, budget_id and memo."
+        );
+        assert_eq!(
+            refused(json!({ "transaction_id": "t-1", "memo": "é".repeat(MAX_MEMO_CHARS + 1) })),
+            format!("memo can be at most {MAX_MEMO_CHARS} characters.")
+        );
+        assert!(TransactionChange::parse(&args(json!({ "transaction_id": "t-1", "memo": "é".repeat(MAX_MEMO_CHARS) }))).is_ok());
     }
 
     #[test]
@@ -633,6 +805,10 @@ mod tests {
         assert_eq!(
             call(&user, "list_transactions", &json!({ "limit": 0 })).await.unwrap(),
             Some(json!({ "content": [{ "type": "text", "text": "limit must be an integer from 1 to 200." }], "isError": true }))
+        );
+        assert_eq!(
+            call(&user, "update_transaction", &json!({ "transaction_id": "t-1" })).await.unwrap(),
+            Some(json!({ "content": [{ "type": "text", "text": "Nothing to change: give category_id, budget_id or memo." }], "isError": true }))
         );
     }
 }
