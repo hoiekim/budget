@@ -162,12 +162,12 @@ div.Router.wideScreen {
   display: flex;
   overflow: hidden;
   height: 100vh;
-  padding-left: 80px;
+  padding-left: var(--navigatorWidth);
   justify-content: center;
 }
 
 div.Router.wideScreen > div > div.LoginPage {
-  padding-right: 80px;
+  padding-right: var(--navigatorWidth);
 }
 
 /* Wide layout: side-by-side panes (see Panes.tsx). Each pane keeps a
@@ -187,10 +187,18 @@ main.Panes > section.Pane {
   display: flex;
   justify-content: flex-start;
   background-color: var(--bg);
+  position: relative;
 }
 
-main.Panes > section.Pane + section.Pane {
-  box-shadow: inset 1px 0 0 var(--border);
+/* Drawn over the pane rather than beside it, so it takes no width from
+ * the fixed-width pane bodies, and a pane slid to nothing clips it. */
+main.Panes > section.Pane + section.Pane::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-left: 0.5px solid var(--paneBorder);
+  pointer-events: none;
+  z-index: 1;
 }
 
 main.Panes > section.Pane.anchorEnd {
