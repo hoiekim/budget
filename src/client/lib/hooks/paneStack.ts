@@ -192,7 +192,35 @@ const fallBackToParent = (rest: PaneStack, removed: PaneRoute): PaneStack => {
   return [toPaneRoute(parent, sharedParams(getPaneParams(removed)))];
 };
 
-/** The close button: this one page goes, the rest stay. */
+/** The params a transactions list takes from the page it was opened
+ *  from, as the companion list takes them from a lone page. */
+const SOURCE_FILTERS = ["account_id", "budget_id", "section_id", "category_id"];
+
+/**
+ * A transactions list whose source page closed: it takes its filter from
+ * the page now on its left, as if it had been opened from there, or shows
+ * every transaction when nothing is left on its left. Its own filter (the
+ * transaction types) and the period stay. It keeps its id, as any change
+ * of view in place does.
+ */
+const refilterFrom = (list: PaneRoute, source: PaneRoute | undefined): PaneRoute => {
+  const params = getPaneParams(list);
+  SOURCE_FILTERS.forEach((key) => params.delete(key));
+  const sourceParams = source ? getPaneParams(source) : new URLSearchParams();
+  SOURCE_FILTERS.forEach((key) => {
+    const value = sourceParams.get(key);
+    if (value) params.set(key, value);
+  });
+  const search = params.toString();
+  return search === list.search ? list : { ...list, search };
+};
+
+/**
+ * The close button: this one page goes, the rest stay. A transactions
+ * list right after it was filtered by it, so it is filtered again by what
+ * is left (closing the account between the accounts list and its
+ * transactions shows every account's transactions).
+ */
 export const closePaneAt = (stack: PaneStack, index: number): PaneStack => {
   if (index === stack.length && stack.length === 1) {
     // The companion list beside a lone page.
@@ -200,7 +228,11 @@ export const closePaneAt = (stack: PaneStack, index: number): PaneStack => {
   }
   const removed = stack[index];
   if (!removed) return stack;
-  return fallBackToParent([...stack.slice(0, index), ...stack.slice(index + 1)], removed);
+  const after = stack.slice(index + 1);
+  if (after[0]?.path === PATH.TRANSACTIONS && removed.path !== PATH.TRANSACTIONS) {
+    after[0] = refilterFrom(after[0], stack[index - 1]);
+  }
+  return fallBackToParent([...stack.slice(0, index), ...after], removed);
 };
 
 /**

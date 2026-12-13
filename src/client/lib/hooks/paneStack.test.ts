@@ -132,6 +132,37 @@ describe("closing panes", () => {
     expect(ids(closePaneAt(stack, 3))).toEqual(["a", "b", "c"]);
   });
 
+  test("closing the page a transactions list came from filters it by what is left", () => {
+    const list = route("c", PATH.TRANSACTIONS, "account_id=A&transactions_type=expense&view_date=2026-05");
+    const stack = [accounts, account, list, transaction];
+    const next = closePaneAt(stack, 1);
+    expect(ids(next)).toEqual(["a", "c", "d"]);
+    // The accounts list filters nothing: every account's transactions,
+    // keeping the list's own type filter and the period.
+    expect(next[1].search).toBe("transactions_type=expense&view_date=2026-05");
+    expect(next[2]).toBe(transaction);
+  });
+
+  test("a transactions list takes the filter of the page now on its left", () => {
+    const budget = route("e", PATH.BUDGET_DETAIL, "budget_id=B");
+    const section = route("f", PATH.TRANSACTIONS, "budget_id=B&section_id=S");
+    const category = route("g", PATH.TRANSACTIONS, "budget_id=B&category_id=K");
+    const middle = route("h", PATH.ACCOUNT_DETAIL, "account_id=A");
+    expect(closePaneAt([budget, middle, section], 1)[1].search).toBe("budget_id=B");
+    // Nothing left on its left: every transaction.
+    expect(closePaneAt([account, transactions], 0)).toEqual([{ ...transactions, search: "" }]);
+    // Closing a list next to another list leaves it alone.
+    expect(closePaneAt([budget, section, category], 1)[1]).toBe(category);
+  });
+
+  test("closing a pane before anything but a transactions list leaves it as it was", () => {
+    const holding = route("h", PATH.HOLDING_DETAIL, "account_id=A&holding_id=H");
+    const stack = [accounts, account, holding];
+    expect(closePaneAt(stack, 1)[1]).toBe(holding);
+    // A page's own back is not a close button: no list stays to refilter.
+    expect(ids(closePanesFrom([accounts, account, transactions], 1))).toEqual(["a"]);
+  });
+
   test("a page leaving by itself takes the pages opened from it", () => {
     const stack = [accounts, account, transactions, transaction];
     expect(ids(closePanesFrom(stack, 1))).toEqual(["a"]);

@@ -132,7 +132,10 @@ describe("useRouter pane stack", () => {
     const [first, , third] = router().stack;
     act(() => router().closePane(router().stack[1].id));
     expect(router().stack.map((r) => r.id)).toEqual([first.id, third.id]);
-    expect(url()).toBe("/transactions?account_id=A");
+    // The list was the account's; beside the accounts list it shows every
+    // account's transactions.
+    expect(summary()).toEqual(["accounts", "transactions"]);
+    expect(url()).toBe("/transactions");
   });
 
   test("a page going back closes itself and the panes opened from it", () => {
@@ -404,7 +407,7 @@ describe("useRouter pane stack", () => {
     act(() => router().closePane(router().stack[1].id));
     expect(summary()).toEqual([
       "accounts",
-      "transactions?account_id=A",
+      "transactions",
       "transaction-detail?transaction_id=T",
     ]);
     expect(router().hiddenRight).toBe(1);
