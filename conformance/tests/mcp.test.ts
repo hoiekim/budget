@@ -1408,6 +1408,7 @@ describe("the tools", () => {
 
 describe("update_transaction", () => {
   let me: SeededUser;
+  let partner: SeededUser;
   let browser: ApiClient;
   let token: string;
   let ids: Record<string, string>;
@@ -1428,7 +1429,7 @@ describe("update_transaction", () => {
     const signedIn = await newUser();
     me = signedIn.user;
     browser = signedIn.client;
-    const partner = await createUser(stack, `mcp-partner-${++users}`);
+    partner = await createUser(stack, `mcp-partner-${++users}`);
     const stranger = await createUser(stack, `mcp-stranger-${++users}`);
     await shareData(stack, me.user_id, partner.user_id);
 
@@ -1538,15 +1539,19 @@ describe("update_transaction", () => {
     expect(await labelOf(ids.shared)).toEqual(before);
   });
 
-  test("tells the user's open tabs to re-sync their transactions", async () => {
-    const stream = await openEventStream(browser);
+  test("tells the open tabs of the user and of their sharing group to re-sync their transactions", async () => {
+    const streams = [await openEventStream(browser), await openEventStream(await stack.login(partner.username, partner.password))];
     try {
-      expect(stream.status).toBe(200);
-      await stream.next((block) => block.event === "connected");
+      for (const stream of streams) {
+        expect(stream.status).toBe(200);
+        await stream.next((block) => block.event === "connected");
+      }
       await callTool(token, "update_transaction", { transaction_id: ids.lunch, memo: "Seen in the app" });
-      expect(await stream.nextEvent()).toMatchObject({ event: "transactions-updated", data: {} });
+      for (const stream of streams) {
+        expect(await stream.nextEvent()).toEqual({ id: expect.any(String), event: "transactions-updated", data: {} });
+      }
     } finally {
-      await stream.close();
+      for (const stream of streams) await stream.close();
     }
   });
 
