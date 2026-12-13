@@ -6,6 +6,7 @@ import {
   MONITOR_HOST,
   MONITOR_EVENTS_PATH,
   NOTIFY_REFUSED,
+  OVER_THE_RATE,
   WRITE_REFUSED,
   monitorContract,
   startStack,
@@ -261,7 +262,7 @@ describe("without the monitor set up, an alarm goes to the webhook only", () => 
   }
 });
 
-test("the fake monitor refuses an event with notify, and a threshold it cannot read, as the monitor does", async () => {
+test("the fake monitor refuses an event with notify, and a threshold it cannot read, in the monitor's words and order", async () => {
   const event = (fields: Record<string, unknown>) => ({ kind: "client.js_error", severity: "error", title: "Client JS Error", ...fields });
   const answerTo = async (body: unknown) => {
     const refusal = monitorContract({
@@ -285,12 +286,78 @@ test("the fake monitor refuses an event with notify, and a threshold it cannot r
   }
   // In a list, the event is named, as for any field the monitor refuses.
   expect(await answerTo([event({}), event({ notify: true })])).toEqual([400, `event 1: ${NOTIFY_REFUSED}`]);
-  for (const threshold of [">0", ">20/1h", ">0/1s", ">100000/7d", ">5/168h", ">1/10080m", null]) {
+  for (const threshold of [">0", ">00", ">20/1h", ">020/01h", ">0/1s", ">100000/7d", ">5/168h", ">1/10080m", ">1/604800s", null]) {
     expect(await answer({ threshold })).toBeUndefined();
   }
-  for (const threshold of [">20", "0", ">0/1w", ">100001/1h", ">1/0s", ">1/8d", ">1/604801s", ">-1", " >0", 0]) {
-    expect(await answer({ threshold })).toEqual([400, expect.stringContaining("threshold")]);
-  }
+  const shape = 'threshold must be ">0", or ">N/<window>" such as ">20/1h"';
+  const needsWindow = 'a threshold over 0 needs a window: ">20/1h" alarms once more than 20 come within an hour';
+  const overMax = "a threshold's N is at most 100000";
+  const window = "a threshold's window is 1s to 7d";
+  const refused: [unknown, string][] = [
+    [">20", needsWindow],
+    [">020", needsWindow],
+    [">100001", overMax],
+    [">100001/1h", overMax],
+    [">1/0s", window],
+    [">1/8d", window],
+    [">1/604801s", window],
+    [">1/10081m", window],
+    ["0", shape],
+    [" >0", shape],
+    [">", shape],
+    [">-1", shape],
+    [">12345678/1h", shape],
+    [">0/1w", shape],
+    [">1/", shape],
+    [">1/h", shape],
+    [">1/1/h", shape],
+    [">1/1é", shape],
+    [0, "threshold must be a string"],
+  ];
+  for (const [threshold, error] of refused) expect([threshold, await answer({ threshold })]).toEqual([threshold, [400, error]]);
+  // An event wrong in two ways is refused for the one the monitor reads first:
+  // kind, severity, title, detail, key, notify, threshold, id, fields.
+  const twice: [Record<string, unknown>, string][] = [
+    [{ kind: "Client", severity: 5 }, "kind must be 1-64 of a-z, 0-9, _ . - starting with a letter or digit"],
+    [{ severity: "fatal", title: 5 }, "severity must be info, warning or error"],
+    [{ title: " ", detail: 5 }, "title is required"],
+    [{ key: 5, notify: true }, "key must be a string"],
+    [{ notify: true, threshold: 1 }, NOTIFY_REFUSED],
+    [{ notify: true, id: 5 }, NOTIFY_REFUSED],
+    [{ threshold: ">20", id: "" }, needsWindow],
+    [{ threshold: 5, id: 5 }, "threshold must be a string"],
+    [{ id: "", fields: [] }, "id must be 1-128 bytes"],
+  ];
+  for (const [fields, error] of twice) expect([fields, await answer(fields)]).toEqual([fields, [400, error]]);
+});
+
+test('over its limits, the fake monitor answers 503 to a push with an event whose threshold reads as ">0", and 429 to any other', async () => {
+  const push = async (body: unknown) => {
+    const request = new Request(MONITOR_EVENTS_URL, {
+      method: "POST",
+      headers: { authorization: `Bearer ${MONITOR_EVENTS_TOKEN}` },
+      body: JSON.stringify(body),
+    });
+    const answer = await stack.upstream.hub.answer(request, MONITOR_HOST);
+    return [answer.status, ((await answer.json()) as { error: string }).error];
+  };
+  const event = (severity: string, threshold?: string | null) => ({ kind: "client.js_error", severity, title: "Client JS Error", threshold });
+  const postItYourself = [503, `${OVER_THE_RATE}: post its alarms yourself`];
+  const slowDown = [429, OVER_THE_RATE];
+  stack.upstream.monitor.limited = true;
+  const cases: [unknown, (string | number)[]][] = [
+    [event("error"), postItYourself],
+    [event("error", null), postItYourself],
+    [event("warning", ">0"), postItYourself],
+    [event("info", ">00"), postItYourself],
+    [event("warning"), slowDown],
+    [event("info", null), slowDown],
+    [event("error", ">20/1h"), slowDown],
+    [event("error", ">0/1h"), slowDown],
+    [[event("warning"), event("error")], postItYourself],
+    [[event("warning"), event("error", ">20/1h")], slowDown],
+  ];
+  for (const [body, answer] of cases) expect([body, await push(body)]).toEqual([body, answer]);
 });
 
 test("the token is never logged", () => {
