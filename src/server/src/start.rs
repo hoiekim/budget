@@ -695,28 +695,34 @@ async fn handle_mcp(config: &McpConfig, parts: McpParts) -> HttpResponse {
     let ip = get_client_ip(&headers, Some(&socket_ip));
     let path = url.path().to_string();
     let mut log = crate::ctx! { "method": method, "path": path, "ip": ip };
-    let answered = async {
-        let body = read_text(body).await?;
-        let query = url.query_pairs().into_owned().collect();
-        let request = McpRequest { method: method.clone(), path: path.clone(), query, headers, body, ip };
-        mcp::handle(&request, config).await
-    }
-    .await;
-    let response = match answered {
-        Ok(Some(answer)) => mcp_response(answer),
-        Ok(None) => internal_error(),
+    let response = match read_text(body).await {
         Err(error) if error.to_string().contains("length limit exceeded") => payload_too_large(),
+        // A body that cannot be read is the client's doing (one that hangs
+        // up partway, say), before anyone is signed in: logged as a warning,
+        // with no alarm, which anyone could otherwise set off.
         Err(error) => {
-            logger::error("Unhandled connector error", Some(&log), Some(&error));
-            // One title and key for every path: the connector answers each
-            // of its paths in any case and with a trailing slash.
-            let alarm = Alarm::error("mcp.error", "Connector error")
-                .with_key("mcp.error")
-                .with_error(&error)
-                .with_field("method", method.as_str())
-                .with_field("path", path.as_str());
-            tokio::spawn(send_alarm(alarm));
-            internal_error()
+            logger::warn("Connector request body could not be read", Some(&log), Some(&error));
+            json_response(&ApiResponse::error("The request body could not be read.").to_json(), 400)
+        }
+        Ok(body) => {
+            let query = url.query_pairs().into_owned().collect();
+            let request = McpRequest { method: method.clone(), path: path.clone(), query, headers, body, ip };
+            match mcp::handle(&request, config).await {
+                Ok(Some(answer)) => mcp_response(answer),
+                Ok(None) => internal_error(),
+                Err(error) => {
+                    logger::error("Unhandled connector error", Some(&log), Some(&error));
+                    // One title and key for every path: the connector answers each
+                    // of its paths in any case and with a trailing slash.
+                    let alarm = Alarm::error("mcp.error", "Connector error")
+                        .with_key("mcp.error")
+                        .with_error(&error)
+                        .with_field("method", method.as_str())
+                        .with_field("path", path.as_str());
+                    tokio::spawn(send_alarm(alarm));
+                    internal_error()
+                }
+            }
         }
     };
     log.insert("status".into(), json!(response.status().as_u16()));

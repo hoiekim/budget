@@ -8,6 +8,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
+import net from "node:net";
 import { HOST_NAME, createUser, createUserClient, startStack, type ApiClient, type ApiResult, type SeededUser, type Stack } from "../harness";
 import { startExpectingFailure } from "../harness/boot";
 import { seedTransactionPair } from "../harness/seed/accounts";
@@ -1158,6 +1159,31 @@ describe("the tools", () => {
         transaction({ transaction_id: first, date: day(-30), name: "FIRST DAY", amount: 10 }),
       ],
     });
+  });
+
+  test("a client that hangs up partway through its body is logged as a warning, with no alarm", async () => {
+    const posts = stack.upstream.discord.posts().length;
+    const unhandled = stack.logCount("Unhandled connector error");
+    const warned = stack.logCount("Connector request body could not be read");
+    // Ten of the hundred bytes promised, then the client closes its side.
+    await new Promise<void>((resolve, reject) => {
+      const socket = net.connect(stack.port, "127.0.0.1");
+      socket.on("connect", () =>
+        socket.end(`POST /oauth/token HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 100\r\n\r\ngrant_type`),
+      );
+      socket.on("close", () => resolve());
+      socket.on("error", reject);
+      setTimeout(() => {
+        socket.destroy();
+        resolve();
+      }, 4000);
+    });
+    await stack.waitForLog("Connector request body could not be read", { count: warned + 1 });
+    const entry = [...stack.entries].reverse().find(({ text }) => text.includes("Connector request body could not be read"));
+    expect(entry?.level).toBe("warn");
+    expect(entry?.context).toMatchObject({ method: "POST", path: "/oauth/token" });
+    expect(stack.logCount("Unhandled connector error")).toBe(unhandled);
+    expect(stack.upstream.discord.posts()).toHaveLength(posts);
   });
 
   test("nothing is logged of a request's query, and every request is logged", async () => {
