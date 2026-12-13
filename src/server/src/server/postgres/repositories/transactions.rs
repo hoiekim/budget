@@ -1173,12 +1173,23 @@ mod tests {
     #[test]
     fn update_never_sets_source() {
         for source in [json!("manual"), Json::Null, json!("x".repeat(21))] {
-            let (sql, values) = update_statement(json!({ "transaction_id": "tx-1", "source": source, "amount": 4.5 })).unwrap();
-            assert_eq!(
-                sql,
-                "UPDATE transactions SET updated = CURRENT_TIMESTAMP, amount = $1 WHERE transaction_id = $2 AND user_id = $3 AND (is_deleted IS NULL OR is_deleted = FALSE) RETURNING transaction_id"
+            let row = update_row(
+                &obj(json!({ "transaction_id": "tx-1", "source": source, "amount": 4.5 })),
+                "usr-1",
             );
-            assert_eq!(values, vec![json!(4.5), json!("tx-1"), json!("usr-1")]);
+            assert!(!row.contains_key("source"));
+            assert_eq!(row["amount"], json!(4.5));
+
+            let source_only = update_row(
+                &obj(json!({ "transaction_id": "tx-1", "source": source })),
+                "usr-1",
+            );
+            assert!(
+                transaction::TABLE
+                    .update_statement(&json!("tx-1"), &source_only, &[], true)
+                    .unwrap()
+                    .is_none()
+            );
         }
     }
 
