@@ -37,6 +37,7 @@ import {
   Context,
   ContextType,
   Data,
+  PaneStack,
   PATH,
   ScreenType,
   Status,
@@ -58,9 +59,16 @@ export const resetDom = () => {
 
 /** Navigation a page asked for, in call order. */
 export interface RouterCalls {
-  go: { path: PATH; params: URLSearchParams | undefined }[];
+  /** `source` is the id of the pane a scoped router opened from. */
+  go: { path: PATH; params: URLSearchParams | undefined; reset: boolean; source?: string }[];
   back: number;
   forward: number;
+  closePane: string[];
+  closePanesFrom: string[];
+  /** Counts the pane back/forward buttons asked for, in order. */
+  setHiddenRight: number[];
+  /** What each `backOut` call steps past; the mock finds nowhere to go. */
+  backOut: ((entry: PaneStack) => boolean)[];
 }
 
 /**
@@ -68,8 +76,20 @@ export interface RouterCalls {
  * `getActiveParams` always answers `params`, which is what a page reads to
  * find the entity it is configuring.
  */
-export const buildRouter = (path: PATH, params = new URLSearchParams()) => {
-  const calls: RouterCalls = { go: [], back: 0, forward: 0 };
+export const buildRouter = (
+  path: PATH,
+  params = new URLSearchParams(),
+  stack: PaneStack = [{ id: "pane-test", path, search: params.toString() }],
+) => {
+  const calls: RouterCalls = {
+    go: [],
+    back: 0,
+    forward: 0,
+    closePane: [],
+    closePanesFrom: [],
+    setHiddenRight: [],
+    backOut: [],
+  };
   const router: ClientRouter = {
     path,
     params,
@@ -81,14 +101,34 @@ export const buildRouter = (path: PATH, params = new URLSearchParams()) => {
       slideAnchorY: 0,
     },
     getActiveParams: () => params,
+    stack,
+    closePane: (paneId) => {
+      calls.closePane.push(paneId);
+    },
+    closePanesFrom: (paneId) => {
+      calls.closePanesFrom.push(paneId);
+    },
+    hiddenRight: 0,
+    setHiddenRight: (count) => {
+      calls.setHiddenRight.push(count);
+    },
     go: (goPath, options) => {
-      calls.go.push({ path: goPath, params: options?.params });
+      calls.go.push({
+        path: goPath,
+        params: options?.params,
+        reset: !!options?.reset,
+        source: options?.source?.id,
+      });
     },
     forward: () => {
       calls.forward += 1;
     },
     back: () => {
       calls.back += 1;
+    },
+    backOut: (isLeaving) => {
+      calls.backOut.push(isLeaving);
+      return false;
     },
     canGoBack: true,
   };

@@ -17,3 +17,4 @@ export * from "./useServerEvents";
 export * from "./viewDate";
 export * from "./useGoalConfig";
 export * from "./useCompactWhenOverflowing";
+export * from "./paneStack";

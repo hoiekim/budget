@@ -30,7 +30,7 @@ export const LoginPage = () => {
   const { path, go } = router;
 
   useEffect(() => {
-    if (user && path === PATH.LOGIN) go(PATH.BUDGETS);
+    if (user && path === PATH.LOGIN) go(PATH.BUDGETS, { reset: true });
   }, [user, path, go]);
 
   const [username, setUsername] = useState("");

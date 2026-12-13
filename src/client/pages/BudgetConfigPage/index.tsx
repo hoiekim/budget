@@ -176,8 +176,10 @@ export const BudgetConfigPage = () => {
     // Delete must not reuse finishEditing(): router.back() lands on the
     // detail page of the budget that was just deleted, which renders an
     // empty body with no way back (#834). Return to the Budgets list,
-    // which still exists. Cancel and Save keep router.back().
-    if (removed) router.go(PATH.BUDGETS);
+    // which still exists, as the only open page: on a wide screen the
+    // deleted budget's detail page may be open beside this one. Cancel
+    // and Save keep router.back().
+    if (removed) router.go(PATH.BUDGETS, { reset: true });
   };
 
   return (

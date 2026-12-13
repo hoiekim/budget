@@ -1,6 +1,25 @@
 import { useState, useEffect, useRef, useCallback, Dispatch, SetStateAction } from "react";
 import { Timeout } from "client/common";
 import { ScreenType } from "./context";
+import {
+  PaneRoute,
+  PaneStack,
+  VisiblePane,
+  applyViewDate,
+  canClosePane,
+  closePaneAt,
+  closePanesFrom,
+  getCompanion,
+  NARROW_BREAKPOINT,
+  getPaneParams,
+  getPaneWindow,
+  hasNewPane,
+  isSameStack,
+  isStackStep,
+  openFrom,
+  readStackFromHistory,
+  toPaneRoute,
+} from "./paneStack";
 
 export type TransitionDirection = "forward" | "backward";
 
@@ -178,7 +197,7 @@ export const preserveViewDateAcrossBack = (
  * user moved — `event.state` is the entry being restored, not the one
  * being left.
  */
-type HistoryState = { idx: number } | null;
+type HistoryState = { idx: number; stack?: PaneStack } | null;
 
 const getHistoryIndex = (state: unknown): number => {
   const idx = (state as HistoryState)?.idx;
@@ -202,13 +221,38 @@ export interface ClientRouter {
     slideAnchorY: number;
   };
   getActiveParams: (targetPath: PATH) => URLSearchParams;
+  /**
+   * The pages open, left to right; the last one is `path`/`params`. Wide
+   * layouts show as many of the last ones as fit (see `paneStack.ts`).
+   */
+  stack: PaneStack;
+  /** The close button on a pane: that page goes, the others stay. */
+  closePane: (paneId: string) => void;
+  /** A page leaving by itself: it and the pages opened from it close. */
+  closePanesFrom: (paneId: string) => void;
+  /**
+   * How many open pages sit off screen to the right because the pane
+   * back button moved the window left (see `getPaneWindow`). 0 shows the
+   * newest pages. Not a history entry: browser back/forward, a reload and
+   * opening a page all start from 0 again.
+   */
+  hiddenRight: number;
+  /** The pane back and forward buttons: move the window over the stack. */
+  setHiddenRight: (count: number) => void;
   go: (path: PATH, options?: GoOptions) => void;
   forward: (options?: NavigateOptions) => void;
   back: (options?: NavigateOptions) => void;
   /**
+   * Steps back through this session's history past every entry
+   * `isLeaving` matches, to the newest entry before them. False, with
+   * nothing done, when this session does not know such an entry.
+   */
+  backOut: (isLeaving: (entry: PaneStack) => boolean) => boolean;
+  /**
    * Whether `back()` has anywhere to go — an earlier page in this session,
-   * or a parent in the page tree. False on a section root opened directly,
-   * which is the one case the header hides the button.
+   * or a parent in the page tree. False on a section root opened directly.
+   * Read by the header's menu toggle; the pane back button is a different
+   * thing (`hiddenRight`) and never walks history.
    */
   canGoBack: boolean;
 }
@@ -224,6 +268,17 @@ export type GoOptions = NavigateOptions & {
    * it re-injected.
    */
   preserveViewDate?: boolean;
+  /**
+   * Start over with `path` as the only open page, as the navigator tabs
+   * do. Without it, the page opens to the right of the page the call came
+   * from (`from`/`source`), or of the last open page.
+   */
+  reset?: boolean;
+  /**
+   * Set by `scopeRouterToPane`: the route of the pane whose page made the
+   * call. Pages never pass it themselves.
+   */
+  source?: PaneRoute;
 };
 
 export interface NavigateOptions {
@@ -302,7 +357,74 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
     setHistoryIndex(idx);
   }, []);
 
+  const [stack, setStack] = useState<PaneStack>(() =>
+    readStackFromHistory(window.history.state, getPath(), getParams()),
+  );
+  // Read by callbacks that outlive a render (the popstate listener, pane
+  // routers held by pages) so they act on the stack as it is now.
+  const stackRef = useRef(stack);
+  // The stack each history entry of this session holds, by index, so that
+  // closing the page the user just opened can step back to the entry
+  // before it instead of pushing a copy of it.
+  const stackByIndex = useRef(new Map<number, PaneStack>([[historyIndex, stack]]));
+  // Pages the pane back button has moved off screen to the right. Reset
+  // when a page opens, so the page the user just opened is on screen.
+  // When pages close, it counts the hidden ones still open, so the pages
+  // on screen stay on screen.
+  const [hiddenRight, _setHiddenRight] = useState(0);
+  const hiddenRightRef = useRef(0);
+  const setHiddenRight = useCallback((count: number) => {
+    const next = Math.max(0, Math.min(count, stackRef.current.length - 1));
+    hiddenRightRef.current = next;
+    _setHiddenRight(next);
+  }, []);
+  const setStackTo = useCallback((next: PaneStack) => {
+    const current = stackRef.current;
+    const hidden = hiddenRightRef.current;
+    let nextHidden = 0;
+    if (hidden > 0 && !hasNewPane(current, next)) {
+      const hiddenIds = new Set(current.slice(current.length - hidden).map(({ id }) => id));
+      nextHidden = next.filter(({ id }) => hiddenIds.has(id)).length;
+    }
+    if (nextHidden !== hidden) {
+      hiddenRightRef.current = nextHidden;
+      _setHiddenRight(nextHidden);
+    }
+    stackRef.current = next;
+    setStack(next);
+  }, []);
+
+  // The earlier page a phone shows instead of the newest one, if any.
+  // The one-page slide below animates `path`, the newest page, which is
+  // not the one on screen then, so moves from there swap without it.
+  const screenTypeRef = useRef(screenType);
+  screenTypeRef.current = screenType;
+  const getRevealedOnPhone = useCallback(() => {
+    if (screenTypeRef.current !== ScreenType.Narrow) return undefined;
+    const length = stackRef.current.length;
+    const { end } = getPaneWindow(length, 1, hiddenRightRef.current);
+    return end < length ? stackRef.current[end - 1] : undefined;
+  }, []);
+  const recordHistory = useCallback((idx: number, next: PaneStack, isPush: boolean) => {
+    const byIndex = stackByIndex.current;
+    if (isPush) for (const key of [...byIndex.keys()]) if (key >= idx) byIndex.delete(key);
+    byIndex.set(idx, next);
+  }, []);
+
+  // Save the starting stack on the entry the app opened on, so a reload
+  // or a later back to it restores the same panes.
+  useEffect(() => {
+    const state: HistoryState = { idx: historyIndexRef.current, stack: stackRef.current };
+    window.history.replaceState(state, "", window.location.href);
+  }, []);
+
   const isAnimationEnabled = useRef(false);
+
+  // Set while a close waits for the browser to step back, so a second
+  // click landing before the step does not act on the stack it leaves.
+  // Cleared by the popstate listener, or after a second if none comes.
+  const pendingBack = useRef(false);
+  const pendingBackTimeout = useRef<Timeout>();
 
   // Mirror current path/params into refs so `transition()` can read the
   // OUTGOING route at the moment it's invoked. `getPath()`/`getParams()`
@@ -327,7 +449,21 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
   // `window.scrollTo(0, restoredY=0)` fires 16× across 250ms and
   // clobbers any scroll the caller set up.
   const transition = useCallback(
-    (newPath: PATH, newParams: URLSearchParams, skipScrollRestore = false) => {
+    (
+      newPath: PATH,
+      newParams: URLSearchParams,
+      newStack: PaneStack,
+      skipScrollRestore = false,
+    ) => {
+      // Read before the stack changes: an earlier page on a phone's
+      // screen holds the window's scroll, not the newest page.
+      const revealed = getRevealedOnPhone();
+      if (revealed) isAnimationEnabled.current = false;
+
+      // The panes change at once; only the narrow layout's one-page slide
+      // below waits for the animation.
+      setStackTo(newStack);
+
       // Supersede any in-flight transition tail before starting a new
       // one: cancel the pending animated endTransition AND the
       // scroll-restore rAF loop. Without this, a rapid re-navigation
@@ -339,11 +475,15 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
       if (rafHandle.current !== undefined) cancelAnimationFrame(rafHandle.current);
 
       // Snapshot OUTGOING scroll position keyed by the outgoing path —
-      // read from the ref (not window.location), see comment above.
+      // read from the ref (not window.location), see comment above — or
+      // by the earlier page a phone shows, whose scroll the window holds.
       const outgoingPath = currentPathRef.current;
       const outgoingParams = currentParamsRef.current;
       const outgoingScrollY = window.scrollY;
-      scrollMemory.set(getScrollKey(outgoingPath, outgoingParams), outgoingScrollY);
+      const outgoingKey = revealed
+        ? getScrollKey(revealed.path, getPaneParams(revealed))
+        : getScrollKey(outgoingPath, outgoingParams);
+      scrollMemory.set(outgoingKey, outgoingScrollY);
 
       // Advance the current-route refs IMMEDIATELY, not in
       // endTransition. endTransition is cancelled by a rapid
@@ -424,13 +564,13 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         isAnimationEnabled.current = false;
       }
 
-      if (window.innerWidth < 950 && isAnimationEnabled.current) {
+      if (window.innerWidth < NARROW_BREAKPOINT && isAnimationEnabled.current) {
         timeout.current = setTimeout(endTransition, DEFAULT_TRANSITION_DURATION);
       } else {
         endTransition();
       }
     },
-    [setPath],
+    [setPath, setStackTo, getRevealedOnPhone],
   );
 
   useEffect(() => {
@@ -441,6 +581,7 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         // moved. Browser back/forward reach the router only through here,
         // and without this they would animate in whatever direction the
         // last programmatic navigation happened to set.
+        pendingBack.current = false;
         const nextIndex = getHistoryIndex(event.state);
         const isBackward = nextIndex < historyIndexRef.current;
         setDirection(isBackward ? "backward" : "forward");
@@ -456,46 +597,135 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         // for both. On forward, do nothing: the restored URL's
         // `view_date` is what the user picked when they pushed the entry.
         let nextParams = getParams();
+        // Read before the period patch below: the saved stack's last page
+        // is the URL as it was pushed.
+        let nextStack = readStackFromHistory(event.state, getPath(), nextParams);
         if (isBackward) {
           const patched = preserveViewDateAcrossBack(
             currentParamsRef.current,
             nextParams,
           );
           if (patched !== nextParams) {
+            nextStack = applyViewDate(nextStack, patched.get("view_date"));
             const url = getURLString(getPath(), patched);
-            window.history.replaceState({ idx: nextIndex }, "", url);
+            window.history.replaceState({ idx: nextIndex, stack: nextStack }, "", url);
             nextParams = patched;
           }
         }
+        recordHistory(nextIndex, nextStack, false);
 
-        transition(getPath(), nextParams);
+        // Back/forward show the entry's newest pages, as a reload would.
+        // After `transition`, which reads the window it is leaving.
+        transition(getPath(), nextParams, nextStack);
+        hiddenRightRef.current = 0;
+        _setHiddenRight(0);
       };
       window.addEventListener("popstate", listner, false);
       isRouterRegistered = true;
     }
-  }, [transition, setHistoryIndexTo]);
+  }, [transition, setHistoryIndexTo, recordHistory]);
 
   /**
-   * `go`, plus the two things only `back`'s page-tree fallback needs: it
-   * slides backward, and it climbs into the entry it started on instead of
-   * pushing a new one — going UP from a directly-opened detail page should
-   * not leave a deeper history than the user arrived with.
+   * Make `next` the open pages. The URL becomes its last page. Opening or
+   * closing a pane is a step the back button walks (push); a change of
+   * view on pages that stay open overwrites the entry it happened on
+   * (replace), so back steps through pages rather than through every
+   * period or filter the user tried. `forceReplace` is for `back`'s
+   * page-tree fallback, which climbs into the entry it started on instead
+   * of pushing a new one.
    */
-  const navigate = useCallback(
+  const commitStack = useCallback(
     (
-      target: PATH,
-      options: GoOptions | undefined,
+      requested: PaneStack,
+      animate: boolean,
       // Named `transitionDirection` to avoid shadowing the outer
-      // `[direction, setDirection] = useState(...)` state variable at
-      // line 251 — re-readers were routinely confused about which
-      // `direction` the `setDirection(direction)` line was reading (the
-      // parameter, always — but the shadow made it non-obvious).
+      // `[direction, setDirection] = useState(...)` state variable.
       transitionDirection: TransitionDirection,
       forceReplace = false,
     ) => {
-      const { params: providedParams, animate = true, preserveViewDate = true } = options || {};
+      const current = stackRef.current;
+      // The same pages keep their ids, so nothing remounts.
+      const next = isSameStack(current, requested) ? current : requested;
       isAnimationEnabled.current = animate;
       setDirection(transitionDirection);
+
+      // Decided BEFORE `transition`, which advances the refs this reads.
+      const isStep = !forceReplace && isStackStep(current, next);
+
+      const top = next[next.length - 1];
+      const topParams = getPaneParams(top);
+      // The newest page changing in place (a control changing query
+      // params on it) keeps its id and its DOM state. Let the caller
+      // handle scroll — see the `skipScrollRestore` comment on
+      // `transition` above. A new page with the same path, opened from
+      // an earlier page a phone shows, gets a new id and its own scroll.
+      const skipScrollRestore = top.id === current[current.length - 1]?.id;
+      transition(top.path, topParams, next, skipScrollRestore);
+
+      // The URL updates either way, so reload and share keep working.
+      const url = getURLString(top.path, topParams);
+      if (isStep) {
+        const nextIndex = historyIndexRef.current + 1;
+        const state: HistoryState = { idx: nextIndex, stack: next };
+        window.history.pushState(state, "", url);
+        setHistoryIndexTo(nextIndex);
+        recordHistory(nextIndex, next, true);
+      } else {
+        const state: HistoryState = { idx: historyIndexRef.current, stack: next };
+        window.history.replaceState(state, "", url);
+        recordHistory(historyIndexRef.current, next, false);
+      }
+    },
+    [transition, setHistoryIndexTo, recordHistory],
+  );
+
+  /** Where a pane is on the stack now: `stack.length` for the companion. */
+  const findPane = useCallback((paneId: string): number | undefined => {
+    const current = stackRef.current;
+    const index = current.findIndex((route) => route.id === paneId);
+    if (index !== -1) return index;
+    if (getCompanion(current)?.id === paneId) return current.length;
+    return undefined;
+  }, []);
+
+  /**
+   * Closing panes. When the result is the stack the previous history
+   * entry holds — closing the page the user just opened — this goes back
+   * to that entry rather than pushing a copy of it, so the back button
+   * afterwards does not reopen the page.
+   */
+  const close = useCallback(
+    (next: PaneStack) => {
+      if (pendingBack.current) return;
+      const current = stackRef.current;
+      if (isSameStack(current, next)) return;
+      const idx = historyIndexRef.current;
+      const before = stackByIndex.current.get(idx - 1);
+      const viewDate = getPaneParams(current[current.length - 1]).get("view_date");
+      if (idx > 0 && before && isSameStack(applyViewDate(before, viewDate), next)) {
+        isAnimationEnabled.current = true;
+        setDirection("backward");
+        pendingBack.current = true;
+        clearTimeout(pendingBackTimeout.current);
+        pendingBackTimeout.current = setTimeout(() => (pendingBack.current = false), 1000);
+        window.history.back();
+        return;
+      }
+      commitStack(next, true, "backward");
+    },
+    [commitStack],
+  );
+
+  const navigate = useCallback(
+    (target: PATH, options: GoOptions | undefined, transitionDirection: TransitionDirection) => {
+      const {
+        params: providedParams,
+        animate = true,
+        preserveViewDate = true,
+        reset = false,
+        source,
+      } = options || {};
+      if (pendingBack.current) return;
 
       // Preserve `view_date` across every cross-page navigation. Users
       // expect the period they're viewing to persist as they move
@@ -516,38 +746,50 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         if (currentViewDate) finalParams.set("view_date", currentViewDate);
       }
 
-      // Decided BEFORE `transition`, which advances the current-route
-      // refs this reads.
-      const isStep =
-        !forceReplace &&
-        isPageTreeStep(
-          currentPathRef.current,
-          currentParamsRef.current,
-          target,
-          finalParams,
-        );
-
-      // Same-path navigation (control changes query params on the
-      // currently-mounted page) preserves DOM state. Let the caller
-      // handle scroll — see the `skipScrollRestore` comment on
-      // `transition` above.
-      const skipScrollRestore = target === currentPathRef.current;
-      transition(target, finalParams, skipScrollRestore);
-
-      // A change of view on the page the user is already on overwrites the
-      // entry it happened on, so the back button steps through pages
-      // rather than through every period or filter the user tried. The
-      // URL still updates either way, so reload and share keep working.
-      const url = getURLString(target, finalParams);
-      if (isStep) {
-        const nextIndex = historyIndexRef.current + 1;
-        window.history.pushState({ idx: nextIndex }, "", url);
-        setHistoryIndexTo(nextIndex);
+      const current = stackRef.current;
+      const destination = { path: target, params: finalParams };
+      let next: PaneStack;
+      // Set when the page asked for is already open but off screen to the
+      // right: the pages after it close and the view returns to the right
+      // end, so it shows, as opening a page always does.
+      let reveals = false;
+      if (reset) {
+        next = [toPaneRoute(target, finalParams)];
+      } else if (source) {
+        // Looked up by id, not by the position the pane rendered at: a
+        // pane to its left may have closed since.
+        const from = findPane(source.id);
+        // A pane that has already closed — a click landing while it
+        // slides out — opens nothing.
+        if (from === undefined) return;
+        const sourceNow = current[from] ?? getCompanion(current) ?? source;
+        next = openFrom(current, from, sourceNow, destination);
+        const isHidden = from + 1 >= current.length - hiddenRightRef.current;
+        if (next === current && from + 1 < current.length && isHidden) {
+          next = current.slice(0, from + 2);
+          reveals = true;
+        }
       } else {
-        window.history.replaceState({ idx: historyIndexRef.current }, "", url);
+        const last = current.length - 1;
+        next = openFrom(current, last, current[last], destination);
       }
+      next = applyViewDate(next, finalParams.get("view_date"));
+      const isReturn =
+        !reset &&
+        next.length < current.length &&
+        next.every((route, i) => route.id === current[i].id);
+      if (isReturn) close(next);
+      else if (!reveals) commitStack(next, animate, transitionDirection);
+      else if (getRevealedOnPhone()) {
+        // The newest page, already open: no history to step, but the
+        // window's scroll moves from the page on screen to it.
+        const top = current[current.length - 1];
+        transition(top.path, getPaneParams(top), current);
+      }
+      // A step back in history resets the view when it lands.
+      if (reveals && !pendingBack.current) setHiddenRight(0);
     },
-    [transition, setHistoryIndexTo],
+    [commitStack, findPane, close, setHiddenRight, getRevealedOnPhone, transition],
   );
 
   const go = useCallback(
@@ -562,13 +804,12 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
     window.history.forward();
   }, []);
 
-  const parentPath = getParentPath(path);
-
   /**
    * Session history first: it knows which of a page's several parents the
    * user actually came through, and with which params. Only when there is
    * none — a reload or a shared link opening straight onto a detail page —
-   * does back climb the static page tree instead. `history.back()` there
+   * does back close the last page instead, which leaves its parent open
+   * (`getDefaultStack` opened it beside the page). `history.back()` there
    * would hand the user to whatever site preceded the app.
    */
   const back = useCallback(
@@ -580,9 +821,46 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
         window.history.back();
         return;
       }
-      if (parentPath) navigate(parentPath, { animate }, "backward", true);
+      const current = stackRef.current;
+      const last = current.length - 1;
+      if (canClosePane(current, last)) {
+        commitStack(closePanesFrom(current, last), animate, "backward", true);
+      }
     },
-    [navigate, parentPath],
+    [commitStack],
+  );
+
+  const backOut = useCallback(
+    (isLeaving: (entry: PaneStack) => boolean) => {
+      const idx = historyIndexRef.current;
+      for (let i = idx - 1; i >= 0; i--) {
+        const entry = stackByIndex.current.get(i);
+        if (!entry) return false;
+        if (isLeaving(entry)) continue;
+        isAnimationEnabled.current = true;
+        setDirection("backward");
+        window.history.go(i - idx);
+        return true;
+      }
+      return false;
+    },
+    [],
+  );
+
+  const closePane = useCallback(
+    (paneId: string) => {
+      const index = findPane(paneId);
+      if (index !== undefined) close(closePaneAt(stackRef.current, index));
+    },
+    [close, findPane],
+  );
+
+  const closePanesFromPane = useCallback(
+    (paneId: string) => {
+      const index = findPane(paneId);
+      if (index !== undefined) close(closePanesFrom(stackRef.current, index));
+    },
+    [close, findPane],
   );
 
   /**
@@ -634,9 +912,36 @@ export const useRouter = (screenType: ScreenType): ClientRouter => {
       slideAnchorY,
     },
     getActiveParams,
+    stack,
+    closePane,
+    closePanesFrom: closePanesFromPane,
+    hiddenRight,
+    setHiddenRight,
     go,
     forward,
     back,
-    canGoBack: historyIndex > 0 || parentPath !== undefined,
+    backOut,
+    canGoBack: historyIndex > 0 || canClosePane(stack, stack.length - 1),
+  };
+};
+
+/**
+ * The router a page inside one pane of the wide layout sees: its own
+ * route as `path`/`params`, `go` opening pages to the right of it, and
+ * `back` closing it along with the pages opened from it. Pages are
+ * written against one router and need no idea that they share the
+ * screen.
+ */
+export const scopeRouterToPane = (router: ClientRouter, pane: VisiblePane): ClientRouter => {
+  const { route, index } = pane;
+  const params = getPaneParams(route);
+  return {
+    ...router,
+    path: route.path,
+    params,
+    getActiveParams: () => params,
+    go: (target, options) => router.go(target, { ...options, source: route }),
+    back: () => router.closePanesFrom(route.id),
+    canGoBack: canClosePane(router.stack, index),
   };
 };

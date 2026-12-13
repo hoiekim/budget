@@ -10,7 +10,6 @@ import {
 import {
   Account,
   PATH,
-  ScreenType,
   useAccountGraph,
   useAppContext,
   useTransactionEntry,
@@ -45,7 +44,7 @@ export const AccountProperties = ({ account }: Props) => {
 
   const { graphViewDate, graphData, cursorAmount } = useAccountGraph([account]);
 
-  const { data, viewDate, router, screenType } = useAppContext();
+  const { data, viewDate, router } = useAppContext();
   const { budgets, items } = data;
 
   const {
@@ -290,9 +289,7 @@ export const AccountProperties = ({ account }: Props) => {
       <Property>
         <ButtonRow onClick={onClickConnectionDetail}>See&nbsp;Connection&nbsp;Details</ButtonRow>
         <ButtonRow onClick={onClickSnapshots}>Manage&nbsp;Snapshots</ButtonRow>
-        {screenType === ScreenType.Narrow && (
-          <ButtonRow onClick={onClickTransactions}>See&nbsp;Transactions</ButtonRow>
-        )}
+        <ButtonRow onClick={onClickTransactions}>See&nbsp;Transactions</ButtonRow>
       </Property>
       {isManualAccount && (
         <>

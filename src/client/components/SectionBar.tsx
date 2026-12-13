@@ -7,12 +7,14 @@ import {
   Data,
   CategoryDictionary,
   PATH,
+  ScreenType,
   call,
   compareByOrder,
   useAppContext,
   useLocalStorageState,
   useMemoryState,
   indexedDb,
+  isShowingSection,
 } from "client";
 import { AddButton, LabeledBar, CategoryBar } from "client/components";
 
@@ -24,7 +26,7 @@ interface Props {
 export const SectionBar = ({ section, onSetOrder }: Props) => {
   const { budget_id, section_id } = section;
 
-  const { data, setData, router } = useAppContext();
+  const { data, setData, router, screenType } = useAppContext();
   const { budgets, categories } = data;
 
   const isOpenKey = `section_${section_id}_isOpen`;
@@ -134,16 +136,27 @@ export const SectionBar = ({ section, onSetOrder }: Props) => {
   }, [isOpen]);
 
   const onClickInfo = () => {
-    const params = new URLSearchParams(router.params);
-    params.delete("category_id");
-    params.delete("section_id");
-    if (isOpen) {
-      setIsOpen(false);
-    } else {
-      params.set("section_id", section_id);
-      openCategory();
+    if (isOpen) setIsOpen(false);
+    else openCategory();
+
+    if (screenType === ScreenType.Narrow) {
+      // One page at a time: the section filter lives on this page's URL.
+      const params = new URLSearchParams(router.params);
+      params.delete("category_id");
+      params.delete("section_id");
+      if (!isOpen) params.set("section_id", section_id);
+      router.go(router.path, { params, animate: false });
+      return;
     }
-    router.go(router.path, { params, animate: false });
+
+    // Side by side: the section's transactions open in the pane to the
+    // right, one history step per click. Collapsing the section puts the
+    // budget-wide list back, but only if that pane still shows this section.
+    if (!isOpen) {
+      router.go(PATH.TRANSACTIONS, { params: new URLSearchParams({ budget_id, section_id }) });
+    } else if (isShowingSection(router.stack, section_id)) {
+      router.go(PATH.TRANSACTIONS, { params: new URLSearchParams({ budget_id }) });
+    }
   };
 
   const onClickEdit = () => {

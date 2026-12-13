@@ -1,5 +1,5 @@
 import { Dispatch, SetStateAction } from "react";
-import { Budget, Category, Section, useAppContext, PATH, ScreenType } from "client";
+import { Budget, Category, Section, useAppContext, PATH } from "client";
 import { LabeledBar } from "client/components";
 
 interface Props {
@@ -10,7 +10,7 @@ interface Props {
 export const CategoryBar = ({ category, onSetOrder }: Props) => {
   const { section_id, category_id } = category;
 
-  const { data, router, screenType } = useAppContext();
+  const { data, router } = useAppContext();
   const { budgets, sections } = data;
 
   const section = sections.get(section_id) as Section;
@@ -19,14 +19,9 @@ export const CategoryBar = ({ category, onSetOrder }: Props) => {
 
   const onClickInfo = () => {
     const params = new URLSearchParams(router.params);
-    if (params.get("category_id") === category_id) params.delete("category_id");
-    else params.set("category_id", category_id);
-    if (screenType === ScreenType.Narrow) {
-      params.delete("transactions_type");
-      router.go(PATH.TRANSACTIONS, { params });
-    } else {
-      router.go(router.path, { params, animate: false });
-    }
+    params.set("category_id", category_id);
+    params.delete("transactions_type");
+    router.go(PATH.TRANSACTIONS, { params });
   };
 
   const onClickEdit = () => {

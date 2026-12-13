@@ -1,7 +1,14 @@
 import { MouseEventHandler, ReactNode, useState } from "react";
-import { useAppContext, PATH, ScreenType } from "client";
 import {
-  ArrowLeftIcon,
+  useAppContext,
+  PATH,
+  ClientRouter,
+  PaneStack,
+  ScreenType,
+  getPaneParams,
+  getPaneWindow,
+} from "client";
+import {
   BankIcon,
   ChartIcon,
   ChevronLeftIcon,
@@ -13,15 +20,30 @@ import {
 } from "client/components";
 import "./index.css";
 
+/**
+ * The page that decides which section the header shows as open. Side by
+ * side, it is the leftmost open page: the pages to its right were opened
+ * from it, whatever they are. On a phone it is the page on screen, which
+ * the pane back button may have moved to an earlier one.
+ */
+const getSectionPage = (stack: PaneStack, screenType: ScreenType, hiddenRight: number) => {
+  if (screenType !== ScreenType.Narrow) return stack[0];
+  const { end } = getPaneWindow(stack.length, 1, hiddenRight);
+  return stack[end - 1];
+};
+
+const getShownPage = (router: ClientRouter) =>
+  getSectionPage(router.stack, ScreenType.Narrow, router.hiddenRight);
+
+const getSectionPath = (router: ClientRouter, screenType: ScreenType) =>
+  getSectionPage(router.stack, screenType, router.hiddenRight)?.path ?? router.path;
+
+const SETTINGS_PATHS = [PATH.CONFIG, PATH.CONNECTION_DETAIL];
+
 export const Header = () => {
   const { user, router, viewDate, setViewDate, screenType } = useAppContext();
 
-  const { path, go, back, canGoBack } = router;
-
-  const onClickBack: MouseEventHandler<HTMLButtonElement> = (e) => {
-    e.preventDefault();
-    back();
-  };
+  const { go, back, backOut, canGoBack } = router;
 
   const {
     DASHBOARD,
@@ -39,12 +61,20 @@ export const Header = () => {
   const onClickHamburger: MouseEventHandler<HTMLAnchorElement> = (e) => {
     e.preventDefault();
     // A toggle: it opens Config, and closes it by going back the way the
-    // user came in. Config opened directly has no way back, so closing it
-    // lands on the dashboard rather than leaving the button inert.
-    if ([PATH.CONFIG, PATH.CONNECTION_DETAIL].includes(path)) {
+    // user came in, past every settings page opened since. Config opened
+    // directly has no way back, so closing it lands on the dashboard
+    // rather than leaving the button inert.
+    if (SETTINGS_PATHS.includes(getSectionPath(router, screenType))) {
+      // Back/forward show an entry's newest pages, so its section is
+      // read with nothing hidden.
+      const isInSettings = (entry: PaneStack) => {
+        const page = getSectionPage(entry, screenType, 0);
+        return !!page && SETTINGS_PATHS.includes(page.path);
+      };
+      if (backOut(isInSettings)) return;
       if (canGoBack) back();
-      else go(DASHBOARD);
-    } else go(PATH.CONFIG);
+      else go(DASHBOARD, { reset: true });
+    } else go(PATH.CONFIG, { reset: true });
   };
   const { innerHeight, innerWidth } = window;
   const navigatorsHeight =
@@ -66,13 +96,8 @@ export const Header = () => {
     <div className={classNames.join(" ")} style={{ display: user ? undefined : "none" }}>
       <div className="viewController">
         <div className="centerBox">
-          <div className="backButton">
-            {canGoBack && (
-              <button onClick={onClickBack}>
-                <ArrowLeftIcon size={15} />
-              </button>
-            )}
-          </div>
+          {/* Keeps the date picker centred. */}
+          <div className="backButton" />
           <div className="datePicker">
             <button className="stepper" onClick={onPrev} aria-label="Previous period">
               <ChevronLeftIcon size={14} />
@@ -130,10 +155,11 @@ interface NavigatorProps {
 }
 
 const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
-  const { router } = useAppContext();
-  const { path, go } = router;
+  const { router, screenType } = useAppContext();
+  const { go } = router;
   const classNames = ["navigator"];
-  const seleted = [...subPages, target].includes(path);
+  const sectionPath = getSectionPath(router, screenType);
+  const seleted = [...subPages, target].includes(sectionPath);
   if (seleted) classNames.push("selected");
   return (
     <a
@@ -141,7 +167,8 @@ const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
       href={target}
       onClick={(e) => {
         e.preventDefault();
-        go(target, { animate: false });
+        // A tab starts the section over: its page is the only one open.
+        go(target, { animate: false, reset: true });
       }}
     >
       {children}
@@ -150,18 +177,24 @@ const Navigator = ({ target, subPages = [], children }: NavigatorProps) => {
 };
 
 const TransactionsNavigator = ({ children }: NavigatorProps) => {
-  const { router } = useAppContext();
-  const { path, params, go } = router;
+  const { router, screenType } = useAppContext();
+  const { go } = router;
   const classNames = ["navigator"];
   const { TRANSACTIONS, TRANSACTION_DETAIL } = PATH;
-  const seleted = [TRANSACTION_DETAIL, TRANSACTIONS].includes(path);
+  const sectionPath = getSectionPath(router, screenType);
+  const seleted = [TRANSACTION_DETAIL, TRANSACTIONS].includes(sectionPath);
   if (seleted) classNames.push("selected");
   const onClickLink: MouseEventHandler<HTMLAnchorElement> = (e) => {
     e.preventDefault();
+    // This tab shows on phones only. The list filters by the page on
+    // screen, which the back arrow may have moved to an earlier one.
+    const page = getShownPage(router);
+    const path = page?.path ?? router.path;
+    const params = page ? getPaneParams(page) : router.params;
     if (path === TRANSACTIONS) {
-      go(TRANSACTIONS, { animate: false });
+      go(TRANSACTIONS, { animate: false, reset: true });
     } else {
-      go(TRANSACTIONS, { params, animate: false });
+      go(TRANSACTIONS, { params, animate: false, reset: true });
     }
   };
   return (

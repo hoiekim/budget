@@ -20,7 +20,7 @@ const Utility = () => {
    */
   useEffect(() => {
     const { LOGIN } = PATH;
-    if (!user && path !== LOGIN) go(LOGIN);
+    if (!user && path !== LOGIN) go(LOGIN, { reset: true });
   }, [user, go, path]);
 
   /**

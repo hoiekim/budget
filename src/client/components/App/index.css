@@ -170,22 +170,89 @@ div.Router.wideScreen > div > div.LoginPage {
   padding-right: 80px;
 }
 
-div.Router.wideScreen > main,
-div.Router.wideScreen > aside {
-  overflow-y: auto;
-  padding-top: 50px;
-  padding-bottom: 110px;
+/* Wide layout: side-by-side panes (see Panes.tsx). Each pane keeps a
+ * fixed-width body inside a flexing outer box, so a pane growing in or
+ * shrinking out slides its content instead of reflowing it. */
+div.Router.wideScreen > main.Panes {
   flex: 1;
+  display: flex;
+  min-width: 0;
+  height: 100%;
 }
 
-div.Router.wideScreen > main {
-  padding-left: 20px;
-  padding-right: 10px;
+main.Panes > section.Pane {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  justify-content: flex-start;
+  background-color: var(--bg);
 }
 
-div.Router.wideScreen > aside {
-  padding-left: 10px;
-  padding-right: 20px;
+main.Panes > section.Pane + section.Pane {
+  box-shadow: inset 1px 0 0 var(--border);
+}
+
+main.Panes > section.Pane.anchorEnd {
+  justify-content: flex-end;
+}
+
+main.Panes > section.Pane.leaving {
+  pointer-events: none;
+}
+
+main.Panes > section.Pane > div.paneBody {
+  flex: none;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+main.Panes div.paneToolbar {
+  flex: none;
+  height: 32px;
+  margin-top: 50px;
+  padding: 4px 8px 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+main.Panes div.paneToolbar {
+  gap: 4px;
+}
+
+/* The pane back button sits at the toolbar's left end; forward sits by
+ * the close button. Shared with the phone's page toolbar below. */
+button.paneStep.paneBack {
+  margin-right: auto;
+}
+
+button.paneStep,
+main.Panes button.paneClose {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 50%;
+  color: var(--textDim);
+  background-color: transparent;
+}
+
+button.paneStep:hover,
+main.Panes button.paneClose:hover {
+  color: inherit;
+  background-color: var(--hover);
+}
+
+main.Panes div.paneScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 15px 110px;
+  outline: none;
 }
 
 div.Router > div {
@@ -194,6 +261,16 @@ div.Router > div {
   background-color: var(--bg);
   padding: calc(50px + env(safe-area-inset-top)) env(safe-area-inset-right)
     calc(110px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
+
+/* A phone's page toolbar: the pane back and forward buttons above the
+ * page, shown only while an open page is hidden on either side. */
+div.Router > div > div.pageToolbar {
+  height: 32px;
+  padding: 4px 8px 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
 }
 
 div.Spinner {

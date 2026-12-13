@@ -1,5 +1,12 @@
 import { Dispatch, SetStateAction } from "react";
-import { Budget, useAppContext, PATH, BudgetDetailPageParams } from "client";
+import {
+  Budget,
+  useAppContext,
+  PATH,
+  BudgetDetailPageParams,
+  ScreenType,
+  TransactionsPageParams,
+} from "client";
 import { LabeledBar } from "client/components";
 
 const { BUDGET_DETAIL } = PATH;
@@ -11,14 +18,19 @@ interface Props {
 }
 
 export const BudgetBar = ({ budget, onSetOrder, hideEditButton }: Props) => {
-  const { router } = useAppContext();
+  const { router, screenType } = useAppContext();
   const { path, go } = router;
 
   const { budget_id, iso_currency_code } = budget;
   const isUnnamed = !budget.name;
 
   const onClickInfo = () => {
-    if (path === BUDGET_DETAIL) return;
+    if (path === BUDGET_DETAIL) {
+      if (screenType === ScreenType.Narrow) return;
+      const paramObj: TransactionsPageParams = { budget_id };
+      go(PATH.TRANSACTIONS, { params: new URLSearchParams(paramObj) });
+      return;
+    }
     const paramObj: BudgetDetailPageParams = { budget_id };
     const params = new URLSearchParams(paramObj);
     go(BUDGET_DETAIL, { params });
