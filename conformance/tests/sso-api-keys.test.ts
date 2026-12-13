@@ -31,7 +31,8 @@ setDefaultTimeout(30_000);
 let stack: Stack;
 let holder: { client: ApiClient; sub: string; user_id: string };
 beforeAll(async () => {
-  stack = await startStack({ sso: true });
+  // The MCP connector on, so its endpoint checks provider keys too.
+  stack = await startStack({ sso: true, env: { MCP_SECRET: "conformance-connector-secret-0123456789" } });
   const client = stack.anonymous();
   await ssoSignIn(stack, client, { claims: { sub: "usr_keyholder", username: "keyholder", sid: "ses_keyholder" } });
   holder = { client, sub: "usr_keyholder", user_id: await stack.userId("keyholder") };
@@ -96,6 +97,29 @@ const sendEvent = (events: object): Promise<ApiResult> =>
     rawBody: issuer().eventToken(events),
     headers: { "Content-Type": "application/secevent+jwt" },
   });
+
+describe("a key the provider issued, at the MCP connector", () => {
+  const listTools = (secret: string): Promise<ApiResult> =>
+    stack.anonymous().request("POST", "//mcp", {
+      body: { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+
+  test("opens only the tools of the connector scopes the provider says it holds", async () => {
+    issuer().state.introspect = () => jsonResponse(200, active({ scope: "mcp:budgets transactions:suggest" }));
+    const result = await listTools(providerKey());
+    expect(result.status).toBe(200);
+    const { tools } = (result.json as { result: { tools: { name: string }[] } }).result;
+    expect(tools.map((tool) => tool.name)).toEqual(["list_budgets"]);
+  });
+
+  test("is refused as invalid when it holds no connector scope", async () => {
+    issuer().state.introspect = () => jsonResponse(200, active());
+    const result = await listTools(providerKey());
+    expect(result.status).toBe(401);
+    expect(result.headers.get("www-authenticate")).toMatch(/, error="invalid_token"$/);
+  });
+});
 
 describe("a key the provider issued", () => {
   test("authenticates as the local user linked to its owner, when it is active and carries the scope", async () => {

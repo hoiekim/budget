@@ -616,7 +616,14 @@ describe("the consent decision", () => {
       const result = await decide(client, query, "allow", { Origin: BASE }, grant);
       expect(result.status).toBe(400);
       expect(result.headers.get("location")).toBeNull();
-      expect(pageOf(result.text).texts).toEqual(["This connection request is not valid", "The form names data the app did not ask for."]);
+      expect(result.headers.get("content-security-policy")).toBe(PAGE_POLICY("'self'"));
+      expect(pageOf(result.text)).toEqual({
+        title: "Cannot connect",
+        texts: ["This connection request is not valid", "The form names data the app did not ask for."],
+        fields: [],
+        choices: [],
+        buttons: [],
+      });
     }
   });
 
@@ -943,6 +950,11 @@ describe("a connection given some kinds of data", () => {
     expect((listed.json as { result: { tools: unknown[] } }).result.tools).toEqual(TOOLS);
     const initialized = await rpc(older, "initialize", { protocolVersion: "2025-11-25" });
     expect((initialized.json as { result: { instructions: string } }).result.instructions).toBe(INSTRUCTIONS);
+    // Every tool runs for it.
+    expect(Array.isArray((await callTool(older, "list_accounts")).accounts)).toBe(true);
+    expect(Array.isArray((await callTool(older, "list_transactions")).transactions)).toBe(true);
+    expect(Array.isArray((await callTool(older, "list_budgets")).budgets)).toBe(true);
+    expect(Array.isArray((await callTool(older, "list_holdings")).holdings)).toBe(true);
   });
 });
 
