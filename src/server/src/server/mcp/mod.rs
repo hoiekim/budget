@@ -1,8 +1,8 @@
 //! An MCP server at `/mcp` through which an AI agent (Claude, ChatGPT,
-//! Cursor, any MCP client) reads a user's budget, and the OAuth 2.1
-//! authorization server it signs in through.
+//! Cursor, any MCP client) reads a user's budget, and changes it when the
+//! user allows, and the OAuth 2.1 authorization server it signs in through.
 //!
-//! The connector is read-only and off unless `MCP_SECRET` is set
+//! The connector is off unless `MCP_SECRET` is set
 //! ([`config`]). Its tools are in [`tools`], the JSON-RPC endpoint in
 //! [`server`], and the sign-in in [`oauth`]: discovery (RFC 9728, RFC 8414),
 //! dynamic client registration (RFC 7591), and the authorization-code grant
@@ -12,6 +12,7 @@
 //! is revoked as every API key is, and `/mcp` checks it as bearer auth does
 //! for the API.
 
+mod budget_edits;
 pub mod config;
 pub mod oauth;
 mod page;
