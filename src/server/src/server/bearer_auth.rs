@@ -31,16 +31,49 @@ pub fn is_ip(text: &str) -> bool {
 
 /// A key budget's own store does not hold, checked with the identity provider
 /// instead. Accepted when the provider says it is active, its owner is linked
-/// to a local user, and its scopes include the route's.
-async fn resolve_introspected_key(plaintext: &str, required_scope: &str, ip: &str) -> anyhow::Result<Result<Option<MaskedUser>, Unavailable>> {
+/// to a local user, and its scopes include one of `accepted`.
+async fn resolve_introspected_key(
+    plaintext: &str,
+    accepted: &[&str],
+    ip: &str,
+) -> anyhow::Result<Result<Option<(MaskedUser, Vec<String>)>, Unavailable>> {
     let Some(sso) = get_sso() else { return Ok(Ok(None)) };
     let answer = match sso.client.introspect(plaintext, Some(ip).filter(|ip| is_ip(ip))).await {
         Ok(answer) => answer,
         Err(AuthError::Unavailable(_)) => return Ok(Err(Unavailable)),
         Err(error) => return Err(error.into()),
     };
-    let Some(answer) = answer.filter(|a| a.scopes.iter().any(|scope| scope == required_scope)) else { return Ok(Ok(None)) };
-    Ok(Ok(get_user_by_auth_sub(&answer.sub).await?))
+    let Some(answer) = answer.filter(|a| holds_any(&a.scopes, accepted)) else { return Ok(Ok(None)) };
+    Ok(Ok(get_user_by_auth_sub(&answer.sub).await?.map(|user| (user, answer.scopes))))
+}
+
+fn holds_any(scopes: &[String], accepted: &[&str]) -> bool {
+    scopes.iter().any(|scope| accepted.contains(&scope.as_str()))
+}
+
+/// The user an `Authorization: Bearer` key authenticates, and the scopes it
+/// holds, when the key is live and holds at least one of `accepted`.
+/// `Ok(None)` means "no bearer credentials applied".
+pub async fn resolve_bearer_scopes(
+    authorization_header: Option<&str>,
+    accepted: &[&str],
+    ip: &str,
+) -> anyhow::Result<Result<Option<(MaskedUser, Vec<String>)>, Unavailable>> {
+    if accepted.is_empty() {
+        return Ok(Ok(None));
+    }
+    let Some(raw) = authorization_header.filter(|raw| raw.starts_with(BEARER_PREFIX)) else { return Ok(Ok(None)) };
+    let plaintext = crate::server::validation::js_trim(&raw[BEARER_PREFIX.len()..]);
+    if plaintext.is_empty() {
+        return Ok(Ok(None));
+    }
+    let Some(resolved) = verify_api_key(plaintext).await? else {
+        return resolve_introspected_key(plaintext, accepted, ip).await;
+    };
+    if !holds_any(&resolved.scopes, accepted) {
+        return Ok(Ok(None));
+    }
+    Ok(Ok(get_masked_user_by_id(&resolved.user_id).await?.map(|user| (user, resolved.scopes))))
 }
 
 /// The user an API key authenticates, when no cookie session is present, the
@@ -56,18 +89,7 @@ pub async fn resolve_bearer_auth(
         return Ok(Ok(None));
     }
     let Some(required_scope) = required_scope.filter(|scope| !scope.is_empty()) else { return Ok(Ok(None)) };
-    let Some(raw) = authorization_header.filter(|raw| raw.starts_with(BEARER_PREFIX)) else { return Ok(Ok(None)) };
-    let plaintext = crate::server::validation::js_trim(&raw[BEARER_PREFIX.len()..]);
-    if plaintext.is_empty() {
-        return Ok(Ok(None));
-    }
-    let Some(resolved) = verify_api_key(plaintext).await? else {
-        return resolve_introspected_key(plaintext, required_scope, ip).await;
-    };
-    if !resolved.scopes.iter().any(|scope| scope == required_scope) {
-        return Ok(Ok(None));
-    }
-    Ok(Ok(get_masked_user_by_id(&resolved.user_id).await?))
+    Ok(resolve_bearer_scopes(authorization_header, &[required_scope], ip).await?.map(|found| found.map(|(user, _)| user)))
 }
 
 #[cfg(test)]

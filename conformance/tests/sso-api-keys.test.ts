@@ -8,11 +8,14 @@
  *
  * Like `bearer.test.ts`, this is about who a request to `POST
  * /suggest-category` is taken to be from, not about what that route does.
+ * The MCP connector's `POST /mcp` checks the same keys: a key holding
+ * mcp:read reads, and one holding mcp:write may change things too.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   CLIENT_ID,
   CLIENT_SECRET,
+  HOST_NAME,
   ISSUER_HOST,
   jsonResponse,
   loopbackAddress,
@@ -31,7 +34,8 @@ setDefaultTimeout(30_000);
 let stack: Stack;
 let holder: { client: ApiClient; sub: string; user_id: string };
 beforeAll(async () => {
-  stack = await startStack({ sso: true });
+  // The MCP connector on, so its endpoint checks provider keys too.
+  stack = await startStack({ sso: true, env: { MCP_SECRET: "conformance-connector-secret-0123456789" } });
   const client = stack.anonymous();
   await ssoSignIn(stack, client, { claims: { sub: "usr_keyholder", username: "keyholder", sid: "ses_keyholder" } });
   holder = { client, sub: "usr_keyholder", user_id: await stack.userId("keyholder") };
@@ -96,6 +100,37 @@ const sendEvent = (events: object): Promise<ApiResult> =>
     rawBody: issuer().eventToken(events),
     headers: { "Content-Type": "application/secevent+jwt" },
   });
+
+describe("a key the provider issued, at the MCP connector", () => {
+  const listTools = (secret: string): Promise<ApiResult> =>
+    stack.anonymous().request("POST", "//mcp", {
+      body: { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+
+  const toolNames = async (scope: string): Promise<string[]> => {
+    issuer().state.introspect = () => jsonResponse(200, active({ scope }));
+    const result = await listTools(providerKey());
+    expect(result.status).toBe(200);
+    return (result.json as { result: { tools: { name: string }[] } }).result.tools.map(({ name }) => name);
+  };
+
+  test("opens the tools of the connector scope the provider says it holds", async () => {
+    const reading = ["list_accounts", "list_transactions", "list_budgets", "list_holdings"];
+    expect(await toolNames("mcp:read transactions:suggest")).toEqual(reading);
+    expect(await toolNames("transactions:suggest mcp:write")).toEqual([...reading, "update_transaction"]);
+  });
+
+  test("is refused as invalid when it holds no connector scope", async () => {
+    issuer().state.introspect = () => jsonResponse(200, active());
+    const result = await listTools(providerKey());
+    expect(result.status).toBe(401);
+    expect(result.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="https://${HOST_NAME}/.well-known/oauth-protected-resource", scope="mcp:read mcp:write", error="invalid_token"`,
+    );
+    expect(result.json).toEqual({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "The access token is not valid." } });
+  });
+});
 
 describe("a key the provider issued", () => {
   test("authenticates as the local user linked to its owner, when it is active and carries the scope", async () => {

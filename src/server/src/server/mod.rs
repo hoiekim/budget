@@ -30,5 +30,6 @@ pub mod session;
 pub mod session_read;
 pub mod simple_fin;
 pub mod sso;
+pub mod transaction_label;
 pub mod validation;
 pub mod yahoo;

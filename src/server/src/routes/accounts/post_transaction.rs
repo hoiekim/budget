@@ -2,12 +2,9 @@
 
 use serde_json::json;
 
-use crate::js::Json;
-use crate::server::infer_label_confidence::infer_label_confidence;
 use crate::server::logger;
-use crate::server::postgres::repositories::transactions::update_transactions;
-use crate::server::record_category_rejection::{get_prev_label, record_category_rejection};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
+use crate::server::transaction_label::update_transaction;
 use crate::server::validation::{
     require_body_object, require_string_field, validate_fields, validation_error, FieldSpec, FieldType, DECIMAL_15_2_MAX,
 };
@@ -46,46 +43,14 @@ async fn post_transaction(ctx: &mut Ctx) -> HandlerResult {
     }
 
     let updated = async {
-        let transaction = infer_label_confidence(&body)?;
-
-        // Read the previous label BEFORE the update. The update overwrites
-        // the columns this needs to see (category_id, budget_id,
-        // category_confidence), so reading in parallel would race against
-        // the write and the mirror could mis-classify the rejection.
-        let req_label = transaction.get("label").cloned();
-        let will_touch_category = match &req_label {
-            Some(Json::Object(label)) => label.contains_key("category_id"),
-            _ => false,
-        };
-        let prev_label = if will_touch_category && !tx_id.is_empty() { Some(get_prev_label(&user, &tx_id).await?) } else { None };
-
-        let response = update_transactions(&user, std::slice::from_ref(&transaction)).await?;
-        let result = response.first();
-        if result.is_some_and(|result| result.status == 422) {
+        let result = update_transaction(&user, &tx_id, &body).await?;
+        if result.as_ref().is_some_and(|result| result.status == 422) {
             return Ok(ApiResponse::failed("Failed to update transaction."));
         }
         let Some(result) = result.filter(|result| result.status < 400) else {
             anyhow::bail!("Database responded with an error.");
         };
-        let transaction_id = result.id.clone();
-
-        // The rejected_categories mirror runs off the latency path: the
-        // answer doesn't depend on whether it succeeds.
-        if let (true, Some(prev_label), false) = (will_touch_category, prev_label, transaction_id.is_empty()) {
-            let user = user.clone();
-            let mirrored_id = transaction_id.clone();
-            tokio::spawn(async move {
-                if let Err(error) = record_category_rejection(&user, &mirrored_id, req_label.as_ref(), &prev_label).await {
-                    logger::warn(
-                        "Failed to mirror category change into rejected_categories",
-                        Some(&crate::ctx! { "transactionId": mirrored_id }),
-                        Some(&error),
-                    );
-                }
-            });
-        }
-
-        anyhow::Ok(ApiResponse::success_with(json!({ "transaction_id": transaction_id })))
+        anyhow::Ok(ApiResponse::success_with(json!({ "transaction_id": result.id })))
     };
 
     match updated.await {

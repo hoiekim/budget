@@ -3,10 +3,16 @@
 //! Plain HTML with no script, so it works under a policy that allows none.
 //! Every value written into it is escaped.
 
+use super::scopes::Access;
+
 /// What the page shows and what its form posts back.
 pub struct ConsentPage<'a> {
     /// The authorization request's parameters, carried as hidden fields.
     pub params: &'a [(&'a str, String)],
+    /// The most the client asked for: making changes is a choice only when it asked to.
+    pub offered: Access,
+    /// The access picked on the page.
+    pub chosen: Access,
     pub client_name: &'a str,
     /// Where the browser goes back to with the code (`config::redirect_destination`).
     pub redirect_host: &'a str,
@@ -41,7 +47,14 @@ border:1px solid var(--divider)}h1{font-size:20px;margin:0 0 16px;color:var(--te
 a{color:var(--blue)}.error{color:var(--orange)}.muted{color:var(--textDim);font-size:14px}\
 .actions{display:flex;flex-direction:row-reverse;gap:8px;margin-top:20px}button{flex:1;padding:10px;\
 border-radius:6px;border:1px solid var(--divider);font-size:16px;cursor:pointer;background:var(--panel);\
-color:var(--text)}button[value=allow]{background:var(--blue);color:#fff;border-color:var(--blue)}";
+color:var(--text)}button[value=allow]{background:var(--blue);color:#fff;border-color:var(--blue)}\
+fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:4px}label{display:flex;gap:10px;\
+align-items:flex-start;padding:8px 0;line-height:1.4;cursor:pointer}input[type=radio]{margin:3px 0 0;\
+width:18px;height:18px;flex:none;accent-color:var(--blue)}";
+
+/// What a connection that may read can see.
+const READS: &str = "your accounts and balances, transactions, budgets and investment holdings, including those \
+shared with you";
 
 fn document(title: &str, body: &str) -> String {
     format!(
@@ -52,13 +65,41 @@ fn document(title: &str, body: &str) -> String {
     )
 }
 
+/// One choice of access on the consent page.
+fn access_choice(value: &str, picked: bool, label: &str, detail: &str) -> String {
+    format!(
+        "<label><input type=\"radio\" name=\"access\" value=\"{}\"{}><span><strong>{}</strong>: {}</span></label>",
+        escape(value),
+        if picked { " checked" } else { "" },
+        escape(label),
+        escape(detail)
+    )
+}
+
 pub fn render_consent(page: &ConsentPage) -> String {
     let mut body = String::new();
-    body.push_str(&format!("<h1>Allow {} to read your budget?</h1>", escape(page.client_name)));
-    body.push_str(
-        "<p>It will be able to read your accounts and balances, transactions, budgets and investment \
-         holdings, including those shared with you. It cannot change anything.</p>",
-    );
+    if page.offered.can_write() {
+        body.push_str(&format!("<h1>Allow {} to read and change your budget?</h1>", escape(page.client_name)));
+        body.push_str(&format!("<p>It asks to read {READS}, and to make changes. Choose what to allow.</p>"));
+    } else {
+        body.push_str(&format!("<h1>Allow {} to read your budget?</h1>", escape(page.client_name)));
+        body.push_str(&format!("<p>It will be able to read {READS}. It cannot change anything.</p>"));
+    }
+    body.push_str("<form method=\"post\" action=\"/oauth/authorize\">");
+    for (name, value) in page.params {
+        body.push_str(&format!("<input type=\"hidden\" name=\"{}\" value=\"{}\">", escape(name), escape(value)));
+    }
+    if page.offered.can_write() {
+        body.push_str("<fieldset><legend>It can:</legend>");
+        body.push_str(&access_choice("read", !page.chosen.can_write(), "Read only", "it cannot change anything"));
+        body.push_str(&access_choice(
+            "write",
+            page.chosen.can_write(),
+            "Read and change",
+            "it can also set a transaction's category, budget and memo, as you can in the app",
+        ));
+        body.push_str("</fieldset>");
+    }
     // Any app can register and call itself anything; where the access goes
     // is what the user can check.
     body.push_str(&format!(
@@ -78,10 +119,6 @@ pub fn render_consent(page: &ConsentPage) -> String {
          revoke it sooner.</p>",
         page.lifetime_days
     ));
-    body.push_str("<form method=\"post\" action=\"/oauth/authorize\">");
-    for (name, value) in page.params {
-        body.push_str(&format!("<input type=\"hidden\" name=\"{}\" value=\"{}\">", escape(name), escape(value)));
-    }
     body.push_str(
         // Allow comes first, so it is the form's default button; the row is
         // laid out reversed to show Cancel on the left.
@@ -120,7 +157,7 @@ mod tests {
     use super::*;
 
     fn page<'a>(params: &'a [(&'a str, String)], error: Option<&'a str>) -> ConsentPage<'a> {
-        ConsentPage { params, client_name: "Claude", redirect_host: "claude.ai", lifetime_days: 30, error }
+        ConsentPage { params, offered: Access::Read, chosen: Access::Read, client_name: "Claude", redirect_host: "claude.ai", lifetime_days: 30, error }
     }
 
     #[test]
@@ -161,5 +198,31 @@ mod tests {
         let params = [("client_id", "c".to_string()), ("state", "s".to_string())];
         let html = render_consent(&page(&params, None));
         assert!(html.contains("<input type=\"hidden\" name=\"client_id\" value=\"c\"><input type=\"hidden\" name=\"state\" value=\"s\">"));
+    }
+
+    #[test]
+    fn reading_alone_is_no_choice() {
+        let html = render_consent(&page(&[], None));
+        assert!(html.contains("<h1>Allow Claude to read your budget?</h1>"));
+        assert!(html.contains("It cannot change anything.</p>"));
+        assert!(!html.contains("<fieldset>") && !html.contains("type=\"radio\""));
+    }
+
+    #[test]
+    fn making_changes_is_a_choice_inside_the_form_picked_as_given() {
+        for (chosen, read, write) in [(Access::Read, " checked", ""), (Access::ReadWrite, "", " checked")] {
+            let html = render_consent(&ConsentPage { offered: Access::ReadWrite, chosen, ..page(&[], None) });
+            assert!(html.contains("<h1>Allow Claude to read and change your budget?</h1>"));
+            assert!(html.contains(&format!(
+                "<fieldset><legend>It can:</legend>\
+                 <label><input type=\"radio\" name=\"access\" value=\"read\"{read}><span><strong>Read only</strong>: \
+                 it cannot change anything</span></label>\
+                 <label><input type=\"radio\" name=\"access\" value=\"write\"{write}><span><strong>Read and change</strong>: \
+                 it can also set a transaction&#39;s category, budget and memo, as you can in the app</span></label></fieldset>"
+            )));
+            let (form, fieldset, buttons) =
+                (html.find("<form").unwrap(), html.find("<fieldset>").unwrap(), html.find("<div class=\"actions\">").unwrap());
+            assert!(form < fieldset && fieldset < buttons);
+        }
     }
 }

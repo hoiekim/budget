@@ -69,6 +69,8 @@ pub struct Code {
     /// The authorization request named `redirect_uri`, so redeeming the code
     /// must name it too (RFC 6749 §4.1.3).
     pub redirect_given: bool,
+    /// The scopes the user allowed: the API key the code is redeemed for holds them.
+    pub scopes: Vec<String>,
 }
 
 pub const TYP_CLIENT: &str = "client";
@@ -172,6 +174,7 @@ mod tests {
             exp,
             jti: random_id(),
             redirect_given: true,
+            scopes: vec!["mcp:read".into()],
         }
     }
 
