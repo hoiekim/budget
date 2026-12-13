@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "
 import { createHash, randomBytes } from "node:crypto";
 import { HOST_NAME, createUser, createUserClient, startStack, type ApiClient, type ApiResult, type SeededUser, type Stack } from "../harness";
 import { startExpectingFailure } from "../harness/boot";
+import { seedTransactionPair } from "../harness/seed/accounts";
 import { seedApiKey, seedBudget, seedCategory, seedSection } from "../harness/seed/budgets";
 import { seedHolding, seedSecurity } from "../harness/seed/snapshots";
 import { seedAccount, seedItem, seedSplit, seedTransaction, shareData } from "../harness/seed/transactions";
@@ -538,7 +539,7 @@ describe("the token endpoint", () => {
     expect(expires).toBeLessThanOrEqual(Date.now() + 30 * DAY_MS + 1000);
 
     // It is listed with the user's other keys, where they can revoke it.
-    const listed = await client.get<{ api_keys: { key_id: string; created_at: string; expires_at: string }[] }>("/api-keys");
+    const listed = await client.get<{ api_keys: (Record<string, unknown> & { key_id: string; created_at: string })[] }>("/api-keys");
     const [entry] = listed.body.api_keys;
     expect(listed.body.api_keys).toEqual([
       {
@@ -890,7 +891,7 @@ describe("the tools", () => {
       label_category_confidence: 0.5,
       label_memo: "For the table",
     });
-    await stack.db.insert("transaction_pairs", { user_id: partner.user_id, transaction_id_a: market, transaction_id_b: cardPayment, status: "confirmed" });
+    await seedTransactionPair(stack, partner.user_id, market, cardPayment);
 
     const fund = await seedSecurity(stack, "sec-mcp-fund", { name: "Total Market Fund", ticker_symbol: "TMF", type: "mutual fund" });
     await seedHolding(stack, me.user_id, brokerage, fund, {
@@ -907,7 +908,7 @@ describe("the tools", () => {
   });
 
   test("list_accounts gives the user's and their group's accounts, under the names they show in the app", async () => {
-    const { accounts } = (await callTool(token, "list_accounts")) as { accounts: { account_id: string }[] };
+    const { accounts } = (await callTool(token, "list_accounts")) as { accounts: (Record<string, unknown> & { account_id: string })[] };
     expect([...accounts].sort((a, b) => a.account_id.localeCompare(b.account_id))).toEqual([
       {
         account_id: ids.brokerage,
@@ -1049,7 +1050,13 @@ describe("the tools", () => {
 
   test("list_budgets gives each budget's sections and categories with their capacities", async () => {
     // The categories of a section come in no set order: sort them by name.
-    const answer = (await callTool(token, "list_budgets")) as { budgets: { sections: { categories: { name: string }[] }[] }[] };
+    const answer = (await callTool(token, "list_budgets")) as {
+      budgets: (Record<string, unknown> & {
+        sections: (Record<string, unknown> & {
+          categories: (Record<string, unknown> & { name: string })[];
+        })[];
+      })[];
+    };
     for (const budget of answer.budgets) for (const section of budget.sections) section.categories.sort((a, b) => a.name.localeCompare(b.name));
     expect(answer).toEqual({
       budgets: [
