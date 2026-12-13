@@ -908,7 +908,7 @@ describe("the MCP endpoint's sign-in", () => {
     const { client } = await newUser();
     for (const token of [await connect(client), await connect(client, true)]) {
       for (const [method, path] of [["GET", "/accounts"], ["POST", "/transaction"]]) {
-        const result = await stack.anonymous().request(method, path, { body: {}, headers: { Authorization: `Bearer ${token}` } });
+        const result = await stack.anonymous().request(method, path, { ...(method === "POST" ? { body: {} } : {}), headers: { Authorization: `Bearer ${token}` } });
         expect(result.status).toBe(401);
         expect(result.json).toEqual({ status: "failed", message: "Not authenticated." });
       }
