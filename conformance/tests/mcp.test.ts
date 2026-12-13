@@ -259,7 +259,7 @@ const TOOLS = [
   {
     "name": "update_budget_item",
     "title": "Change a budget, section or category",
-    "description": "Changes a budget's, a section's or a category's name, planned amounts or roll over, as the user can in the app. Make only changes the user asked for. Fields left out stay as they are; capacities, when given, replace all the item had, so start from what list_budgets gives. It answers with what it set.",
+    "description": "Changes a budget's, a section's or a category's name, planned amounts or roll over, or a budget's currency, as the user can in the app. Make only changes the user asked for. Fields left out stay as they are; capacities, when given, replace all the item had, so start from what list_budgets gives. It answers with what it set.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1768,6 +1768,7 @@ describe("create_budget_item and update_budget_item", () => {
   let ids: Record<string, string>;
 
   const refusal = (text: string) => ({ content: [{ type: "text", text }], isError: true });
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const TABLES = { budget: "budgets", section: "sections", category: "categories" } as const;
   /** The stored row of a budget, section or category, with the columns the tools set, dates as YYYY-MM-DD. */
   const storedItem = async (kind: keyof typeof TABLES, id: string) => {
@@ -1809,7 +1810,9 @@ describe("create_budget_item and update_budget_item", () => {
   });
 
   test("adds a budget, a section in it and a category in that, with the app's defaults for what it was not given", async () => {
-    const budget_id = await created({ kind: "budget", name: " Vacation " });
+    const budgetAnswer = await callTool(token, "create_budget_item", { kind: "budget", name: " Vacation " });
+    const budget_id = budgetAnswer.budget_id as string;
+    expect(budgetAnswer).toEqual({ budget_id: expect.stringMatching(UUID), name: "Vacation" });
     expect(await storedItem("budget", budget_id)).toEqual({
       user_id: me.user_id,
       name: "Vacation",
@@ -1838,11 +1841,21 @@ describe("create_budget_item and update_budget_item", () => {
       roll_over_start_date: "2026-01-01",
       capacities: [{ month: 0, active_from: null, synced: true }],
     });
-    const category_id = await created({
+    const categoryAnswer = await callTool(token, "create_budget_item", {
       kind: "category",
       parent_id: section_id,
       name: "Airfare",
       capacities: [{ month: 300, active_from: "2026-06-01" }, { month: 200 }],
+    });
+    const category_id = categoryAnswer.category_id as string;
+    expect(categoryAnswer).toEqual({
+      category_id: expect.stringMatching(UUID),
+      section_id,
+      name: "Airfare",
+      capacities: [
+        { month: 200, active_from: null, synced: false },
+        { month: 300, active_from: "2026-06-01", synced: false },
+      ],
     });
     const stored = await storedItem("category", category_id);
     expect(stored).toMatchObject({ user_id: me.user_id, name: "Airfare", roll_over: false, roll_over_start_date: null, is_deleted: false });
@@ -1910,7 +1923,7 @@ describe("create_budget_item and update_budget_item", () => {
     expect(stored).toMatchObject({ user_id: me.user_id, name: "Food", roll_over: false, roll_over_start_date: null });
     expect(stored?.capacities).toEqual([
       { capacity_id: "keep-me", month: 700, is_synced: false },
-      { capacity_id: expect.not.stringMatching(/^drop-me$/), month: 750, active_from: "2026-03-01T00:00:00", is_synced: false },
+      { capacity_id: expect.stringMatching(UUID), month: 750, active_from: "2026-03-01T00:00:00", is_synced: false },
     ]);
     await stack.waitForLog("Connector changed a budget item");
 
@@ -2005,7 +2018,7 @@ describe("create_budget_item and update_budget_item", () => {
     }
     const update: [Record<string, unknown>, string][] = [
       [{ kind: "budget", name: "x" }, "id is required."],
-      [{ kind: "budget", id: ids.budget }, "Nothing to change: give name, roll_over, roll_over_start_date or capacities."],
+      [{ kind: "budget", id: ids.budget }, "Nothing to change: give name, iso_currency_code, roll_over, roll_over_start_date or capacities."],
       [{ kind: "category", id: ids.groceries, iso_currency_code: "USD" }, "Only a budget has an iso_currency_code."],
       [{ kind: "category", id: ids.groceries, capacities: [{ month: 1, synced: true }] }, "Only a budget's or a section's capacity can be synced."],
       [{ kind: "category", id: ids.groceries, capacities: [{ month: 1 }, { month: 2 }] }, "Two capacities start on the same day: give each its own active_from."],

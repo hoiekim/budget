@@ -91,7 +91,7 @@ pub fn definitions() -> Vec<Value> {
         json!({
             "name": "update_budget_item",
             "title": "Change a budget, section or category",
-            "description": "Changes a budget's, a section's or a category's name, planned amounts or roll over, as the \
+            "description": "Changes a budget's, a section's or a category's name, planned amounts or roll over, or a budget's currency, as the \
                 user can in the app. Make only changes the user asked for. Fields left out stay as they are; \
                 capacities, when given, replace all the item had, so start from what list_budgets gives. It answers \
                 with what it set.",
@@ -312,10 +312,15 @@ impl Fields {
             data.insert("roll_over_start_date".into(), json!(day.map(|day| day.to_string())));
         }
         if let Some(capacities) = &self.capacities {
+            // The day an existing capacity starts on: `Some(None)` for none, `None` when it holds one this can't read.
+            let start_of = |capacity: &Json| match capacity.get("active_from") {
+                None | Some(Json::Null) => Some(None),
+                Some(active_from) => active_from.as_str().and_then(parse_day).map(Some),
+            };
             let id_of = |day: Option<NaiveDate>| {
                 existing
                     .iter()
-                    .find(|capacity| capacity.get("active_from").and_then(Json::as_str).and_then(parse_day) == day)
+                    .find(|capacity| start_of(capacity) == Some(day))
                     .and_then(|capacity| capacity.get("capacity_id").and_then(Json::as_str))
                     .filter(|id| !id.is_empty())
                     .map(str::to_string)
@@ -380,7 +385,7 @@ fn refuse_unknown(arguments: &Map<String, Value>, own: &[&str], tool: &str) -> R
 fn id_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
     match arguments.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(id)) if !id.is_empty() => Ok(Some(id.clone())),
+        Some(Value::String(id)) if !id.trim().is_empty() => Ok(Some(id.trim().to_string())),
         Some(_) => Err(format!("{key} must be an id from list_budgets.")),
     }
 }
@@ -426,7 +431,7 @@ impl ItemChange {
         let Some(id) = id_argument(arguments, "id")? else { return Err("id is required.".into()) };
         let fields = Fields::parse(arguments, kind)?;
         if fields.is_empty() {
-            return Err("Nothing to change: give name, roll_over, roll_over_start_date or capacities.".into());
+            return Err("Nothing to change: give name, iso_currency_code, roll_over, roll_over_start_date or capacities.".into());
         }
         Ok(ItemChange { kind, id, fields })
     }
@@ -466,10 +471,10 @@ pub async fn create_item(user: &MaskedUser, creation: &ItemCreation) -> ToolResu
     let kind = creation.kind;
     let mut data = creation.fields.data(&[]);
     if let (Some(parent), Some(parent_id)) = (kind.parent(), &creation.parent_id) {
-        // The repository adds it only to a live parent the user or their sharing group own.
         if !is_id(parent_id) {
             return Ok(Err(parent.not_found()));
         }
+        // The repository adds it only to a live parent the user or their sharing group own.
         data.insert(parent.id_key().into(), json!(parent_id));
     }
     let created = match kind {
@@ -553,10 +558,12 @@ mod tests {
     #[test]
     fn a_change_needs_an_id_and_something_to_change() {
         let refused = |value: Value| ItemChange::parse(&args(value)).unwrap_err();
+        assert_eq!(ItemChange::parse(&args(json!({ "kind": "budget", "id": " b-1 ", "name": "x" }))).unwrap().id, "b-1");
+        assert_eq!(refused(json!({ "kind": "budget", "id": "  ", "name": "x" })), "id must be an id from list_budgets.");
         assert_eq!(refused(json!({ "kind": "budget", "name": "Home" })), "id is required.");
         assert_eq!(
             refused(json!({ "kind": "budget", "id": "b-1" })),
-            "Nothing to change: give name, roll_over, roll_over_start_date or capacities."
+            "Nothing to change: give name, iso_currency_code, roll_over, roll_over_start_date or capacities."
         );
         assert_eq!(refused(json!({ "kind": "budget", "id": "b-1", "iso_currency_code": "usd" })), "iso_currency_code must be three capital letters, such as USD.");
         assert_eq!(refused(json!({ "kind": "budget", "id": "b-1", "roll_over": "yes" })), "roll_over must be true or false.");
@@ -641,6 +648,8 @@ mod tests {
         })))
         .unwrap();
         let existing = [
+            // A start this can't read is no match for the capacity with none.
+            json!({ "capacity_id": "c0", "month": 400, "active_from": "2026-01-01T00:00:00.000Z" }),
             json!({ "capacity_id": "c1", "month": 500 }),
             json!({ "capacity_id": "c2", "month": 650, "active_from": "2026-03-01T00:00:00" }),
         ];
