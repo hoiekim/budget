@@ -112,7 +112,7 @@ Unset `AUTH_ISSUER` and restart. Sessions started by single sign-on end at their
 
 Budget can serve an MCP connector, so an AI agent such as Claude, ChatGPT or Cursor can read your accounts, transactions, budgets and investment holdings. It only reads: no tool changes anything. It is off unless `MCP_SECRET` is set.
 
-To turn it on, set `HOST_NAME` to the bare host name budget is served at over https, and `MCP_SECRET` to a random value of at least 32 characters (`openssl rand -hex 32`), then restart. Keep `MCP_SECRET` the same across restarts: changing it disconnects every agent. `MCP_REDIRECT_URIS` can limit which clients may connect (see `.env.example`).
+To turn it on, set `HOST_NAME` to the bare host name budget is served at over https, and `MCP_SECRET` to a random value of at least 32 characters (`openssl rand -hex 32`), then restart. Keep `MCP_SECRET` the same across restarts: changing it makes agents register again before their next sign-in, though an agent already connected keeps its access until it expires or is revoked. `MCP_REDIRECT_URIS` can limit which clients may connect (see `.env.example`).
 
 In the agent, add a custom connector with the URL `https://<HOST_NAME>/mcp`. It opens a page on budget that names the agent and where its access goes; press **Allow** while signed in to budget in that browser. The access lasts 30 days and is listed under API keys on the Configuration page, where revoking it disconnects the agent. Like any API key, it reaches the data of everyone sharing with you.
 

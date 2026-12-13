@@ -708,7 +708,10 @@ async fn handle_mcp(config: &McpConfig, parts: McpParts) -> HttpResponse {
         Err(error) if error.to_string().contains("length limit exceeded") => payload_too_large(),
         Err(error) => {
             logger::error("Unhandled connector error", Some(&log), Some(&error));
-            let alarm = Alarm::error("mcp.error", format!("Connector Error: {method} {path}"))
+            // One title and key for every path: the connector answers each
+            // of its paths in any case and with a trailing slash.
+            let alarm = Alarm::error("mcp.error", "Connector error")
+                .with_key("mcp.error")
                 .with_error(&error)
                 .with_field("method", method.as_str())
                 .with_field("path", path.as_str());

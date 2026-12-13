@@ -5,20 +5,19 @@
 
 use std::collections::HashMap;
 
-use chrono::{Duration, NaiveDate, Utc};
+use chrono::{Datelike, Duration, NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 
-use crate::js::{Json, JsDate};
+use crate::js::Json;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::get_accounts;
 use crate::server::postgres::repositories::budgets::{get_categories, get_sections, search_budgets};
 use crate::server::postgres::repositories::holdings::get_holdings;
 use crate::server::postgres::repositories::institutions::search_institutions_by_id;
+use crate::server::postgres::repositories::items::{search_items, SearchItemsOptions};
 use crate::server::postgres::repositories::securities::get_securities_for_user;
 use crate::server::postgres::repositories::split_transactions::search_split_transactions_by_transaction_ids;
-use crate::server::postgres::repositories::transactions::{
-    search_transactions_by_account_id, SearchTransactionsByAccountIdOptions, TransactionDateRange,
-};
+use crate::server::postgres::repositories::transactions::page_transactions_by_account_id;
 use crate::server::postgres::repositories::transfers::confirmed_transfer_transaction_ids;
 
 const DEFAULT_DAYS: i64 = 30;
@@ -27,6 +26,8 @@ const MAX_DAYS: i64 = 366;
 const DEFAULT_LIMIT: u64 = 50;
 const MAX_LIMIT: u64 = 200;
 const MAX_QUERY_CHARS: usize = 200;
+/// The years a date argument, and the range it leads to, may fall in.
+const YEARS: std::ops::RangeInclusive<i32> = 1900..=9999;
 
 fn read_only() -> Value {
     json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false })
@@ -38,21 +39,24 @@ pub fn definitions() -> Value {
         {
             "name": "list_accounts",
             "title": "List accounts",
-            "description": "The user's bank, card, loan and investment accounts with their institution, type and balances. \
-                Hidden accounts are ones the user hid in the app; archived ones are closed.",
+            "description": "The user's bank, card, loan and investment accounts with their institution, type, balances and \
+                provider (plaid, simple_fin or manual: the connection the account syncs through). Hidden accounts are \
+                ones the user hid in the app, which leaves them out of its budgets; archived ones are closed.",
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": read_only(),
         },
         {
             "name": "list_transactions",
             "title": "List transactions",
-            "description": format!(
-                "Bank and card transactions in a date range, newest first. A positive amount is money leaving the \
-                account (spending), a negative one money coming in. A transaction split in the app lists its splits: \
-                each carries its own amount and category, and the transaction's own category covers the rest. A \
-                confirmed transfer between the user's accounts is marked is_transfer; budgets leave those out. \
-                Returns total and next_offset while there are more. Investment trades are not included."
-            ),
+            "description": "Bank and card transactions in a date range, newest first, from every account including \
+                hidden ones (account_hidden). amount keeps the sign of the account's feed, named by provider: for plaid \
+                and manual, positive is money leaving the account (spending) and negative money coming in; for \
+                simple_fin it is the other way round. category is the category the user confirmed; suggested_category one the app suggested \
+                and the user has not confirmed. A transaction split in the app lists its splits: each carries its own \
+                amount and category, and the transaction's own category covers the rest. A confirmed transfer between \
+                the user's accounts is marked is_transfer. The app's budgets leave out transfers, hidden accounts and \
+                transactions with no confirmed category. next_offset is set while there are more. Investment trades are \
+                not included.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -173,6 +177,9 @@ impl TransactionsQuery {
     fn parse(arguments: &Map<String, Value>, today: NaiveDate) -> Result<TransactionsQuery, String> {
         let end = date_argument(arguments, "end_date")?.unwrap_or(today);
         let start = date_argument(arguments, "start_date")?.unwrap_or(end - Duration::days(DEFAULT_DAYS));
+        if !YEARS.contains(&start.year()) || !YEARS.contains(&end.year()) {
+            return Err(format!("The range must fall within the years {} to {}.", YEARS.start(), YEARS.end()));
+        }
         if start > end {
             return Err("start_date must not be after end_date.".into());
         }
@@ -211,8 +218,23 @@ fn is_true(value: &Json, key: &str) -> bool {
     value.get(key).and_then(Json::as_bool).unwrap_or(false)
 }
 
+/// Each account's provider (`plaid`, `simple_fin` or `manual`), from its
+/// connection: it decides the sign of the account's amounts.
+async fn providers(user: &MaskedUser) -> anyhow::Result<HashMap<String, Json>> {
+    Ok(search_items(user, SearchItemsOptions::default())
+        .await?
+        .iter()
+        .filter_map(|item| Some((str_field(item, "item_id")?.to_string(), field(item, "provider"))))
+        .collect())
+}
+
+fn provider_of(account: &Json, providers: &HashMap<String, Json>) -> Json {
+    str_field(account, "item_id").and_then(|id| providers.get(id)).cloned().unwrap_or(Json::Null)
+}
+
 async fn list_accounts(user: &MaskedUser) -> ToolResult {
-    let accounts = get_accounts(user).await?;
+    let (accounts, providers) = futures::join!(get_accounts(user), providers(user));
+    let (accounts, providers) = (accounts?, providers?);
     let mut institution_ids: Vec<String> = Vec::new();
     for id in accounts.iter().filter_map(|account| str_field(account, "institution_id")) {
         if !institution_ids.iter().any(|known| known == id) {
@@ -231,11 +253,10 @@ async fn list_accounts(user: &MaskedUser) -> ToolResult {
             json!({
                 "account_id": field(account, "account_id"),
                 "name": account_name(account),
-                "official_name": field(account, "official_name"),
                 "institution": str_field(account, "institution_id").and_then(|id| institutions.get(id)).cloned().unwrap_or(Json::Null),
+                "provider": provider_of(account, &providers),
                 "type": field(account, "type"),
                 "subtype": field(account, "subtype"),
-                "mask": field(account, "mask"),
                 "balances": {
                     "current": field(&balances, "current"),
                     "available": field(&balances, "available"),
@@ -259,56 +280,73 @@ fn matches_text(transaction: &Json, text: &str) -> bool {
         .any(|value| value.to_lowercase().contains(text))
 }
 
-/// A UTC midnight, as the repository takes a range's bound.
-fn day_bound(date: NaiveDate) -> JsDate {
-    JsDate::from_ms(date.and_hms_opt(0, 0, 0).map(|midnight| midnight.and_utc().timestamp_millis() as f64).unwrap_or(f64::NAN))
+/// A label's category, as the app counts it: `(confirmed, suggested)`.
+/// Only a category the user confirmed (confidence 1) counts in budgets; one
+/// the app suggested (confidence between 0 and 1) waits for the user.
+fn label_categories(label: &Json) -> (Option<&str>, Option<&str>) {
+    let Some(category_id) = str_field(label, "category_id").filter(|id| !id.is_empty()) else { return (None, None) };
+    match label.get("category_confidence").and_then(Json::as_f64) {
+        Some(1.0) => (Some(category_id), None),
+        Some(confidence) if confidence > 0.0 && confidence < 1.0 => (None, Some(category_id)),
+        _ => (None, None),
+    }
 }
 
 async fn list_transactions(user: &MaskedUser, query: &TransactionsQuery) -> ToolResult {
-    let accounts = get_accounts(user).await?;
-    let account_names: HashMap<String, Json> = accounts
-        .iter()
-        .filter_map(|account| Some((str_field(account, "account_id")?.to_string(), account_name(account))))
-        .collect();
+    let (accounts, providers) = futures::join!(get_accounts(user), providers(user));
+    let (accounts, providers) = (accounts?, providers?);
+    let accounts_by_id: HashMap<String, &Json> =
+        accounts.iter().filter_map(|account| Some((str_field(account, "account_id")?.to_string(), account))).collect();
     let account_ids: Vec<String> = match &query.account_id {
-        Some(id) if account_names.contains_key(id) => vec![id.clone()],
+        Some(id) if accounts_by_id.contains_key(id) => vec![id.clone()],
         Some(_) => return Ok(Err("account_id is not one of the user's accounts: list_accounts gives them.".into())),
-        None => account_names.keys().cloned().collect(),
+        None => accounts_by_id.keys().cloned().collect(),
     };
-    let range = TransactionDateRange { start: Some(day_bound(query.start)), end: Some(day_bound(query.end)) };
-    let found = search_transactions_by_account_id(user, &account_ids, &range, &SearchTransactionsByAccountIdOptions::default()).await?;
-    let mut matching: Vec<&Json> =
-        found.transactions.iter().filter(|transaction| query.text.as_deref().is_none_or(|text| matches_text(transaction, text))).collect();
-    // Newest first, and the same order on every page.
-    matching.sort_by(|a, b| {
-        let key = |t: &Json| (str_field(t, "date").unwrap_or_default().to_string(), str_field(t, "transaction_id").unwrap_or_default().to_string());
-        key(b).cmp(&key(a))
-    });
-    let total = matching.len() as u64;
-    let page: Vec<&Json> = matching.into_iter().skip(query.offset as usize).take(query.limit as usize).collect();
+    let (start, end) = (query.start.to_string(), query.end.to_string());
+    let (limit, offset) = (query.limit as usize, query.offset as usize);
+    // One row past the page says whether there is another. A text search
+    // filters here, so it reads the range whole; the range is at most a year.
+    let mut page = match &query.text {
+        None => page_transactions_by_account_id(user, &account_ids, &start, &end, Some(limit as i64 + 1), offset as i64).await?,
+        Some(text) => page_transactions_by_account_id(user, &account_ids, &start, &end, None, 0)
+            .await?
+            .into_iter()
+            .filter(|transaction| matches_text(transaction, text))
+            .skip(offset)
+            .take(limit + 1)
+            .collect(),
+    };
+    let more = page.len() > limit;
+    page.truncate(limit);
     let page_ids: Vec<String> = page.iter().filter_map(|t| str_field(t, "transaction_id").map(str::to_string)).collect();
 
-    let (splits, transfers, categories) = futures::join!(
+    let (splits, transfers, categories, budgets) = futures::join!(
         search_split_transactions_by_transaction_ids(user, &page_ids),
         confirmed_transfer_transaction_ids(user, &page_ids),
         get_categories(user, None),
+        search_budgets(user, None),
     );
-    let (splits, transfers, categories) = (splits?, transfers?, categories?);
-    let category_names: HashMap<String, Json> = categories
-        .iter()
-        .filter_map(|category| Some((str_field(category, "category_id")?.to_string(), field(category, "name"))))
-        .collect();
-    let category_of = |label: &Json| {
-        str_field(label, "category_id").and_then(|id| category_names.get(id)).cloned().unwrap_or(Json::Null)
+    let (splits, transfers, categories, budgets) = (splits?, transfers?, categories?, budgets?);
+    let names = |rows: &[Json], key: &str| -> HashMap<String, Json> {
+        rows.iter().filter_map(|row| Some((str_field(row, key)?.to_string(), field(row, "name")))).collect()
+    };
+    let (category_names, budget_names) = (names(&categories, "category_id"), names(&budgets, "budget_id"));
+    let name_of = |names: &HashMap<String, Json>, id: Option<&str>| id.and_then(|id| names.get(id)).cloned().unwrap_or(Json::Null);
+    let label_fields = |label: &Json| {
+        let (confirmed, suggested) = label_categories(label);
+        (name_of(&category_names, confirmed), name_of(&category_names, suggested), name_of(&budget_names, str_field(label, "budget_id")))
     };
     let mut splits_by_transaction: HashMap<String, Vec<Json>> = HashMap::new();
     for split in &splits {
         let label = field(split, "label");
+        let (category, suggested_category, budget) = label_fields(&label);
         splits_by_transaction.entry(str_field(split, "transaction_id").unwrap_or_default().to_string()).or_default().push(json!({
             "split_transaction_id": field(split, "split_transaction_id"),
             "name": field(split, "custom_name"),
             "amount": field(split, "amount"),
-            "category": category_of(&label),
+            "category": category,
+            "suggested_category": suggested_category,
+            "budget": budget,
             "memo": field(&label, "memo"),
         }));
     }
@@ -318,6 +356,8 @@ async fn list_transactions(user: &MaskedUser, query: &TransactionsQuery) -> Tool
         .map(|transaction| {
             let id = str_field(transaction, "transaction_id").unwrap_or_default();
             let label = field(transaction, "label");
+            let (category, suggested_category, budget) = label_fields(&label);
+            let account = str_field(transaction, "account_id").and_then(|id| accounts_by_id.get(id)).copied();
             json!({
                 "transaction_id": id,
                 "date": field(transaction, "date"),
@@ -325,23 +365,25 @@ async fn list_transactions(user: &MaskedUser, query: &TransactionsQuery) -> Tool
                 "merchant_name": field(transaction, "merchant_name"),
                 "amount": field(transaction, "amount"),
                 "iso_currency_code": field(transaction, "iso_currency_code"),
+                "provider": account.map(|account| provider_of(account, &providers)).unwrap_or(Json::Null),
                 "pending": is_true(transaction, "pending"),
                 "account_id": field(transaction, "account_id"),
-                "account_name": str_field(transaction, "account_id").and_then(|id| account_names.get(id)).cloned().unwrap_or(Json::Null),
-                "category": category_of(&label),
+                "account_name": account.map(account_name).unwrap_or(Json::Null),
+                "account_hidden": account.is_some_and(|account| is_true(account, "hide")),
+                "category": category,
+                "suggested_category": suggested_category,
+                "budget": budget,
                 "memo": field(&label, "memo"),
                 "is_transfer": transfers.contains(id),
                 "splits": splits_by_transaction.remove(id).unwrap_or_default(),
             })
         })
         .collect();
-    let next_offset = query.offset + transactions.len() as u64;
     Ok(Ok(json!({
-        "start_date": query.start.to_string(),
-        "end_date": query.end.to_string(),
-        "total": total,
+        "start_date": start,
+        "end_date": end,
         "transactions": transactions,
-        "next_offset": if next_offset < total { json!(next_offset) } else { Json::Null },
+        "next_offset": if more { json!(offset + limit) } else { Json::Null },
     })))
 }
 
@@ -535,8 +577,31 @@ mod tests {
     }
 
     #[test]
-    fn a_day_is_bounded_at_utc_midnight() {
-        assert_eq!(day_bound(day("2026-03-01")).to_iso_string().as_deref(), Some("2026-03-01T00:00:00.000Z"));
+    fn only_a_confirmed_category_is_the_category() {
+        assert_eq!(label_categories(&json!({ "category_id": "c", "category_confidence": 1 })), (Some("c"), None));
+        assert_eq!(label_categories(&json!({ "category_id": "c", "category_confidence": 1.0 })), (Some("c"), None));
+        assert_eq!(label_categories(&json!({ "category_id": "c", "category_confidence": 0.42 })), (None, Some("c")));
+        for label in [
+            json!({ "category_id": "c" }),
+            json!({ "category_id": "c", "category_confidence": 0 }),
+            json!({ "category_id": "c", "category_confidence": null }),
+            json!({ "category_id": "", "category_confidence": 1 }),
+            json!({ "category_id": null, "category_confidence": 1 }),
+            json!({}),
+        ] {
+            assert_eq!(label_categories(&label), (None, None), "{label}");
+        }
+    }
+
+    #[test]
+    fn dates_outside_the_years_the_database_takes_are_refused() {
+        let today = day("2026-03-31");
+        let refused = Err("The range must fall within the years 1900 to 9999.".to_string());
+        assert_eq!(TransactionsQuery::parse(&args(json!({ "end_date": "0000-01-10" })), today), refused);
+        assert_eq!(TransactionsQuery::parse(&args(json!({ "end_date": "1900-01-10" })), today), refused);
+        assert_eq!(TransactionsQuery::parse(&args(json!({ "start_date": "1899-12-31", "end_date": "1900-01-10" })), today), refused);
+        assert!(TransactionsQuery::parse(&args(json!({ "start_date": "1900-01-01", "end_date": "1900-01-10" })), today).is_ok());
+        assert!(TransactionsQuery::parse(&args(json!({ "start_date": "9999-12-01", "end_date": "9999-12-31" })), today).is_ok());
     }
 
     #[tokio::test]
