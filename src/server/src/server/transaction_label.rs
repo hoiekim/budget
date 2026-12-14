@@ -11,6 +11,13 @@ use crate::server::postgres::repositories::transactions::update_transactions;
 use crate::server::postgres::UpsertResult;
 use crate::server::record_category_rejection::{get_prev_label, record_category_rejection};
 
+/// Whether a category change is mirrored into the rejected categories after
+/// an update that answered `status`: only after one that changed the row. A
+/// 304 changed nothing, because no live row the user can see has that id.
+fn mirrors(status: u16) -> bool {
+    status == 200
+}
+
 /// Updates the transaction `body` names by its `transaction_id` with the
 /// fields `body` carries. The result is the repository's for that row: 200
 /// when it was updated, 304 when no row the user can see has that id, 422
@@ -34,7 +41,7 @@ pub async fn update_transaction(user: &MaskedUser, transaction_id: &str, body: &
 
     // The rejected_categories mirror runs off the latency path: the answer
     // doesn't depend on whether it succeeds.
-    if let (Some(result), Some(prev_label)) = (result.as_ref().filter(|result| result.status < 400), prev_label) {
+    if let (Some(result), Some(prev_label)) = (result.as_ref().filter(|result| mirrors(result.status)), prev_label) {
         if !result.id.is_empty() {
             let user = user.clone();
             let mirrored_id = result.id.clone();
@@ -50,4 +57,17 @@ pub async fn update_transaction(user: &MaskedUser, transaction_id: &str, body: &
         }
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_update_that_changed_the_row_is_mirrored() {
+        assert!(mirrors(200));
+        for status in [304, 404, 422, 500] {
+            assert!(!mirrors(status), "{status}");
+        }
+    }
 }

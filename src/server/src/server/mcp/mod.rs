@@ -13,6 +13,7 @@
 //! is revoked as every API key is, and `/mcp` checks it as bearer auth does
 //! for the API.
 
+mod budget_edits;
 pub mod config;
 pub mod oauth;
 mod page;
