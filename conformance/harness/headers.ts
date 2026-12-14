@@ -71,11 +71,16 @@ type Expected = string | RegExp | typeof ABSENT;
  * `__Host-login`: the single sign-on login cookie (`start_login` and
  * `finish_login` in src/server/src/server/auth_client_impl.rs), carried for
  * five minutes, or cleared.
+ * `__Host-mcp_choice`: the access picked on the connector's consent page,
+ * kept for fifteen minutes while the browser signs in (`choice_cookie` in
+ * src/server/src/server/mcp/oauth.rs), or cleared once the page reads it.
  */
 const COOKIES: Record<string, RegExp> = {
   session_id:
     /^session_id=(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}; Max-Age=604800|; Max-Age=0); Path=\/; HttpOnly; SameSite=Strict; Secure$/,
   "__Host-login": /^__Host-login=(?:[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=300|; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=0)$/,
+  "__Host-mcp_choice":
+    /^__Host-mcp_choice=(?:(?:read|write)\.[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900|; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=0)$/,
 };
 
 export type AnswerKind =
@@ -162,7 +167,9 @@ export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
   // baseline and HSTS it did not set. Its pages set a policy of their own
   // instead of the app's: no script, nothing loaded, never framed, a form
   // that may lead only back here or to the client's redirect URI. No
-  // session cookie: the connector reads the session, never writes it.
+  // session cookie: the connector reads the session, never writes it. The
+  // consent page keeps the access picked in a cookie of its own while the
+  // browser signs in, and clears it once it reads it back.
   connector: {
     source: "server/mcp (oauth.rs, server.rs); start.rs handle_mcp, mcp_response",
     headers: {
@@ -180,7 +187,7 @@ export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
       location: PRESENT,
       "retry-after": /^3600$/,
     },
-    cookies: [],
+    cookies: ["__Host-mcp_choice"],
   },
   // Refused by its size before anything reads it. It carries none of the
   // security headers: recorded here as the server answers it.
