@@ -240,7 +240,7 @@ fn origin_of(url: &Url) -> String {
 /// a backslash as a slash, so "/\t/evil.example" would lead off-site: any
 /// control character, space or backslash is refused, and the path must still
 /// resolve to the same origin.
-fn is_local_path(path: &str) -> bool {
+pub fn is_local_path(path: &str) -> bool {
     if js_length(path) > 2048 || !path.starts_with('/') || path.starts_with("//") {
         return false;
     }

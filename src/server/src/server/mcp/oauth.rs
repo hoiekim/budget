@@ -21,6 +21,7 @@ use super::token::{
 };
 use super::{McpConfig, McpRequest, McpResponse};
 use crate::js::JsDate;
+use crate::server::auth_client::is_local_path;
 use crate::server::bearer_auth::resolve_bearer_scopes;
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
@@ -31,12 +32,31 @@ use crate::server::postgres::repositories::mcp_oauth::{
 };
 use crate::server::rate_limit::RateLimiter;
 use crate::server::postgres::repositories::users::get_masked_user_by_id;
+use crate::server::session::parse_cookies;
+use crate::server::sso::sso_mode;
 use crate::server::validation::js_trim;
 
 /// How long a grant's API key lasts.
 pub const GRANT_LIFETIME_DAYS: i64 = 30;
 
 const NAME: &str = "Budget";
+
+/// The consent page's own path, which sign-in comes back to.
+const AUTHORIZE_PATH: &str = "/oauth/authorize";
+
+/// The cookie that keeps the access picked on the consent page while the
+/// user signs in: set when Allow finds no one signed in, read once by the
+/// consent page sign-in comes back to. `__Host-` keeps a sibling host from
+/// setting it, and `SameSite=Lax` lets it back after a sign-in through
+/// another site. It holds the access and the client it was picked for.
+const CHOICE_COOKIE: &str = "__Host-mcp_choice";
+/// How long a sign-in may take for the pick to be kept.
+const CHOICE_LIFETIME_S: i64 = 15 * 60;
+
+/// Said on the consent page when the way back from sign-in is too long to
+/// carry.
+const SIGN_IN_ELSEWHERE: &str = "This request is too long to come back to after signing in. Open Budget in this browser, \
+sign in, then press Allow again.";
 const DEFAULT_CLIENT_NAME: &str = "An MCP client";
 const MAX_CLIENT_NAME_CHARS: usize = 100;
 const MAX_REDIRECT_URIS: usize = 10;
@@ -457,6 +477,8 @@ fn form_action_source(uri: &str) -> Option<String> {
 /// The policy of a connector page: no script, nothing loaded, never framed.
 /// `form-action` governs where a submitted form may end up, redirects
 /// included, so it names the redirect URI's origin when the form can lead there.
+/// Signing in leaves from this origin's sign-in page, in a navigation of its
+/// own, so `form-action` never needs to name the sign-in provider.
 fn page_policy(redirect_uri: Option<&str>) -> String {
     let mut form_action = "'self'".to_string();
     if let Some(source) = redirect_uri.and_then(form_action_source) {
@@ -472,6 +494,53 @@ fn html(body: String, status: u16, redirect_uri: Option<&str>) -> McpResponse {
         .with_header("Content-Security-Policy", page_policy(redirect_uri))
 }
 
+/// The query parameter, on the consent form's action and on the sign-in
+/// page, that asks to sign in through single sign-on.
+const VIA_SSO: (&str, &str) = ("via", "sso");
+
+/// Where the consent form sends a browser to sign in: Budget's sign-in page,
+/// which comes back to the consent page with `params` once signed in. It
+/// goes on through single sign-on at once when `via_sso` asked for it or that
+/// is the only way in, and otherwise offers every way in. Always this
+/// origin's page: the browser checks the page's `form-action` on every
+/// redirect after the form, and a sign-in provider may redirect anywhere.
+/// `None` when the way back is too long to carry.
+fn sign_in_location(params: &[(&str, String)], via_sso: bool) -> Option<String> {
+    let query: String = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(params).finish();
+    let back = format!("{AUTHORIZE_PATH}?{query}");
+    if !is_local_path(&back) {
+        return None;
+    }
+    let mode = sso_mode();
+    let mut sign_in = url::form_urlencoded::Serializer::new(String::new());
+    sign_in.append_pair("returnTo", &back);
+    if mode.enabled && (via_sso || !mode.local_login) {
+        sign_in.append_pair(VIA_SSO.0, VIA_SSO.1);
+    }
+    Some(format!("/login?{}", sign_in.finish()))
+}
+
+/// Keeps `chosen` for `client_id` while the user signs in.
+fn choice_cookie(client_id: &str, chosen: Access) -> String {
+    let access = if chosen.can_write() { "write" } else { "read" };
+    format!("{CHOICE_COOKIE}={access}.{client_id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={CHOICE_LIFETIME_S}")
+}
+
+fn clear_choice_cookie() -> String {
+    format!("{CHOICE_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0")
+}
+
+/// The access kept for `request` while the user signed in, and whether the
+/// browser held a kept pick at all, for this client or another. Reading is
+/// picked unless the kept pick is to change too, for this same client, and
+/// the client asked to.
+fn kept_choice(req: &McpRequest, request: &AuthorizeRequest) -> (Access, bool) {
+    let cookies = parse_cookies(req.header("cookie").unwrap_or_default());
+    let Some(kept) = cookies.get(CHOICE_COOKIE) else { return (Access::Read, false) };
+    let write = kept.strip_prefix("write.") == Some(request.client.client_id.as_str()) && request.offered.can_write();
+    (if write { Access::ReadWrite } else { Access::Read }, true)
+}
+
 /// The consent page for `request`, with `chosen` picked.
 fn consent_response(
     request: &AuthorizeRequest,
@@ -479,6 +548,7 @@ fn consent_response(
     chosen: Access,
     error: Option<&str>,
     status: u16,
+    sso: bool,
 ) -> McpResponse {
     let redirect_host = redirect_destination(&request.redirect_uri);
     let page = ConsentPage {
@@ -489,6 +559,7 @@ fn consent_response(
         redirect_host: &redirect_host,
         lifetime_days: GRANT_LIFETIME_DAYS,
         error,
+        sso,
     };
     html(render_consent(&page), status, Some(&request.redirect_uri))
 }
@@ -505,8 +576,17 @@ fn carried_params(params: &Params) -> Vec<(&'static str, String)> {
 /// request does carry the cookie.
 pub async fn authorize_page(req: &McpRequest, config: &McpConfig) -> anyhow::Result<McpResponse> {
     Ok(match parse_authorize(&req.query, config).await? {
-        // Reading is picked until the user picks more.
-        Ok(request) => consent_response(&request, &carried_params(&req.query), Access::Read, None, 200),
+        // Reading is picked until the user picks more, or comes back from
+        // signing in with more picked.
+        Ok(request) => {
+            let (chosen, kept) = kept_choice(req, &request);
+            let response = consent_response(&request, &carried_params(&req.query), chosen, None, 200, sso_mode().enabled);
+            if kept {
+                response.with_header("Set-Cookie", clear_choice_cookie())
+            } else {
+                response
+            }
+        }
         // Anyone can register a client, so an error goes back unasked only
         // to a redirect URI the operator trusts; any other gets a page that
         // links there (RFC 9700 §4.11.2).
@@ -581,9 +661,16 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         return Ok(html(render_error("The form names access the app did not ask for."), 400, None));
     };
 
-    let Some(user) = crate::start::load_session(&req.headers).await.user else {
-        let message = "You are not signed in to Budget in this browser. Open Budget, sign in, then press Allow again.";
-        return Ok(consent_response(&request, &params, chosen, Some(message), 401));
+    // Sign in with SSO signs in, even in a browser already signed in, and
+    // Allow signs in first in one that is not: off to sign in, and back to
+    // this page with the pick kept. Nothing is granted on the way.
+    let via_sso = sso_mode().enabled && param(&req.query, VIA_SSO.0).as_deref() == Some(VIA_SSO.1);
+    let user = crate::start::load_session(&req.headers).await.user;
+    let Some(user) = user.filter(|_| !via_sso) else {
+        return Ok(match sign_in_location(&params, via_sso) {
+            Some(location) => redirect_to(&location, 303).with_header("Set-Cookie", choice_cookie(&request.client.client_id, chosen)),
+            None => consent_response(&request, &params, chosen, Some(SIGN_IN_ELSEWHERE), 401, sso_mode().enabled),
+        });
     };
     let code = random_token();
     let inserted = insert_code(&McpCode {
@@ -972,6 +1059,73 @@ mod tests {
         );
         assert!(page_policy(Some("cursor://anysphere.cursor-retrieval/cb")).ends_with("form-action 'self' cursor:"));
         assert!(page_policy(None).ends_with("form-action 'self'"));
+    }
+
+    fn request_with_cookie(cookie: &str) -> McpRequest {
+        McpRequest {
+            method: "GET".into(),
+            path: AUTHORIZE_PATH.into(),
+            query: vec![],
+            headers: [("cookie".to_string(), cookie.to_string())].into_iter().collect(),
+            body: String::new(),
+            ip: "203.0.113.9".into(),
+        }
+    }
+
+    fn authorize_request(client_id: &str, offered: Access) -> AuthorizeRequest {
+        AuthorizeRequest {
+            client: McpClient {
+                client_id: client_id.into(),
+                name: "Claude".into(),
+                redirect_uris: vec!["https://claude.ai/cb".into()],
+                auth_method: "none".into(),
+                secret_hash: None,
+            },
+            redirect_uri: "https://claude.ai/cb".into(),
+            redirect_given: true,
+            code_challenge: "c".into(),
+            state: None,
+            offered,
+        }
+    }
+
+    #[test]
+    fn a_kept_pick_counts_only_for_its_own_client_and_only_as_far_as_it_asked() {
+        let both = authorize_request("client-a", Access::ReadWrite);
+        let cookie = |value: &str| request_with_cookie(&format!("other=1; {CHOICE_COOKIE}={value}"));
+        assert!(matches!(kept_choice(&cookie("write.client-a"), &both), (Access::ReadWrite, true)));
+        assert!(matches!(kept_choice(&cookie("read.client-a"), &both), (Access::Read, true)));
+        assert!(matches!(kept_choice(&cookie("write.client-b"), &both), (Access::Read, true)));
+        assert!(matches!(kept_choice(&cookie("write.client-a"), &authorize_request("client-a", Access::Read)), (Access::Read, true)));
+        assert!(matches!(kept_choice(&request_with_cookie("other=1"), &both), (Access::Read, false)));
+    }
+
+    #[test]
+    fn the_kept_pick_cookie_is_host_only_and_short_lived() {
+        assert_eq!(
+            choice_cookie("client-a", Access::ReadWrite),
+            "__Host-mcp_choice=write.client-a; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900"
+        );
+        assert_eq!(choice_cookie("client-a", Access::Read), "__Host-mcp_choice=read.client-a; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900");
+        assert_eq!(clear_choice_cookie(), "__Host-mcp_choice=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0");
+    }
+
+    #[test]
+    fn sign_in_comes_back_to_the_consent_page_with_its_parameters() {
+        // Single sign-on is off in unit tests: the sign-in page is the way in.
+        let params = [("client_id", "a b".to_string()), ("state", "x&y=z".to_string())];
+        let location = sign_in_location(&params, false).unwrap();
+        assert_eq!(location, "/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Da%2Bb%26state%3Dx%2526y%253Dz");
+        // Single sign-on is off, so the sign-in page is not asked to use it.
+        let back: String = url::form_urlencoded::parse(location.split_once('?').unwrap().1.as_bytes())
+            .find(|(key, _)| key == "returnTo")
+            .unwrap()
+            .1
+            .into_owned();
+        assert_eq!(back, "/oauth/authorize?client_id=a+b&state=x%26y%3Dz");
+        assert_eq!(sign_in_location(&params, true), Some(location));
+        // A way back too long to carry is no way back.
+        assert_eq!(sign_in_location(&[("state", "x".repeat(2048))], false), None);
     }
 
     #[test]
