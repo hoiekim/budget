@@ -33,7 +33,7 @@ use crate::server::postgres::repositories::mcp_oauth::{
 use crate::server::rate_limit::RateLimiter;
 use crate::server::postgres::repositories::users::get_masked_user_by_id;
 use crate::server::session::parse_cookies;
-use crate::server::sso::{get_sso, sso_mode, AUTH_LOGIN_PATH};
+use crate::server::sso::sso_mode;
 use crate::server::validation::js_trim;
 
 /// How long a grant's API key lasts.
@@ -53,13 +53,10 @@ const CHOICE_COOKIE: &str = "__Host-mcp_choice";
 /// How long a sign-in may take for the pick to be kept.
 const CHOICE_LIFETIME_S: i64 = 15 * 60;
 
-/// How long the consent page waits for the single sign-on provider's
-/// discovery document, which is usually loaded already.
-const SSO_DISCOVERY_WAIT: Duration = Duration::from_secs(2);
-
-/// Said on the consent page when Allow finds no one signed in and the way
-/// back from sign-in is too long to carry.
-const NOT_SIGNED_IN: &str = "You are not signed in to Budget in this browser. Open Budget, sign in, then press Allow again.";
+/// Said on the consent page when the way back from sign-in is too long to
+/// carry.
+const SIGN_IN_ELSEWHERE: &str = "This request is too long to come back to after signing in. Open Budget in this browser, \
+sign in, then press Allow again.";
 const DEFAULT_CLIENT_NAME: &str = "An MCP client";
 const MAX_CLIENT_NAME_CHARS: usize = 100;
 const MAX_REDIRECT_URIS: usize = 10;
@@ -480,46 +477,33 @@ fn form_action_source(uri: &str) -> Option<String> {
 /// The policy of a connector page: no script, nothing loaded, never framed.
 /// `form-action` governs where a submitted form may end up, redirects
 /// included, so it names the redirect URI's origin when the form can lead there.
-/// `sign_in_origin` is where the form's answer leads to sign in through
-/// single sign-on.
-fn page_policy(redirect_uri: Option<&str>, sign_in_origin: Option<&str>) -> String {
+/// Signing in leaves from this origin's sign-in page, in a navigation of its
+/// own, so `form-action` never needs to name the sign-in provider.
+fn page_policy(redirect_uri: Option<&str>) -> String {
     let mut form_action = "'self'".to_string();
-    let sources = redirect_uri.and_then(form_action_source).into_iter().chain(sign_in_origin.map(str::to_string));
-    for source in sources {
-        if !source.is_empty() && !form_action.split(' ').any(|known| known == source) {
-            form_action.push(' ');
-            form_action.push_str(&source);
-        }
+    if let Some(source) = redirect_uri.and_then(form_action_source) {
+        form_action.push(' ');
+        form_action.push_str(&source);
     }
     format!("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action {form_action}")
 }
 
 fn html(body: String, status: u16, redirect_uri: Option<&str>) -> McpResponse {
-    page_response(body, status, page_policy(redirect_uri, None))
-}
-
-fn page_response(body: String, status: u16, policy: String) -> McpResponse {
     McpResponse::new(status, Some("text/html; charset=utf-8"), body)
         .with_header("Cache-Control", "no-store")
-        .with_header("Content-Security-Policy", policy)
+        .with_header("Content-Security-Policy", page_policy(redirect_uri))
 }
 
-/// While single sign-on is on, the origin of its sign-in page, where the
-/// consent form's answer can lead; `None` while it is off. Read from the
-/// provider's discovery document when it comes in time, and otherwise taken
-/// to be the issuer's.
-async fn sso_sign_in_origin() -> Option<String> {
-    let sso = get_sso()?;
-    match tokio::time::timeout(SSO_DISCOVERY_WAIT, sso.client.authorization_origin()).await {
-        Ok(Ok(origin)) => Some(origin),
-        _ => Some(origin_of(&sso.config.issuer).unwrap_or_default()),
-    }
-}
+/// The query parameter, on the consent form's action and on the sign-in
+/// page, that asks to sign in through single sign-on.
+const VIA_SSO: (&str, &str) = ("via", "sso");
 
-/// Where Allow sends a browser that no one is signed in on: Budget's sign-in,
+/// Where the consent form sends a browser to sign in: Budget's sign-in page,
 /// which comes back to the consent page with `params` once signed in. It
-/// goes through single sign-on when the form asked for it or when that is the
-/// only way in, and otherwise to the sign-in page, which offers every way in.
+/// goes on through single sign-on at once when `via_sso` asked for it or that
+/// is the only way in, and otherwise offers every way in. Always this
+/// origin's page: the browser checks the page's `form-action` on every
+/// redirect after the form, and a sign-in provider may redirect anywhere.
 /// `None` when the way back is too long to carry.
 fn sign_in_location(params: &[(&str, String)], via_sso: bool) -> Option<String> {
     let query: String = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(params).finish();
@@ -527,13 +511,13 @@ fn sign_in_location(params: &[(&str, String)], via_sso: bool) -> Option<String> 
     if !is_local_path(&back) {
         return None;
     }
-    let back: String = url::form_urlencoded::byte_serialize(back.as_bytes()).collect();
     let mode = sso_mode();
-    Some(if mode.enabled && (via_sso || !mode.local_login) {
-        format!("/api{AUTH_LOGIN_PATH}?returnTo={back}")
-    } else {
-        format!("/login?returnTo={back}")
-    })
+    let mut sign_in = url::form_urlencoded::Serializer::new(String::new());
+    sign_in.append_pair("returnTo", &back);
+    if mode.enabled && (via_sso || !mode.local_login) {
+        sign_in.append_pair(VIA_SSO.0, VIA_SSO.1);
+    }
+    Some(format!("/login?{}", sign_in.finish()))
 }
 
 /// Keeps `chosen` for `client_id` while the user signs in.
@@ -564,7 +548,7 @@ fn consent_response(
     chosen: Access,
     error: Option<&str>,
     status: u16,
-    sso: Option<&str>,
+    sso: bool,
 ) -> McpResponse {
     let redirect_host = redirect_destination(&request.redirect_uri);
     let page = ConsentPage {
@@ -575,9 +559,9 @@ fn consent_response(
         redirect_host: &redirect_host,
         lifetime_days: GRANT_LIFETIME_DAYS,
         error,
-        sso: sso.is_some(),
+        sso,
     };
-    page_response(render_consent(&page), status, page_policy(Some(&request.redirect_uri), sso))
+    html(render_consent(&page), status, Some(&request.redirect_uri))
 }
 
 fn carried_params(params: &Params) -> Vec<(&'static str, String)> {
@@ -596,8 +580,7 @@ pub async fn authorize_page(req: &McpRequest, config: &McpConfig) -> anyhow::Res
         // signing in with more picked.
         Ok(request) => {
             let (chosen, kept) = kept_choice(req, &request);
-            let sso = sso_sign_in_origin().await;
-            let response = consent_response(&request, &carried_params(&req.query), chosen, None, 200, sso.as_deref());
+            let response = consent_response(&request, &carried_params(&req.query), chosen, None, 200, sso_mode().enabled);
             if kept {
                 response.with_header("Set-Cookie", clear_choice_cookie())
             } else {
@@ -678,15 +661,15 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         return Ok(html(render_error("The form names access the app did not ask for."), 400, None));
     };
 
-    let Some(user) = crate::start::load_session(&req.headers).await.user else {
-        // Off to sign in, and back to this page with the pick kept.
-        let via_sso = param(&req.query, "via").as_deref() == Some("sso");
+    // Sign in with SSO signs in, even in a browser already signed in, and
+    // Allow signs in first in one that is not: off to sign in, and back to
+    // this page with the pick kept. Nothing is granted on the way.
+    let via_sso = sso_mode().enabled && param(&req.query, VIA_SSO.0).as_deref() == Some(VIA_SSO.1);
+    let user = crate::start::load_session(&req.headers).await.user;
+    let Some(user) = user.filter(|_| !via_sso) else {
         return Ok(match sign_in_location(&params, via_sso) {
             Some(location) => redirect_to(&location, 303).with_header("Set-Cookie", choice_cookie(&request.client.client_id, chosen)),
-            None => {
-                let sso = sso_sign_in_origin().await;
-                consent_response(&request, &params, chosen, Some(NOT_SIGNED_IN), 401, sso.as_deref())
-            }
+            None => consent_response(&request, &params, chosen, Some(SIGN_IN_ELSEWHERE), 401, sso_mode().enabled),
         });
     };
     let code = random_token();
@@ -1071,20 +1054,11 @@ mod tests {
     #[test]
     fn the_page_policy_lets_the_form_reach_only_the_client() {
         assert_eq!(
-            page_policy(Some("https://claude.ai/api/mcp/auth_callback?x=1"), None),
+            page_policy(Some("https://claude.ai/api/mcp/auth_callback?x=1")),
             "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://claude.ai"
         );
-        assert!(page_policy(Some("cursor://anysphere.cursor-retrieval/cb"), None).ends_with("form-action 'self' cursor:"));
-        assert!(page_policy(None, None).ends_with("form-action 'self'"));
-    }
-
-    #[test]
-    fn the_page_policy_lets_the_form_reach_the_single_sign_on_page_too() {
-        assert!(page_policy(Some("https://claude.ai/cb"), Some("https://auth.example.test"))
-            .ends_with("form-action 'self' https://claude.ai https://auth.example.test"));
-        // Named once, and never as an empty source.
-        assert!(page_policy(Some("https://claude.ai/cb"), Some("https://claude.ai")).ends_with("form-action 'self' https://claude.ai"));
-        assert!(page_policy(Some("https://claude.ai/cb"), Some("")).ends_with("form-action 'self' https://claude.ai"));
+        assert!(page_policy(Some("cursor://anysphere.cursor-retrieval/cb")).ends_with("form-action 'self' cursor:"));
+        assert!(page_policy(None).ends_with("form-action 'self'"));
     }
 
     fn request_with_cookie(cookie: &str) -> McpRequest {
@@ -1142,6 +1116,7 @@ mod tests {
         let params = [("client_id", "a b".to_string()), ("state", "x&y=z".to_string())];
         let location = sign_in_location(&params, false).unwrap();
         assert_eq!(location, "/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Da%2Bb%26state%3Dx%2526y%253Dz");
+        // Single sign-on is off, so the sign-in page is not asked to use it.
         let back: String = url::form_urlencoded::parse(location.split_once('?').unwrap().1.as_bytes())
             .find(|(key, _)| key == "returnTo")
             .unwrap()

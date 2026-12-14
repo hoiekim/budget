@@ -787,7 +787,7 @@ describe("the consent decision", () => {
     expect(result.setCookies).toEqual([]);
     expect(pageOf(result.text)).toEqual({
       title: "Connect to Budget",
-      texts: writeConsentTexts("Claude", "claude.ai", "You are not signed in to Budget in this browser. Open Budget, sign in, then press Allow again."),
+      texts: writeConsentTexts("Claude", "claude.ai", "This request is too long to come back to after signing in. Open Budget in this browser, sign in, then press Allow again."),
       fields: Object.entries(query),
       choices: accessChoices("write"),
       buttons: [
@@ -1779,18 +1779,19 @@ describe("signing in from the consent page with single sign-on on", () => {
     return result.json.client_id;
   };
 
-  /** Where a not-signed-in Allow sent the browser, and the consent page it comes back to. */
+  /** Where the consent form sent the browser to sign in: always this site's sign-in page. */
   const signInOf = (result: ApiResult) => {
     expect(result.status).toBe(303);
     const location = new URL(result.headers.get("location") ?? "", BASE);
-    return { to: location.pathname, back: location.searchParams.get("returnTo") };
+    expect(location.pathname).toBe("/login");
+    return Object.fromEntries(location.searchParams);
   };
 
-  test("the page offers to sign in with SSO, and its form may lead to the provider", async () => {
+  test("the page offers to sign in with SSO, and its form still leads only to this site and the client", async () => {
     const query = authorizeQuery(await registerOn(both), pkce().challenge);
     const page = await both.anonymous().get("//oauth/authorize", { query });
     expect(page.status).toBe(200);
-    expect(page.headers.get("content-security-policy")).toBe(PAGE_POLICY(`'self' https://claude.ai ${ISSUER}`));
+    expect(page.headers.get("content-security-policy")).toBe(PAGE_POLICY("'self' https://claude.ai"));
     expect(pageOf(page.text).buttons).toEqual([
       ["allow", "Allow"],
       ["deny", "Cancel"],
@@ -1799,31 +1800,44 @@ describe("signing in from the consent page with single sign-on on", () => {
     expect(page.text).toContain('formaction="/oauth/authorize?via=sso"');
   });
 
-  test("Sign in with SSO goes to the provider's sign-in; Allow goes to the sign-in page, which offers both", async () => {
+  test("Sign in with SSO asks the sign-in page for single sign-on; Allow lets it offer both", async () => {
     const query = authorizeQuery(await registerOn(both), pkce().challenge);
-    const back = `/oauth/authorize?${new URLSearchParams(query)}`;
+    const returnTo = `/oauth/authorize?${new URLSearchParams(query)}`;
     const viaSso = await postForm(both.anonymous(), "//oauth/authorize?via=sso", { ...query, decision: "allow" }, { Origin: BASE });
-    expect(signInOf(viaSso)).toEqual({ to: "/api/auth/login", back });
+    expect(signInOf(viaSso)).toEqual({ returnTo, via: "sso" });
     const plain = await decide(both.anonymous(), query, "allow");
-    expect(signInOf(plain)).toEqual({ to: "/login", back });
+    expect(signInOf(plain)).toEqual({ returnTo });
 
-    // The provider's sign-in comes back to the consent page.
-    const started = await both.anonymous().get(`//api/auth/login?returnTo=${encodeURIComponent(back)}`);
+    // Single sign-on started from there comes back to the consent page.
+    const started = await both.anonymous().get("//api/auth/login", { query: { returnTo } });
     expect(started.status).toBe(302);
     expect(new URL(started.headers.get("location") ?? "").origin).toBe(ISSUER);
   });
 
-  test("with single sign-on the only way in, Allow goes straight to it", async () => {
+  test("with single sign-on the only way in, Allow asks for it too", async () => {
     const query = authorizeQuery(await registerOn(ssoOnly), pkce().challenge);
     const result = await postForm(ssoOnly.anonymous(), "//oauth/authorize", { ...query, decision: "allow" }, { Origin: BASE });
-    expect(signInOf(result)).toEqual({ to: "/api/auth/login", back: `/oauth/authorize?${new URLSearchParams(query)}` });
+    expect(signInOf(result)).toEqual({ returnTo: `/oauth/authorize?${new URLSearchParams(query)}`, via: "sso" });
   });
 
-  test("Sign in with SSO from a browser already signed in allows at once", async () => {
-    const query = authorizeQuery(await registerOn(both), pkce().challenge);
+  test("Sign in with SSO signs in even in a browser already signed in, granting nothing on the way", async () => {
+    const client_id = await registerOn(both);
+    const query = authorizeQuery(client_id, pkce().challenge);
     const username = "mcp-sso-signed-in";
     const browser = await both.login(username, (await createUser(both, username)).password);
     const result = await postForm(browser, "//oauth/authorize?via=sso", { ...query, decision: "allow" }, { Origin: BASE });
+    expect(signInOf(result)).toEqual({ returnTo: `/oauth/authorize?${new URLSearchParams(query)}`, via: "sso" });
+    expect(result.setCookies).toEqual([`__Host-mcp_choice=read.${client_id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900`]);
+    // Allow in the same browser grants as ever.
+    const allowed = await decide(browser, query, "allow");
+    expect(allowed.status).toBe(303);
+    expect(callbackParams(allowed).code).toMatch(RANDOM);
+  });
+
+  test("without single sign-on, the form's via=sso is an ordinary Allow", async () => {
+    const { client } = await newUser();
+    const { client_id } = await register();
+    const result = await postForm(client, "//oauth/authorize?via=sso", { ...authorizeQuery(client_id, pkce().challenge), decision: "allow" }, { Origin: BASE });
     expect(result.status).toBe(303);
     expect(callbackParams(result).code).toMatch(RANDOM);
   });

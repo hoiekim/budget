@@ -782,15 +782,6 @@ impl AuthClient {
         Ok(AuthClient { inner: Arc::new(inner) })
     }
 
-    /// The origin of the provider's sign-in page, where [`start_login`](Self::start_login)
-    /// sends the browser: read from the discovery document, which is loaded
-    /// once and shared with every sign-in.
-    pub async fn authorization_origin(&self) -> Result<String, AuthError> {
-        let discovery = self.inner.discover().await?;
-        let url = endpoint_url(&Inner::required_endpoint(&discovery, "authorization_endpoint"))?;
-        Ok(origin_of(&url))
-    }
-
     /// Where to send the browser to sign in, and the cookie that carries the
     /// sign-in to the callback.
     pub async fn start_login(&self, options: StartLoginOptions) -> Result<StartedLogin, AuthError> {

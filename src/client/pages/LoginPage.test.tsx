@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { PATH } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
-import { LoginPage, localReturnTo } from "./LoginPage";
+import { LoginPage, consentReturnTo } from "./LoginPage";
 
 afterEach(() => {
   cleanup();
@@ -46,7 +46,7 @@ describe("LoginPage", () => {
     }
   });
 
-  it("signing in with SSO from a link that names a page on this site comes back to it", () => {
+  it("signing in with SSO from the consent page's link comes back to it", () => {
     const assign = spyOn(window.location, "assign").mockImplementation(() => {});
     try {
       render({ enabled: true, localLogin: true }, new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c&state=s" }));
@@ -57,7 +57,7 @@ describe("LoginPage", () => {
     }
   });
 
-  it("once signed in, goes back to the page the link named, and otherwise to the budgets", () => {
+  it("once signed in, goes back to the consent page the link named, and otherwise to the budgets", () => {
     const assign = spyOn(window.location, "assign").mockImplementation(() => {});
     try {
       const user = { user_id: "u-1", username: "alice" };
@@ -67,29 +67,54 @@ describe("LoginPage", () => {
       expect(back.calls.go).toEqual([]);
       cleanup();
 
-      const offSite = buildRouter(PATH.LOGIN, new URLSearchParams({ returnTo: "//evil.example/x" }));
-      renderWithContext(<LoginPage />, buildContext({ user, router: offSite.router }));
+      // Any other page on this site is not followed: a link from another
+      // site could otherwise reach it with the session cookie.
+      const elsewhere = buildRouter(PATH.LOGIN, new URLSearchParams({ returnTo: "/api/new-chart" }));
+      renderWithContext(<LoginPage />, buildContext({ user, router: elsewhere.router }));
       expect(assign.mock.calls.length).toBe(1);
-      expect(offSite.calls.go.length).toBe(1);
+      expect(elsewhere.calls.go.map((call) => [call.path, call.reset])).toEqual([[PATH.BUDGETS, true]]);
     } finally {
       assign.mockRestore();
     }
   });
 
-  it("takes only a path on this site as the way back", () => {
-    for (const path of ["/oauth/authorize?client_id=c", "/budgets", "/"]) expect(localReturnTo(path)).toBe(path);
+  it("sent by the consent page to sign in with SSO, goes on to the provider at once, once", () => {
+    const assign = spyOn(window.location, "assign").mockImplementation(() => {});
+    try {
+      const params = new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c", via: "sso" });
+      render({ enabled: true, localLogin: true }, params);
+      expect(assign.mock.calls).toEqual([["/api/auth/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc"]]);
+      cleanup();
+
+      // Not without single sign-on on, nor without a consent page to go back to.
+      render({ enabled: false, localLogin: true }, params);
+      cleanup();
+      render({ enabled: true, localLogin: true }, new URLSearchParams({ returnTo: "/budgets", via: "sso" }));
+      expect(assign.mock.calls.length).toBe(1);
+    } finally {
+      assign.mockRestore();
+    }
+  });
+
+  it("takes only the consent page as the way back", () => {
+    for (const path of ["/oauth/authorize?client_id=c", "/oauth/authorize?"]) expect(consentReturnTo(path)).toBe(path);
     for (const path of [
       null,
       "",
-      "oauth/authorize",
-      "//evil.example/x",
-      "/\\evil.example/x",
-      "/\t/evil.example",
-      "/a b",
-      "https://evil.example/x",
-      `/${"x".repeat(2048)}`,
+      "/",
+      "/budgets",
+      "/api/new-chart",
+      "/oauth/authorize",
+      "/oauth/authorize/../api/new-chart?x",
+      "oauth/authorize?x",
+      "//evil.example/oauth/authorize?x",
+      "/oauth/authorize?\\evil",
+      "/oauth/authorize?\tx",
+      "/oauth/authorize?a b",
+      "https://evil.example/oauth/authorize?x",
+      `/oauth/authorize?${"x".repeat(2048)}`,
     ]) {
-      expect(localReturnTo(path)).toBeNull();
+      expect(consentReturnTo(path)).toBeNull();
     }
   });
 

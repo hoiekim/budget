@@ -1,4 +1,4 @@
-import { useEffect, useState, FormEvent } from "react";
+import { useEffect, useRef, useState, FormEvent } from "react";
 import { LoginPostResponse } from "client/common";
 import { SSO_ERROR_PARAM, SsoError } from "client/common";
 import { useAppContext, call, PATH } from "client";
@@ -22,19 +22,28 @@ const ssoErrorMessage = (code: string | null): string => {
 
 /** The query parameter that names where to go once signed in. */
 const RETURN_TO_PARAM = "returnTo";
+/** The query parameter, and its value, that asks to sign in through single sign-on at once. */
+const VIA_PARAM = "via";
+const VIA_SSO = "sso";
+
+/** The AI agent connector's consent page, the one page sign-in goes back to. */
+const CONSENT_PAGE = "/oauth/authorize?";
 
 /**
- * Where a link asked to go once signed in, such as the AI agent connector's
- * consent page; `null` unless it is a path on this site. Held to the server's
- * test for single sign-on's way back: browsers drop tabs and newlines and
- * read a backslash as a slash, so any of those, a space or a control
- * character is refused, and the path must still resolve to this origin.
+ * Where a link asked to go once signed in: the AI agent connector's consent
+ * page, which sends the browser here to sign in; `null` for anything else.
+ * Following any path on this site would make a navigation from this site,
+ * which carries the session cookie that another site's link cannot. Held to
+ * the server's test for single sign-on's way back too: browsers drop tabs and
+ * newlines and read a backslash as a slash, so any of those, a space or a
+ * control character is refused, and the path must still resolve to this origin.
  */
-export const localReturnTo = (raw: string | null): string | null => {
-  if (raw === null || raw.length > 2048 || !raw.startsWith("/") || raw.startsWith("//")) return null;
+export const consentReturnTo = (raw: string | null): string | null => {
+  if (raw === null || raw.length > 2048 || !raw.startsWith(CONSENT_PAGE)) return null;
   if ([...raw].some((c) => c <= " " || c === "\u007f" || c === "\\")) return null;
   try {
-    return new URL(raw, window.location.origin).origin === window.location.origin ? raw : null;
+    const url = new URL(raw, window.location.origin);
+    return url.origin === window.location.origin && url.pathname === "/oauth/authorize" ? raw : null;
   } catch {
     return null;
   }
@@ -47,14 +56,25 @@ const signInWithSso = (returnTo: string) => {
 export const LoginPage = () => {
   const { user, setUser, router, sso } = useAppContext();
   const { path, go } = router;
-  const returnTo = localReturnTo(router.getActiveParams(PATH.LOGIN).get(RETURN_TO_PARAM));
+  const loginParams = router.getActiveParams(PATH.LOGIN);
+  const returnTo = consentReturnTo(loginParams.get(RETURN_TO_PARAM));
+  const ssoAtOnce = sso.enabled && returnTo !== null && loginParams.get(VIA_PARAM) === VIA_SSO;
 
   useEffect(() => {
     if (!user || path !== PATH.LOGIN) return;
-    // Back to the page that sent here, which is not the app's own.
+    // Back to the consent page that sent here, which is not the app's own.
     if (returnTo) window.location.assign(returnTo);
     else go(PATH.BUDGETS, { reset: true });
   }, [user, path, go, returnTo]);
+
+  // The consent page's Sign in with SSO, or single sign-on as the only way
+  // in: on to the provider at once, once.
+  const leftForSso = useRef(false);
+  useEffect(() => {
+    if (user || path !== PATH.LOGIN || !ssoAtOnce || !returnTo || leftForSso.current) return;
+    leftForSso.current = true;
+    signInWithSso(returnTo);
+  }, [user, path, ssoAtOnce, returnTo]);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
