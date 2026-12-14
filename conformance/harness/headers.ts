@@ -152,12 +152,13 @@ export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
     optional: { "accept-ranges": /^bytes$/, "content-range": /^bytes (?:\d+-\d+|\*)\/\d+$/ },
     cookies: [],
   },
-  // The MCP connector's answers, while `MCP_SECRET` turns it on: its
+  // The MCP connector's answers, while `HOST_NAME` turns it on: its
   // discovery documents, client registration, consent page, token endpoint
   // and the JSON-RPC endpoint itself. Each sets its own type and its OAuth
   // headers (`Cache-Control: no-store` on what carries a code, a token or a
   // client, `Allow` on a 405, a `WWW-Authenticate` challenge on a 401, the
-  // `Location` of a redirect back to the client); the HTTP server adds the
+  // `Location` of a redirect back to the client, `Retry-After` on a
+  // registration refused for the load it would add); the HTTP server adds the
   // baseline and HSTS it did not set. Its pages set a policy of their own
   // instead of the app's: no script, nothing loaded, never framed, a form
   // that may lead only back here or to the client's redirect URI. No
@@ -177,6 +178,7 @@ export const HEADER_POLICY: Record<AnswerKind, KindPolicy> = {
       allow: /^(?:GET|POST|GET, POST)$/,
       "www-authenticate": /^(?:Bearer resource_metadata="https:\/\/[^"]+\/\.well-known\/oauth-protected-resource", scope="mcp:read mcp:write"(?:, error="invalid_token")?|Basic realm="Budget")$/,
       location: PRESENT,
+      "retry-after": /^3600$/,
     },
     cookies: [],
   },

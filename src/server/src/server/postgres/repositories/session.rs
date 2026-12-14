@@ -10,7 +10,7 @@ use crate::server::postgres::models::UpdateArgs;
 
 /// Removes expired sessions; returns how many.
 pub async fn purge_sessions() -> anyhow::Result<u64> {
-    session::TABLE.delete_by_condition("cookie_expires", "<=", &JsDate::now().to_json()).await
+    session::TABLE.delete_by_condition("cookie_expires", "<=", &JsDate::now().to_json(), Vec::new()).await
 }
 
 /// Stores a single sign-on session's re-check outcome; `false` when the session is gone.

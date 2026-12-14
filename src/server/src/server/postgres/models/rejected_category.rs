@@ -158,7 +158,7 @@ mod tests {
 
     #[tokio::test]
     async fn delete_by_condition_fails_also_unsafe_on_a_composite_key() {
-        assert_guarded(TABLE.delete_by_condition("rejected_at", "<", &json!("2025-01-01")).await, "deleteByCondition");
+        assert_guarded(TABLE.delete_by_condition("rejected_at", "<", &json!("2025-01-01"), Vec::new()).await, "deleteByCondition");
     }
 
     #[test]
