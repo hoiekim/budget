@@ -147,12 +147,15 @@ export function parse(argv: string[]): Arguments | string {
     const value = argv[++i];
     if (value === undefined || value.startsWith("--")) return `${arg} needs a value`;
     if (arg === "--recurring") {
+      // Kept in the form the database gives ids (lowercase), so an id typed
+      // in capitals still finds its row and counts once.
+      let id: string;
       try {
-        Uuid.parse(value);
+        id = Uuid.parse(value).toString();
       } catch {
         return `--recurring ${value} is not a recurring id (a UUID)`;
       }
-      if (!args.recurringIds.includes(value)) args.recurringIds.push(value);
+      if (!args.recurringIds.includes(id)) args.recurringIds.push(id);
     } else if (!args.nonRecurring.includes(value)) {
       args.nonRecurring.push(value);
     }

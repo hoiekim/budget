@@ -55,6 +55,10 @@ describe("refuses to start", () => {
       nonRecurring: ["t"],
     });
   });
+
+  test("reads a recurring id in capitals as the database writes it", () => {
+    expect(parse(["--recurring", REC_A.toUpperCase(), "--recurring", REC_A])).toEqual({ apply: false, recurringIds: [REC_A], nonRecurring: [] });
+  });
 });
 
 const at = (iso: string) => Timestamp.fromDate(new Date(iso));
@@ -186,7 +190,8 @@ describe.skipIf(!ADMIN_URL)("against hoie-database", () => {
   test("previews the rescue of the named recurrings, and writes nothing", async () => {
     const before = await all();
     const output = quiet();
-    expect(await main(["--recurring", GYM, "--recurring", RENT, "--non-recurring", "g3"], URL_, output)).toBe(0);
+    // An id typed in capitals finds its row all the same.
+    expect(await main(["--recurring", GYM.toUpperCase(), "--recurring", RENT, "--non-recurring", "g3"], URL_, output)).toBe(0);
     expect(output.errors).toEqual([]);
     expect(output.lines).toEqual([
       "Step 1 — the recurrings to bring back as confirmed: 1 row",
