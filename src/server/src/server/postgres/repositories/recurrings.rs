@@ -30,7 +30,7 @@ use crate::server::postgres::database::{
 };
 use crate::server::postgres::models::base::{str_of, value_of};
 use crate::server::postgres::models::common::{
-    CADENCE, IS_DELETED, IS_INCOME, LABEL_BUDGET_ID, LABEL_CATEGORY_CONFIDENCE, LABEL_CATEGORY_ID, MERCHANT_KEY,
+    CADENCE, EXCLUDED_TRANSACTION_IDS, IS_DELETED, IS_INCOME, LABEL_BUDGET_ID, LABEL_CATEGORY_CONFIDENCE, LABEL_CATEGORY_ID, MERCHANT_KEY,
     MERCHANT_NAME, RECURRING_ID, SPLITS, SPLITS_SINCE, STATUS, TRANSACTION_ID, TRANSACTION_IDS, UPDATED, USER_ID,
 };
 use crate::server::postgres::models::{
@@ -113,6 +113,7 @@ impl RecurringConfirmResult {
 const TRANSACTIONS_GONE: &str = "One or more transactions no longer exist (deleted or never belonged to this user).";
 const IN_ANOTHER_RECURRING: &str =
     "One of these transactions is already in another recurring. Remove it from the existing recurring first.";
+const NOT_A_MEMBER: &str = "That transaction is not in this recurring.";
 
 /// A recurring is visible to the client only when it's active AND not
 /// user-dismissed. `status='dismissed'` is the denylist signal (mirrors
@@ -578,12 +579,31 @@ async fn apply_recurring_splits(
     Ok(())
 }
 
+/// The list `column` of a recurring read without its model.
+fn id_list<'a>(row: &'a Obj, column: &str) -> anyhow::Result<&'a [Json]> {
+    match row.get(column) {
+        Some(Json::Array(ids)) => Ok(ids),
+        _ => anyhow::bail!("A recurring's {column} are not a list"),
+    }
+}
+
 /// `row.transaction_ids` of a recurring read without its model.
 fn member_ids(row: &Obj) -> anyhow::Result<&[Json]> {
-    match row.get(TRANSACTION_IDS) {
-        Some(Json::Array(ids)) => Ok(ids),
-        _ => anyhow::bail!("A recurring's {TRANSACTION_IDS} are not a list"),
-    }
+    id_list(row, TRANSACTION_IDS)
+}
+
+/// Whether a list of member ids holds none.
+fn member_ids_are_empty(ids: &Json) -> bool {
+    matches!(ids, Json::Array(ids) if ids.is_empty())
+}
+
+/// `excluded` without the ids of `added`: the user has just put those in
+/// the recurring by hand, so detection may keep them there. `None` when
+/// none of them was excluded.
+fn readmitted(excluded: &[Json], added: &[String]) -> Option<Json> {
+    let kept: Vec<Json> =
+        excluded.iter().filter(|id| !added.iter().any(|added| id.as_str() == Some(added.as_str()))).cloned().collect();
+    (kept.len() != excluded.len()).then_some(Json::Array(kept))
 }
 
 /// Bring a confirmed recurring's transactions in line with its default
@@ -802,6 +822,76 @@ pub async fn dismiss_recurring(user: &MaskedUser, recurring_id: &str) -> anyhow:
     update_own_recurring(user, recurring_id, STATUS, json!("dismissed")).await
 }
 
+/// Take one transaction out of a recurring (the detail page's "Mark as
+/// Non-Recurring"): the rest of the group stays in it, as it was. The
+/// transaction joins the recurring's `excluded_transaction_ids`, so the
+/// detection job never attaches it again; adding it back by hand
+/// (`create_recurring`, `add_to_recurring`) takes it off that list. Its own
+/// label and splits stay as they are.
+///
+/// When it was the recurring's last live member there is no group left to
+/// keep, and the recurring is dismissed, as `dismiss_recurring` does: the
+/// merchant isn't suggested again. It still leaves the list.
+///
+/// `Recurring not found.` for a recurring that is missing, deleted or not
+/// the user's; a transaction that isn't a member is refused, nothing written.
+pub async fn remove_from_recurring(
+    user: &MaskedUser,
+    recurring_id: &str,
+    transaction_id: &str,
+) -> anyhow::Result<RecurringConfirmResult> {
+    let (user, recurring_id, transaction_id) = (user.clone(), recurring_id.to_string(), transaction_id.to_string());
+    with_transaction(|client| {
+        Box::pin(async move { remove_from_recurring_on(client, &user, &recurring_id, &transaction_id).await })
+    })
+    .await
+}
+
+/// The statements of `remove_from_recurring`, in its exclusive transaction:
+/// the database's only writer, so the lists read here are still the lists
+/// when they are written back. A refusal has written nothing.
+async fn remove_from_recurring_on(
+    client: &dyn Executor,
+    user: &MaskedUser,
+    recurring_id: &str,
+    transaction_id: &str,
+) -> anyhow::Result<RecurringConfirmResult> {
+    let found = own_recurring(&user.user_id, recurring_id)?
+        .filter(live())
+        .columns([TRANSACTION_IDS, EXCLUDED_TRANSACTION_IDS]);
+    let Some(row) = client.first(found.into()).await? else {
+        return Ok(RecurringConfirmResult::not_found());
+    };
+    let members = member_ids(&row)?;
+    if !members.iter().any(|id| id.as_str() == Some(transaction_id)) {
+        return Ok(RecurringConfirmResult::Failed { error: NOT_A_MEMBER.to_string() });
+    }
+    let rest: Vec<Json> = members.iter().filter(|id| id.as_str() != Some(transaction_id)).cloned().collect();
+    let mut excluded = id_list(&row, EXCLUDED_TRANSACTION_IDS)?.to_vec();
+    if !excluded.iter().any(|id| id.as_str() == Some(transaction_id)) {
+        excluded.push(json!(transaction_id));
+    }
+    let rest = Json::Array(rest);
+
+    let live_left = if member_ids_are_empty(&rest) {
+        0
+    } else {
+        let any_live = own_transactions(&user.user_id, &rest, false)?.columns([TRANSACTION_ID]).limit(1);
+        client.query(any_live).await?.row_count.unwrap_or(0)
+    };
+
+    let table = &recurring::TABLE;
+    let mut update = Update::rows(own_recurring(&user.user_id, recurring_id)?)
+        .set(TRANSACTION_IDS, val(table.value(TRANSACTION_IDS, &rest)?))
+        .set(EXCLUDED_TRANSACTION_IDS, val(table.value(EXCLUDED_TRANSACTION_IDS, &Json::Array(excluded))?))
+        .set(UPDATED, now());
+    if live_left == 0 {
+        update = update.set(STATUS, "dismissed");
+    }
+    client.update(update).await?;
+    Ok(RecurringConfirmResult::Ok)
+}
+
 /// Rename a recurring. The name is display-only (grouping runs on
 /// `merchant_key`), and detection never rewrites an existing row's name, so
 /// the user's choice sticks.
@@ -976,15 +1066,24 @@ async fn create_recurring_on(
         .update(TRANSACTION_IDS, member_union(excluded(TRANSACTION_IDS)))
         .update(IS_DELETED, false)
         .update(UPDATED, now())
-        .returning([RECURRING_ID]);
+        .returning([RECURRING_ID, EXCLUDED_TRANSACTION_IDS]);
     let result = client.insert(upsert).await?;
-    let created_id = result
+    let upserted = result
         .rows
         .first()
-        .and_then(|row| row.get(RECURRING_ID))
+        .ok_or_else(|| anyhow::anyhow!("The recurring upsert returned no {RECURRING_ID}"))?;
+    let created_id = upserted
+        .get(RECURRING_ID)
         .and_then(|id| id.as_str())
         .ok_or_else(|| anyhow::anyhow!("The recurring upsert returned no {RECURRING_ID}"))?
         .to_string();
+    // Landing on a row the user took some of these transactions out of
+    // puts them back for good: they're marked recurring again by hand.
+    if let Some(excluded) = readmitted(id_list(upserted, EXCLUDED_TRANSACTION_IDS)?, unique_ids) {
+        let readmit = Update::rows(own_recurring(&user.user_id, &created_id)?)
+            .set(EXCLUDED_TRANSACTION_IDS, val(table.value(EXCLUDED_TRANSACTION_IDS, &excluded)?));
+        client.update(readmit).await?;
+    }
     label_confirmed_recurring(client, &user.user_id, &created_id, None).await?;
 
     Ok(RecurringResult::Ok {
@@ -1041,7 +1140,7 @@ async fn add_to_recurring_on(
 
     let found = own_recurring(&user.user_id, recurring_id)?
         .filter(live())
-        .columns([RECURRING_ID, IS_INCOME, STATUS]);
+        .columns([RECURRING_ID, IS_INCOME, STATUS, EXCLUDED_TRANSACTION_IDS]);
     let Some(row) = client.first(found.into()).await? else {
         return Ok(RecurringResult::failed("That recurring no longer exists."));
     };
@@ -1078,12 +1177,19 @@ async fn add_to_recurring_on(
         return Ok(RecurringResult::failed(IN_ANOTHER_RECURRING));
     }
 
-    let joined = Update::rows(own_recurring(&user.user_id, recurring_id)?)
+    let mut joined = Update::rows(own_recurring(&user.user_id, recurring_id)?)
         .set(
             TRANSACTION_IDS,
             member_union(val(recurring::TABLE.value(TRANSACTION_IDS, &ids)?)),
         )
         .set(UPDATED, now());
+    // One the user took out before comes back for good.
+    if let Some(excluded) = readmitted(id_list(&row, EXCLUDED_TRANSACTION_IDS)?, unique_ids) {
+        joined = joined.set(
+            EXCLUDED_TRANSACTION_IDS,
+            val(recurring::TABLE.value(EXCLUDED_TRANSACTION_IDS, &excluded)?),
+        );
+    }
     client.update(joined).await?;
     label_confirmed_recurring(client, &user.user_id, recurring_id, Some(unique_ids)).await?;
 
@@ -1117,6 +1223,7 @@ mod tests {
             "is_income": false,
             "status": "confirmed",
             "transaction_ids": ["tx-1", "tx-2"],
+            "excluded_transaction_ids": [],
             "label_budget_id": "b-1",
             "label_category_id": null,
             "splits": [{ "amount": 5, "label": { "budget_id": null, "category_id": "c-1" } }],
@@ -1314,6 +1421,7 @@ mod tests {
         assert_send(set_recurring_label(&user, "rec-1", &Obj::new()));
         assert_send(set_recurring_splits(&user, "rec-1", &[]));
         assert_send(dismiss_recurring(&user, "rec-1"));
+        assert_send(remove_from_recurring(&user, "rec-1", "tx-1"));
         assert_send(rename_recurring(&user, "rec-1", "Netflix"));
         assert_send(create_recurring(&user, CreateRecurringInput::default()));
         assert_send(add_to_recurring(&user, "rec-1", &ids));
@@ -2406,6 +2514,155 @@ mod tests {
                 add_to_recurring(&ann, &recurring, &[taken]).await.unwrap(),
                 RecurringResult::failed(IN_ANOTHER_RECURRING)
             );
+        })
+    }
+
+    // removeFromRecurring
+
+    /// `(status, transaction_ids, excluded_transaction_ids)` as stored.
+    async fn membership(recurring_id: &str) -> (Json, Json, Json) {
+        let row = stored(recurring_id).await;
+        (row[STATUS].clone(), row[TRANSACTION_IDS].clone(), row[EXCLUDED_TRANSACTION_IDS].clone())
+    }
+
+    #[test]
+    fn readmitting_takes_only_the_added_ids_off_the_exclusions() {
+        let excluded = [json!("a"), json!("b"), json!("c")];
+        assert_eq!(readmitted(&excluded, &["b".to_string(), "z".to_string()]), Some(json!(["a", "c"])));
+        assert_eq!(readmitted(&excluded, &["z".to_string()]), None);
+        assert_eq!(readmitted(&[], &["a".to_string()]), None);
+    }
+
+    #[test]
+    fn removing_takes_one_transaction_out_and_leaves_the_rest_of_the_group() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let (budget, category) = (new_uuid(), new_uuid());
+            let followed = json!({ "label_budget_id": budget, "label_category_id": category, "label_category_confidence": 1 });
+            let [a, b, c] = [
+                new_transaction(&ann, followed.clone()).await,
+                new_transaction(&ann, followed.clone()).await,
+                new_transaction(&ann, followed.clone()).await,
+            ];
+            let recurring = new_recurring(
+                &ann,
+                json!({ "transaction_ids": [a, b, c], "excluded_transaction_ids": ["earlier"], "label_budget_id": budget, "label_category_id": category }),
+            )
+            .await;
+            let before = stored(&recurring).await[UPDATED].clone();
+
+            assert_eq!(remove_from_recurring(&ann, &recurring, &b).await.unwrap(), RecurringConfirmResult::Ok);
+            assert_eq!(membership(&recurring).await, (json!("confirmed"), json!([a, c]), json!(["earlier", b])));
+            assert_ne!(stored(&recurring).await[UPDATED], before);
+            // Every transaction keeps its label, the one taken out too.
+            for tx in [&a, &b, &c] {
+                assert_eq!(label_of(tx).await, labeled(&budget, &category, 1.0));
+            }
+            // The others still read back as the recurring's members.
+            let read = get_recurrings(&ann, GetRecurringsOptions { recurring_ids: Some(vec![recurring.clone()]), ..Default::default() })
+                .await
+                .unwrap();
+            let members: Vec<&str> =
+                read[0]["transactions"].as_array().unwrap().iter().map(|t| t["transaction_id"].as_str().unwrap()).collect();
+            assert_eq!(members, [a.as_str(), c.as_str()]);
+
+            // A suggestion loses the one transaction the same way.
+            let [d, e] = [new_transaction(&ann, json!({})).await, new_transaction(&ann, json!({})).await];
+            let suggested = new_recurring(&ann, json!({ "status": "suggested", "transaction_ids": [d, e] })).await;
+            assert_eq!(remove_from_recurring(&ann, &suggested, &e).await.unwrap(), RecurringConfirmResult::Ok);
+            assert_eq!(membership(&suggested).await, (json!("suggested"), json!([d]), json!([e])));
+        })
+    }
+
+    #[test]
+    fn removing_the_last_live_member_dismisses_the_recurring() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let only = new_transaction(&ann, json!({})).await;
+            let gone = new_transaction(&ann, json!({ "is_deleted": true })).await;
+            let recurring = new_recurring(&ann, json!({ "transaction_ids": [gone, only] })).await;
+            assert_eq!(remove_from_recurring(&ann, &recurring, &only).await.unwrap(), RecurringConfirmResult::Ok);
+            assert_eq!(membership(&recurring).await, (json!("dismissed"), json!([gone]), json!([only])));
+            assert_eq!(stored(&recurring).await[IS_DELETED], json!(false));
+
+            let alone = new_transaction(&ann, json!({})).await;
+            let single = new_recurring(&ann, json!({ "transaction_ids": [alone] })).await;
+            assert_eq!(remove_from_recurring(&ann, &single, &alone).await.unwrap(), RecurringConfirmResult::Ok);
+            assert_eq!(membership(&single).await, (json!("dismissed"), json!([]), json!([alone])));
+        })
+    }
+
+    #[test]
+    fn removing_refuses_a_transaction_that_is_not_a_member_and_a_recurring_that_is_not_found() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let bob = new_user().await;
+            let [a, b, outsider] = [
+                new_transaction(&ann, json!({})).await,
+                new_transaction(&ann, json!({})).await,
+                new_transaction(&ann, json!({})).await,
+            ];
+            let recurring = new_recurring(&ann, json!({ "transaction_ids": [a, b], "excluded_transaction_ids": [outsider] })).await;
+            for not_a_member in [&outsider, &"tx-nowhere".to_string()] {
+                assert_eq!(
+                    remove_from_recurring(&ann, &recurring, not_a_member).await.unwrap(),
+                    RecurringConfirmResult::Failed { error: NOT_A_MEMBER.to_string() }
+                );
+            }
+            // Someone else's, a deleted one and one that doesn't exist.
+            let deleted = new_recurring(&ann, json!({ "transaction_ids": [a], "is_deleted": true })).await;
+            let missing = uuid::Uuid::new_v4().to_string();
+            assert_eq!(remove_from_recurring(&bob, &recurring, &a).await.unwrap(), RecurringConfirmResult::not_found());
+            assert_eq!(remove_from_recurring(&ann, &deleted, &a).await.unwrap(), RecurringConfirmResult::not_found());
+            assert_eq!(remove_from_recurring(&ann, &missing, &a).await.unwrap(), RecurringConfirmResult::not_found());
+            assert_eq!(membership(&recurring).await, (json!("confirmed"), json!([a, b]), json!([outsider])));
+            assert_eq!(membership(&deleted).await, (json!("confirmed"), json!([a]), json!([])));
+        })
+    }
+
+    #[test]
+    fn adding_or_creating_by_hand_puts_a_removed_transaction_back_for_good() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let [a, b, c] = [
+                new_transaction(&ann, json!({})).await,
+                new_transaction(&ann, json!({})).await,
+                new_transaction(&ann, json!({})).await,
+            ];
+            let recurring = new_recurring(&ann, json!({ "transaction_ids": [a, b, c] })).await;
+            remove_from_recurring(&ann, &recurring, &b).await.unwrap();
+            remove_from_recurring(&ann, &recurring, &c).await.unwrap();
+            assert_eq!(membership(&recurring).await, (json!("confirmed"), json!([a]), json!([b, c])));
+
+            add_to_recurring(&ann, &recurring, std::slice::from_ref(&b)).await.unwrap();
+            assert_eq!(membership(&recurring).await, (json!("confirmed"), json!([a, b]), json!([c])));
+
+            // "Mark as Recurring" lands on the merchant's row, here a dismissed one.
+            let merchant = new_id("netflix");
+            let [d, e] = [new_transaction(&ann, json!({})).await, new_transaction(&ann, json!({})).await];
+            let dismissed = new_recurring(
+                &ann,
+                json!({ "merchant_key": merchant, "status": "dismissed", "transaction_ids": [d], "excluded_transaction_ids": [e, "other"] }),
+            )
+            .await;
+            assert_eq!(created(create_recurring(&ann, input(&merchant, &[&e])).await.unwrap()), dismissed);
+            assert_eq!(membership(&dismissed).await, (json!("confirmed"), json!([d, e]), json!(["other"])));
+            // A new row starts with nothing excluded.
+            let f = new_transaction(&ann, json!({})).await;
+            let fresh = created(create_recurring(&ann, input(&new_id("hulu"), &[&f])).await.unwrap());
+            assert_eq!(membership(&fresh).await, (json!("confirmed"), json!([f]), json!([])));
         })
     }
 

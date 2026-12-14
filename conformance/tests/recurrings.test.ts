@@ -1037,3 +1037,101 @@ describe("DELETE /recurrings", () => {
     expect((await recurringRow(theirs))!.status).toBe("suggested");
   });
 });
+
+describe("DELETE /recurrings with transaction_id: take one transaction out", () => {
+  const NOT_A_MEMBER = failed("That transaction is not in this recurring.");
+  /** `(status, transaction_ids, excluded_transaction_ids)` as stored. */
+  const membership = async (recurring_id: string) =>
+    pick(await storedOne(stack, "recurrings", recurring_id), ["status", "transaction_ids", "excluded_transaction_ids"]);
+  const takeOut = (p: Person, id: string, transaction_id: string) =>
+    p.client.delete<Partial<RecurringAnswer>>("/recurrings", { query: { id, transaction_id } });
+
+  test("refuses a repeated or empty transaction_id, and dismisses nothing", async () => {
+    const alice = await person("alice");
+    const a = await tx(alice, "a");
+    const id = await seedRecurring(stack, alice.id, { status: "confirmed", transaction_ids: [a.transaction_id] });
+    for (const [query, message] of [
+      [`?id=${id}&transaction_id=`, "Parameter transaction_id cannot be empty"],
+      [`?id=${id}&transaction_id=%20`, "Parameter transaction_id cannot be empty"],
+      [`?id=${id}&transaction_id=${a.transaction_id}&transaction_id=${a.transaction_id}`, "Parameter transaction_id must be a single value, not an array"],
+      [`?transaction_id=${a.transaction_id}`, "Missing required parameter: id"],
+    ]) {
+      expect([query, (await alice.client.delete(`/recurrings${query}`)).json]).toEqual([query, failed(message)]);
+    }
+    expect(await membership(id)).toEqual({ status: "confirmed", transaction_ids: [a.transaction_id], excluded_transaction_ids: [] });
+  });
+
+  test("takes the transaction out, leaves the rest of the group recurring with their labels, and answers with the recurring", async () => {
+    const alice = await person("alice");
+    const x = await label(alice);
+    const [a, b, c] = [
+      await tx(alice, "a", { date: "2026-01-15", ...pickLabel(x, 1) }),
+      await tx(alice, "b", { date: "2026-02-15", ...pickLabel(x, 1) }),
+      await tx(alice, "c", { date: "2026-03-15", ...pickLabel(x, 1) }),
+    ];
+    const id = await seedRecurring(stack, alice.id, {
+      status: "confirmed",
+      transaction_ids: ids([a, b, c]),
+      label_budget_id: x.budget_id,
+      label_category_id: x.category_id,
+    });
+
+    const result = await takeOut(alice, id, b.transaction_id);
+    const recurring = listed(id, { status: "confirmed", label: x }, [a, c]);
+    expect([result.status, result.json]).toEqual([200, { status: "success", body: { recurring_id: id, recurring } }]);
+    expect(await membership(id)).toEqual({ status: "confirmed", transaction_ids: ids([a, c]), excluded_transaction_ids: [b.transaction_id] });
+    expect(await storedLabels(stack, ids([a, b, c]))).toEqual(labelsOf([a, b, c]));
+    expect((await alice.client.get("/recurrings")).body).toEqual([recurring]);
+  });
+
+  test("dismisses the recurring with its last live member, and answers without it", async () => {
+    const alice = await person("alice");
+    const only = await tx(alice, "only");
+    const gone = await tx(alice, "gone", { is_deleted: true });
+    const id = await seedRecurring(stack, alice.id, { status: "confirmed", transaction_ids: ids([gone, only]) });
+
+    const result = await takeOut(alice, id, only.transaction_id);
+    expect([result.status, result.json]).toEqual([200, { status: "success", body: { recurring_id: id } }]);
+    expect(await membership(id)).toEqual({ status: "dismissed", transaction_ids: [gone.transaction_id], excluded_transaction_ids: [only.transaction_id] });
+    expect((await alice.client.get("/recurrings")).body).toEqual([]);
+  });
+
+  test("refuses a transaction that is not a member, and answers 'Recurring not found.' for a missing, deleted or stranger's recurring", async () => {
+    const [alice, stranger] = [await person("alice"), await person("stranger")];
+    const [a, b, outsider] = [await tx(alice, "a"), await tx(alice, "b"), await tx(alice, "outsider")];
+    const id = await seedRecurring(stack, alice.id, { status: "confirmed", transaction_ids: ids([a, b]) });
+    const deleted = await seedRecurring(stack, alice.id, { merchant_key: "x", status: "confirmed", transaction_ids: ids([a]), is_deleted: true });
+    const theirs = await seedRecurring(stack, stranger.id, { status: "confirmed", transaction_ids: ids([a]) });
+    for (const [recurring_id, transaction_id, expected] of [
+      [id, outsider.transaction_id, NOT_A_MEMBER],
+      [id, "nope", NOT_A_MEMBER],
+      [NO_SUCH_UUID, a.transaction_id, NOT_FOUND],
+      [deleted, a.transaction_id, NOT_FOUND],
+      [theirs, a.transaction_id, NOT_FOUND],
+    ] as const) {
+      expect([recurring_id, transaction_id, (await takeOut(alice, recurring_id, transaction_id)).json]).toEqual([recurring_id, transaction_id, expected]);
+    }
+    expect(await membership(id)).toEqual({ status: "confirmed", transaction_ids: ids([a, b]), excluded_transaction_ids: [] });
+    expect(await membership(theirs)).toEqual({ status: "confirmed", transaction_ids: ids([a]), excluded_transaction_ids: [] });
+  });
+
+  test("takes one out of a group member's recurring as its owner", async () => {
+    const [alice, bob] = [await person("alice"), await person("bob")];
+    await shareData(stack, alice.id, bob.id);
+    const [a, b] = [await tx(bob, "a"), await tx(bob, "b")];
+    const id = await seedRecurring(stack, bob.id, { status: "confirmed", transaction_ids: ids([a, b]) });
+    const result = await takeOut(alice, id, a.transaction_id);
+    expect(result.json).toEqual({ status: "success", body: { recurring_id: id, recurring: listed(id, { status: "confirmed" }, [b]) } });
+    expect(await membership(id)).toEqual({ status: "confirmed", transaction_ids: [b.transaction_id], excluded_transaction_ids: [a.transaction_id] });
+  });
+
+  test("adding it back by hand takes it off the recurring's exclusions", async () => {
+    const alice = await person("alice");
+    const [a, b] = [await tx(alice, "a"), await tx(alice, "b")];
+    const id = await seedRecurring(stack, alice.id, { status: "confirmed", transaction_ids: ids([a, b]) });
+    await takeOut(alice, id, b.transaction_id);
+    const result = await alice.client.post<RecurringAnswer>("/recurrings", { recurring_id: id, transaction_ids: [b.transaction_id] });
+    expect(result.json.status).toBe("success");
+    expect(await membership(id)).toEqual({ status: "confirmed", transaction_ids: ids([a, b]), excluded_transaction_ids: [] });
+  });
+});

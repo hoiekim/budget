@@ -477,15 +477,21 @@ export const TransactionProperties = ({ transaction }: Props) => {
     if (!ok) setRecurringNameValue(existingRecurring.merchant_name);
   };
 
-  // Confirm / dismiss from the detail page. Dismissing a confirmed recurring
-  // is how it's cancelled: the server keeps it as `status='dismissed'` so the
-  // engine stops re-suggesting it, and "Mark as Recurring" un-dismisses it.
-  const [recurringAction, setRecurringAction] = useState<"confirm" | "dismiss" | null>(null);
-  const onClickRecurringAction = async (action: "confirm" | "dismiss") => {
+  // Confirm / dismiss a suggestion from the detail page: dismissing keeps it
+  // as `status='dismissed'` so the engine stops re-suggesting the merchant,
+  // and "Mark as Recurring" un-dismisses it. On a confirmed recurring, "Mark
+  // as Non-Recurring" ("remove") takes only this transaction out of it: the
+  // rest of the group stays recurring.
+  const [recurringAction, setRecurringAction] = useState<"confirm" | "dismiss" | "remove" | null>(
+    null,
+  );
+  const onClickRecurringAction = async (action: "confirm" | "dismiss" | "remove") => {
     if (!existingRecurring || recurringAction) return;
     setRecurringAction(action);
     try {
-      await recurringActions[action](existingRecurring.recurring_id);
+      const { recurring_id } = existingRecurring;
+      if (action === "remove") await recurringActions.removeFrom(recurring_id, transaction_id);
+      else await recurringActions[action](recurring_id);
     } finally {
       setRecurringAction(null);
     }
@@ -934,9 +940,9 @@ export const TransactionProperties = ({ transaction }: Props) => {
             ) : (
               <ButtonRow
                 disabled={!!recurringAction}
-                onClick={() => onClickRecurringAction("dismiss")}
+                onClick={() => onClickRecurringAction("remove")}
               >
-                {recurringAction === "dismiss" ? "Removing…" : <>Mark&nbsp;as&nbsp;Non-Recurring</>}
+                {recurringAction === "remove" ? "Removing…" : <>Mark&nbsp;as&nbsp;Non-Recurring</>}
               </ButtonRow>
             )}
           </>

@@ -30,6 +30,11 @@ export interface RecurringActions {
    *  same merchant group isn't re-suggested on future runs). FE removes it
    *  from the local recurrings dictionary. */
   dismiss: (recurring_id: string) => Promise<boolean>;
+  /** Take one transaction out of a recurring (the detail page's "Mark as
+   *  Non-Recurring"). The rest of the group stays in it, and the detection
+   *  job won't put this one back. When it was the recurring's last member,
+   *  the server dismisses the recurring and FE drops it, as `dismiss` does. */
+  removeFrom: (recurring_id: string, transaction_id: string) => Promise<boolean>;
   /** Manually create a recurring from explicit transaction ids (the "mark
    *  as recurring" affordance). Lands directly as `status="confirmed"` —
    *  manual creation is user intent, not a suggestion. An optional
@@ -131,6 +136,21 @@ export const useRecurrings = (): RecurringActions => {
     [apply, setData],
   );
 
+  // Drop a recurring that no longer shows: dismissed, or left with no members.
+  const evict = useCallback(
+    (recurring_id: string) => {
+      setData((oldData) => {
+        if (!oldData.recurrings.has(recurring_id)) return oldData;
+        const newData = new Data(oldData);
+        newData.recurrings = new RecurringDictionary(oldData.recurrings);
+        newData.recurrings.delete(recurring_id);
+        indexedDb.remove(StoreName.recurrings, recurring_id).catch(console.error);
+        return newData;
+      });
+    },
+    [setData],
+  );
+
   const dismiss = useCallback(
     async (recurring_id: string) => {
       const response = await call.delete(
@@ -143,17 +163,28 @@ export const useRecurrings = (): RecurringActions => {
         if (response.message) window.alert(response.message);
         return false;
       }
-      setData((oldData) => {
-        if (!oldData.recurrings.has(recurring_id)) return oldData;
-        const newData = new Data(oldData);
-        newData.recurrings = new RecurringDictionary(oldData.recurrings);
-        newData.recurrings.delete(recurring_id);
-        indexedDb.remove(StoreName.recurrings, recurring_id).catch(console.error);
-        return newData;
-      });
+      evict(recurring_id);
       return true;
     },
-    [setData],
+    [evict],
+  );
+
+  const removeFrom = useCallback(
+    async (recurring_id: string, transaction_id: string) => {
+      const query = new URLSearchParams({ id: recurring_id, transaction_id });
+      const response = await call.delete<RecurringPostResponse>(`/api/recurrings?${query}`);
+      if (response.status !== "success") {
+        if (response.message) window.alert(response.message);
+        return false;
+      }
+      // The recurring as it now stands, without the transaction; none when
+      // it was the last member and the recurring went with it.
+      const recurring = response.body?.recurring;
+      if (recurring) apply(recurring);
+      else evict(recurring_id);
+      return true;
+    },
+    [apply, evict],
   );
 
   const create = useCallback(
@@ -246,5 +277,5 @@ export const useRecurrings = (): RecurringActions => {
     [apply],
   );
 
-  return { confirm, dismiss, create, addTo, rename, setLabel, setSplits };
+  return { confirm, dismiss, removeFrom, create, addTo, rename, setLabel, setSplits };
 };

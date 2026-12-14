@@ -25,6 +25,12 @@ pub static TABLE: Table = Table {
         Column::text_array("transaction_ids")
             .not_null()
             .default_empty_list(),
+        // Transactions the user took out of this recurring ("Mark as
+        // Non-Recurring"). Detection never puts them back; adding one by
+        // hand ("Mark as Recurring") takes it off this list.
+        Column::text_array("excluded_transaction_ids")
+            .not_null()
+            .default_empty_list(),
         Column::uuid("label_budget_id"),
         Column::uuid("label_category_id"),
         Column::json("splits").not_null().default_json("[]"),
@@ -64,6 +70,7 @@ pub static TABLE: Table = Table {
         ("is_income", Check::Boolean),
         ("status", Check::String),
         ("transaction_ids", Check::StringArray),
+        ("excluded_transaction_ids", Check::StringArray),
         ("label_budget_id", Check::NullableString),
         ("label_category_id", Check::NullableString),
         ("splits", Check::Custom(is_array)),
@@ -116,6 +123,7 @@ mod tests {
             "is_income": false,
             "status": "confirmed",
             "transaction_ids": ["tx-1", "tx-2"],
+            "excluded_transaction_ids": ["tx-0"],
             "label_budget_id": "5d0c0f3e-0f3a-4d55-8f4b-0d3c5f1d9a77",
             "label_category_id": null,
             "splits": [{ "amount": 5, "label": { "budget_id": null, "category_id": "c2a4b1de-7c64-4b6e-9e0a-6a1d2c3b4e5f" } }],
@@ -164,10 +172,11 @@ mod tests {
         row.insert("splits".into(), Json::Null);
         row.insert("is_income".into(), Json::Null);
         row.insert("transaction_ids".into(), json!(["tx-1", 2]));
+        row.insert("excluded_transaction_ids".into(), Json::Null);
         let error = TABLE.validate(row).unwrap_err().to_string();
         assert_eq!(
             error,
-            "RecurringModel validation failed:\nis_income: null (object)\ntransaction_ids: [\"tx-1\",2] (object)\nsplits: null (object)"
+            "RecurringModel validation failed:\nis_income: null (object)\ntransaction_ids: [\"tx-1\",2] (object)\nexcluded_transaction_ids: null (object)\nsplits: null (object)"
         );
 
         let mut row = obj(self::row());

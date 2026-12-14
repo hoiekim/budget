@@ -1647,6 +1647,13 @@
           "autoIncrement": false
         },
         {
+          "name": "excluded_transaction_ids",
+          "type": "list(text)",
+          "nullable": false,
+          "default": "[]",
+          "autoIncrement": false
+        },
+        {
           "name": "label_budget_id",
           "type": "uuid",
           "nullable": true,
