@@ -32,6 +32,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  copiedTables,
   copyOrder,
   Digest,
   KeyDiff,
@@ -89,6 +90,11 @@ describe("copyOrder", () => {
     expect(copyOrder([tree]).map((t) => t.name)).toEqual(["categories"]);
     expect(selfReferences(tree)).toEqual(["categories_id"]);
     expect(selfReferences(table("users"))).toEqual([]);
+  });
+
+  test("leaves out the tables added since the Postgres release, which no source has", () => {
+    const described = [table("mcp_codes", ["mcp_clients", "users"]), table("users"), table("mcp_clients"), table("accounts", ["users"])];
+    expect(copiedTables(described).map((t) => t.name)).toEqual(["users", "accounts"]);
   });
 
   test("refuses tables whose keys form a cycle", () => {
@@ -485,7 +491,7 @@ describe.skipIf(!POSTGRES_URL || !DATABASE_URL)("a copy from Postgres", () => {
     expect(migrated.stderr).toBe("");
     expect(migrated.code).toBe(0);
     target = Client.lazy(targetUrl);
-    tables = copyOrder(await target.describe());
+    tables = copiedTables(await target.describe());
 
     for (const [name, rows] of await seedTables(pg, tables)) expected.set(name, rows);
   }, 120_000);
@@ -651,7 +657,7 @@ describe.skipIf(!POSTGRES_URL || !DATABASE_URL)("a copy in two phases", () => {
     pg = await makeSource(pgAdmin, name);
     admin = Client.lazy(DATABASE_URL!);
     unchanged = await freshTarget();
-    tables = copyOrder(await unchanged.client.describe());
+    tables = copiedTables(await unchanged.client.describe());
     seeded = await seedTables(pg, tables);
     lengths = await limits(pg);
   }, 120_000);

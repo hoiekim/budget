@@ -33,7 +33,7 @@ budget/
 │           │   ├── plaid/        # Plaid API integration
 │           │   ├── simple_fin/   # SimpleFin API integration
 │           │   ├── sso/          # Optional single sign-on: settings, account linking, events
-│           │   ├── mcp/          # Optional MCP connector: OAuth sign-in and tools for AI agents to read, and if allowed change, the budget
+│           │   ├── mcp/          # MCP connector: OAuth sign-in and tools for AI agents to read, and if allowed change, the budget
 │           │   └── compute_tools/  # Data processing utilities
 │           ├── routes/       # API endpoints
 │           │   ├── accounts/     # Account management

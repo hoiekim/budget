@@ -1,22 +1,19 @@
 //! Whether the connector is on, where it is served, and where it may send a
 //! browser back to.
 //!
-//! The connector is on only while `MCP_SECRET` is set: its client ids and
-//! authorization codes are signed under a key derived from it, so it has to
-//! stay the same across restarts. `HOST_NAME` names the origin every URL the
-//! discovery documents give starts with, and `MCP_REDIRECT_URIS` can narrow
+//! The connector is on while `HOST_NAME` is set to a bare host name: it names
+//! the origin every URL the discovery documents give starts with. What the
+//! sign-in keeps (registered clients, codes not yet redeemed) is in the
+//! database, so nothing else has to be set. `MCP_REDIRECT_URIS` can narrow
 //! where codes may go.
 
 use std::sync::OnceLock;
 
 use url::Url;
 
-use super::token::Signer;
+use crate::server::logger;
 use crate::server::sso::config::host_of;
 use crate::server::validation::js_trim;
-
-/// The shortest `MCP_SECRET` accepted: 32 characters, as `openssl rand -hex 16` gives.
-pub const MIN_SECRET_LENGTH: usize = 32;
 
 /// The longest redirect URI a client may register.
 pub const MAX_REDIRECT_URI_LENGTH: usize = 2000;
@@ -28,7 +25,6 @@ pub struct McpConfig {
     /// `MCP_REDIRECT_URIS`: when not empty, the only redirect URIs (besides
     /// loopback ones) a client may register.
     pub redirect_uris: Vec<String>,
-    pub signer: Signer,
 }
 
 impl McpConfig {
@@ -52,63 +48,77 @@ impl McpConfig {
 /// The environment the connector reads.
 #[derive(Clone, Debug, Default)]
 pub struct McpEnv {
-    pub secret: Option<String>,
     pub host_name: Option<String>,
     pub redirect_uris: Option<String>,
+    /// `MCP_SECRET`, which older versions needed: read only to say it is no longer used.
+    pub secret: Option<String>,
 }
 
 fn read_env() -> McpEnv {
     let var = |name: &str| std::env::var(name).ok();
-    McpEnv { secret: var("MCP_SECRET"), host_name: var("HOST_NAME"), redirect_uris: var("MCP_REDIRECT_URIS") }
+    McpEnv { host_name: var("HOST_NAME"), redirect_uris: var("MCP_REDIRECT_URIS"), secret: var("MCP_SECRET") }
 }
 
 fn non_empty(raw: &Option<String>) -> Option<String> {
     raw.as_deref().map(js_trim).filter(|value| !value.is_empty()).map(str::to_string)
 }
 
-/// The connector's settings: `Ok(None)` while `MCP_SECRET` is unset, and the
-/// problems with them when one is set and they do not hold together.
-pub fn parse_config(env: &McpEnv) -> Result<Option<McpConfig>, Vec<String>> {
-    let Some(secret) = non_empty(&env.secret) else { return Ok(None) };
-    let mut problems = Vec::new();
-    if secret.chars().count() < MIN_SECRET_LENGTH {
-        problems.push(format!("MCP_SECRET must be at least {MIN_SECRET_LENGTH} characters"));
-    }
-    let base_url = match non_empty(&env.host_name) {
-        None => {
-            problems.push("HOST_NAME is required when MCP_SECRET is set".to_string());
-            None
-        }
-        Some(host_name) => match Url::parse(&format!("https://{host_name}/")) {
-            Ok(url) if host_of(&url) == host_name.to_lowercase() => Some(format!("https://{}", host_of(&url))),
-            _ => {
-                problems.push("HOST_NAME must be a bare host name when MCP_SECRET is set".to_string());
-                None
-            }
-        },
-    };
-    let redirect_uris: Vec<String> = non_empty(&env.redirect_uris)
-        .map(|list| list.split(',').map(js_trim).filter(|uri| !uri.is_empty()).map(str::to_string).collect())
-        .unwrap_or_default();
-    for uri in &redirect_uris {
-        if !is_registrable(uri) {
-            problems.push(format!("MCP_REDIRECT_URIS lists a URI codes cannot be sent to: {uri}"));
-        }
-    }
-    match base_url {
-        Some(base_url) if problems.is_empty() => {
-            Ok(Some(McpConfig { base_url, redirect_uris, signer: Signer::from_secret(&secret) }))
-        }
-        _ => Err(problems),
+/// Why the connector is off though `HOST_NAME` is set.
+pub const NOT_A_BARE_HOST_NAME: &str = "The MCP connector is off: HOST_NAME is not a bare host name";
+
+/// `https://<host_name>`, when `host_name` is a bare host name (a port may follow it).
+fn base_url_of(host_name: &str) -> Option<String> {
+    match Url::parse(&format!("https://{host_name}/")) {
+        Ok(url) if host_of(&url) == host_name.to_lowercase() => Some(format!("https://{}", host_of(&url))),
+        _ => None,
     }
 }
 
+/// The connector's settings: `Ok(None)` while it is off, which it is unless
+/// `HOST_NAME` is a bare host name, and the problems with them when it is on
+/// and they do not hold together.
+pub fn parse_config(env: &McpEnv) -> Result<Option<McpConfig>, Vec<String>> {
+    let Some(base_url) = non_empty(&env.host_name).and_then(|host_name| base_url_of(&host_name)) else { return Ok(None) };
+    let redirect_uris: Vec<String> = non_empty(&env.redirect_uris)
+        .map(|list| list.split(',').map(js_trim).filter(|uri| !uri.is_empty()).map(str::to_string).collect())
+        .unwrap_or_default();
+    let problems: Vec<String> = redirect_uris
+        .iter()
+        .filter(|uri| !is_registrable(uri))
+        .map(|uri| format!("MCP_REDIRECT_URIS lists a URI codes cannot be sent to: {uri}"))
+        .collect();
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    Ok(Some(McpConfig { base_url, redirect_uris }))
+}
+
+/// What boot says of the settings besides turning the connector on: why it
+/// is off though `HOST_NAME` is set, and that `MCP_SECRET` is no longer read.
+pub fn notices(env: &McpEnv) -> Vec<&'static str> {
+    let mut notices = Vec::new();
+    if non_empty(&env.host_name).is_some_and(|host_name| base_url_of(&host_name).is_none()) {
+        notices.push(NOT_A_BARE_HOST_NAME);
+    }
+    if non_empty(&env.secret).is_some() {
+        notices.push(MCP_SECRET_UNUSED);
+    }
+    notices
+}
+
+/// Said at boot while `MCP_SECRET` is still set.
+pub const MCP_SECRET_UNUSED: &str = "MCP_SECRET is no longer used and can be removed";
+
 static CONFIG: OnceLock<Option<McpConfig>> = OnceLock::new();
 
-/// Reads the connector's settings at boot. A bad setting stops the start, as
-/// single sign-on's do.
+/// Reads the connector's settings at boot. A bad `MCP_REDIRECT_URIS` stops
+/// the start, as single sign-on's settings do.
 pub fn initialize_mcp() -> anyhow::Result<()> {
-    let config = parse_config(&read_env()).map_err(|problems| {
+    let env = read_env();
+    for notice in notices(&env) {
+        logger::warn(notice, None, None);
+    }
+    let config = parse_config(&env).map_err(|problems| {
         let list: Vec<String> = problems.iter().map(|problem| format!("- {problem}")).collect();
         anyhow::anyhow!("The MCP connector is misconfigured:\n{}", list.join("\n"))
     })?;
@@ -221,14 +231,8 @@ pub fn redirect_destination(uri: &str) -> String {
 mod tests {
     use super::*;
 
-    const SECRET: &str = "0123456789abcdef0123456789abcdef";
-
-    fn env(secret: Option<&str>, host_name: Option<&str>, redirect_uris: Option<&str>) -> McpEnv {
-        McpEnv {
-            secret: secret.map(str::to_string),
-            host_name: host_name.map(str::to_string),
-            redirect_uris: redirect_uris.map(str::to_string),
-        }
+    fn env(host_name: Option<&str>, redirect_uris: Option<&str>) -> McpEnv {
+        McpEnv { host_name: host_name.map(str::to_string), redirect_uris: redirect_uris.map(str::to_string), secret: None }
     }
 
     fn problems_of(env: McpEnv) -> Vec<String> {
@@ -239,30 +243,39 @@ mod tests {
     }
 
     #[test]
-    fn the_connector_is_off_without_a_secret() {
-        assert!(matches!(parse_config(&env(None, Some("budget.example.com"), None)), Ok(None)));
-        assert!(matches!(parse_config(&env(Some("  "), None, None)), Ok(None)));
+    fn the_connector_is_off_without_a_bare_host_name() {
+        assert!(matches!(parse_config(&env(None, None)), Ok(None)));
+        assert!(matches!(parse_config(&env(Some("  "), Some("https://client.example/cb"))), Ok(None)));
+        assert!(notices(&env(None, None)).is_empty());
+        for host in ["https://budget.example.com", "budget.example.com/app", "user@budget.example.com", "budget example"] {
+            assert!(matches!(parse_config(&env(Some(host), None)), Ok(None)), "{host}");
+            assert_eq!(notices(&env(Some(host), None)), [NOT_A_BARE_HOST_NAME], "{host}");
+        }
     }
 
     #[test]
     fn the_connector_is_served_at_the_host_name() {
-        let config = parse_config(&env(Some(SECRET), Some(" Budget.Example.com "), None)).unwrap().unwrap();
+        let config = parse_config(&env(Some(" Budget.Example.com "), None)).unwrap().unwrap();
         assert_eq!(config.base_url, "https://budget.example.com");
         assert_eq!(config.resource(), "https://budget.example.com/mcp");
         assert!(config.redirect_uris.is_empty());
-        let config = parse_config(&env(Some(SECRET), Some("budget.example.com:8443"), None)).unwrap().unwrap();
+        let config = parse_config(&env(Some("budget.example.com:8443"), None)).unwrap().unwrap();
         assert_eq!(config.base_url, "https://budget.example.com:8443");
+        assert!(notices(&env(Some("budget.example.com"), None)).is_empty());
     }
 
     #[test]
-    fn bad_settings_stop_the_start() {
-        assert_eq!(problems_of(env(Some("short"), Some("budget.example.com"), None)), ["MCP_SECRET must be at least 32 characters"]);
-        assert_eq!(problems_of(env(Some(SECRET), None, None)), ["HOST_NAME is required when MCP_SECRET is set"]);
-        for host in ["https://budget.example.com", "budget.example.com/app", "user@budget.example.com", "budget example"] {
-            assert_eq!(problems_of(env(Some(SECRET), Some(host), None)), ["HOST_NAME must be a bare host name when MCP_SECRET is set"], "{host}");
-        }
+    fn a_left_over_secret_is_noted_and_changes_nothing() {
+        let with_secret = McpEnv { secret: Some("0123456789abcdef0123456789abcdef".into()), ..env(Some("budget.example.com"), None) };
+        assert_eq!(notices(&with_secret), [MCP_SECRET_UNUSED]);
+        assert_eq!(parse_config(&with_secret).unwrap().unwrap().base_url, "https://budget.example.com");
+        assert!(matches!(parse_config(&McpEnv { host_name: None, ..with_secret }), Ok(None)));
+    }
+
+    #[test]
+    fn a_bad_redirect_list_stops_the_start() {
         assert_eq!(
-            problems_of(env(Some(SECRET), Some("budget.example.com"), Some("https://client.example/cb, javascript:alert(1)"))),
+            problems_of(env(Some("budget.example.com"), Some("https://client.example/cb, javascript:alert(1)"))),
             ["MCP_REDIRECT_URIS lists a URI codes cannot be sent to: javascript:alert(1)"]
         );
     }
@@ -270,7 +283,7 @@ mod tests {
     #[test]
     fn a_configured_list_is_read_as_given() {
         let config =
-            parse_config(&env(Some(SECRET), Some("budget.example.com"), Some(" https://a.example/cb ,, https://b.example/cb"))).unwrap().unwrap();
+            parse_config(&env(Some("budget.example.com"), Some(" https://a.example/cb ,, https://b.example/cb"))).unwrap().unwrap();
         assert_eq!(config.redirect_uris, ["https://a.example/cb", "https://b.example/cb"]);
     }
 

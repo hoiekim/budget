@@ -14,7 +14,7 @@
 use std::fmt;
 
 use futures::stream::{self, BoxStream};
-use hoie::{col, now, val, Delete, Expr, Insert, OnDelete, Query, Type, Update, Value, PRIMARY};
+use hoie::{col, count, now, val, Delete, Expr, Insert, OnDelete, Query, Type, Update, Value, PRIMARY};
 use hoie_database_client as hoie;
 
 use crate::js::{Json, Obj};
@@ -1266,16 +1266,18 @@ impl Table {
         Ok(result.row_count.unwrap_or(0) > 0)
     }
 
-    pub async fn bulk_hard_delete(&self, ids: &[Json]) -> anyhow::Result<u64> {
+    /// Deletes the rows with these ids that `filters` also match (`null`
+    /// matches `IS NULL`); returns how many it deleted.
+    pub async fn bulk_hard_delete(&self, ids: &[Json], filters: Filters) -> anyhow::Result<u64> {
         self.assert_simple_primary_key("bulkHardDelete")?;
         if ids.is_empty() {
             return Ok(0);
         }
-        let result = pool()
-            .delete(Delete::rows(
-                Query::table(self.name).keys(self.keys_of(ids)?),
-            ))
-            .await?;
+        let mut rows = Query::table(self.name).keys(self.keys_of(ids)?);
+        for (column, filter) in &filters {
+            rows = rows.filter(self.condition(column, filter)?);
+        }
+        let result = pool().delete(Delete::rows(rows)).await?;
         Ok(result.row_count.unwrap_or(0))
     }
 
@@ -1291,18 +1293,38 @@ impl Table {
         Ok(result.row_count.unwrap_or(0))
     }
 
-    /// Deletes the rows where `column <operator> value`; `operator` is one of `= <= >= < > !=`.
+    /// Deletes the rows where `column <operator> value` that `filters` also
+    /// match (`null` matches `IS NULL`); `operator` is one of `= <= >= < > !=`.
     pub async fn delete_by_condition(
         &self,
         column: &str,
         operator: &str,
         value: &Json,
+        filters: Filters,
     ) -> anyhow::Result<u64> {
         self.assert_simple_primary_key("deleteByCondition")?;
-        let rows =
+        let mut rows =
             Query::table(self.name).filter(compare(column, operator, self.value(column, value)?)?);
+        for (filter_column, filter) in &filters {
+            rows = rows.filter(self.condition(filter_column, filter)?);
+        }
         let result = pool().delete(Delete::rows(rows)).await?;
         Ok(result.row_count.unwrap_or(0))
+    }
+
+    /// How many rows `filters` match (`null` matches `IS NULL`), deleted ones
+    /// left out where the table soft-deletes.
+    pub async fn count(&self, filters: Filters) -> anyhow::Result<u64> {
+        let mut query = Query::table(self.name);
+        for (column, filter) in &filters {
+            query = query.filter(self.condition(column, filter)?);
+        }
+        if self.supports_soft_delete {
+            query = query.filter(live());
+        }
+        let result = pool().query(query.select("n", count())).await?;
+        let counted = result.rows.first().and_then(|row| row.get("n")).and_then(|n| n.as_f64());
+        Ok(counted.unwrap_or(0.0) as u64)
     }
 }
 

@@ -9,6 +9,7 @@ pub mod holdings;
 pub mod institutions;
 pub mod investment_transactions;
 pub mod items;
+pub mod mcp_oauth;
 pub mod recurrings;
 pub mod rejected_categories;
 pub mod securities;

@@ -34,8 +34,8 @@ setDefaultTimeout(30_000);
 let stack: Stack;
 let holder: { client: ApiClient; sub: string; user_id: string };
 beforeAll(async () => {
-  // The MCP connector on, so its endpoint checks provider keys too.
-  stack = await startStack({ sso: true, env: { MCP_SECRET: "conformance-connector-secret-0123456789" } });
+  // The MCP connector is on (HOST_NAME is set), so its endpoint checks provider keys too.
+  stack = await startStack({ sso: true });
   const client = stack.anonymous();
   await ssoSignIn(stack, client, { claims: { sub: "usr_keyholder", username: "keyholder", sid: "ses_keyholder" } });
   holder = { client, sub: "usr_keyholder", user_id: await stack.userId("keyholder") };
