@@ -2232,13 +2232,13 @@ describe("signing in from the consent page with single sign-on on", () => {
 
   let registrations = 0;
   const registerOn = async (server: Stack): Promise<string> => {
-    const result = await server.anonymous().post<{ client_id: string }>(
+    const result = await server.anonymous().post<never>(
       "//oauth/register",
       { client_name: "Claude", redirect_uris: [CALLBACK] },
       { headers: { "X-Real-IP": `198.19.0.${++registrations}` } },
     );
     expect(result.status).toBe(201);
-    return result.json.client_id;
+    return (result.json as unknown as Registered).client_id;
   };
 
   /** Where the consent form sent the browser to sign in: always this site's sign-in page. */
