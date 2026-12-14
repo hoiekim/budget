@@ -1004,6 +1004,23 @@ mod tests {
     // -- Pure pieces --------------------------------------------------------
 
     #[test]
+    fn the_way_back_of_a_sign_in_in_progress_is_read_only_when_it_is_this_sites() {
+        let cookie = |value: &str| format!("a=1; {LOGIN_COOKIE}={value}; b=2");
+        let saved = |return_to: &str| encode_base64url(serde_json::json!({ "state": "s", "returnTo": return_to }).to_string());
+        let back = "/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc";
+        assert_eq!(login_return_to(Some(&cookie(&saved(back)))).as_deref(), Some(back));
+        for other in ["//evil.example/x", "https://evil.example/", "/a b", "/a\\b", ""] {
+            assert_eq!(login_return_to(Some(&cookie(&saved(other)))), None, "{other}");
+        }
+        let without = encode_base64url(r#"{"state":"s"}"#);
+        for value in [without.as_str(), "not base64!", "e30", "bm90IGpzb24"] {
+            assert_eq!(login_return_to(Some(&cookie(value))), None, "{value}");
+        }
+        assert_eq!(login_return_to(Some("a=1")), None);
+        assert_eq!(login_return_to(None), None);
+    }
+
+    #[test]
     fn base64url_is_read_leniently() {
         assert_eq!(decode_base64url("aGVsbG8"), b"hello");
         assert_eq!(decode_base64url("aGVsbG8="), b"hello");

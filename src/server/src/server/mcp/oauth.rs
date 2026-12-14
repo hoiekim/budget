@@ -52,8 +52,10 @@ const AUTHORIZE_PATH: &str = "/oauth/authorize";
 /// once. `__Host-` keeps a sibling host from setting it, and `SameSite=Lax`
 /// lets it back after a sign-in through another site.
 const ALLOW_COOKIE: &str = "__Host-mcp_allow";
-/// How long a sign-in may take for the Allow pressed before it to count.
-const ALLOW_LIFETIME_S: i64 = 15 * 60;
+/// How long a sign-in may take for the Allow pressed before it to count:
+/// as long as single sign-on gives its own sign-in (`LOGIN_TTL_S`), so an
+/// Allow left behind at the sign-in page doesn't stay usable for long.
+const ALLOW_LIFETIME_S: i64 = 5 * 60;
 
 /// Said on the consent page when the way back from sign-in is too long to
 /// carry.
@@ -569,7 +571,10 @@ fn clearing_allow(response: McpResponse, req: &McpRequest) -> McpResponse {
 /// sends none. The session cookie is `SameSite=Strict`, so it reaches the page
 /// only from this site or a sibling host; this leaves out the sibling.
 fn is_same_origin_navigation(req: &McpRequest) -> bool {
-    req.header("sec-fetch-site").is_none_or(|site| site == "same-origin")
+    req.method == "GET"
+        && req.header("sec-fetch-site").is_none_or(|site| site == "same-origin")
+        && req.header("sec-fetch-mode").is_none_or(|mode| mode == "navigate")
+        && req.header("sec-fetch-dest").is_none_or(|dest| dest == "document")
 }
 
 /// The consent page for `request`, with `chosen` picked, naming who is
@@ -1162,26 +1167,35 @@ mod tests {
         assert_eq!(digest, hash_token("client_id=client-a&state=s"));
         assert_eq!(
             allow_cookie(&carried("s"), Access::ReadWrite),
-            format!("__Host-mcp_allow=write.{digest}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900")
+            format!("__Host-mcp_allow=write.{digest}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300")
         );
         assert_eq!(
             allow_cookie(&carried("s"), Access::Read),
-            format!("__Host-mcp_allow=read.{digest}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900")
+            format!("__Host-mcp_allow=read.{digest}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300")
         );
         assert_eq!(clear_allow_cookie(), "__Host-mcp_allow=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0");
     }
 
     #[test]
     fn only_a_navigation_from_this_site_finishes_an_allow() {
-        let with = |site: Option<&str>| {
+        let with = |method: &str, headers: &[(&str, &str)]| {
             let mut req = request_with_cookie("");
-            if let Some(site) = site {
-                req.headers.insert("sec-fetch-site".into(), site.into());
+            req.method = method.into();
+            for (name, value) in headers {
+                req.headers.insert((*name).into(), (*value).into());
             }
             is_same_origin_navigation(&req)
         };
-        assert!(with(Some("same-origin")) && with(None));
-        assert!(!with(Some("same-site")) && !with(Some("cross-site")) && !with(Some("none")));
+        let page = [("sec-fetch-site", "same-origin"), ("sec-fetch-mode", "navigate"), ("sec-fetch-dest", "document")];
+        assert!(with("GET", &page) && with("GET", &[("sec-fetch-site", "same-origin")]) && with("GET", &[]));
+        for site in ["same-site", "cross-site", "none"] {
+            assert!(!with("GET", &[("sec-fetch-site", site), page[1], page[2]]), "{site}");
+        }
+        // Only the page itself, loaded: not a HEAD, a fetch or an image.
+        assert!(!with("HEAD", &page));
+        assert!(!with("GET", &[page[0], ("sec-fetch-mode", "cors"), ("sec-fetch-dest", "empty")]));
+        assert!(!with("GET", &[page[0], ("sec-fetch-mode", "no-cors"), ("sec-fetch-dest", "image")]));
+        assert!(!with("GET", &[page[0], page[1], ("sec-fetch-dest", "iframe")]));
     }
 
     #[test]

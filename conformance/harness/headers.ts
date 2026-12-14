@@ -72,7 +72,7 @@ type Expected = string | RegExp | typeof ABSENT;
  * `finish_login` in src/server/src/server/auth_client_impl.rs), carried for
  * five minutes, or cleared.
  * `__Host-mcp_allow`: an Allow pressed on the connector's consent page while
- * no one was signed in, carried for fifteen minutes through the sign-in: the
+ * no one was signed in, carried for five minutes through the sign-in: the
  * access picked and the SHA-256 of the request (`allow_cookie` and
  * `clear_allow_cookie` in src/server/src/server/mcp/oauth.rs), or cleared
  * once the consent page reads it.
@@ -82,7 +82,7 @@ const COOKIES: Record<string, RegExp> = {
     /^session_id=(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}; Max-Age=604800|; Max-Age=0); Path=\/; HttpOnly; SameSite=Strict; Secure$/,
   "__Host-login": /^__Host-login=(?:[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=300|; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=0)$/,
   "__Host-mcp_allow":
-    /^__Host-mcp_allow=(?:(?:read|write)\.[0-9a-f]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900|; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=0)$/,
+    /^__Host-mcp_allow=(?:(?:read|write)\.[0-9a-f]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=300|; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=0)$/,
 };
 
 export type AnswerKind =

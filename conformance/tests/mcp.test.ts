@@ -448,7 +448,7 @@ const writeConsentTexts = (client: string, destination: string, error?: string):
  * query, in the order the consent form carries it (`authorizeQuery`'s).
  */
 const allowCookie = (query: Record<string, string>, access: "read" | "write") =>
-  `__Host-mcp_allow=${access}.${createHash("sha256").update(new URLSearchParams(query).toString()).digest("hex")}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900`;
+  `__Host-mcp_allow=${access}.${createHash("sha256").update(new URLSearchParams(query).toString()).digest("hex")}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300`;
 const CLEAR_ALLOW = "__Host-mcp_allow=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0";
 
 /** The choice a consent page for a client that asked to make changes offers, with `picked` checked. */
@@ -2368,6 +2368,26 @@ describe("signing in from the consent page with single sign-on on", () => {
     expect(failed.status).toBe(302);
     expect(failed.headers.get("location")).toBe(`${signInPage}&sso_error=no_access`);
     expect(browser.cookies.has("session_id")).toBe(false);
+  });
+
+  test("single sign-on refused after the provider answers comes back with the way back kept too", async () => {
+    const query = authorizeQuery(await registerOn(ssoOnly), pkce().challenge);
+    const refusals: [Record<string, unknown>, string][] = [
+      // No role here.
+      [{ sub: "usr_mcp_roleless", username: "mcp-roleless", sid: "ses_mcp_roleless", role: "" }, "no_access"],
+      // A username a local account already holds.
+      [{ sub: "usr_mcp_wants_admin", username: "admin", sid: "ses_mcp_wants_admin" }, "account_exists"],
+    ];
+    for (const [claims, error] of refusals) {
+      const browser = ssoOnly.anonymous();
+      const allowed = await postForm(browser, "//oauth/authorize", { ...query, decision: "allow" }, { Origin: BASE });
+      const signInPage = allowed.headers.get("location") ?? "";
+      const started = await startSsoLogin(browser, { query: { returnTo: signInPage } });
+      const refused = await finishSsoLogin(ssoOnly, browser, started, { claims });
+      expect(refused.status).toBe(302);
+      expect(refused.headers.get("location")).toBe(`${signInPage}&sso_error=${error}`);
+      expect(browser.cookies.has("session_id")).toBe(false);
+    }
   });
 
   test("an Allow from a signed-in browser connects at once", async () => {

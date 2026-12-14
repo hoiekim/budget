@@ -91,6 +91,12 @@ describe("the discovery document", () => {
     // Unreachable: nothing arrives at the provider at all.
     expectUnavailable(await stack.anonymous().get("/auth/login"));
     expectUnavailable(await craftedCallback());
+    // Started from the sign-in page with a way back to the connector's
+    // consent page, it comes back there with the way back kept.
+    const back = "/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc%26state%3Ds";
+    const kept = await stack.anonymous().get("/auth/login", { query: { returnTo: back } });
+    expect(kept.status).toBe(302);
+    expect(kept.headers.get("location")).toBe(`${back}&sso_error=unavailable`);
     expect(issuer().seen(DISCOVERY)).toHaveLength(0);
     issuer().setUnreachable(false);
 
