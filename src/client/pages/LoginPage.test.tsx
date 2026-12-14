@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { PATH } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
-import { LoginPage } from "./LoginPage";
+import { LoginPage, localReturnTo } from "./LoginPage";
 
 afterEach(() => {
   cleanup();
@@ -43,6 +43,53 @@ describe("LoginPage", () => {
       expect(assign.mock.calls).toEqual([["/api/auth/login?returnTo=%2Fbudgets"]]);
     } finally {
       assign.mockRestore();
+    }
+  });
+
+  it("signing in with SSO from a link that names a page on this site comes back to it", () => {
+    const assign = spyOn(window.location, "assign").mockImplementation(() => {});
+    try {
+      render({ enabled: true, localLogin: true }, new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c&state=s" }));
+      fireEvent.click(ssoButton()!);
+      expect(assign.mock.calls).toEqual([["/api/auth/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc%26state%3Ds"]]);
+    } finally {
+      assign.mockRestore();
+    }
+  });
+
+  it("once signed in, goes back to the page the link named, and otherwise to the budgets", () => {
+    const assign = spyOn(window.location, "assign").mockImplementation(() => {});
+    try {
+      const user = { user_id: "u-1", username: "alice" };
+      const back = buildRouter(PATH.LOGIN, new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c" }));
+      renderWithContext(<LoginPage />, buildContext({ user, router: back.router }));
+      expect(assign.mock.calls).toEqual([["/oauth/authorize?client_id=c"]]);
+      expect(back.calls.go).toEqual([]);
+      cleanup();
+
+      const offSite = buildRouter(PATH.LOGIN, new URLSearchParams({ returnTo: "//evil.example/x" }));
+      renderWithContext(<LoginPage />, buildContext({ user, router: offSite.router }));
+      expect(assign.mock.calls.length).toBe(1);
+      expect(offSite.calls.go.length).toBe(1);
+    } finally {
+      assign.mockRestore();
+    }
+  });
+
+  it("takes only a path on this site as the way back", () => {
+    for (const path of ["/oauth/authorize?client_id=c", "/budgets", "/"]) expect(localReturnTo(path)).toBe(path);
+    for (const path of [
+      null,
+      "",
+      "oauth/authorize",
+      "//evil.example/x",
+      "/\\evil.example/x",
+      "/\t/evil.example",
+      "/a b",
+      "https://evil.example/x",
+      `/${"x".repeat(2048)}`,
+    ]) {
+      expect(localReturnTo(path)).toBeNull();
     }
   });
 

@@ -20,18 +20,41 @@ const ssoErrorMessage = (code: string | null): string => {
   return SSO_ERROR_MESSAGES[isSsoError(code) ? code : SsoError.Failed];
 };
 
-const signInWithSso = () => {
-  const returnTo = encodeURIComponent(`/${PATH.BUDGETS}`);
-  window.location.assign(`/api/auth/login?returnTo=${returnTo}`);
+/** The query parameter that names where to go once signed in. */
+const RETURN_TO_PARAM = "returnTo";
+
+/**
+ * Where a link asked to go once signed in, such as the AI agent connector's
+ * consent page; `null` unless it is a path on this site. Held to the server's
+ * test for single sign-on's way back: browsers drop tabs and newlines and
+ * read a backslash as a slash, so any of those, a space or a control
+ * character is refused, and the path must still resolve to this origin.
+ */
+export const localReturnTo = (raw: string | null): string | null => {
+  if (raw === null || raw.length > 2048 || !raw.startsWith("/") || raw.startsWith("//")) return null;
+  if ([...raw].some((c) => c <= " " || c === "\u007f" || c === "\\")) return null;
+  try {
+    return new URL(raw, window.location.origin).origin === window.location.origin ? raw : null;
+  } catch {
+    return null;
+  }
+};
+
+const signInWithSso = (returnTo: string) => {
+  window.location.assign(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
 };
 
 export const LoginPage = () => {
   const { user, setUser, router, sso } = useAppContext();
   const { path, go } = router;
+  const returnTo = localReturnTo(router.getActiveParams(PATH.LOGIN).get(RETURN_TO_PARAM));
 
   useEffect(() => {
-    if (user && path === PATH.LOGIN) go(PATH.BUDGETS, { reset: true });
-  }, [user, path, go]);
+    if (!user || path !== PATH.LOGIN) return;
+    // Back to the page that sent here, which is not the app's own.
+    if (returnTo) window.location.assign(returnTo);
+    else go(PATH.BUDGETS, { reset: true });
+  }, [user, path, go, returnTo]);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -65,7 +88,7 @@ export const LoginPage = () => {
     <div className="LoginPage">
       {sso.enabled && (
         <div>
-          <button type="button" onClick={signInWithSso}>
+          <button type="button" onClick={() => signInWithSso(returnTo ?? `/${PATH.BUDGETS}`)}>
             Sign in with SSO
           </button>
         </div>

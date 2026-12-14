@@ -240,7 +240,7 @@ fn origin_of(url: &Url) -> String {
 /// a backslash as a slash, so "/\t/evil.example" would lead off-site: any
 /// control character, space or backslash is refused, and the path must still
 /// resolve to the same origin.
-fn is_local_path(path: &str) -> bool {
+pub fn is_local_path(path: &str) -> bool {
     if js_length(path) > 2048 || !path.starts_with('/') || path.starts_with("//") {
         return false;
     }
@@ -780,6 +780,15 @@ impl AuthClient {
             cache: Mutex::new(IndexMap::new()),
         };
         Ok(AuthClient { inner: Arc::new(inner) })
+    }
+
+    /// The origin of the provider's sign-in page, where [`start_login`](Self::start_login)
+    /// sends the browser: read from the discovery document, which is loaded
+    /// once and shared with every sign-in.
+    pub async fn authorization_origin(&self) -> Result<String, AuthError> {
+        let discovery = self.inner.discover().await?;
+        let url = endpoint_url(&Inner::required_endpoint(&discovery, "authorization_endpoint"))?;
+        Ok(origin_of(&url))
     }
 
     /// Where to send the browser to sign in, and the cookie that carries the

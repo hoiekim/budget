@@ -20,6 +20,8 @@ pub struct ConsentPage<'a> {
     pub lifetime_days: i64,
     /// Why the last attempt failed.
     pub error: Option<&'a str>,
+    /// Whether single sign-on is on: the page then offers to sign in with it.
+    pub sso: bool,
 }
 
 pub fn escape(value: &str) -> String {
@@ -48,6 +50,7 @@ a{color:var(--blue)}.error{color:var(--orange)}.muted{color:var(--textDim);font-
 .actions{display:flex;flex-direction:row-reverse;gap:8px;margin-top:20px}button{flex:1;padding:10px;\
 border-radius:6px;border:1px solid var(--divider);font-size:16px;cursor:pointer;background:var(--panel);\
 color:var(--text)}button[value=allow]{background:var(--blue);color:#fff;border-color:var(--blue)}\
+.alt{display:flex;margin-top:8px}button.sso{background:var(--panel);color:var(--text);border-color:var(--divider)}\
 fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:4px}label{display:flex;gap:10px;\
 align-items:flex-start;padding:8px 0;line-height:1.4;cursor:pointer}input[type=radio]{margin:3px 0 0;\
 width:18px;height:18px;flex:none;accent-color:var(--blue)}";
@@ -111,8 +114,8 @@ pub fn render_consent(page: &ConsentPage) -> String {
         body.push_str(&format!("<p class=\"error\" role=\"alert\">{}</p>", escape(error)));
     }
     body.push_str(
-        "<p class=\"muted\">Allow uses your Budget sign-in in this browser. If you are not signed in, \
-         <a href=\"/\" target=\"_blank\" rel=\"noopener\">open Budget</a>, sign in, then come back here.</p>",
+        "<p class=\"muted\">Allow uses your Budget sign-in in this browser. If you are not signed in, it takes \
+         you to sign in first, then back here.</p>",
     );
     body.push_str(&format!(
         "<p class=\"muted\">Access lasts {} days. It is listed under API keys in Settings, where you can \
@@ -123,8 +126,16 @@ pub fn render_consent(page: &ConsentPage) -> String {
         // Allow comes first, so it is the form's default button; the row is
         // laid out reversed to show Cancel on the left.
         "<div class=\"actions\"><button type=\"submit\" name=\"decision\" value=\"allow\">Allow</button>\
-         <button type=\"submit\" name=\"decision\" value=\"deny\">Cancel</button></div></form>",
+         <button type=\"submit\" name=\"decision\" value=\"deny\">Cancel</button></div>",
     );
+    if page.sso {
+        // Allow too, through single sign-on when no one is signed in here.
+        body.push_str(
+            "<div class=\"alt\"><button type=\"submit\" class=\"sso\" formaction=\"/oauth/authorize?via=sso\" \
+             name=\"decision\" value=\"allow\">Sign in with SSO</button></div>",
+        );
+    }
+    body.push_str("</form>");
     document("Connect to Budget", &body)
 }
 
@@ -157,7 +168,16 @@ mod tests {
     use super::*;
 
     fn page<'a>(params: &'a [(&'a str, String)], error: Option<&'a str>) -> ConsentPage<'a> {
-        ConsentPage { params, offered: Access::Read, chosen: Access::Read, client_name: "Claude", redirect_host: "claude.ai", lifetime_days: 30, error }
+        ConsentPage {
+            params,
+            offered: Access::Read,
+            chosen: Access::Read,
+            client_name: "Claude",
+            redirect_host: "claude.ai",
+            lifetime_days: 30,
+            error,
+            sso: false,
+        }
     }
 
     #[test]
@@ -224,5 +244,20 @@ mod tests {
                 (html.find("<form").unwrap(), html.find("<fieldset>").unwrap(), html.find("<div class=\"actions\">").unwrap());
             assert!(form < fieldset && fieldset < buttons);
         }
+    }
+
+    #[test]
+    fn single_sign_on_is_offered_only_while_it_is_on_after_allow_and_cancel() {
+        assert!(!render_consent(&page(&[], None)).contains("Sign in with SSO"));
+        let html = render_consent(&ConsentPage { sso: true, ..page(&[], None) });
+        let sso = html.find("Sign in with SSO").unwrap();
+        assert!(html.contains(
+            "<div class=\"alt\"><button type=\"submit\" class=\"sso\" formaction=\"/oauth/authorize?via=sso\" \
+             name=\"decision\" value=\"allow\">Sign in with SSO</button></div></form>"
+        ));
+        // Allow stays the first button, so the form's default.
+        let first_submit = html.find("type=\"submit\"").unwrap();
+        assert!(html[first_submit..].starts_with("type=\"submit\" name=\"decision\" value=\"allow\">Allow"));
+        assert!(html.find("value=\"deny\"").unwrap() < sso);
     }
 }
