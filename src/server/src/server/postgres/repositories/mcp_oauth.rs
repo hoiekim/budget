@@ -80,7 +80,8 @@ pub async fn get_client(client_id: &str) -> anyhow::Result<Option<McpClient>> {
     Ok(CLIENTS_TABLE.query_one(filters! { "client_id" => client_id }).await?.as_ref().map(to_client))
 }
 
-/// Notes that a code issued to the client was redeemed.
+/// Notes that a redemption of a code issued to the client got past every
+/// check, just before the code is taken.
 pub async fn mark_client_used(client_id: &str) -> anyhow::Result<()> {
     let mut data = Obj::new();
     data.insert("last_used_at".into(), JsDate::now().to_json());
@@ -93,11 +94,11 @@ pub async fn count_unused_clients() -> anyhow::Result<u64> {
     CLIENTS_TABLE.count(filters! { "last_used_at" => Json::Null }).await
 }
 
-/// Removes the `count` clients that registered first among those never
-/// signed in through (their codes go with them); returns how many it removed.
-pub async fn remove_oldest_unused_clients(count: u64) -> anyhow::Result<u64> {
+/// The ids of the `count` clients that registered first among those never
+/// signed in through.
+pub async fn oldest_unused_client_ids(count: u64) -> anyhow::Result<Vec<Json>> {
     if count == 0 {
-        return Ok(0);
+        return Ok(Vec::new());
     }
     let oldest = CLIENTS_TABLE
         .query(
@@ -110,8 +111,14 @@ pub async fn remove_oldest_unused_clients(count: u64) -> anyhow::Result<u64> {
             None,
         )
         .await?;
-    let ids: Vec<Json> = oldest.iter().map(|row| value_of(row, "client_id")).collect();
-    CLIENTS_TABLE.bulk_hard_delete(&ids).await
+    Ok(oldest.iter().map(|row| value_of(row, "client_id")).collect())
+}
+
+/// Removes those of the clients that are still never signed in through (their
+/// codes go with them), so one signed in through since its id was read is
+/// kept; returns how many it removed.
+pub async fn remove_clients_if_unused(client_ids: &[Json]) -> anyhow::Result<u64> {
+    CLIENTS_TABLE.bulk_hard_delete(client_ids, filters! { "last_used_at" => Json::Null }).await
 }
 
 pub async fn insert_code(code: &McpCode) -> anyhow::Result<()> {
@@ -345,8 +352,10 @@ mod tests {
             let of_first = code(&tag(), &first, &user_id, JsDate::from_ms(JsDate::now_ms() + 60_000.0));
             insert_code(&of_first).await.unwrap();
 
-            assert_eq!(remove_oldest_unused_clients(0).await.unwrap(), 0);
-            assert_eq!(remove_oldest_unused_clients(2).await.unwrap(), 2);
+            assert_eq!(oldest_unused_client_ids(0).await.unwrap(), Vec::<Json>::new());
+            let oldest = oldest_unused_client_ids(2).await.unwrap();
+            assert_eq!(oldest, vec![json!(first), json!(second)]);
+            assert_eq!(remove_clients_if_unused(&oldest).await.unwrap(), 2);
             assert_eq!(get_client(&first).await.unwrap(), None);
             assert_eq!(get_client(&second).await.unwrap(), None);
             assert!(get_client(&third).await.unwrap().is_some());
@@ -357,6 +366,30 @@ mod tests {
             for id in [&used, &third] {
                 CLIENTS_TABLE.hard_delete(&json!(id)).await.unwrap();
             }
+        })
+    }
+
+    #[test]
+    fn a_client_signed_in_through_after_it_was_picked_is_not_removed() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let _removing = REMOVING.lock().await;
+            let year = |y: i32| JsDate::parse(&format!("{y}-01-01T00:00:00.000Z"));
+            let [first, second] = [tag(), tag()];
+            for (id, registered) in [(&first, 1980), (&second, 1981)] {
+                insert_client(&client(id)).await.unwrap();
+                backdate(id, "created_at", year(registered)).await;
+            }
+            let picked = oldest_unused_client_ids(2).await.unwrap();
+            assert_eq!(picked, vec![json!(first), json!(second)]);
+            // Signed in through between the read and the removal.
+            mark_client_used(&first).await.unwrap();
+            assert_eq!(remove_clients_if_unused(&picked).await.unwrap(), 1);
+            assert!(get_client(&first).await.unwrap().is_some());
+            assert_eq!(get_client(&second).await.unwrap(), None);
+            CLIENTS_TABLE.hard_delete(&json!(first)).await.unwrap();
         })
     }
 }

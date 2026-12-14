@@ -19,7 +19,8 @@ pub static CLIENTS_TABLE: Table = Table {
         // A confidential client's secret, as its SHA-256 in hex.
         Column::varchar("secret_hash", 64),
         Column::timestamp("created_at").not_null().default_now(),
-        // When a code issued to it was last redeemed; never, while it is null.
+        // When a redemption of a code issued to it last got past every check;
+        // never, while it is null.
         Column::timestamp("last_used_at"),
         // Framework-required: the insert and update builders always touch this column.
         Column::timestamp("updated").default_now(),
