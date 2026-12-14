@@ -486,6 +486,43 @@ describe("client registration", () => {
     expect(results.filter((result) => result.status === 429).length).toBe(5);
   });
 
+  test("at a thousand clients never signed in through, a new one takes the place of the oldest", async () => {
+    const { user } = await newUser();
+    // An hour old: older than this stack's own clients, newer than the sweep's day.
+    const from = Date.now() - 60 * 60 * 1000;
+    const seeded = Array.from({ length: 1000 - (await stack.db.count("mcp_clients", { last_used_at: null })) }, (_, i) => ({
+      client_id: `seeded-${i}-${randomBytes(8).toString("hex")}`,
+      client_name: "Seeded",
+      redirect_uris: [CALLBACK],
+      auth_method: "none",
+      created_at: new Date(from + i * 1000),
+    }));
+    expect(seeded.length).toBeGreaterThan(2);
+    await stack.db.insertMany("mcp_clients", seeded);
+    const used = { client_id: `used-${randomBytes(8).toString("hex")}`, client_name: "Used", redirect_uris: [CALLBACK], auth_method: "none", created_at: new Date(from - 1000), last_used_at: new Date() };
+    await stack.db.insert("mcp_clients", used);
+    const [oldest, next] = seeded;
+    const codeHash = sha256(randomBytes(32).toString("base64url"));
+    await stack.db.insert("mcp_codes", {
+      code_hash: codeHash,
+      client_id: oldest.client_id,
+      user_id: user.user_id,
+      redirect_uri: CALLBACK,
+      redirect_given: true,
+      code_challenge: pkce().challenge,
+      scopes: ["mcp:read"],
+      expires_at: new Date(Date.now() + 60 * 1000),
+    });
+
+    await register();
+    expect(await stack.db.count("mcp_clients", { last_used_at: null })).toBe(1000);
+    expect(await stack.db.count("mcp_clients", { client_id: oldest.client_id })).toBe(0);
+    expect(await stack.db.count("mcp_codes", { code_hash: codeHash })).toBe(0);
+    expect(await stack.db.count("mcp_clients", { client_id: next.client_id })).toBe(1);
+    expect(await stack.db.count("mcp_clients", { client_id: used.client_id })).toBe(1);
+    expect(stack.logCount("Removed 1 unused connector client(s) to make room for a new one")).toBe(1);
+  });
+
   test("a registration that is not a JSON object with redirect URIs is refused", async () => {
     const cases: [RequestInit["body"], string, Record<string, string>][] = [
       ["{}", "application/json", { error: "invalid_redirect_uri", error_description: "redirect_uris must list at least one URI." }],

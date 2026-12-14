@@ -59,6 +59,8 @@ const UNUSED_CLIENT_HOURS: f64 = 24.0;
 /// API keys last [`GRANT_LIFETIME_DAYS`], so it has long been unused.
 const IDLE_CLIENT_DAYS: f64 = 365.0;
 
+const NOT_REGISTERED: &str = "This client is not registered here. Remove the connector and add it again.";
+
 const AUTH_METHOD_NONE: &str = "none";
 const AUTH_METHOD_POST: &str = "client_secret_post";
 const AUTH_METHOD_BASIC: &str = "client_secret_basic";
@@ -233,12 +235,11 @@ pub async fn register(req: &McpRequest, config: &McpConfig) -> anyhow::Result<Mc
         Ok(registration) => registration,
         Err(refused) => return Ok(refused),
     };
-    // Checked and charged before the first await, so registrations sent at
-    // once can't all pass the check before any is counted.
-    if REGISTRATION_RATE_LIMITER.is_limited(&req.ip) {
+    // Checked and charged at once, under the limiter's lock, so
+    // registrations sent at once can't together pass the limit.
+    if !REGISTRATION_RATE_LIMITER.try_consume(&req.ip) {
         return Ok(too_many_registrations("Too many registrations from this address: try again later."));
     }
-    REGISTRATION_RATE_LIMITER.consume(&req.ip, 1);
     let client_id = random_token();
     let secret = (registration.auth != AUTH_METHOD_NONE).then(random_token);
     let added = add_client(&McpClient {
@@ -351,7 +352,7 @@ fn check_authorize(params: &Params, client: Option<McpClient>, config: &McpConfi
         return Err(Refusal::Page("The request names no client.".into()));
     };
     let Some(client) = client.filter(|client| client.client_id == client_id) else {
-        return Err(Refusal::Page("This client is not registered here. Remove the connector and add it again.".into()));
+        return Err(Refusal::Page(NOT_REGISTERED.into()));
     };
     let given = get("redirect_uri").filter(|uri| !uri.is_empty());
     let redirect_given = given.is_some();
@@ -584,7 +585,7 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         return Ok(consent_response(&request, &params, chosen, Some(message), 401));
     };
     let code = random_token();
-    insert_code(&McpCode {
+    let inserted = insert_code(&McpCode {
         code_hash: hash_token(&code),
         client_id: request.client.client_id.clone(),
         user_id: user.user_id.clone(),
@@ -594,7 +595,15 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         scopes: chosen.scopes(),
         expires_at: JsDate::from_ms(JsDate::now_ms() + (CODE_LIFETIME * 1000) as f64),
     })
-    .await?;
+    .await;
+    if let Err(error) = inserted {
+        // The client may have been removed since the form was read, to make
+        // room for newer registrations: that is no server error.
+        if get_client(&request.client.client_id).await?.is_none() {
+            return Ok(refusal_response(Refusal::Page(NOT_REGISTERED.into()), config, 303));
+        }
+        return Err(error);
+    }
     let granted = chosen.scopes().join(" ");
     logger::info("Connector authorized", Some(&crate::ctx! { "userId": user.user_id, "client": request.client.name, "scopes": granted }));
     let mut pairs = vec![("code", code.as_str())];

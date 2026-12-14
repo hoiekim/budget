@@ -99,6 +99,10 @@ import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, write
 // Tables Postgres had that hoie-database doesn't, on purpose.
 export const LEFT_BEHIND: string[] = [];
 
+// Tables added after the Postgres release, which no source has: the copy
+// and the sync leave them to the target. Nothing else points at them.
+export const NEW_SINCE_POSTGRES: string[] = ["mcp_clients", "mcp_codes"];
+
 // Rows read from Postgres at a time, and written to hoie-database at a time.
 const PAGE = 1000;
 const BATCH = 100;
@@ -131,6 +135,11 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // The tables in an order that puts each after the tables its foreign keys
 // point at; ties by name, so the order is the same every run.
+// The target's tables that a source has, in the order they are copied.
+export function copiedTables(described: Table[]): Table[] {
+  return copyOrder(described.filter((t) => !NEW_SINCE_POSTGRES.includes(t.name)));
+}
+
 export function copyOrder(tables: Table[]): Table[] {
   const out: Table[] = [];
   const placed = new Set<string>();
@@ -450,7 +459,7 @@ export interface Snapshot {
 export async function migrateFromPostgres(source: Source, target: Db, io: Output, live = false): Promise<{ ok: boolean; checks: Check[]; snapshot: Snapshot | null }> {
   const described = await target.describe();
   if (!described.length) throw new Error("the target has no tables: run `budget-server migrate` on it first");
-  const tables = copyOrder(described);
+  const tables = copiedTables(described);
   const problems = await compareSchemas(source, tables);
   if (live) problems.push(...(await missingForeignKeys(source, tables)));
   if (problems.length) throw new Error(`the schemas differ, so nothing was copied:\n  - ${problems.join("\n  - ")}`);
@@ -716,7 +725,7 @@ export async function syncFromPostgres(source: Source, target: Db, state: State,
   const described = await target.describe();
   if (!described.length) throw new Error("the target has no tables: run `budget-server migrate` on it first");
   if (schemaFingerprint(described) !== state.schema) throw new Error("STATE is from another schema: run live again");
-  const tables = copyOrder(described);
+  const tables = copiedTables(described);
   const problems = [...(await compareSchemas(source, tables)), ...(await missingForeignKeys(source, tables))];
   if (problems.length) throw new Error(`the schemas differ, so nothing was changed:\n  - ${problems.join("\n  - ")}`);
   const missing = tables.filter((t) => !state.tables.has(t.name));
