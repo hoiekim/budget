@@ -710,13 +710,15 @@ pub async fn token(req: &McpRequest) -> anyhow::Result<McpResponse> {
     if !is_valid_verifier(&verifier) || s256_challenge(&verifier) != code.code_challenge {
         return Ok(invalid_grant("The PKCE code verifier does not match."));
     }
+    // Noted before the code is taken, so a registration making room, which
+    // removes a client only while it is unused, can no longer remove this
+    // one. A failure here must not cost the grant: the sweep is bookkeeping.
+    if let Err(error) = mark_client_used(&client.client_id).await {
+        logger::warn("Could not note a connector client as used", Some(&crate::ctx! { "component": "mcp" }), Some(&error));
+    }
     // Redeeming deletes the code: of two requests with it, one takes it.
     if !take_code(&code.code_hash).await? {
         return Ok(invalid_grant("The code has already been used."));
-    }
-    // Bookkeeping for the sweep: a failure here must not cost the grant.
-    if let Err(error) = mark_client_used(&client.client_id).await {
-        logger::warn("Could not note a connector client as used", Some(&crate::ctx! { "component": "mcp" }), Some(&error));
     }
     let Some(user) = get_masked_user_by_id(&code.user_id).await? else {
         return Ok(invalid_grant("The account is no longer available."));
