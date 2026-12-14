@@ -21,7 +21,9 @@
 //
 // What it copies is read from the target's schema, so it follows the schema:
 // every table but those in NEW_SINCE_POSTGRES (a table added after the
-// Postgres release goes there, as no source has it), every column, parents
+// Postgres release goes there, as no source has it), every column but those
+// in NEW_COLUMNS_SINCE_POSTGRES (likewise, for a column added to a table
+// after the release: the target fills it with its default), parents
 // before the tables whose foreign keys point at them. A column that points at its own
 // table is written in a second pass. Each value is read from Postgres in a
 // form that keeps it exactly: integers and decimals as their digits,
@@ -104,6 +106,14 @@ export const LEFT_BEHIND: string[] = [];
 // and the sync leave them to the target. Nothing else points at them.
 export const NEW_SINCE_POSTGRES: string[] = ["mcp_clients", "mcp_codes"];
 
+// Columns added to a table after the Postgres release, which no source has
+// either: the copy, the checks and the sync leave them out, and the target
+// fills each with its default, so each must have one (or take null), and
+// none may be in a key.
+export const NEW_COLUMNS_SINCE_POSTGRES: Record<string, string[]> = {
+  recurrings: ["excluded_transaction_ids"],
+};
+
 // Rows read from Postgres at a time, and written to hoie-database at a time.
 const PAGE = 1000;
 const BATCH = 100;
@@ -134,9 +144,17 @@ const ident = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// The target's tables that a source has, in the order they are copied.
+// The target's tables that a source has, with the columns it has, in the
+// order they are copied.
 export function copiedTables(described: Table[]): Table[] {
-  return copyOrder(described.filter((t) => !NEW_SINCE_POSTGRES.includes(t.name)));
+  return copyOrder(
+    described
+      .filter((t) => !NEW_SINCE_POSTGRES.includes(t.name))
+      .map((t) => {
+        const added = NEW_COLUMNS_SINCE_POSTGRES[t.name] ?? [];
+        return added.length ? { ...t, columns: t.columns.filter((c) => !added.includes(c.name)) } : t;
+      }),
+  );
 }
 
 // The tables in an order that puts each after the tables its foreign keys
