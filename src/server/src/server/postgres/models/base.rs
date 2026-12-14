@@ -1266,16 +1266,18 @@ impl Table {
         Ok(result.row_count.unwrap_or(0) > 0)
     }
 
-    pub async fn bulk_hard_delete(&self, ids: &[Json]) -> anyhow::Result<u64> {
+    /// Deletes the rows with these ids that `filters` also match (`null`
+    /// matches `IS NULL`); returns how many it deleted.
+    pub async fn bulk_hard_delete(&self, ids: &[Json], filters: Filters) -> anyhow::Result<u64> {
         self.assert_simple_primary_key("bulkHardDelete")?;
         if ids.is_empty() {
             return Ok(0);
         }
-        let result = pool()
-            .delete(Delete::rows(
-                Query::table(self.name).keys(self.keys_of(ids)?),
-            ))
-            .await?;
+        let mut rows = Query::table(self.name).keys(self.keys_of(ids)?);
+        for (column, filter) in &filters {
+            rows = rows.filter(self.condition(column, filter)?);
+        }
+        let result = pool().delete(Delete::rows(rows)).await?;
         Ok(result.row_count.unwrap_or(0))
     }
 

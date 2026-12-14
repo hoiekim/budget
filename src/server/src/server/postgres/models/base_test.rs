@@ -574,7 +574,7 @@ fn bulk_and_hard_deletes_count_the_rows_they_touch() {
         put(json!({ "widget_id": ids[1], "user_id": owner, "label": "y" })).await;
         assert_eq!(
             WIDGETS
-                .bulk_hard_delete(&[json!(ids[0]), json!(ids[4])])
+                .bulk_hard_delete(&[json!(ids[0]), json!(ids[4])], Vec::new())
                 .await
                 .unwrap(),
             1
@@ -620,6 +620,15 @@ fn a_count_and_a_narrowed_delete_match_only_the_filtered_rows() {
             1
         );
         assert_eq!(WIDGETS.count(filters! { "user_id" => owner.as_str() }).await.unwrap(), 2);
+        assert_eq!(widget(&ids[1]).await["note"], json!("kept"));
+        // Of the ids given, only the rows the filters match go.
+        assert_eq!(
+            WIDGETS
+                .bulk_hard_delete(&[json!(ids[1]), json!(ids[2])], filters! { "note" => Json::Null })
+                .await
+                .unwrap(),
+            1
+        );
         assert_eq!(widget(&ids[1]).await["note"], json!("kept"));
     })
 }

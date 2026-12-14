@@ -27,7 +27,7 @@ use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::api_keys::create_api_key;
 use crate::server::postgres::repositories::mcp_oauth::{
     count_unused_clients, get_client, get_code, insert_client, insert_code, mark_client_used, purge_mcp_oauth,
-    remove_oldest_unused_clients, take_code, McpClient, McpCode,
+    oldest_unused_client_ids, remove_clients_if_unused, take_code, McpClient, McpCode,
 };
 use crate::server::rate_limit::RateLimiter;
 use crate::server::postgres::repositories::users::get_masked_user_by_id;
@@ -217,7 +217,8 @@ fn surplus(unused: u64, max: u64) -> u64 {
 /// rather than shutting registration for everyone.
 async fn add_client(client: &McpClient) -> anyhow::Result<()> {
     let _registering = REGISTERING.lock().await;
-    let removed = remove_oldest_unused_clients(surplus(count_unused_clients().await?, MAX_UNUSED_CLIENTS)).await?;
+    let oldest = oldest_unused_client_ids(surplus(count_unused_clients().await?, MAX_UNUSED_CLIENTS)).await?;
+    let removed = remove_clients_if_unused(&oldest).await?;
     if removed > 0 {
         logger::warn(
             &format!("Removed {removed} unused connector client(s) to make room for a new one"),
@@ -710,9 +711,8 @@ pub async fn token(req: &McpRequest) -> anyhow::Result<McpResponse> {
     if !is_valid_verifier(&verifier) || s256_challenge(&verifier) != code.code_challenge {
         return Ok(invalid_grant("The PKCE code verifier does not match."));
     }
-    // Noted before the code is taken, so a registration making room, which
-    // removes a client only while it is unused, can no longer remove this
-    // one. A failure here must not cost the grant: the sweep is bookkeeping.
+    // Noted before the code is taken: making room removes a client only while
+    // it is unused. A failure here must not cost the grant.
     if let Err(error) = mark_client_used(&client.client_id).await {
         logger::warn("Could not note a connector client as used", Some(&crate::ctx! { "component": "mcp" }), Some(&error));
     }
