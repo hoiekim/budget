@@ -13,9 +13,9 @@ async fn get_auth_login(ctx: &mut Ctx) -> HandlerResult {
     let Some(sso) = get_sso() else { return Ok(unknown_route(ctx).into()) };
 
     let return_to = optional_query_string(&ctx.req, "returnTo").ok().flatten();
-    match sso.client.start_login(StartLoginOptions { return_to, ..Default::default() }).await {
+    match sso.client.start_login(StartLoginOptions { return_to: return_to.clone(), ..Default::default() }).await {
         Ok(started) => redirect_response(&started.redirect_url, &[&started.login_cookie]),
-        Err(AuthError::Unavailable(_)) => Ok(sign_in_page_redirect(sso_error::UNAVAILABLE, None)),
+        Err(AuthError::Unavailable(_)) => Ok(sign_in_page_redirect(sso_error::UNAVAILABLE, None, return_to.as_deref())),
         Err(error) => Err(error.into()),
     }
 }

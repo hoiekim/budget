@@ -17,7 +17,7 @@ import { seedApiKey, seedBudget, seedCategory, seedSection, storedRow } from "..
 import { seedHolding, seedSecurity } from "../harness/seed/snapshots";
 import { seedAccount, seedItem, seedRejection, seedSplit, seedTransaction, shareData, storedRejections, storedTransaction } from "../harness/seed/transactions";
 import { openEventStream } from "../harness/sse";
-import { startSsoLogin } from "../harness/sso";
+import { finishSsoLogin, startSsoLogin } from "../harness/sso";
 import { ISSUER } from "../harness/upstreams/issuer";
 
 // Tests here start, restart and wait on real server processes: give each the suite's 30 seconds
@@ -431,7 +431,7 @@ const consentTexts = (client: string, destination: string, error?: string): stri
   "It will be able to read your accounts and balances, transactions, budgets and investment holdings, including those shared with you. It cannot change anything.",
   `Access goes to ${destination}. Allow only if you started connecting from there: an app can give itself any name.`,
   ...(error ? [error] : []),
-  "Allow uses your Budget sign-in in this browser. If you are not signed in, it takes you to sign in first, then back here.",
+  "Allow uses your Budget sign-in in this browser. If you are not signed in, it takes you to sign in first, and connects once you have.",
   "Access lasts 30 days. It is listed under API keys in Settings, where you can revoke it sooner.",
 ];
 
@@ -441,6 +441,15 @@ const writeConsentTexts = (client: string, destination: string, error?: string):
   "It asks to read your accounts and balances, transactions, budgets and investment holdings, including those shared with you, and to make changes. Choose what to allow.",
   ...consentTexts(client, destination, error).slice(2),
 ];
+
+/**
+ * The cookie Allow sets in a browser no one is signed in to, carrying itself
+ * through the sign-in: the access picked and the SHA-256 of the request's
+ * query, in the order the consent form carries it (`authorizeQuery`'s).
+ */
+const allowCookie = (query: Record<string, string>, access: "read" | "write") =>
+  `__Host-mcp_allow=${access}.${createHash("sha256").update(new URLSearchParams(query).toString()).digest("hex")}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900`;
+const CLEAR_ALLOW = "__Host-mcp_allow=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0";
 
 /** The choice a consent page for a client that asked to make changes offers, with `picked` checked. */
 const accessChoices = (picked: "read" | "write") => [
@@ -889,7 +898,7 @@ describe("the consent decision", () => {
     const back = new URL(location.searchParams.get("returnTo") ?? "", BASE);
     expect(`${back.origin}${back.pathname}`).toBe(`${BASE}/oauth/authorize`);
     expect([...back.searchParams]).toEqual(Object.entries(query));
-    expect(result.setCookies).toEqual([`__Host-mcp_choice=read.${client_id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900`]);
+    expect(result.setCookies).toEqual([allowCookie(query, "read")]);
   });
 
   test("the code holds what the user picked: reading alone unless they picked changing too", async () => {
@@ -901,22 +910,76 @@ describe("the consent decision", () => {
     }
   });
 
-  test("not signed in, the access picked is kept for the consent page sign-in comes back to, once", async () => {
+  test("not signed in, Allow finishes on the consent page sign-in comes back to, with the access picked", async () => {
     const { client_id } = await register();
-    const query = authorizeQuery(client_id, pkce().challenge, { scope: SCOPES.join(" ") });
+    const { verifier, challenge } = pkce();
+    const query = authorizeQuery(client_id, challenge, { scope: SCOPES.join(" ") });
     const browser = stack.anonymous();
     const result = await decide(browser, query, "allow", { Origin: BASE }, "write");
     expect(result.status).toBe(303);
-    expect(result.setCookies).toEqual([`__Host-mcp_choice=write.${client_id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900`]);
+    expect(result.setCookies).toEqual([allowCookie(query, "write")]);
     const returnTo = new URL(result.headers.get("location") ?? "", BASE).searchParams.get("returnTo") ?? "";
 
-    // Signed in, the browser comes back to the page, with changing picked.
+    // Signed in, the sign-in page steps back to the consent page, which
+    // connects with what was picked, without another press.
     const username = `mcp-user-${++users}`;
     await browser.login(username, (await createUser(stack, username)).password);
-    const back = await browser.get(`/${returnTo}`);
-    expect(back.status).toBe(200);
-    expect(back.setCookies).toEqual(["__Host-mcp_choice=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"]);
-    expect(pageOf(back.text)).toEqual({
+    const back = await browser.get(`/${returnTo}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
+    expect(back.status).toBe(302);
+    expect(back.headers.get("cache-control")).toBe("no-store");
+    expect(back.setCookies).toEqual([CLEAR_ALLOW]);
+    const params = callbackParams(back);
+    expect(params).toEqual({ code: expect.stringMatching(RANDOM), state: "state-123", iss: BASE });
+    const redeemed = await redeem({ grant_type: "authorization_code", code: params.code, redirect_uri: CALLBACK, code_verifier: verifier, client_id });
+    expect(redeemed.status).toBe(200);
+    expect(redeemed.json.scope).toBe("mcp:read mcp:write");
+
+    // Once: opened again, the page is shown, naming who is signed in, with
+    // reading picked.
+    const again = await browser.get(`/${returnTo}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
+    expect(again.status).toBe(200);
+    expect(again.setCookies).toEqual([]);
+    const page = pageOf(again.text);
+    expect(page.choices).toEqual(accessChoices("read"));
+    expect(page.texts).toContain(`Signed in to Budget as ${username}. Allow connects this account.`);
+  });
+
+  test("an Allow carried through sign-in finishes only its own request, and only from this site", async () => {
+    const { client_id } = await register();
+    const query = authorizeQuery(client_id, pkce().challenge, { scope: SCOPES.join(" ") });
+    const { client: browser } = await newUser();
+    // As if pressed before signing in: the cookie only Allow sets.
+    const carryAllow = async () => {
+      const result = await decide(stack.anonymous(), query, "allow", { Origin: BASE }, "write");
+      browser.cookies.set("__Host-mcp_allow", (result.setCookies[0] ?? "").split(";")[0].split("=")[1]);
+    };
+
+    // Another request, even of the same client, shows its page, with
+    // reading picked; the carried Allow is spent.
+    await carryAllow();
+    const other = await browser.get("//oauth/authorize", { query: { ...query, state: "another" } });
+    expect(other.status).toBe(200);
+    expect(pageOf(other.text).choices).toEqual(accessChoices("read"));
+    expect(other.setCookies).toEqual([CLEAR_ALLOW]);
+
+    // A navigation from another site, or a sibling host, shows the page too,
+    // with the pick kept: only a step from this site finishes the Allow.
+    for (const site of ["cross-site", "same-site"]) {
+      await carryAllow();
+      const page = await browser.get("//oauth/authorize", { query, headers: { "Sec-Fetch-Site": site } });
+      expect(page.status).toBe(200);
+      expect(pageOf(page.text).choices).toEqual(accessChoices("write"));
+      expect(page.setCookies).toEqual([CLEAR_ALLOW]);
+    }
+
+    // And where the session does not reach the page, as from a sign-in
+    // provider's redirect, the page shows with the pick kept, once.
+    await carryAllow();
+    const anonymous = stack.anonymous();
+    anonymous.cookies.set("__Host-mcp_allow", browser.cookies.get("__Host-mcp_allow") ?? "");
+    const shown = await anonymous.get("//oauth/authorize", { query });
+    expect(shown.status).toBe(200);
+    expect(pageOf(shown.text)).toEqual({
       title: "Connect to Budget",
       texts: writeConsentTexts("Claude", "claude.ai"),
       fields: Object.entries(query),
@@ -926,23 +989,20 @@ describe("the consent decision", () => {
         ["deny", "Cancel"],
       ],
     });
-    // Read once: the page opened again starts at reading.
-    expect(pageOf((await browser.get(`/${returnTo}`)).text).choices).toEqual(accessChoices("read"));
-
-    // Allow now grants what was picked.
-    const allowed = await decide(browser, query, "allow", { Origin: BASE }, "write");
-    expect(allowed.status).toBe(303);
-    expect(callbackParams(allowed).code).toMatch(RANDOM);
+    expect(shown.setCookies).toEqual([CLEAR_ALLOW]);
+    expect(pageOf((await anonymous.get("//oauth/authorize", { query })).text).choices).toEqual(accessChoices("read"));
   });
 
-  test("a pick kept for one client is not taken for another", async () => {
-    const first = await register();
-    const second = await register();
-    const browser = stack.anonymous();
-    await decide(browser, authorizeQuery(first.client_id, pkce().challenge, { scope: SCOPES.join(" ") }), "allow", { Origin: BASE }, "write");
-    const other = await browser.get("//oauth/authorize", { query: authorizeQuery(second.client_id, pkce().challenge, { scope: SCOPES.join(" ") }) });
-    expect(pageOf(other.text).choices).toEqual(accessChoices("read"));
-    expect(other.setCookies).toEqual(["__Host-mcp_choice=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"]);
+  test("Cancel spends an Allow carried through sign-in", async () => {
+    const { client } = await newUser();
+    const { client_id } = await register();
+    const query = authorizeQuery(client_id, pkce().challenge);
+    const carried = await decide(stack.anonymous(), query, "allow");
+    client.cookies.set("__Host-mcp_allow", (carried.setCookies[0] ?? "").split(";")[0].split("=")[1]);
+    const result = await decide(client, query, "deny");
+    expect(result.status).toBe(303);
+    expect(callbackParams(result).error).toBe("access_denied");
+    expect(result.setCookies).toEqual([CLEAR_ALLOW]);
   });
 
   test("not signed in, with a request too long to carry through sign-in, the page says so instead", async () => {
@@ -2250,7 +2310,7 @@ describe("signing in from the consent page with single sign-on on", () => {
     return Object.fromEntries(location.searchParams);
   };
 
-  test("the page offers to sign in with SSO, and its form still leads only to this site and the client", async () => {
+  test("the page has only Allow and Cancel, and its form leads only to this site and the client", async () => {
     const query = authorizeQuery(await registerOn(both), pkce().challenge);
     const page = await both.anonymous().get("//oauth/authorize", { query });
     expect(page.status).toBe(200);
@@ -2258,51 +2318,67 @@ describe("signing in from the consent page with single sign-on on", () => {
     expect(pageOf(page.text).buttons).toEqual([
       ["allow", "Allow"],
       ["deny", "Cancel"],
-      ["allow", "Sign in with SSO"],
     ]);
-    expect(page.text).toContain('formaction="/oauth/authorize?via=sso"');
+    expect(page.text).not.toContain("formaction");
   });
 
-  test("Sign in with SSO asks the sign-in page for single sign-on; Allow lets it offer both", async () => {
-    const query = authorizeQuery(await registerOn(both), pkce().challenge);
-    const returnTo = `/oauth/authorize?${new URLSearchParams(query)}`;
-    const viaSso = await postForm(both.anonymous(), "//oauth/authorize?via=sso", { ...query, decision: "allow" }, { Origin: BASE });
-    expect(signInOf(viaSso)).toEqual({ returnTo, via: "sso" });
-    const plain = await decide(both.anonymous(), query, "allow");
-    expect(signInOf(plain)).toEqual({ returnTo });
+  test("Allow sends the browser to the sign-in page, which offers what this site offers", async () => {
+    for (const server of [both, ssoOnly]) {
+      const query = authorizeQuery(await registerOn(server), pkce().challenge);
+      const result = await postForm(server.anonymous(), "//oauth/authorize", { ...query, decision: "allow" }, { Origin: BASE });
+      expect(signInOf(result)).toEqual({ returnTo: `/oauth/authorize?${new URLSearchParams(query)}` });
+      expect(result.setCookies).toEqual([allowCookie(query, "read")]);
+    }
+  });
 
-    // Single sign-on started from there keeps the consent page as its way back.
-    const started = await startSsoLogin(both.anonymous(), { query: { returnTo } });
+  test("Allow through single sign-on: back through the sign-in page, the consent page connects", async () => {
+    const client_id = await registerOn(ssoOnly);
+    const { verifier, challenge } = pkce();
+    const query = authorizeQuery(client_id, challenge);
+    const browser = ssoOnly.anonymous();
+    const allowed = await postForm(browser, "//oauth/authorize", { ...query, decision: "allow" }, { Origin: BASE });
+    const { returnTo } = signInOf(allowed);
+    const signInPage = allowed.headers.get("location") ?? "";
+
+    // The sign-in page sends single sign-on back to itself, with the way back.
+    const started = await startSsoLogin(browser, { query: { returnTo: signInPage } });
     expect(started.location.origin).toBe(ISSUER);
-    expect(started.cookie.returnTo).toBe(returnTo);
+    expect(started.cookie.returnTo).toBe(signInPage);
+    const signedIn = await finishSsoLogin(ssoOnly, browser, started);
+    expect(signedIn.status).toBe(302);
+    expect(signedIn.headers.get("location")).toBe(signInPage);
+
+    // Which steps to the consent page, from this site, and it connects.
+    const finished = await browser.get(`/${returnTo}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
+    expect(finished.status).toBe(302);
+    expect(finished.setCookies).toEqual([CLEAR_ALLOW]);
+    const { code } = callbackParams(finished);
+    const redeemed = await postForm(ssoOnly.anonymous(), "//oauth/token", { grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id });
+    expect(redeemed.status).toBe(200);
+    expect(redeemed.json.scope).toBe("mcp:read");
   });
 
-  test("with single sign-on the only way in, Allow asks for it too", async () => {
+  test("single sign-on that fails comes back to the sign-in page with the way back kept", async () => {
     const query = authorizeQuery(await registerOn(ssoOnly), pkce().challenge);
-    const result = await postForm(ssoOnly.anonymous(), "//oauth/authorize", { ...query, decision: "allow" }, { Origin: BASE });
-    expect(signInOf(result)).toEqual({ returnTo: `/oauth/authorize?${new URLSearchParams(query)}`, via: "sso" });
+    const browser = ssoOnly.anonymous();
+    const allowed = await postForm(browser, "//oauth/authorize", { ...query, decision: "allow" }, { Origin: BASE });
+    const signInPage = allowed.headers.get("location") ?? "";
+    const started = await startSsoLogin(browser, { query: { returnTo: signInPage } });
+    const failed = await browser.get("/auth/callback", { query: { error: "access_denied", state: started.state } });
+    expect(failed.status).toBe(302);
+    expect(failed.headers.get("location")).toBe(`${signInPage}&sso_error=no_access`);
+    expect(browser.cookies.has("session_id")).toBe(false);
   });
 
-  test("Sign in with SSO from a signed-in browser still goes to sign in, granting nothing on the way", async () => {
+  test("an Allow from a signed-in browser connects at once", async () => {
     const client_id = await registerOn(both);
     const query = authorizeQuery(client_id, pkce().challenge);
     const username = "mcp-sso-signed-in";
     const browser = await both.login(username, (await createUser(both, username)).password);
-    const result = await postForm(browser, "//oauth/authorize?via=sso", { ...query, decision: "allow" }, { Origin: BASE });
-    expect(signInOf(result)).toEqual({ returnTo: `/oauth/authorize?${new URLSearchParams(query)}`, via: "sso" });
-    expect(result.setCookies).toEqual([`__Host-mcp_choice=read.${client_id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900`]);
-    // Allow in the same browser grants as ever.
     const allowed = await decide(browser, query, "allow");
     expect(allowed.status).toBe(303);
+    expect(allowed.setCookies).toEqual([]);
     expect(callbackParams(allowed).code).toMatch(RANDOM);
-  });
-
-  test("without single sign-on, the form's via=sso is an ordinary Allow", async () => {
-    const { client } = await newUser();
-    const { client_id } = await register();
-    const result = await postForm(client, "//oauth/authorize?via=sso", { ...authorizeQuery(client_id, pkce().challenge), decision: "allow" }, { Origin: BASE });
-    expect(result.status).toBe(303);
-    expect(callbackParams(result).code).toMatch(RANDOM);
   });
 });
 

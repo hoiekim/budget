@@ -2,7 +2,7 @@
 
 use crate::common::constants::sso_error;
 use crate::js::{truthy_opt, Json, JsDate};
-use crate::server::auth_client::AuthError;
+use crate::server::auth_client::{login_return_to, AuthError};
 use crate::server::logger;
 use crate::server::postgres::models::SessionAuth;
 use crate::server::route::{Ctx, HandlerResult, Route};
@@ -31,6 +31,8 @@ fn refusal_of(error: &AuthError) -> Option<&'static str> {
 async fn get_auth_callback(ctx: &mut Ctx) -> HandlerResult {
     let Some(sso) = get_sso() else { return Ok(unknown_route(ctx).into()) };
 
+    // Where the sign-in page goes on, should this sign-in not complete.
+    let back = login_return_to(ctx.req.headers.get("cookie").map(String::as_str));
     let login = match sso.client.finish_login(to_fetch_request(&ctx.req)).await {
         Ok(login) => login,
         Err(error) => {
@@ -40,13 +42,13 @@ async fn get_auth_callback(ctx: &mut Ctx) -> HandlerResult {
                 Some(&crate::ctx! { "component": "sso", "refusal": refusal }),
                 Some(&anyhow::Error::new(error)),
             );
-            return Ok(sign_in_page_redirect(refusal, None));
+            return Ok(sign_in_page_redirect(refusal, None, back.as_deref()));
         }
     };
 
     // Budget has no roles of its own: any role is access.
     if !truthy_opt(login.claims.get("role")) {
-        return Ok(sign_in_page_redirect(sso_error::NO_ACCESS, Some(&login.clear_cookie)));
+        return Ok(sign_in_page_redirect(sso_error::NO_ACCESS, Some(&login.clear_cookie), back.as_deref()));
     }
 
     let claim = |name: &str| login.claims.get(name).and_then(Json::as_str).unwrap_or_default();
@@ -56,7 +58,7 @@ async fn get_auth_callback(ctx: &mut Ctx) -> HandlerResult {
         Ok(user) => user,
         Err(refusal) => {
             logger::warn("Single sign-on refused", Some(&crate::ctx! { "component": "sso", "refusal": refusal }), None);
-            return Ok(sign_in_page_redirect(refusal, Some(&login.clear_cookie)));
+            return Ok(sign_in_page_redirect(refusal, Some(&login.clear_cookie), back.as_deref()));
         }
     };
 

@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-pub use super::auth_client_impl::{is_local_path, AuthClient};
+pub use super::auth_client_impl::{is_local_path, login_return_to, AuthClient};
 
 /// Why a call to the identity provider did not produce an answer.
 #[derive(Debug, Clone, PartialEq, Eq)]

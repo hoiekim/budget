@@ -22,9 +22,6 @@ const ssoErrorMessage = (code: string | null): string => {
 
 /** The query parameter that names where to go once signed in. */
 const RETURN_TO_PARAM = "returnTo";
-/** The query parameter, and its value, that asks to sign in through single sign-on at once. */
-const VIA_PARAM = "via";
-const VIA_SSO = "sso";
 
 /** The AI agent connector's consent page, the one page sign-in goes back to. */
 const CONSENT_PAGE = "/oauth/authorize?";
@@ -49,42 +46,53 @@ export const consentReturnTo = (raw: string | null): string | null => {
   }
 };
 
-/** Single sign-on's start, coming back to `returnTo`. */
-const ssoSignIn = (returnTo: string) => `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
+/**
+ * Single sign-on's start. Sent from the consent page, it comes back to this
+ * page with the same way back, not to the consent page itself: the provider
+ * sends the browser back from another site, so that last step would leave
+ * off the session cookie (`SameSite=Strict`), and the consent page could not
+ * see the sign-in. This page then takes the step to the consent page itself,
+ * from this site, carrying the cookie. The server checks this location fits
+ * a way back (`sign_in_location`, src/server/src/server/mcp/oauth.rs).
+ */
+const ssoSignIn = (consent: string | null) => {
+  const back = consent ? `/${PATH.LOGIN}?${RETURN_TO_PARAM}=${encodeURIComponent(consent)}` : `/${PATH.BUDGETS}`;
+  return `/api/auth/login?returnTo=${encodeURIComponent(back)}`;
+};
 
 export const LoginPage = () => {
   const { user, setUser, router, sso } = useAppContext();
   const { path, go } = router;
   const loginParams = router.getActiveParams(PATH.LOGIN);
   const returnTo = consentReturnTo(loginParams.get(RETURN_TO_PARAM));
-  const ssoAtOnce = sso.enabled && returnTo !== null && loginParams.get(VIA_PARAM) === VIA_SSO;
+  const ssoError = loginParams.get(SSO_ERROR_PARAM);
+  // Sent by the consent page where single sign-on is the only way in: on to
+  // it at once, unless it just failed, which this page then says.
+  const ssoAtOnce = sso.enabled && !sso.localLogin && returnTo !== null && ssoError === null;
 
   useEffect(() => {
-    // Asked to sign in through single sign-on, a signed-in browser signs in too.
-    if (!user || path !== PATH.LOGIN || ssoAtOnce) return;
-    // Back to the consent page that sent here, which is not the app's own.
+    if (!user || path !== PATH.LOGIN) return;
+    // Back to the consent page that sent here, which finishes connecting.
     // Replaced, not followed, so Back from there doesn't land here and bounce.
     if (returnTo) window.location.replace(returnTo);
     else go(PATH.BUDGETS, { reset: true });
-  }, [user, path, go, returnTo, ssoAtOnce]);
+  }, [user, path, go, returnTo]);
 
-  // The consent page's Sign in with SSO, or single sign-on as the only way
-  // in: on to the provider at once, signed in here or not, and once. This
-  // page is replaced, so Back from the provider doesn't land here and bounce.
+  // Once, and replacing this page, so Back from the provider doesn't land
+  // here and bounce.
   const leftForSso = useRef(false);
   useEffect(() => {
-    if (path !== PATH.LOGIN || !ssoAtOnce || !returnTo || leftForSso.current) return;
+    if (user || path !== PATH.LOGIN || !ssoAtOnce || leftForSso.current) return;
     leftForSso.current = true;
     window.location.replace(ssoSignIn(returnTo));
-  }, [path, ssoAtOnce, returnTo]);
+  }, [user, path, ssoAtOnce, returnTo]);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const shownError =
-    errorMessage || ssoErrorMessage(router.getActiveParams(PATH.LOGIN).get(SSO_ERROR_PARAM));
+  const shownError = errorMessage || ssoErrorMessage(ssoError);
   const errorRow = shownError && <div className="LoginPage-error">{shownError}</div>;
 
   const onSubmit = (e: FormEvent) => {
@@ -110,7 +118,7 @@ export const LoginPage = () => {
     <div className="LoginPage">
       {sso.enabled && (
         <div>
-          <button type="button" onClick={() => window.location.assign(ssoSignIn(returnTo ?? `/${PATH.BUDGETS}`))}>
+          <button type="button" onClick={() => window.location.assign(ssoSignIn(returnTo))}>
             Sign in with SSO
           </button>
         </div>

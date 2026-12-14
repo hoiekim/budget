@@ -251,6 +251,15 @@ pub fn is_local_path(path: &str) -> bool {
     base.join(path).map(|url| origin_of(&url) == "https://app.invalid").unwrap_or(false)
 }
 
+/// The way back the sign-in in progress started with, from the login cookie
+/// in a `Cookie` header: `None` without a readable login cookie. For saying
+/// where to go when the sign-in fails; a sign-in that succeeds reads it
+/// through [`AuthClient::finish_login`].
+pub fn login_return_to(cookie: Option<&str>) -> Option<String> {
+    let saved = parse_segment(read_cookie(cookie, LOGIN_COOKIE).filter(|raw| is_base64url(raw))?).ok()?;
+    saved.get("returnTo").and_then(Json::as_str).filter(|path| is_local_path(path)).map(str::to_string)
+}
+
 fn same_digest(a: &str, b: &str) -> bool {
     bool::from(Sha256::digest(a.as_bytes()).ct_eq(&Sha256::digest(b.as_bytes())))
 }

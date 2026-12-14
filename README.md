@@ -116,7 +116,7 @@ Upgrading from a version that needed `MCP_SECRET`: the connector now turns on wi
 
 In the agent, add a custom connector with the URL `https://<HOST_NAME>/mcp`. It opens a page on budget that names the agent and where its access goes. The agent can read your accounts, transactions, budgets and investment holdings; when it asks to make changes too, the page lets you choose between **Read only** (picked to start) and **Read and change**, which also lets it set a transaction's category, budget and memo, and add and change budgets, sections and categories (it can't delete them). Press **Allow** while signed in to budget in that browser. The access lasts 30 days and is listed under API keys on the Configuration page, where revoking it disconnects the agent. Like any API key, it reaches the data of everyone sharing with you.
 
-If you aren't signed in to budget in that browser, **Allow** takes you to budget's sign-in first, then back to the page with your choice kept, to press **Allow** once more. While single sign-on is on, the page also has **Sign in with SSO**, which signs in through it the same way.
+If you aren't signed in to budget in that browser, **Allow** takes you to budget's sign-in first (straight on to single sign-on when it is the only way in), and connects with your choice once you are signed in, with no second press. If the page can see who is signed in, it says so.
 
 ## Contributing
 
