@@ -566,10 +566,13 @@ fn clearing_allow(response: McpResponse, req: &McpRequest) -> McpResponse {
     }
 }
 
-/// Whether a navigation to the consent page came from a page of this site:
+/// Whether this is a page of this site loading the consent page itself:
 /// `Sec-Fetch-Site: same-origin`, or no `Sec-Fetch-Site` from a browser that
 /// sends none. The session cookie is `SameSite=Strict`, so it reaches the page
-/// only from this site or a sibling host; this leaves out the sibling.
+/// only from this site or a sibling host; this leaves out the sibling. And
+/// only the page loaded as a page: a `GET` with `Sec-Fetch-Mode: navigate`
+/// and `Sec-Fetch-Dest: document` where the browser sends them, never a
+/// `HEAD`, a `fetch` or an image.
 fn is_same_origin_navigation(req: &McpRequest) -> bool {
     req.method == "GET"
         && req.header("sec-fetch-site").is_none_or(|site| site == "same-origin")
@@ -712,7 +715,7 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
     let Some(user) = crate::start::load_session(&req.headers).await.user else {
         return Ok(match sign_in_location(&params) {
             Some(location) => redirect_to(&location, 303).with_header("Set-Cookie", allow_cookie(&params, chosen)),
-            None => consent_response(&request, &params, chosen, Some(SIGN_IN_ELSEWHERE), 401, None),
+            None => clearing_allow(consent_response(&request, &params, chosen, Some(SIGN_IN_ELSEWHERE), 401, None), req),
         });
     };
     Ok(clearing_allow(grant(&request, &user, chosen, config, 303).await?, req))
@@ -1194,6 +1197,7 @@ mod tests {
         // Only the page itself, loaded: not a HEAD, a fetch or an image.
         assert!(!with("HEAD", &page));
         assert!(!with("GET", &[page[0], ("sec-fetch-mode", "cors"), ("sec-fetch-dest", "empty")]));
+        assert!(!with("GET", &[page[0], ("sec-fetch-mode", "cors"), page[2]]));
         assert!(!with("GET", &[page[0], ("sec-fetch-mode", "no-cors"), ("sec-fetch-dest", "image")]));
         assert!(!with("GET", &[page[0], page[1], ("sec-fetch-dest", "iframe")]));
     }
