@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use chrono::{Datelike, Duration, NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 
+use super::budget_edits::{self, ItemChange, ItemCreation};
 use crate::js::Json;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::get_accounts;
@@ -36,20 +37,20 @@ const YEARS: std::ops::RangeInclusive<i32> = 1900..=9999;
 const MAX_MEMO_CHARS: usize = 1000;
 
 /// The tools that change something.
-pub const WRITE_TOOLS: [&str; 1] = ["update_transaction"];
+pub const WRITE_TOOLS: [&str; 3] = ["update_transaction", "create_budget_item", "update_budget_item"];
 
 fn read_only() -> Value {
     json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false })
 }
 
 /// A tool that overwrites what it changes, the same way each time it is called with the same arguments.
-fn overwrites() -> Value {
+pub(super) fn overwrites() -> Value {
     json!({ "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false })
 }
 
 /// What `tools/list` answers.
 pub fn definitions() -> Value {
-    json!([
+    let mut definitions = json!([
         {
             "name": "list_accounts",
             "title": "List accounts",
@@ -92,7 +93,8 @@ pub fn definitions() -> Value {
             "description": "The user's budgets, each with its sections and their categories. capacities are the planned \
                 amounts per month, each in effect from active_from (or always, without one) until the next: a negative \
                 one is income, and 3.402823567e38 (or its negative) means no limit. A capacity marked synced is the sum of its \
-                children's instead of its own amount. roll_over carries what is left of a month into the next.",
+                children's instead of its own amount. roll_over carries what is left of a month into the next, counting \
+                from roll_over_start_date (null: nothing rolls over yet).",
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": read_only(),
         },
@@ -128,7 +130,11 @@ pub fn definitions() -> Value {
             },
             "annotations": overwrites(),
         },
-    ])
+    ]);
+    if let Value::Array(list) = &mut definitions {
+        list.extend(budget_edits::definitions());
+    }
+    definitions
 }
 
 /// A tool's answer: the value as JSON text, and as structured content.
@@ -162,6 +168,14 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
             Ok(change) => update_transaction(user, &change).await,
             Err(message) => Ok(Err(message)),
         },
+        "create_budget_item" => match ItemCreation::parse(arguments) {
+            Ok(creation) => budget_edits::create_item(user, &creation).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "update_budget_item" => match ItemChange::parse(arguments) {
+            Ok(change) => budget_edits::update_item(user, &change).await,
+            Err(message) => Ok(Err(message)),
+        },
         _ => return Ok(None),
     };
     Ok(Some(match result? {
@@ -170,7 +184,7 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
     }))
 }
 
-type ToolResult = anyhow::Result<Result<Value, String>>;
+pub(super) type ToolResult = anyhow::Result<Result<Value, String>>;
 
 fn today() -> NaiveDate {
     Utc::now().date_naive()
@@ -542,6 +556,7 @@ async fn list_budgets(user: &MaskedUser) -> ToolResult {
                                     "category_id": field(category, "category_id"),
                                     "name": field(category, "name"),
                                     "roll_over": is_true(category, "roll_over"),
+                                    "roll_over_start_date": field(category, "roll_over_start_date"),
                                     "capacities": capacities_of(category),
                                 })
                             })
@@ -550,6 +565,7 @@ async fn list_budgets(user: &MaskedUser) -> ToolResult {
                         "section_id": field(section, "section_id"),
                         "name": field(section, "name"),
                         "roll_over": is_true(section, "roll_over"),
+                        "roll_over_start_date": field(section, "roll_over_start_date"),
                         "capacities": capacities_of(section),
                         "categories": categories,
                     })
@@ -560,6 +576,7 @@ async fn list_budgets(user: &MaskedUser) -> ToolResult {
                 "name": field(budget, "name"),
                 "iso_currency_code": field(budget, "iso_currency_code"),
                 "roll_over": is_true(budget, "roll_over"),
+                "roll_over_start_date": field(budget, "roll_over_start_date"),
                 "capacities": capacities_of(budget),
                 "sections": sections,
             })
@@ -658,10 +675,24 @@ mod tests {
     fn every_tool_reads_but_the_ones_that_write() {
         let definitions = definitions();
         let names: Vec<&str> = definitions.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["list_accounts", "list_transactions", "list_budgets", "list_holdings", "update_transaction"]);
+        assert_eq!(
+            names,
+            [
+                "list_accounts",
+                "list_transactions",
+                "list_budgets",
+                "list_holdings",
+                "update_transaction",
+                "create_budget_item",
+                "update_budget_item"
+            ]
+        );
         for tool in definitions.as_array().unwrap() {
-            let writes = WRITE_TOOLS.contains(&tool["name"].as_str().unwrap());
-            assert_eq!(tool["annotations"], if writes { overwrites() } else { read_only() }, "{}", tool["name"]);
+            let name = tool["name"].as_str().unwrap();
+            let writes = WRITE_TOOLS.contains(&name);
+            assert_eq!(tool["annotations"]["readOnlyHint"], json!(!writes), "{name}");
+            // Only adding is not destructive: it changes nothing that was there.
+            assert_eq!(tool["annotations"]["destructiveHint"], json!(writes && name != "create_budget_item"), "{name}");
             assert_eq!(tool["inputSchema"]["type"], "object");
         }
     }
