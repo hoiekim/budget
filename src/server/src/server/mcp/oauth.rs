@@ -26,8 +26,8 @@ use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::api_keys::create_api_key;
 use crate::server::postgres::repositories::mcp_oauth::{
-    count_unused_clients, get_client, get_code, insert_client, insert_code, mark_client_used, purge_mcp_oauth, take_code,
-    McpClient, McpCode,
+    count_unused_clients, get_client, get_code, insert_client, insert_code, mark_client_used, purge_mcp_oauth,
+    remove_oldest_unused_clients, take_code, McpClient, McpCode,
 };
 use crate::server::rate_limit::RateLimiter;
 use crate::server::postgres::repositories::users::get_masked_user_by_id;
@@ -43,12 +43,15 @@ const MAX_REDIRECT_URIS: usize = 10;
 const MAX_STATE_LENGTH: usize = 2048;
 
 /// Registration is open, so it is bounded: an address may register this
-/// many clients an hour, and while this many clients have registered and
-/// never been signed in through, no more may register.
+/// many clients an hour, and at most this many clients that were never
+/// signed in through are kept, the oldest of them making way for a new one.
 const REGISTRATIONS_PER_ADDRESS_PER_HOUR: i64 = 20;
-pub const MAX_UNUSED_CLIENTS: u64 = 1000;
+const MAX_UNUSED_CLIENTS: u64 = 1000;
 static REGISTRATION_RATE_LIMITER: RateLimiter =
     RateLimiter::new("mcp-register", REGISTRATIONS_PER_ADDRESS_PER_HOUR, 60.0 * 60.0 * 1000.0);
+/// Held from counting the unused clients to adding one, so registrations
+/// made at once cannot together pass [`MAX_UNUSED_CLIENTS`].
+static REGISTERING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// A client never signed in through is removed this long after it registered.
 const UNUSED_CLIENT_HOURS: f64 = 24.0;
@@ -201,14 +204,26 @@ fn too_many_registrations(description: &str) -> McpResponse {
     oauth_error(429, "temporarily_unavailable", description).with_header("Retry-After", "3600")
 }
 
-/// Whether there is room for one more client never signed in through. When
-/// there is not, the stale ones are removed first and the count read again.
-async fn has_room_for_a_client() -> anyhow::Result<bool> {
-    if count_unused_clients().await? < MAX_UNUSED_CLIENTS {
-        return Ok(true);
+/// How many unused clients to remove so that, with one more, there are no
+/// more than `max`.
+fn surplus(unused: u64, max: u64) -> u64 {
+    (unused + 1).saturating_sub(max)
+}
+
+/// Adds the client, first removing the oldest unused ones while there are
+/// [`MAX_UNUSED_CLIENTS`]: a flood of registrations replaces older ones
+/// rather than shutting registration for everyone.
+async fn add_client(client: &McpClient) -> anyhow::Result<()> {
+    let _registering = REGISTERING.lock().await;
+    let removed = remove_oldest_unused_clients(surplus(count_unused_clients().await?, MAX_UNUSED_CLIENTS)).await?;
+    if removed > 0 {
+        logger::warn(
+            &format!("Removed {removed} unused connector client(s) to make room for a new one"),
+            Some(&crate::ctx! { "component": "mcp" }),
+            None,
+        );
     }
-    sweep().await?;
-    Ok(count_unused_clients().await? < MAX_UNUSED_CLIENTS)
+    insert_client(client).await
 }
 
 /// RFC 7591 dynamic client registration. The client is stored under a
@@ -218,24 +233,26 @@ pub async fn register(req: &McpRequest, config: &McpConfig) -> anyhow::Result<Mc
         Ok(registration) => registration,
         Err(refused) => return Ok(refused),
     };
+    // Checked and charged before the first await, so registrations sent at
+    // once can't all pass the check before any is counted.
     if REGISTRATION_RATE_LIMITER.is_limited(&req.ip) {
         return Ok(too_many_registrations("Too many registrations from this address: try again later."));
     }
-    if !has_room_for_a_client().await? {
-        logger::warn("Connector registration refused: too many unused clients", None, None);
-        return Ok(too_many_registrations("Too many clients are waiting to sign in: try again later."));
-    }
+    REGISTRATION_RATE_LIMITER.consume(&req.ip, 1);
     let client_id = random_token();
     let secret = (registration.auth != AUTH_METHOD_NONE).then(random_token);
-    insert_client(&McpClient {
+    let added = add_client(&McpClient {
         client_id: client_id.clone(),
         name: registration.name.clone(),
         redirect_uris: registration.redirect_uris.clone(),
         auth_method: registration.auth.to_string(),
         secret_hash: secret.as_deref().map(hash_token),
     })
-    .await?;
-    REGISTRATION_RATE_LIMITER.consume(&req.ip, 1);
+    .await;
+    if let Err(error) = added {
+        REGISTRATION_RATE_LIMITER.refund(&req.ip, 1);
+        return Err(error);
+    }
     let mut answer = json!({
         "client_id": client_id,
         "client_id_issued_at": now(),
@@ -688,6 +705,10 @@ pub async fn token(req: &McpRequest) -> anyhow::Result<McpResponse> {
     if !take_code(&code.code_hash).await? {
         return Ok(invalid_grant("The code has already been used."));
     }
+    // Bookkeeping for the sweep: a failure here must not cost the grant.
+    if let Err(error) = mark_client_used(&client.client_id).await {
+        logger::warn("Could not note a connector client as used", Some(&crate::ctx! { "component": "mcp" }), Some(&error));
+    }
     let Some(user) = get_masked_user_by_id(&code.user_id).await? else {
         return Ok(invalid_grant("The account is no longer available."));
     };
@@ -695,7 +716,6 @@ pub async fn token(req: &McpRequest) -> anyhow::Result<McpResponse> {
     let now_ms = JsDate::now_ms();
     let expires_at = grant_expiry(now_ms).ok_or_else(|| anyhow::anyhow!("timestamp out of range"))?;
     let created = create_api_key(&user.user_id, &grant_key_name(&client.name), &code.scopes, Some(&expires_at)).await?;
-    mark_client_used(&client.client_id).await?;
     logger::info("Connector token issued", Some(&crate::ctx! { "userId": user.user_id, "keyId": created.key_id }));
     Ok(oauth_json(
         &json!({
@@ -1015,5 +1035,14 @@ mod tests {
              scope=\"mcp:read mcp:write\""
         );
         assert!(bearer_challenge(&config, true).ends_with(", error=\"invalid_token\""));
+    }
+
+    #[test]
+    fn a_new_client_makes_room_only_once_the_unused_ones_are_at_the_limit() {
+        assert_eq!(surplus(0, MAX_UNUSED_CLIENTS), 0);
+        assert_eq!(surplus(MAX_UNUSED_CLIENTS - 1, MAX_UNUSED_CLIENTS), 0);
+        assert_eq!(surplus(MAX_UNUSED_CLIENTS, MAX_UNUSED_CLIENTS), 1);
+        // Over the limit, as after lowering it: back down to it.
+        assert_eq!(surplus(MAX_UNUSED_CLIENTS + 5, MAX_UNUSED_CLIENTS), 6);
     }
 }

@@ -6,6 +6,7 @@ use crate::filters;
 use crate::js::{JsDate, Json, Obj};
 use crate::server::postgres::models::base::{str_of, value_of};
 use crate::server::postgres::models::mcp_oauth::{CLIENTS_TABLE, CODES_TABLE};
+use crate::server::postgres::database::SearchFilters;
 use crate::server::postgres::models::{Row, UpdateArgs};
 
 /// A registered client.
@@ -92,6 +93,27 @@ pub async fn count_unused_clients() -> anyhow::Result<u64> {
     CLIENTS_TABLE.count(filters! { "last_used_at" => Json::Null }).await
 }
 
+/// Removes the `count` clients that registered first among those never
+/// signed in through (their codes go with them); returns how many it removed.
+pub async fn remove_oldest_unused_clients(count: u64) -> anyhow::Result<u64> {
+    if count == 0 {
+        return Ok(0);
+    }
+    let oldest = CLIENTS_TABLE
+        .query(
+            filters! { "last_used_at" => Json::Null },
+            SearchFilters {
+                order_by: Some("created_at ASC, client_id ASC".to_string()),
+                limit: Some(count as i64),
+                ..Default::default()
+            },
+            None,
+        )
+        .await?;
+    let ids: Vec<Json> = oldest.iter().map(|row| value_of(row, "client_id")).collect();
+    CLIENTS_TABLE.bulk_hard_delete(&ids).await
+}
+
 pub async fn insert_code(code: &McpCode) -> anyhow::Result<()> {
     let mut data = Obj::new();
     data.insert("code_hash".into(), json!(code.code_hash));
@@ -155,6 +177,10 @@ mod tests {
 
     // Against the database (see `client::test_database`; skipped, passing,
     // without `TEST_DATABASE_URL`). Every test writes ids of its own.
+
+    /// Held by the tests that remove other rows than their own (the sweep,
+    /// removing the oldest unused clients), so they don't race each other.
+    static REMOVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     fn tag() -> String {
         uuid::Uuid::new_v4().simple().to_string()
@@ -249,6 +275,7 @@ mod tests {
             if !test_database::ready().await {
                 return;
             }
+            let _removing = REMOVING.lock().await;
             let user_id = new_user().await;
             let [fresh, unused, used, idle] = [tag(), tag(), tag(), tag()];
             for id in [&fresh, &unused, &used, &idle] {
@@ -265,7 +292,7 @@ mod tests {
                 insert_code(code).await.unwrap();
             }
 
-            // Other tests sweep too, so what this sweep counts is not this test's alone.
+            // Other tests add rows too, so what this sweep counts is not this test's alone.
             purge_mcp_oauth(JsDate::now(), days_ago(1.0), days_ago(365.0)).await.unwrap();
             assert!(get_client(&fresh).await.unwrap().is_some());
             assert!(get_client(&used).await.unwrap().is_some());
@@ -293,8 +320,43 @@ mod tests {
             assert!(used_at().await.is_some_and(|at| at.is_string()));
             // Registered long ago, but used: not swept as unused.
             backdate(&id, "created_at", days_ago(30.0)).await;
+            let _removing = REMOVING.lock().await;
             purge_mcp_oauth(JsDate::now(), days_ago(1.0), days_ago(365.0)).await.unwrap();
             assert!(get_client(&id).await.unwrap().is_some());
+        })
+    }
+
+    #[test]
+    fn the_oldest_unused_clients_are_removed_first_and_used_ones_never() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let _removing = REMOVING.lock().await;
+            let year = |y: i32| JsDate::parse(&format!("{y}-01-01T00:00:00.000Z"));
+            // Older than any other test's rows, so they are the oldest unused ones.
+            let [used, first, second, third] = [tag(), tag(), tag(), tag()];
+            for (id, registered) in [(&used, 1989), (&first, 1990), (&second, 1991), (&third, 1992)] {
+                insert_client(&client(id)).await.unwrap();
+                backdate(id, "created_at", year(registered)).await;
+            }
+            mark_client_used(&used).await.unwrap();
+            let user_id = new_user().await;
+            let of_first = code(&tag(), &first, &user_id, JsDate::from_ms(JsDate::now_ms() + 60_000.0));
+            insert_code(&of_first).await.unwrap();
+
+            assert_eq!(remove_oldest_unused_clients(0).await.unwrap(), 0);
+            assert_eq!(remove_oldest_unused_clients(2).await.unwrap(), 2);
+            assert_eq!(get_client(&first).await.unwrap(), None);
+            assert_eq!(get_client(&second).await.unwrap(), None);
+            assert!(get_client(&third).await.unwrap().is_some());
+            assert!(get_client(&used).await.unwrap().is_some());
+            // A removed client's codes go with it.
+            assert!(!take_code(&of_first.code_hash).await.unwrap());
+
+            for id in [&used, &third] {
+                CLIENTS_TABLE.hard_delete(&json!(id)).await.unwrap();
+            }
         })
     }
 }

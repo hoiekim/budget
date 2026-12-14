@@ -25,7 +25,7 @@ pub static CLIENTS_TABLE: Table = Table {
         Column::timestamp("updated").default_now(),
     ],
     constraints: &[],
-    indexes: &[IndexDefinition::column("created_at")],
+    indexes: &[IndexDefinition::column("created_at"), IndexDefinition::column("last_used_at")],
     model: "McpClientModel",
     checks: &[
         ("client_id", Check::String),

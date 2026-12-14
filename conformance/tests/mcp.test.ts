@@ -479,6 +479,13 @@ describe("client registration", () => {
     expect((await postRegistration({ redirect_uris: [CALLBACK] }, { "X-Real-IP": "192.0.2.78" })).status).toBe(201);
   });
 
+  test("registrations sent at once from one address are held to the same twenty", async () => {
+    const address = { "X-Real-IP": "192.0.2.79" };
+    const results = await Promise.all(Array.from({ length: 25 }, () => postRegistration({ redirect_uris: [CALLBACK] }, address)));
+    expect(results.filter((result) => result.status === 201).length).toBe(20);
+    expect(results.filter((result) => result.status === 429).length).toBe(5);
+  });
+
   test("a registration that is not a JSON object with redirect URIs is refused", async () => {
     const cases: [RequestInit["body"], string, Record<string, string>][] = [
       ["{}", "application/json", { error: "invalid_redirect_uri", error_description: "redirect_uris must list at least one URI." }],
@@ -800,7 +807,20 @@ describe("the token endpoint", () => {
 
     const again = await redeem({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: registered.client_id });
     expect(again.status).toBe(400);
-    expect(again.json).toEqual({ error: "invalid_grant", error_description: "The code has already been used." });
+    // Redeeming removed it, so a second request finds no such code.
+    expect(again.json).toEqual({ error: "invalid_grant", error_description: "The code is not valid or has expired." });
+  });
+
+  test("of two redemptions of one code sent at once, exactly one gets a token", async () => {
+    const { user, client } = await newUser();
+    const { registered, verifier, code } = await authorize(client);
+    const fields = { grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: registered.client_id };
+    const results = await Promise.all([redeem(fields), redeem(fields)]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 400]);
+    const refused = results.find((result) => result.status === 400)!;
+    expect(refused.json.error).toBe("invalid_grant");
+    expect(["The code has already been used.", "The code is not valid or has expired."]).toContain(refused.json.error_description as string);
+    expect(await stack.db.count("api_keys", { user_id: user.user_id })).toBe(1);
   });
 
   test("a code for reading and changing is redeemed for a key holding both scopes", async () => {
