@@ -17,6 +17,7 @@ import { seedApiKey, seedBudget, seedCategory, seedSection, storedRow } from "..
 import { seedHolding, seedSecurity } from "../harness/seed/snapshots";
 import { seedAccount, seedItem, seedRejection, seedSplit, seedTransaction, shareData, storedRejections, storedTransaction } from "../harness/seed/transactions";
 import { openEventStream } from "../harness/sse";
+import { startSsoLogin } from "../harness/sso";
 import { ISSUER } from "../harness/upstreams/issuer";
 
 // Tests here start, restart and wait on real server processes: give each the suite's 30 seconds
@@ -2270,10 +2271,10 @@ describe("signing in from the consent page with single sign-on on", () => {
     const plain = await decide(both.anonymous(), query, "allow");
     expect(signInOf(plain)).toEqual({ returnTo });
 
-    // Single sign-on started from there comes back to the consent page.
-    const started = await both.anonymous().get("//api/auth/login", { query: { returnTo } });
-    expect(started.status).toBe(302);
-    expect(new URL(started.headers.get("location") ?? "").origin).toBe(ISSUER);
+    // Single sign-on started from there keeps the consent page as its way back.
+    const started = await startSsoLogin(both.anonymous(), { query: { returnTo } });
+    expect(started.location.origin).toBe(ISSUER);
+    expect(started.cookie.returnTo).toBe(returnTo);
   });
 
   test("with single sign-on the only way in, Allow asks for it too", async () => {

@@ -49,9 +49,8 @@ export const consentReturnTo = (raw: string | null): string | null => {
   }
 };
 
-const signInWithSso = (returnTo: string) => {
-  window.location.assign(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
-};
+/** Single sign-on's start, coming back to `returnTo`. */
+const ssoSignIn = (returnTo: string) => `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
 
 export const LoginPage = () => {
   const { user, setUser, router, sso } = useAppContext();
@@ -64,17 +63,19 @@ export const LoginPage = () => {
     // Asked to sign in through single sign-on, a signed-in browser signs in too.
     if (!user || path !== PATH.LOGIN || ssoAtOnce) return;
     // Back to the consent page that sent here, which is not the app's own.
-    if (returnTo) window.location.assign(returnTo);
+    // Replaced, not followed, so Back from there doesn't land here and bounce.
+    if (returnTo) window.location.replace(returnTo);
     else go(PATH.BUDGETS, { reset: true });
   }, [user, path, go, returnTo, ssoAtOnce]);
 
   // The consent page's Sign in with SSO, or single sign-on as the only way
-  // in: on to the provider at once, signed in here or not, and once.
+  // in: on to the provider at once, signed in here or not, and once. This
+  // page is replaced, so Back from the provider doesn't land here and bounce.
   const leftForSso = useRef(false);
   useEffect(() => {
     if (path !== PATH.LOGIN || !ssoAtOnce || !returnTo || leftForSso.current) return;
     leftForSso.current = true;
-    signInWithSso(returnTo);
+    window.location.replace(ssoSignIn(returnTo));
   }, [path, ssoAtOnce, returnTo]);
 
   const [username, setUsername] = useState("");
@@ -109,7 +110,7 @@ export const LoginPage = () => {
     <div className="LoginPage">
       {sso.enabled && (
         <div>
-          <button type="button" onClick={() => signInWithSso(returnTo ?? `/${PATH.BUDGETS}`)}>
+          <button type="button" onClick={() => window.location.assign(ssoSignIn(returnTo ?? `/${PATH.BUDGETS}`))}>
             Sign in with SSO
           </button>
         </div>
