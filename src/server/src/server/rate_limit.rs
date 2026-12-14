@@ -180,12 +180,28 @@ mod tests {
     #[test]
     fn try_consume_charges_up_to_the_limit_even_from_many_threads_at_once() {
         static LIMITER: RateLimiter = RateLimiter::new("try-consume-test", 20, 60.0 * MINUTE);
+        // Each round's threads wait at a barrier, so they all try at once.
+        for _ in 0..10 {
+            let subject = uuid::Uuid::new_v4().to_string();
+            let barrier = std::sync::Barrier::new(50);
+            let charged = std::thread::scope(|scope| {
+                let handles: Vec<_> = (0..50)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            barrier.wait();
+                            LIMITER.try_consume(&subject)
+                        })
+                    })
+                    .collect();
+                handles.into_iter().map(|handle| handle.join().unwrap()).filter(|&ok| ok).count()
+            });
+            assert_eq!(charged, 20);
+            LIMITER.reset(&subject);
+        }
         let subject = uuid::Uuid::new_v4().to_string();
-        let charged = std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..50).map(|_| scope.spawn(|| LIMITER.try_consume(&subject))).collect();
-            handles.into_iter().map(|handle| handle.join().unwrap()).filter(|&ok| ok).count()
-        });
-        assert_eq!(charged, 20);
+        for _ in 0..20 {
+            assert!(LIMITER.try_consume(&subject));
+        }
         assert!(LIMITER.is_limited(&subject));
         LIMITER.refund(&subject, 1);
         assert!(LIMITER.try_consume(&subject));

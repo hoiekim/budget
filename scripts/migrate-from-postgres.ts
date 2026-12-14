@@ -19,9 +19,10 @@
 // the whole cutover: stop every copy of the server before it, so the source
 // doesn't change while it is read.
 //
-// What it copies is read from the target's schema, so it follows the schema
-// without a list of its own: every table, every column, parents before the
-// tables whose foreign keys point at them. A column that points at its own
+// What it copies is read from the target's schema, so it follows the schema:
+// every table but those in NEW_SINCE_POSTGRES (a table added after the
+// Postgres release goes there, as no source has it), every column, parents
+// before the tables whose foreign keys point at them. A column that points at its own
 // table is written in a second pass. Each value is read from Postgres in a
 // form that keeps it exactly: integers and decimals as their digits,
 // timestamps to the microsecond, uuids and dates as text, bytea as hex,
@@ -133,13 +134,13 @@ const ident = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// The tables in an order that puts each after the tables its foreign keys
-// point at; ties by name, so the order is the same every run.
 // The target's tables that a source has, in the order they are copied.
 export function copiedTables(described: Table[]): Table[] {
   return copyOrder(described.filter((t) => !NEW_SINCE_POSTGRES.includes(t.name)));
 }
 
+// The tables in an order that puts each after the tables its foreign keys
+// point at; ties by name, so the order is the same every run.
 export function copyOrder(tables: Table[]): Table[] {
   const out: Table[] = [];
   const placed = new Set<string>();
