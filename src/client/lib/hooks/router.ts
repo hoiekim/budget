@@ -38,6 +38,7 @@ export enum PATH {
   CONFIG = "config",
   CONNECTION_DETAIL = "connection-detail",
   API_KEY_DETAIL = "api-key-detail",
+  SHARE_DATA = "share-data",
   DASHBOARD = "dashboard",
   CHART_DETAIL = "chart-detail",
   CHART_ACCOUNTS = "chart-accounts",
@@ -126,7 +127,13 @@ export const NON_NAVIGATIONAL_PARAMS = new Set([
  * Returns `undefined` for a section root, which is where back stops.
  */
 export const getParentPath = (path: PATH): PATH | undefined => {
-  if (path === PATH.CONNECTION_DETAIL || path === PATH.API_KEY_DETAIL) return PATH.CONFIG;
+  if (
+    path === PATH.CONNECTION_DETAIL ||
+    path === PATH.API_KEY_DETAIL ||
+    path === PATH.SHARE_DATA
+  ) {
+    return PATH.CONFIG;
+  }
   const section = getHighLevelPage(path);
   return section === path ? undefined : section;
 };

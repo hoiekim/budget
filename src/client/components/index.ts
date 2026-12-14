@@ -37,6 +37,7 @@ export * from "./TransactionProperties";
 export * from "./Configuration";
 export * from "./ConnectionProperties";
 export * from "./ApiKeyProperties";
+export * from "./ShareDataProperties";
 export * from "./NameInput";
 export * from "./CapacityInput";
 export * from "./ChartTypeSelect";

@@ -284,16 +284,29 @@ export const applyViewDate = (stack: PaneStack, viewDate: string | null): PaneSt
   });
 
 /**
+ * The settings pages, which no transactions list is about. A function, not
+ * a set built at load: `router.ts`, which defines `PATH`, imports this
+ * module, so `PATH` may not be defined yet while this one loads.
+ */
+const isSettingsPath = (path: PATH) =>
+  path === PATH.CONFIG ||
+  path === PATH.CONNECTION_DETAIL ||
+  path === PATH.API_KEY_DETAIL ||
+  path === PATH.SHARE_DATA;
+
+/**
  * Wide layouts show the transactions list beside a page that is open on
  * its own, filtered by that page's params — what the second column showed
  * before panes. It is not on the stack until the user opens something
- * from it, so the narrow layout and the URL never show it.
+ * from it, so the narrow layout and the URL never show it. A settings
+ * page has none: its place stays empty (see `getVisiblePanes`).
  */
 export const getCompanion = (stack: PaneStack): PaneRoute | undefined => {
   if (stack.length !== 1) return undefined;
   const [only] = stack;
   if (only.companion === false) return undefined;
   if (only.path === PATH.TRANSACTIONS || only.path === PATH.LOGIN) return undefined;
+  if (isSettingsPath(only.path)) return undefined;
   const search = only.companionSearch ?? only.search;
   return { id: `${only.id}-companion`, path: PATH.TRANSACTIONS, search };
 };
@@ -316,6 +329,12 @@ export interface VisiblePane {
   /** Position on the stack; `stack.length` for the companion. */
   index: number;
   isCompanion: boolean;
+  /**
+   * The empty place beside a lone settings page, where any other page has
+   * its companion. Shows no page; its route is the settings page's, under
+   * an id of its own.
+   */
+  isBlank?: boolean;
 }
 
 /**
@@ -336,18 +355,28 @@ export const getPaneWindow = (stackLength: number, paneCount: number, hiddenRigh
   return { start: end - count, end };
 };
 
-/** The panes on screen (see `getPaneWindow`), plus the companion. */
+/**
+ * The panes on screen (see `getPaneWindow`), plus the companion, or the
+ * empty place beside a lone settings page: it keeps the page at the width
+ * it has beside another rather than stretched across the screen.
+ */
 export const getVisiblePanes = (
   stack: PaneStack,
   paneCount: number,
   hiddenRight = 0,
 ): VisiblePane[] => {
   const { start, end } = getPaneWindow(stack.length, paneCount, hiddenRight);
-  const visible = stack
+  const visible: VisiblePane[] = stack
     .slice(start, end)
     .map((route, i) => ({ route, index: start + i, isCompanion: false }));
-  const companion = paneCount > 1 ? getCompanion(stack) : undefined;
-  if (companion) visible.push({ route: companion, index: stack.length, isCompanion: true });
+  if (paneCount < 2) return visible;
+  const companion = getCompanion(stack);
+  if (companion) {
+    visible.push({ route: companion, index: stack.length, isCompanion: true });
+  } else if (stack.length === 1 && isSettingsPath(stack[0].path)) {
+    const blank = { ...stack[0], id: `${stack[0].id}-blank` };
+    visible.push({ route: blank, index: stack.length, isCompanion: false, isBlank: true });
+  }
   return visible;
 };
 
@@ -367,8 +396,16 @@ export const hasNewPane = (current: PaneStack, next: PaneStack) => {
  * ones leaving can animate out where they stood while the new ones come
  * in. Keeps the order of both lists; a leaving key sits before the next
  * key that both lists share.
+ *
+ * `opened` names the keys of pages just opened from the pane on their
+ * left: they slide out from under it, so the panes leaving on that side
+ * go after them, pushed off to the right.
  */
-export const mergePaneKeys = (prev: string[], next: string[]): string[] => {
+export const mergePaneKeys = (
+  prev: string[],
+  next: string[],
+  opened: ReadonlySet<string> = new Set(),
+): string[] => {
   const nextSet = new Set(next);
   const result = [...next];
   let pending: string[] = [];
@@ -384,8 +421,11 @@ export const mergePaneKeys = (prev: string[], next: string[]): string[] => {
     pending = [];
   }
   // Leaving after the last shared key: it stood to the right of that key,
-  // so it goes right after it, before any key that is new on the right.
-  result.splice(lastShared + 1, 0, ...pending);
+  // so it goes right after it, and after a page opened there, before any
+  // other key that is new on the right.
+  let at = lastShared + 1;
+  while (at < result.length && opened.has(result[at])) at++;
+  result.splice(at, 0, ...pending);
   return result;
 };
 

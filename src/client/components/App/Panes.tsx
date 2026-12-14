@@ -3,7 +3,6 @@ import {
   Context,
   DEFAULT_TRANSITION_DURATION,
   NAVIGATOR_WIDTH,
-  PATH,
   VisiblePane,
   canClosePane,
   getPaneCount,
@@ -16,27 +15,7 @@ import {
 import { CloseIcon } from "client/components";
 import { getPage } from "./getPage";
 import { PaneBackButton, PaneForwardButton, PaneStep } from "./PaneSteps";
-
-/** What each page is called, for its pane's label and close button. */
-export const PANE_LABELS: Record<PATH, string> = {
-  [PATH.LOGIN]: "Login",
-  [PATH.BUDGETS]: "Budgets",
-  [PATH.BUDGET_DETAIL]: "Budget",
-  [PATH.BUDGET_CONFIG]: "Budget settings",
-  [PATH.ACCOUNTS]: "Accounts",
-  [PATH.ACCOUNT_DETAIL]: "Account",
-  [PATH.HOLDING_DETAIL]: "Holding",
-  [PATH.SNAPSHOTS]: "Snapshots",
-  [PATH.PLAN_STATEMENT_IMPORT]: "Plan statement import",
-  [PATH.TRANSACTIONS]: "Transactions",
-  [PATH.TRANSACTION_DETAIL]: "Transaction",
-  [PATH.CONFIG]: "Settings",
-  [PATH.CONNECTION_DETAIL]: "Connection",
-  [PATH.API_KEY_DETAIL]: "API key",
-  [PATH.DASHBOARD]: "Dashboard",
-  [PATH.CHART_DETAIL]: "Chart",
-  [PATH.CHART_ACCOUNTS]: "Chart accounts",
-};
+import { PANE_LABELS, getPaneSubject } from "./paneTitle";
 
 /**
  * Scroll position of each pane while it is off screen — pushed out to the
@@ -64,7 +43,9 @@ interface LeavingPane {
   pane: VisiblePane;
   /** How many panes shared the screen when it left: it keeps that share. */
   count: number;
-  /** Left of every pane that stays, so it slides out to the left. */
+  /** Anchored to its right edge: left of every pane that stays, so it
+   *  slides out to the left, or closed, so it slides back under the pane
+   *  on its left. */
   anchorEnd: boolean;
 }
 
@@ -73,9 +54,13 @@ interface Shown {
   /** Pane keys in screen order, the leaving ones included. */
   order: string[];
   leaving: Map<string, LeavingPane>;
-  /** Coming in left of every pane that stays, until it has grown in: it
-   *  is anchored to its right edge so it slides in from the left. */
-  enteringLeft: Set<string>;
+  /** Coming in anchored to its right edge, until it has grown in: left of
+   *  every pane that stays, so it slides in from the left, or just opened
+   *  from the pane on its left, so it slides out from under that pane. */
+  enteringEnd: Set<string>;
+  /** The ids on the stack, to tell a page just opened from one coming
+   *  back into view. */
+  stackIds: Set<string>;
 }
 
 const keyOf = (pane: VisiblePane) => pane.route.id;
@@ -89,9 +74,15 @@ const keyOf = (pane: VisiblePane) => pane.route.id;
  * and the ones coming grow in, each keeping its final width inside the
  * pane so its content slides rather than reflows. A pane left of the ones
  * that stay is anchored to its right edge, so it slides out (or back in)
- * at the left; any other is anchored to its left edge, so it slides in
- * from the right. A change that keeps no pane — a navigator tab — swaps
- * at once, and so does every change under reduced motion.
+ * at the left. A page just opened is anchored to its right edge too, and
+ * comes in before the panes leaving on its right: it slides out from
+ * under the pane that opened it, pushing them off to the right. A page
+ * closed slides back under the pane on its left the same way. Any other
+ * pane — one coming back into view on the right, or going out of view
+ * there — is anchored to its left edge, so it slides in or out at the
+ * right with the panes beside it. A change that keeps no pane — a
+ * navigator tab — swaps at once, and so does every change under reduced
+ * motion.
  *
  * The leftmost pane has a back button while pages are hidden to its
  * left, and the rightmost a forward button while pages are hidden to its
@@ -144,11 +135,14 @@ export const Panes = () => {
   const visibleKeys = visible.map(keyOf);
   const visibleKey = visibleKeys.join(" ");
 
+  const stackIds = useMemo(() => new Set(stack.map((route) => route.id)), [stack]);
+
   const [shown, setShown] = useState<Shown>(() => ({
     panes: visible,
     order: visibleKeys,
     leaving: new Map(),
-    enteringLeft: new Set(),
+    enteringEnd: new Set(),
+    stackIds,
   }));
 
   // What this render shows, derived from what was shown at the last
@@ -157,27 +151,46 @@ export const Panes = () => {
   const shownKeys = shown.panes.map(keyOf);
   const keptKeys = visibleKeys.filter((key) => shownKeys.includes(key));
   const animate = keptKeys.length > 0 && !prefersReducedMotion();
+  const entering = animate ? visibleKeys.filter((key) => !shownKeys.includes(key)) : [];
+  const firstKeptNow = visibleKeys.indexOf(keptKeys[0]);
+  const isEnteringLeft = (key: string) => visibleKeys.indexOf(key) < firstKeptNow;
+  // A page new to the stack coming in on the right was opened from the
+  // pane on its left. The companion list and the empty place beside a
+  // settings page come back into view rather than open, and so does a
+  // page the back button had moved out of view.
+  const opened = new Set(
+    entering.filter(
+      (key) =>
+        !isEnteringLeft(key) &&
+        !shown.stackIds.has(key) &&
+        visible.some((pane) => keyOf(pane) === key && !pane.isCompanion && !pane.isBlank),
+    ),
+  );
   const leaving = new Map(animate ? shown.leaving : []);
   if (animate) {
     const firstKept = shownKeys.indexOf(keptKeys[0]);
     shown.panes.forEach((pane, i) => {
       const key = keyOf(pane);
       if (visibleKeys.includes(key)) return;
-      leaving.set(key, { pane, count: shown.panes.length, anchorEnd: i < firstKept });
+      // Off the stack with no page opened in its place: closed.
+      const closed = !stackIds.has(key) && !opened.size;
+      leaving.set(key, {
+        pane,
+        count: shown.panes.length,
+        anchorEnd: i < firstKept || closed,
+      });
     });
   }
   for (const key of visibleKeys) leaving.delete(key);
-  const order = mergePaneKeys(shown.order, visibleKeys).filter(
+  const order = mergePaneKeys(shown.order, visibleKeys, opened).filter(
     (key) => visibleKeys.includes(key) || leaving.has(key),
   );
-  const entering = animate ? visibleKeys.filter((key) => !shownKeys.includes(key)) : [];
-  const firstKeptNow = visibleKeys.indexOf(keptKeys[0]);
   // Held across the re-render the commit below causes, or the pane would
   // lose its anchor in the first frame of growing in.
-  const enteringLeft = new Set(
+  const enteringEnd = new Set(
     [
-      ...(animate ? [...shown.enteringLeft] : []),
-      ...entering.filter((key) => visibleKeys.indexOf(key) < firstKeptNow),
+      ...(animate ? [...shown.enteringEnd] : []),
+      ...entering.filter((key) => isEnteringLeft(key) || opened.has(key)),
     ].filter((key) => visibleKeys.includes(key)),
   );
 
@@ -203,7 +216,9 @@ export const Panes = () => {
     if (!isChange) {
       // A pane changed in place: remember its newest route, which it
       // shows if it later slides out.
-      if (shown.panes !== visible) setShown((current) => ({ ...current, panes: visible }));
+      if (shown.panes !== visible) {
+        setShown((current) => ({ ...current, panes: visible, stackIds }));
+      }
       return;
     }
     const root = container.current;
@@ -221,7 +236,7 @@ export const Panes = () => {
     entering.forEach((key) => grow(key, 0, 1));
     const newlyLeaving = [...leaving.keys()].filter((key) => !shown.leaving.has(key));
     newlyLeaving.forEach((key) => grow(key, 1, 0));
-    const newlyEnteringLeft = [...enteringLeft].filter((key) => !shown.enteringLeft.has(key));
+    const newlyEnteringEnd = [...enteringEnd].filter((key) => !shown.enteringEnd.has(key));
 
     // Focus follows the user into the page they opened, and out of a
     // page that closed under it. Focus elsewhere (the header, a field) is
@@ -258,14 +273,14 @@ export const Panes = () => {
       focusPane(order.slice(at + 1).find((key) => visibleKeys.includes(key)) ?? visibleKeys.at(-1));
     }
 
-    setShown({ panes: visible, order, leaving, enteringLeft });
-    if (newlyEnteringLeft.length) {
+    setShown({ panes: visible, order, leaving, enteringEnd, stackIds });
+    if (newlyEnteringEnd.length) {
       timers.current.push(
         setTimeout(() => {
           setShown((current) => {
-            const remaining = new Set(current.enteringLeft);
-            newlyEnteringLeft.forEach((key) => remaining.delete(key));
-            return { ...current, enteringLeft: remaining };
+            const remaining = new Set(current.enteringEnd);
+            newlyEnteringEnd.forEach((key) => remaining.delete(key));
+            return { ...current, enteringEnd: remaining };
           });
         }, DEFAULT_TRANSITION_DURATION),
       );
@@ -300,7 +315,8 @@ export const Panes = () => {
         const gone = leaving.get(key);
         const pane = current ?? gone?.pane;
         if (!pane) return null;
-        const anchorEnd = current ? enteringLeft.has(key) : !!gone?.anchorEnd;
+        const anchorEnd = current ? enteringEnd.has(key) : !!gone?.anchorEnd;
+        if (pane.isBlank) return <BlankPane key={key} paneKey={key} isLeaving={!current} />;
         const isStackPane = !!current && !current.isCompanion;
         return (
           <Pane
@@ -329,10 +345,20 @@ interface PaneProps {
   forward?: PaneStep;
 }
 
+/** The empty place beside a lone settings page (`VisiblePane.isBlank`). */
+const BlankPane = ({ paneKey, isLeaving }: { paneKey: string; isLeaving: boolean }) => (
+  <section
+    className={isLeaving ? "Pane blank leaving" : "Pane blank"}
+    data-pane={paneKey}
+    aria-hidden="true"
+  />
+);
+
 const Pane = ({ pane, width, isLeaving, anchorEnd, back, forward }: PaneProps) => {
   const context = useAppContext();
   const { route, index } = pane;
   const label = PANE_LABELS[route.path];
+  const subject = getPaneSubject(route, context.data);
 
   const paneContext = useMemo(
     () => ({ ...context, router: scopeRouterToPane(context.router, pane) }),
@@ -368,12 +394,16 @@ const Pane = ({ pane, width, isLeaving, anchorEnd, back, forward }: PaneProps) =
       ref={section}
       className={classNames.join(" ")}
       data-pane={route.id}
-      aria-label={label}
+      aria-label={subject ? `${label} - ${subject}` : label}
       aria-hidden={isLeaving || undefined}
     >
       <div className="paneBody" style={{ width }}>
         <div className="paneToolbar">
           {back && <PaneBackButton {...back} />}
+          <div className="paneTitle" aria-hidden="true">
+            <span className="paneLabel">{label}</span>
+            {subject && <span className="paneSubject">{subject}</span>}
+          </div>
           {forward && <PaneForwardButton {...forward} />}
           {closable && (
             <button

@@ -1,10 +1,11 @@
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { DEMO_USERNAME, getLocaleDateString } from "client/common";
-import type { SharingInvitation } from "client/common";
+import type { MaskedUser, SharingInvitation } from "client/common";
 import {
   ButtonRow,
   DeleteButton,
   KeyValue,
+  PATH,
   Property,
   PropertyLabel,
   Row,
@@ -23,14 +24,15 @@ const inviteeName = ({ invitee }: SharingInvitation): string =>
 const hasLapsed = ({ expires_at }: SharingInvitation, now: number): boolean =>
   expires_at !== undefined && Date.parse(expires_at) <= now;
 
+/**
+ * Who the user shares data with, one row each to stop sharing with them,
+ * and the invitations still open. Inviting someone has a page of its own
+ * (`ShareDataProperties`), which "Add User" opens.
+ */
 export const SharingSection = () => {
-  const { user, data } = useAppContext();
+  const { user, data, router } = useAppContext();
   const { members, invitations } = data.sharing ?? { members: [], invitations: [] };
   const { invite, accept, dismiss, remove } = useSharing();
-
-  const [target, setTarget] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [inviteError, setInviteError] = useState<string>();
 
   if (!user || user.username === DEMO_USERNAME) return null;
 
@@ -48,34 +50,30 @@ export const SharingSection = () => {
     if (window.confirm(question)) accept(invitation_id).then(alertFailure);
   };
 
-  const onClickInvite = async () => {
-    setIsSending(true);
-    const failure = await invite(target.trim());
-    setIsSending(false);
-    setInviteError(failure);
-    if (!failure) setTarget("");
+  const onClickUnshare = ({ user_id, username }: MaskedUser) => {
+    const question = `Stop sharing data with ${username}? Each of you keeps the data you own.`;
+    if (window.confirm(question)) remove(user_id).then(alertFailure);
   };
 
   return (
     <>
-      {others.map((member, i) => (
-        <Fragment key={member.user_id}>
-          <PropertyLabel>Sharing&nbsp;With{others.length > 1 && <>&nbsp;{i + 1}</>}</PropertyLabel>
-          <Property>
-            <KeyValue name="User">
-              <span>{member.username}</span>
-            </KeyValue>
-            <Row className="button">
-              <DeleteButton
-                confirmMessage={`Stop sharing data with ${member.username}? Each of you keeps the data you own.`}
-                onClick={() => remove(member.user_id).then(alertFailure)}
-              >
-                Stop&nbsp;Sharing
-              </DeleteButton>
-            </Row>
-          </Property>
-        </Fragment>
-      ))}
+      <PropertyLabel>Sharing&nbsp;With</PropertyLabel>
+      <Property>
+        {others.map((member) => (
+          <ButtonRow
+            key={member.user_id}
+            type="button"
+            buttonClassName="sharingMember"
+            onClick={() => onClickUnshare(member)}
+          >
+            {/* The space only keeps the two apart in the button's name. */}
+            <span>{member.username}</span> <span className="unshare">Unshare</span>
+          </ButtonRow>
+        ))}
+        <ButtonRow type="button" onClick={() => router.go(PATH.SHARE_DATA)}>
+          Add&nbsp;User
+        </ButtonRow>
+      </Property>
       {others.length > 1 && (
         <>
           <PropertyLabel>&nbsp;</PropertyLabel>
@@ -140,41 +138,6 @@ export const SharingSection = () => {
           </Fragment>
         );
       })}
-      <PropertyLabel>Share&nbsp;Data</PropertyLabel>
-      <Property>
-        <Row>
-          <span className="propertyName disabled">
-            Whoever accepts sees and edits everything here, and you everything of theirs.
-          </span>
-        </Row>
-        <Row>
-          <span className="propertyName disabled">
-            An invitation sent to an email address reaches whoever signs in with it in the next 30
-            days, even if they have no account yet.
-          </span>
-        </Row>
-        <KeyValue name="User">
-          <input
-            type="text"
-            aria-label="Username or email address to share data with"
-            placeholder="Their username or email"
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            disabled={isSending}
-            maxLength={255}
-            autoCapitalize="none"
-            autoCorrect="off"
-          />
-        </KeyValue>
-        {inviteError && (
-          <Row>
-            <span className="propertyName disabled">{inviteError}</span>
-          </Row>
-        )}
-        <ButtonRow type="button" onClick={onClickInvite} disabled={isSending || !target.trim()}>
-          Send&nbsp;Invitation
-        </ButtonRow>
-      </Property>
     </>
   );
 };

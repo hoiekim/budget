@@ -38,7 +38,7 @@ const getShownPage = (router: ClientRouter) =>
 const getSectionPath = (router: ClientRouter, screenType: ScreenType) =>
   getSectionPage(router.stack, screenType, router.hiddenRight)?.path ?? router.path;
 
-const SETTINGS_PATHS = [PATH.CONFIG, PATH.CONNECTION_DETAIL];
+const SETTINGS_PATHS = [PATH.CONFIG, PATH.CONNECTION_DETAIL, PATH.SHARE_DATA];
 
 export const Header = () => {
   const { user, router, viewDate, setViewDate, screenType } = useAppContext();

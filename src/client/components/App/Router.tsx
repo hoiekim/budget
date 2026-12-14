@@ -14,8 +14,9 @@ import {
 } from "client";
 import { Spinner } from "./Spinner";
 import { getPage } from "./getPage";
-import { PANE_LABELS, Panes, prefersReducedMotion } from "./Panes";
+import { Panes, prefersReducedMotion } from "./Panes";
 import { PaneBackButton, PaneForwardButton } from "./PaneSteps";
+import { PANE_LABELS } from "./paneTitle";
 
 const Router = () => {
   const { user, router, status, screenType } = useAppContext();
