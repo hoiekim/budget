@@ -182,6 +182,12 @@ export const AccountProperties = ({ account }: Props) => {
           )}
         </KeyValue>
       </Property>
+      <PropertyLabel>Navigate</PropertyLabel>
+      <Property>
+        <ButtonRow onClick={onClickConnectionDetail}>See&nbsp;Connection&nbsp;Details</ButtonRow>
+        <ButtonRow onClick={onClickSnapshots}>Manage&nbsp;Snapshots</ButtonRow>
+        <ButtonRow onClick={onClickTransactions}>See&nbsp;Transactions</ButtonRow>
+      </Property>
       {(!isManualAccount || !!graphData.lines) && <PropertyLabel>Balance</PropertyLabel>}
       {!isManualAccount && (
         <Property>
@@ -285,12 +291,6 @@ export const AccountProperties = ({ account }: Props) => {
           </Property>
         </>
       )}
-      <PropertyLabel>Navigate</PropertyLabel>
-      <Property>
-        <ButtonRow onClick={onClickConnectionDetail}>See&nbsp;Connection&nbsp;Details</ButtonRow>
-        <ButtonRow onClick={onClickSnapshots}>Manage&nbsp;Snapshots</ButtonRow>
-        <ButtonRow onClick={onClickTransactions}>See&nbsp;Transactions</ButtonRow>
-      </Property>
       {isManualAccount && (
         <>
           <br />
