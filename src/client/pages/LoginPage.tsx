@@ -61,20 +61,21 @@ export const LoginPage = () => {
   const ssoAtOnce = sso.enabled && returnTo !== null && loginParams.get(VIA_PARAM) === VIA_SSO;
 
   useEffect(() => {
-    if (!user || path !== PATH.LOGIN) return;
+    // Asked to sign in through single sign-on, a signed-in browser signs in too.
+    if (!user || path !== PATH.LOGIN || ssoAtOnce) return;
     // Back to the consent page that sent here, which is not the app's own.
     if (returnTo) window.location.assign(returnTo);
     else go(PATH.BUDGETS, { reset: true });
-  }, [user, path, go, returnTo]);
+  }, [user, path, go, returnTo, ssoAtOnce]);
 
   // The consent page's Sign in with SSO, or single sign-on as the only way
-  // in: on to the provider at once, once.
+  // in: on to the provider at once, signed in here or not, and once.
   const leftForSso = useRef(false);
   useEffect(() => {
-    if (user || path !== PATH.LOGIN || !ssoAtOnce || !returnTo || leftForSso.current) return;
+    if (path !== PATH.LOGIN || !ssoAtOnce || !returnTo || leftForSso.current) return;
     leftForSso.current = true;
     signInWithSso(returnTo);
-  }, [user, path, ssoAtOnce, returnTo]);
+  }, [path, ssoAtOnce, returnTo]);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");

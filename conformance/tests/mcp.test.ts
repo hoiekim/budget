@@ -1820,7 +1820,7 @@ describe("signing in from the consent page with single sign-on on", () => {
     expect(signInOf(result)).toEqual({ returnTo: `/oauth/authorize?${new URLSearchParams(query)}`, via: "sso" });
   });
 
-  test("Sign in with SSO signs in even in a browser already signed in, granting nothing on the way", async () => {
+  test("Sign in with SSO from a signed-in browser still goes to sign in, granting nothing on the way", async () => {
     const client_id = await registerOn(both);
     const query = authorizeQuery(client_id, pkce().challenge);
     const username = "mcp-sso-signed-in";

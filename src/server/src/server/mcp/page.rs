@@ -129,7 +129,8 @@ pub fn render_consent(page: &ConsentPage) -> String {
          <button type=\"submit\" name=\"decision\" value=\"deny\">Cancel</button></div>",
     );
     if page.sso {
-        // Allow too, through single sign-on when no one is signed in here.
+        // Signs in through single sign-on, even where someone is signed in,
+        // and comes back to this page.
         body.push_str(
             "<div class=\"alt\"><button type=\"submit\" class=\"sso\" formaction=\"/oauth/authorize?via=sso\" \
              name=\"decision\" value=\"allow\">Sign in with SSO</button></div>",

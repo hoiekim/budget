@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { StrictMode } from "react";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { PATH } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
@@ -82,15 +83,27 @@ describe("LoginPage", () => {
     const assign = spyOn(window.location, "assign").mockImplementation(() => {});
     try {
       const params = new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c", via: "sso" });
-      render({ enabled: true, localLogin: true }, params);
-      expect(assign.mock.calls).toEqual([["/api/auth/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc"]]);
+      const toProvider = ["/api/auth/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc"];
+      // StrictMode runs effects twice, as the app does in development.
+      const context = buildContext({ sso: { enabled: true, localLogin: true }, router: buildRouter(PATH.LOGIN, params).router });
+      renderWithContext(<StrictMode><LoginPage /></StrictMode>, context);
+      expect(assign.mock.calls).toEqual([toProvider]);
+      cleanup();
+
+      // A browser already signed in signs in through single sign-on too,
+      // rather than going straight back.
+      const signedIn = buildRouter(PATH.LOGIN, params);
+      const user = { user_id: "u-1", username: "alice" };
+      renderWithContext(<LoginPage />, buildContext({ user, sso: { enabled: true, localLogin: true }, router: signedIn.router }));
+      expect(assign.mock.calls).toEqual([toProvider, toProvider]);
+      expect(signedIn.calls.go).toEqual([]);
       cleanup();
 
       // Not without single sign-on on, nor without a consent page to go back to.
       render({ enabled: false, localLogin: true }, params);
       cleanup();
       render({ enabled: true, localLogin: true }, new URLSearchParams({ returnTo: "/budgets", via: "sso" }));
-      expect(assign.mock.calls.length).toBe(1);
+      expect(assign.mock.calls.length).toBe(2);
     } finally {
       assign.mockRestore();
     }
