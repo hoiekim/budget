@@ -19,9 +19,10 @@
 // the whole cutover: stop every copy of the server before it, so the source
 // doesn't change while it is read.
 //
-// What it copies is read from the target's schema, so it follows the schema
-// without a list of its own: every table, every column, parents before the
-// tables whose foreign keys point at them. A column that points at its own
+// What it copies is read from the target's schema, so it follows the schema:
+// every table but those in NEW_SINCE_POSTGRES (a table added after the
+// Postgres release goes there, as no source has it), every column, parents
+// before the tables whose foreign keys point at them. A column that points at its own
 // table is written in a second pass. Each value is read from Postgres in a
 // form that keeps it exactly: integers and decimals as their digits,
 // timestamps to the microsecond, uuids and dates as text, bytea as hex,
@@ -99,6 +100,10 @@ import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, write
 // Tables Postgres had that hoie-database doesn't, on purpose.
 export const LEFT_BEHIND: string[] = [];
 
+// Tables added after the Postgres release, which no source has: the copy
+// and the sync leave them to the target. Nothing else points at them.
+export const NEW_SINCE_POSTGRES: string[] = ["mcp_clients", "mcp_codes"];
+
 // Rows read from Postgres at a time, and written to hoie-database at a time.
 const PAGE = 1000;
 const BATCH = 100;
@@ -128,6 +133,11 @@ type Type = ast.Type;
 const ident = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+// The target's tables that a source has, in the order they are copied.
+export function copiedTables(described: Table[]): Table[] {
+  return copyOrder(described.filter((t) => !NEW_SINCE_POSTGRES.includes(t.name)));
+}
 
 // The tables in an order that puts each after the tables its foreign keys
 // point at; ties by name, so the order is the same every run.
@@ -450,7 +460,7 @@ export interface Snapshot {
 export async function migrateFromPostgres(source: Source, target: Db, io: Output, live = false): Promise<{ ok: boolean; checks: Check[]; snapshot: Snapshot | null }> {
   const described = await target.describe();
   if (!described.length) throw new Error("the target has no tables: run `budget-server migrate` on it first");
-  const tables = copyOrder(described);
+  const tables = copiedTables(described);
   const problems = await compareSchemas(source, tables);
   if (live) problems.push(...(await missingForeignKeys(source, tables)));
   if (problems.length) throw new Error(`the schemas differ, so nothing was copied:\n  - ${problems.join("\n  - ")}`);
@@ -716,7 +726,7 @@ export async function syncFromPostgres(source: Source, target: Db, state: State,
   const described = await target.describe();
   if (!described.length) throw new Error("the target has no tables: run `budget-server migrate` on it first");
   if (schemaFingerprint(described) !== state.schema) throw new Error("STATE is from another schema: run live again");
-  const tables = copyOrder(described);
+  const tables = copiedTables(described);
   const problems = [...(await compareSchemas(source, tables)), ...(await missingForeignKeys(source, tables))];
   if (problems.length) throw new Error(`the schemas differ, so nothing was changed:\n  - ${problems.join("\n  - ")}`);
   const missing = tables.filter((t) => !state.tables.has(t.name));

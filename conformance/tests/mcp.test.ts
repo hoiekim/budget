@@ -1,8 +1,9 @@
 /**
  * The MCP connector: an AI agent signs in through OAuth (discovery, dynamic
  * client registration, the consent page, the token endpoint) and reads the
- * user's budget through the JSON-RPC endpoint at `/mcp`. Off unless
- * `MCP_SECRET` is set, refused at boot when its settings are wrong.
+ * user's budget through the JSON-RPC endpoint at `/mcp`. On while
+ * `HOST_NAME` is a bare host name; a client's registration and a code not yet
+ * redeemed are rows in the database, so they outlast a restart.
  *
  * Paths here start with "//": exactly that path, outside /api.
  */
@@ -21,13 +22,16 @@ import { openEventStream } from "../harness/sse";
 // rather than the runner's default of five.
 setDefaultTimeout(30_000);
 
-const SECRET = "conformance-connector-secret-0123456789";
 const BASE = `https://${HOST_NAME}`;
 const RESOURCE = `${BASE}/mcp`;
 const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 const PAGE_POLICY = (formAction: string) =>
   `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action ${formAction}`;
-const SIGNED = /^mcp1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/;
+/** A client id, client secret or code: 32 random bytes, base64url. */
+const RANDOM = /^[A-Za-z0-9_-]{43}$/;
+/** A client id signed by a version of budget that needed `MCP_SECRET`. */
+const OLD_SIGNED_ID = "mcp1.eyJ0eXAiOiJjbGllbnQifQ.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 const API_KEY = /^bk_[A-Za-z0-9_-]{43}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The connector's scopes: reading, and changing what the user can change in the app. Writing implies reading. */
@@ -182,7 +186,7 @@ const WRITE_INSTRUCTIONS = `${INSTRUCTIONS.replace("Read-only access", "Read and
 
 let stack: Stack;
 beforeAll(async () => {
-  stack = await startStack({ env: { MCP_SECRET: SECRET } });
+  stack = await startStack();
 });
 afterAll(() => stack.stop());
 
@@ -198,13 +202,18 @@ const form = (fields: Record<string, string> | [string, string][]): string => ne
 const postForm = (client: ApiClient, path: string, fields: Record<string, string> | [string, string][], headers: Record<string, string> = {}) =>
   client.request("POST", path, { rawBody: form(fields), headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers } });
 
+let addresses = 0;
+/** A registration, each from an address of its own: an address may register only so many clients an hour. */
+const postRegistration = <T = unknown>(body: unknown, headers: Record<string, string> = {}) =>
+  stack.anonymous().post<T>("//oauth/register", body, { headers: { "X-Real-IP": `198.18.${Math.floor(++addresses / 250)}.${(addresses % 250) + 1}`, ...headers } });
+
 interface Registered {
   client_id: string;
   client_secret?: string;
 }
 
 const register = async (body: Record<string, unknown> = {}): Promise<Registered> => {
-  const result = await stack.anonymous().post<never>("//oauth/register", { client_name: "Claude", redirect_uris: [CALLBACK], ...body });
+  const result = await postRegistration<never>({ client_name: "Claude", redirect_uris: [CALLBACK], ...body });
   expect(result.status).toBe(201);
   return result.json as unknown as Registered;
 };
@@ -364,9 +373,9 @@ describe("discovery", () => {
 });
 
 describe("client registration", () => {
-  test("a public client gets a signed client id and no secret", async () => {
+  test("a public client gets a random client id and no secret, and is kept as a row", async () => {
     const keysBefore = await stack.db.count("api_keys");
-    const result = await stack.anonymous().post("//oauth/register", {
+    const result = await postRegistration({
       client_name: "Claude",
       redirect_uris: [CALLBACK],
       grant_types: ["authorization_code"],
@@ -376,7 +385,7 @@ describe("client registration", () => {
     expect(result.status).toBe(201);
     expect(result.headers.get("cache-control")).toBe("no-store");
     const { client_id, client_id_issued_at } = result.json as { client_id: string; client_id_issued_at: number };
-    expect(client_id).toMatch(SIGNED);
+    expect(client_id).toMatch(RANDOM);
     expect(Math.abs(client_id_issued_at - Date.now() / 1000)).toBeLessThan(60);
     expect(result.json).toEqual({
       client_id,
@@ -388,12 +397,17 @@ describe("client registration", () => {
       token_endpoint_auth_method: "none",
       scope: SCOPES.join(" "),
     });
-    // Nothing is stored for a client: the id is the registration.
+    // The registration is a row under its id; no key is made for it.
     expect(await stack.db.count("api_keys")).toBe(keysBefore);
+    const row = await stack.db.one<{ client_name: string; redirect_uris: string[]; auth_method: string; secret_hash: string | null; last_used_at: unknown }>(
+      "mcp_clients",
+      { client_id },
+    );
+    expect(row).toMatchObject({ client_name: "Claude", redirect_uris: [CALLBACK], auth_method: "none", secret_hash: null, last_used_at: null });
   });
 
   test("a client may ask for refresh tokens beside codes, and is told it gets codes only", async () => {
-    const result = await stack.anonymous().post("//oauth/register", {
+    const result = await postRegistration({
       client_name: "Claude",
       redirect_uris: [CALLBACK],
       grant_types: ["authorization_code", "refresh_token"],
@@ -415,10 +429,13 @@ describe("client registration", () => {
   });
 
   test("a confidential client also gets a secret that never expires", async () => {
-    const result = await stack.anonymous().post("//oauth/register", { redirect_uris: [CALLBACK], token_endpoint_auth_method: "client_secret_post" });
+    const result = await postRegistration({ redirect_uris: [CALLBACK], token_endpoint_auth_method: "client_secret_post" });
     expect(result.status).toBe(201);
     const { client_id, client_id_issued_at, client_secret } = result.json as { client_id: string; client_id_issued_at: number; client_secret: string };
-    expect(client_secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(client_secret).toMatch(RANDOM);
+    // Only the secret's SHA-256 is kept.
+    const row = await stack.db.one<{ auth_method: string; secret_hash: string }>("mcp_clients", { client_id });
+    expect(row).toMatchObject({ auth_method: "client_secret_post", secret_hash: sha256(client_secret) });
     expect(result.json).toEqual({
       client_id,
       client_id_issued_at,
@@ -435,14 +452,75 @@ describe("client registration", () => {
 
   test("loopback and app-scheme redirect URIs are taken; ones a code must not reach are refused", async () => {
     for (const uri of ["http://127.0.0.1:33418/callback", "http://localhost/cb", "cursor://anysphere.cursor-mcp/oauth/callback"]) {
-      expect((await stack.anonymous().post("//oauth/register", { redirect_uris: [uri] })).status).toBe(201);
+      expect((await postRegistration({ redirect_uris: [uri] })).status).toBe(201);
     }
     const refused = { error: "invalid_redirect_uri", error_description: "This server does not send authorization codes to that redirect URI." };
     for (const uri of ["http://claude.ai/callback", "javascript:alert(1)", "https://user:pass@claude.ai/cb", "https://claude.ai/cb#frag", "relative/path"]) {
-      const result = await stack.anonymous().post("//oauth/register", { redirect_uris: [CALLBACK, uri] });
+      const result = await postRegistration({ redirect_uris: [CALLBACK, uri] });
       expect(result.status).toBe(400);
       expect(result.json).toEqual(refused);
     }
+  });
+
+  test("an address may register twenty clients an hour", async () => {
+    const address = { "X-Real-IP": "192.0.2.77" };
+    for (let i = 0; i < 20; i++) {
+      expect((await postRegistration({ redirect_uris: [CALLBACK] }, address)).status).toBe(201);
+    }
+    const before = await stack.db.count("mcp_clients");
+    const refused = await postRegistration({ redirect_uris: [CALLBACK] }, address);
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("3600");
+    expect(refused.headers.get("cache-control")).toBe("no-store");
+    expect(refused.json).toEqual({ error: "temporarily_unavailable", error_description: "Too many registrations from this address: try again later." });
+    expect(await stack.db.count("mcp_clients")).toBe(before);
+    // Another address is not held back.
+    expect((await postRegistration({ redirect_uris: [] }, { "X-Real-IP": "192.0.2.78" })).status).toBe(400);
+    expect((await postRegistration({ redirect_uris: [CALLBACK] }, { "X-Real-IP": "192.0.2.78" })).status).toBe(201);
+  });
+
+  test("registrations sent at once from one address are held to the same twenty", async () => {
+    const address = { "X-Real-IP": "192.0.2.79" };
+    const results = await Promise.all(Array.from({ length: 25 }, () => postRegistration({ redirect_uris: [CALLBACK] }, address)));
+    expect(results.filter((result) => result.status === 201).length).toBe(20);
+    expect(results.filter((result) => result.status === 429).length).toBe(5);
+  });
+
+  test("at a thousand clients never signed in through, a new one takes the place of the oldest", async () => {
+    const { user } = await newUser();
+    // An hour old: older than this stack's own clients, newer than the sweep's day.
+    const from = Date.now() - 60 * 60 * 1000;
+    const seeded = Array.from({ length: 1000 - (await stack.db.count("mcp_clients", { last_used_at: null })) }, (_, i) => ({
+      client_id: `seeded-${i}-${randomBytes(8).toString("hex")}`,
+      client_name: "Seeded",
+      redirect_uris: [CALLBACK],
+      auth_method: "none",
+      created_at: new Date(from + i * 1000),
+    }));
+    expect(seeded.length).toBeGreaterThan(2);
+    await stack.db.insertMany("mcp_clients", seeded);
+    const used = { client_id: `used-${randomBytes(8).toString("hex")}`, client_name: "Used", redirect_uris: [CALLBACK], auth_method: "none", created_at: new Date(from - 1000), last_used_at: new Date() };
+    await stack.db.insert("mcp_clients", used);
+    const [oldest, next] = seeded;
+    const codeHash = sha256(randomBytes(32).toString("base64url"));
+    await stack.db.insert("mcp_codes", {
+      code_hash: codeHash,
+      client_id: oldest.client_id,
+      user_id: user.user_id,
+      redirect_uri: CALLBACK,
+      redirect_given: true,
+      code_challenge: pkce().challenge,
+      scopes: ["mcp:read"],
+      expires_at: new Date(Date.now() + 60 * 1000),
+    });
+
+    await register();
+    expect(await stack.db.count("mcp_clients", { last_used_at: null })).toBe(1000);
+    expect(await stack.db.count("mcp_clients", { client_id: oldest.client_id })).toBe(0);
+    expect(await stack.db.count("mcp_codes", { code_hash: codeHash })).toBe(0);
+    expect(await stack.db.count("mcp_clients", { client_id: next.client_id })).toBe(1);
+    expect(await stack.db.count("mcp_clients", { client_id: used.client_id })).toBe(1);
+    expect(stack.logCount("Removed 1 unused connector client(s) to make room for a new one")).toBe(1);
   });
 
   test("a registration that is not a JSON object with redirect URIs is refused", async () => {
@@ -506,6 +584,8 @@ describe("the consent page", () => {
     const { challenge } = pkce();
     const cases: [Record<string, string>, string][] = [
       [authorizeQuery("not-a-client", challenge), "This client is not registered here. Remove the connector and add it again."],
+      [authorizeQuery("A".repeat(43), challenge), "This client is not registered here. Remove the connector and add it again."],
+      [authorizeQuery(OLD_SIGNED_ID, challenge), "This client is not registered here. Remove the connector and add it again."],
       [authorizeQuery(client_id, challenge, { redirect_uri: "https://evil.example/cb" }), "The redirect URI is not one this client registered."],
       [{ ...authorizeQuery(client_id, challenge), client_id: "" }, "The request names no client."],
     ];
@@ -609,7 +689,7 @@ describe("the consent decision", () => {
     expect(result.text).toBe("");
     expect(result.setCookies).toEqual([]);
     const params = callbackParams(result);
-    expect(params.code).toMatch(SIGNED);
+    expect(params.code).toMatch(RANDOM);
     expect(params).toEqual({ code: params.code, state: "state-123", iss: BASE });
   });
 
@@ -618,7 +698,7 @@ describe("the consent decision", () => {
     const { client_id } = await register();
     const result = await decide(client, authorizeQuery(client_id, pkce().challenge), "allow", { "Sec-Fetch-Site": "same-origin" });
     expect(result.status).toBe(303);
-    expect(callbackParams(result).code).toMatch(SIGNED);
+    expect(callbackParams(result).code).toMatch(RANDOM);
   });
 
   test("Cancel sends the browser back with access_denied", async () => {
@@ -764,7 +844,20 @@ describe("the token endpoint", () => {
 
     const again = await redeem({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: registered.client_id });
     expect(again.status).toBe(400);
-    expect(again.json).toEqual({ error: "invalid_grant", error_description: "The code has already been used." });
+    // Redeeming removed it, so a second request finds no such code.
+    expect(again.json).toEqual({ error: "invalid_grant", error_description: "The code is not valid or has expired." });
+  });
+
+  test("of two redemptions of one code sent at once, exactly one gets a token", async () => {
+    const { user, client } = await newUser();
+    const { registered, verifier, code } = await authorize(client);
+    const fields = { grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: registered.client_id };
+    const results = await Promise.all([redeem(fields), redeem(fields)]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 400]);
+    const refused = results.find((result) => result.status === 400)!;
+    expect(refused.json.error).toBe("invalid_grant");
+    expect(["The code has already been used.", "The code is not valid or has expired."]).toContain(refused.json.error_description as string);
+    expect(await stack.db.count("api_keys", { user_id: user.user_id })).toBe(1);
   });
 
   test("a code for reading and changing is redeemed for a key holding both scopes", async () => {
@@ -788,6 +881,7 @@ describe("the token endpoint", () => {
       [{ redirect_uri: "https://claude.ai/other" }, "redirect_uri does not match the authorization request."],
       [{ client_id: other.client_id }, "The code was issued to another client."],
       [{ code: "mcp1.e30.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }, "The code is not valid or has expired."],
+      [{ code: "A".repeat(43) }, "The code is not valid or has expired."],
     ];
     for (const [change, description] of cases) {
       const result = await redeem({ ...valid, ...change });
@@ -838,9 +932,11 @@ describe("the token endpoint", () => {
     const unsupported = await redeem({ grant_type: "refresh_token", refresh_token: "x", client_id });
     expect(unsupported.status).toBe(400);
     expect(unsupported.json).toEqual({ error: "unsupported_grant_type", error_description: "Only authorization_code is supported." });
-    const unknown = await redeem({ grant_type: "authorization_code", code: "x", client_id: "nobody" });
-    expect(unknown.status).toBe(401);
-    expect(unknown.json).toEqual({ error: "invalid_client", error_description: "Client authentication failed." });
+    for (const nobody of ["nobody", "A".repeat(43), OLD_SIGNED_ID]) {
+      const unknown = await redeem({ grant_type: "authorization_code", code: "x", client_id: nobody });
+      expect(unknown.status).toBe(401);
+      expect(unknown.json).toEqual({ error: "invalid_client", error_description: "Client authentication failed." });
+    }
     const json = await stack.anonymous().post("//oauth/token", { grant_type: "authorization_code", client_id });
     expect(json.status).toBe(415);
     expect(json.json).toEqual({ error: "invalid_request", error_description: "Expected a form body." });
@@ -850,12 +946,63 @@ describe("the token endpoint", () => {
   });
 
   test("a user whose account is gone gets no token", async () => {
-    const { user, client } = await newUser();
-    const { registered, verifier, code } = await authorize(client);
-    await stack.db.remove("users", { user_id: user.user_id });
-    const result = await redeem({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: registered.client_id });
+    const deleted = await newUser();
+    const granted = await authorize(deleted.client);
+    await stack.db.update("users", { user_id: deleted.user.user_id }, { is_deleted: true });
+    const result = await redeem({ grant_type: "authorization_code", code: granted.code, redirect_uri: CALLBACK, code_verifier: granted.verifier, client_id: granted.registered.client_id });
     expect(result.status).toBe(400);
     expect(result.json).toEqual({ error: "invalid_grant", error_description: "The account is no longer available." });
+
+    // A user removed outright takes their codes with them.
+    const removed = await newUser();
+    const removedGrant = await authorize(removed.client);
+    await stack.db.remove("users", { user_id: removed.user.user_id });
+    expect(await stack.db.count("mcp_codes", { code_hash: sha256(removedGrant.code) })).toBe(0);
+    const gone = await redeem({ grant_type: "authorization_code", code: removedGrant.code, redirect_uri: CALLBACK, code_verifier: removedGrant.verifier, client_id: removedGrant.registered.client_id });
+    expect(gone.json).toEqual({ error: "invalid_grant", error_description: "The code is not valid or has expired." });
+  });
+
+  test("a code is kept only as its hash, and redeeming it removes it and marks its client used", async () => {
+    const { user, client } = await newUser();
+    const { registered, verifier, code } = await authorize(client, { scope: SCOPES.join(" ") }, {}, "write");
+    expect(await stack.db.count("mcp_codes", { code_hash: code })).toBe(0);
+    const row = await stack.db.one<{ client_id: string; user_id: string; redirect_uri: string; redirect_given: boolean; scopes: string[]; expires_at: Date }>(
+      "mcp_codes",
+      { code_hash: sha256(code) },
+    );
+    expect(row).toMatchObject({ client_id: registered.client_id, user_id: user.user_id, redirect_uri: CALLBACK, redirect_given: true, scopes: SCOPES });
+    const lifetime = new Date(row?.expires_at as Date).getTime() - Date.now();
+    expect(lifetime).toBeGreaterThan(4 * 60 * 1000);
+    expect(lifetime).toBeLessThanOrEqual(5 * 60 * 1000);
+    expect((await stack.db.one<{ last_used_at: unknown }>("mcp_clients", { client_id: registered.client_id }))?.last_used_at).toBeNull();
+
+    const result = await redeem({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: registered.client_id });
+    expect(result.status).toBe(200);
+    expect(await stack.db.count("mcp_codes", { code_hash: sha256(code) })).toBe(0);
+    expect((await stack.db.one<{ last_used_at: unknown }>("mcp_clients", { client_id: registered.client_id }))?.last_used_at).not.toBeNull();
+  });
+
+  test("an expired code is refused", async () => {
+    const { client } = await newUser();
+    const { registered, verifier, code } = await authorize(client);
+    await stack.db.update("mcp_codes", { code_hash: sha256(code) }, { expires_at: new Date(Date.now() - 1000) });
+    const result = await redeem({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: registered.client_id });
+    expect(result.status).toBe(400);
+    expect(result.json).toEqual({ error: "invalid_grant", error_description: "The code is not valid or has expired." });
+  });
+});
+
+describe("across a restart", () => {
+  test("a client registered and a code granted before it still sign in", async () => {
+    const { client } = await newUser();
+    const { registered, verifier, code } = await authorize(client);
+    const later = await register();
+    await stack.restart();
+    const result = await redeem({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: registered.client_id });
+    expect(result.status).toBe(200);
+    expect(result.json.access_token).toMatch(API_KEY);
+    const page = await stack.anonymous().get("//oauth/authorize", { query: authorizeQuery(later.client_id, pkce().challenge) });
+    expect(page.status).toBe(200);
   });
 });
 
@@ -1571,51 +1718,61 @@ describe("update_transaction", () => {
 
 describe("while it is off", () => {
   let off: Stack;
+  let unusable: Stack;
   beforeAll(async () => {
-    off = await startStack();
+    [off, unusable] = await Promise.all([
+      startStack({ env: { HOST_NAME: undefined } }),
+      // A HOST_NAME no URL can start with, and the setting older versions needed.
+      startStack({ env: { HOST_NAME: "https://budget.example.test/", MCP_SECRET: "left-over-connector-secret-0123456789" } }),
+    ]);
   });
-  afterAll(() => off.stop());
+  afterAll(() => Promise.all([off.stop(), unusable.stop()]));
 
   test("its paths load the app as any client route does, and it says nothing of itself", async () => {
-    const shell = await off.anonymous().get("//some/client/route");
-    expect(shell.status).toBe(200);
-    for (const [method, path] of [
-      ["GET", "//.well-known/oauth-protected-resource"],
-      ["GET", "//.well-known/oauth-authorization-server"],
-      ["GET", "//oauth/authorize"],
-      ["POST", "//oauth/token"],
-      ["POST", "//mcp"],
-    ]) {
-      const result = await off.anonymous().request(method, path);
-      expect(result.status).toBe(200);
-      expect(result.headers.get("content-type")).toBe(shell.headers.get("content-type"));
-      expect(result.text).toBe(shell.text);
+    for (const server of [off, unusable]) {
+      const shell = await server.anonymous().get("//some/client/route");
+      expect(shell.status).toBe(200);
+      for (const [method, path] of [
+        ["GET", "//.well-known/oauth-protected-resource"],
+        ["GET", "//.well-known/oauth-authorization-server"],
+        ["POST", "//oauth/register"],
+        ["GET", "//oauth/authorize"],
+        ["POST", "//oauth/token"],
+        ["POST", "//mcp"],
+      ]) {
+        const result = await server.anonymous().request(method, path);
+        expect(result.status).toBe(200);
+        expect(result.headers.get("content-type")).toBe(shell.headers.get("content-type"));
+        expect(result.text).toBe(shell.text);
+      }
+      expect(server.logCount("The MCP connector is on")).toBe(0);
     }
-    expect(off.logCount("The MCP connector is on")).toBe(0);
     expect(stack.loggedContext("The MCP connector is on")).toEqual({ resource: RESOURCE });
+  });
+
+  test("says why when HOST_NAME is set but no URL can start with it, and that MCP_SECRET is no longer used", async () => {
+    expect(unusable.logCount("The MCP connector is off: HOST_NAME is not a bare host name")).toBe(1);
+    expect(unusable.logCount("MCP_SECRET is no longer used and can be removed")).toBe(1);
+    expect(unusable.logs.join("\n")).not.toContain("left-over-connector-secret-0123456789");
+    expect(off.logCount("The MCP connector is off")).toBe(0);
+    expect(off.logCount("MCP_SECRET")).toBe(0);
+    expect(stack.logCount("The MCP connector is off")).toBe(0);
+    expect(stack.logCount("MCP_SECRET")).toBe(0);
   });
 });
 
 describe("a configuration that is wrong", () => {
-  test("stops the start, listing every problem, and never prints the secret", async () => {
-    const failed = await startExpectingFailure({ MCP_SECRET: "too-short-a-secret", HOST_NAME: "https://budget.example.test/", MCP_REDIRECT_URIS: `${CALLBACK}, javascript:alert(1)` });
+  test("stops the start, listing every problem", async () => {
+    const failed = await startExpectingFailure({ HOST_NAME, MCP_REDIRECT_URIS: `${CALLBACK}, javascript:alert(1), http://client.example/cb#x` });
     expect(failed.exitCode).toBe(1);
     const lines = failed.text.split("\n");
     const at = lines.findIndex((line) => line.includes("The MCP connector is misconfigured:"));
     expect(at).not.toBe(-1);
-    expect(lines.slice(at + 1, at + 4)).toEqual([
-      "- MCP_SECRET must be at least 32 characters",
-      "- HOST_NAME must be a bare host name when MCP_SECRET is set",
+    expect(lines.slice(at + 1, at + 3)).toEqual([
       "- MCP_REDIRECT_URIS lists a URI codes cannot be sent to: javascript:alert(1)",
+      "- MCP_REDIRECT_URIS lists a URI codes cannot be sent to: http://client.example/cb#x",
     ]);
-    expect(failed.output).not.toContain("too-short-a-secret");
     expect(failed.output).not.toContain("Budget app server is up");
     expect(failed.output).not.toContain("conformance_never_created");
-  });
-
-  test("needs HOST_NAME, which every URL it hands out starts with", async () => {
-    const failed = await startExpectingFailure({ MCP_SECRET: SECRET, HOST_NAME: undefined });
-    expect(failed.exitCode).toBe(1);
-    expect(failed.text).toContain("The MCP connector is misconfigured:\n- HOST_NAME is required when MCP_SECRET is set");
   });
 });

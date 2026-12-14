@@ -752,7 +752,7 @@ pub async fn run() -> anyhow::Result<()> {
     // Settings only: nothing here contacts the identity provider, so the app
     // starts whether or not it is reachable. A bad setting stops the start.
     initialize_sso()?;
-    // MCP_SECRET and the settings that go with it: a bad one stops the start.
+    // On while HOST_NAME is set; a bad MCP_REDIRECT_URIS stops the start.
     initialize_mcp()?;
     // DATABASE_URL, checked as the other settings are: a bad one stops the start.
     configure_pool()?;
@@ -770,6 +770,9 @@ pub async fn run() -> anyhow::Result<()> {
     realtime::initialize();
     initialize_database().await?;
     start_rate_limit_cleanup();
+    if mcp_config().is_some() {
+        mcp::oauth::start_sweep();
+    }
     crate::server::compute_tools::schedule::scheduled_sync();
 
     let port: u16 = std::env::var("PORT").ok().and_then(|port| port.parse().ok()).unwrap_or(3005);

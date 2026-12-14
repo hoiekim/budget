@@ -108,11 +108,11 @@ If the SSO username is already taken by an account that isn't linked and none of
 
 Unset `AUTH_ISSUER` and restart. Sessions started by single sign-on end at their next request, and password sign-in works again for every account that has a password (including linked ones). Accounts that single sign-on created have no password, and budget has no password reset, so they can't sign in until single sign-on is back on; their data is kept.
 
-## Connecting an AI agent (optional)
+## Connecting an AI agent
 
-Budget can serve an MCP connector, so an AI agent such as Claude, ChatGPT or Cursor can read your accounts, transactions, budgets and investment holdings. It only reads: no tool changes anything. It is off unless `MCP_SECRET` is set.
+Budget can serve an MCP connector, so an AI agent such as Claude, ChatGPT or Cursor can read your accounts, transactions, budgets and investment holdings, and, if you allow it, make changes. It is on whenever `HOST_NAME` is set to the bare host name budget is served at over https (such as `budget.example.com`); nothing else needs to be set. The agents that register and the sign-ins in progress are kept in the database, so they last across restarts. `MCP_REDIRECT_URIS` can limit which clients may connect (see `.env.example`).
 
-To turn it on, set `HOST_NAME` to the bare host name budget is served at over https, and `MCP_SECRET` to a random value of at least 32 characters (`openssl rand -hex 32`), then restart. Keep `MCP_SECRET` the same across restarts: changing it makes agents register again before their next sign-in, though an agent already connected keeps its access until it expires or is revoked. `MCP_REDIRECT_URIS` can limit which clients may connect (see `.env.example`).
+Upgrading from a version that needed `MCP_SECRET`: the connector now turns on with `HOST_NAME` alone, so unset `HOST_NAME` to keep it off, and a bad `MCP_REDIRECT_URIS` now stops the start. `MCP_SECRET` can be removed. An agent that connected before keeps working until its access ends, then has to remove the connector and add it again.
 
 In the agent, add a custom connector with the URL `https://<HOST_NAME>/mcp`. It opens a page on budget that names the agent and where its access goes. The agent can read your accounts, transactions, budgets and investment holdings; when it asks to make changes too, the page lets you choose between **Read only** (picked to start) and **Read and change**, which also lets it set a transaction's category, budget and memo. Press **Allow** while signed in to budget in that browser. The access lasts 30 days and is listed under API keys on the Configuration page, where revoking it disconnects the agent. Like any API key, it reaches the data of everyone sharing with you.
 

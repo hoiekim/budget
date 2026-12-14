@@ -85,6 +85,26 @@ impl RateLimiter {
         }
     }
 
+    /// Charges one slot unless the subject is limited, checking and charging
+    /// under one lock so callers at once can't together pass the limit.
+    /// True when it charged.
+    pub fn try_consume(&self, subject: &str) -> bool {
+        let now = JsDate::now_ms();
+        let mut attempts = ATTEMPTS.lock().unwrap();
+        match attempts.get_mut(&self.key(subject)) {
+            Some(record) if now < record.reset_at => {
+                if record.count >= self.max_attempts {
+                    return false;
+                }
+                record.count += 1;
+            }
+            _ => {
+                attempts.insert(self.key(subject), Record { count: 1, reset_at: now + self.window_ms });
+            }
+        }
+        true
+    }
+
     /// Gives back slots consumed in the active window, never below zero.
     pub fn refund(&self, subject: &str, slots: i64) {
         let mut attempts = ATTEMPTS.lock().unwrap();
@@ -151,4 +171,41 @@ pub fn pre_session_shed_message(method: &str, path: &str, ip: &str) -> Option<&'
         .find(|entry| entry.method == method && entry.path == path)
         .filter(|entry| entry.limiter.is_limited(ip))
         .map(|entry| entry.message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_consume_charges_up_to_the_limit_even_from_many_threads_at_once() {
+        static LIMITER: RateLimiter = RateLimiter::new("try-consume-test", 20, 60.0 * MINUTE);
+        // Each round's threads wait at a barrier, so they all try at once.
+        for _ in 0..10 {
+            let subject = uuid::Uuid::new_v4().to_string();
+            let barrier = std::sync::Barrier::new(50);
+            let charged = std::thread::scope(|scope| {
+                let handles: Vec<_> = (0..50)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            barrier.wait();
+                            LIMITER.try_consume(&subject)
+                        })
+                    })
+                    .collect();
+                handles.into_iter().map(|handle| handle.join().unwrap()).filter(|&ok| ok).count()
+            });
+            assert_eq!(charged, 20);
+            LIMITER.reset(&subject);
+        }
+        let subject = uuid::Uuid::new_v4().to_string();
+        for _ in 0..20 {
+            assert!(LIMITER.try_consume(&subject));
+        }
+        assert!(LIMITER.is_limited(&subject));
+        LIMITER.refund(&subject, 1);
+        assert!(LIMITER.try_consume(&subject));
+        assert!(!LIMITER.try_consume(&subject));
+        LIMITER.reset(&subject);
+    }
 }

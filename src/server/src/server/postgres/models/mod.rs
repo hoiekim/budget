@@ -13,6 +13,7 @@ pub mod holding;
 pub mod institution;
 pub mod investment_transaction;
 pub mod item;
+pub mod mcp_oauth;
 pub mod recurring;
 pub mod rejected_category;
 pub mod section;
@@ -63,6 +64,8 @@ pub fn tables() -> Vec<&'static Table> {
         &sharing::MEMBERS_TABLE,
         &sharing::INVITATIONS_TABLE,
         &sharing::EMAIL_INVITATIONS_TABLE,
+        &mcp_oauth::CLIENTS_TABLE,
+        &mcp_oauth::CODES_TABLE,
     ]
 }
 
@@ -108,6 +111,8 @@ mod tests {
                 "sharing_members",
                 "sharing_invitations",
                 "sharing_email_invitations",
+                "mcp_clients",
+                "mcp_codes",
             ]
         );
     }

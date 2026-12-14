@@ -1,13 +1,14 @@
 //! An MCP server at `/mcp` through which an AI agent (Claude, ChatGPT,
-//! Cursor, any MCP client) reads a user's budget, and the OAuth 2.1
-//! authorization server it signs in through.
+//! Cursor, any MCP client) reads a user's budget, and, with the user's
+//! choice, changes it, and the OAuth 2.1 authorization server it signs in
+//! through.
 //!
-//! The connector is read-only and off unless `MCP_SECRET` is set
-//! ([`config`]). Its tools are in [`tools`], the JSON-RPC endpoint in
-//! [`server`], and the sign-in in [`oauth`]: discovery (RFC 9728, RFC 8414),
-//! dynamic client registration (RFC 7591), and the authorization-code grant
-//! with PKCE. Client ids and codes are values this server signed
-//! ([`token`]); nothing is stored for them. The access token a grant ends in
+//! The connector is on while `HOST_NAME` is set ([`config`]). Its tools are
+//! in [`tools`], the JSON-RPC endpoint in [`server`], and the sign-in in
+//! [`oauth`]: discovery (RFC 9728, RFC 8414), dynamic client registration
+//! (RFC 7591), and the authorization-code grant with PKCE. Registered
+//! clients and unredeemed codes are rows in the database under random ids
+//! ([`token`]), as sessions are. The access token a grant ends in
 //! is an API key holding the [`scopes`] the user allowed, so it is listed, expires and
 //! is revoked as every API key is, and `/mcp` checks it as bearer auth does
 //! for the API.
@@ -109,10 +110,10 @@ pub async fn handle(req: &McpRequest, config: &McpConfig) -> anyhow::Result<Opti
     let response = match path.as_str() {
         RESOURCE_METADATA | RESOURCE_METADATA_FOR_MCP if get => oauth::protected_resource_metadata(config),
         AUTHORIZATION_SERVER_METADATA if get => oauth::authorization_server_metadata(config),
-        REGISTER if method == "POST" => oauth::register(req, config),
-        AUTHORIZE if get => oauth::authorize_page(req, config),
+        REGISTER if method == "POST" => oauth::register(req, config).await?,
+        AUTHORIZE if get => oauth::authorize_page(req, config).await?,
         AUTHORIZE if method == "POST" => oauth::authorize_decision(req, config).await?,
-        TOKEN if method == "POST" => oauth::token(req, config).await?,
+        TOKEN if method == "POST" => oauth::token(req).await?,
         MCP if method == "POST" => server::handle_post(req, config).await?,
         MCP => server::method_not_allowed(),
         RESOURCE_METADATA | RESOURCE_METADATA_FOR_MCP | AUTHORIZATION_SERVER_METADATA => oauth::method_not_allowed("GET"),

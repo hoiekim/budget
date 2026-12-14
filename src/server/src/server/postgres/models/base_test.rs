@@ -580,16 +580,47 @@ fn bulk_and_hard_deletes_count_the_rows_they_touch() {
             1
         );
         assert!(WIDGETS
-            .delete_by_condition("label", "LIKE", &json!("x"))
+            .delete_by_condition("label", "LIKE", &json!("x"), Vec::new())
             .await
             .is_err());
         assert_eq!(
             WIDGETS
-                .delete_by_condition("user_id", "=", &json!(owner))
+                .delete_by_condition("user_id", "=", &json!(owner), Vec::new())
                 .await
                 .unwrap(),
             1
         );
+    })
+}
+
+#[test]
+fn a_count_and_a_narrowed_delete_match_only_the_filtered_rows() {
+    test_database::run(async {
+        if !ready().await {
+            return;
+        }
+        let owner = id("u");
+        let ids: Vec<String> = (0..4).map(|_| id("w")).collect();
+        put(json!({ "widget_id": ids[0], "user_id": owner, "label": "a" })).await;
+        put(json!({ "widget_id": ids[1], "user_id": owner, "label": "b", "note": "kept" })).await;
+        put(json!({ "widget_id": ids[2], "user_id": owner, "label": "c" })).await;
+        put(json!({ "widget_id": ids[3], "user_id": owner, "label": "d", "is_deleted": true })).await;
+        // A null filter is `IS NULL`; a soft-deleted row is not counted.
+        assert_eq!(WIDGETS.count(filters! { "user_id" => owner.as_str() }).await.unwrap(), 3);
+        assert_eq!(
+            WIDGETS.count(filters! { "user_id" => owner.as_str(), "note" => Json::Null }).await.unwrap(),
+            2
+        );
+        // The comparison and every filter must hold.
+        assert_eq!(
+            WIDGETS
+                .delete_by_condition("label", "<=", &json!("b"), filters! { "user_id" => owner.as_str(), "note" => Json::Null })
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(WIDGETS.count(filters! { "user_id" => owner.as_str() }).await.unwrap(), 2);
+        assert_eq!(widget(&ids[1]).await["note"], json!("kept"));
     })
 }
 

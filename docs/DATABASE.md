@@ -26,6 +26,8 @@ user::TABLE.update(&json!(user_id), &updates, UpdateArgs::default()).await?;
 user::TABLE.upsert(&row, None, None, None).await?;
 user::TABLE.soft_delete(&json!(user_id), None).await?;
 user::TABLE.hard_delete(&json!(user_id)).await?;
+session::TABLE.delete_by_condition("cookie_expires", "<=", &now, filters! { "user_id" => user_id }).await?;
+user::TABLE.count(filters! { "email" => Json::Null }).await?;
 
 // Avoid — a statement of your own for what a method does
 let rows = pool().query(Query::table("users").filter(user::TABLE.eq("user_id", &json!(user_id))?)).await?;

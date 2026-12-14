@@ -1367,6 +1367,227 @@
       "volatile": false
     },
     {
+      "name": "mcp_clients",
+      "columns": [
+        {
+          "name": "client_id",
+          "type": "text",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "client_name",
+          "type": "text",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "redirect_uris",
+          "type": "list(text)",
+          "nullable": false,
+          "default": "[]",
+          "autoIncrement": false
+        },
+        {
+          "name": "auth_method",
+          "type": "text",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "secret_hash",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now()",
+          "autoIncrement": false
+        },
+        {
+          "name": "last_used_at",
+          "type": "timestamp",
+          "nullable": true,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "updated",
+          "type": "timestamp",
+          "nullable": true,
+          "default": "now()",
+          "autoIncrement": false
+        }
+      ],
+      "primaryKey": [
+        "client_id"
+      ],
+      "indexes": [
+        {
+          "name": "idx_mcp_clients_created_at",
+          "keys": [
+            "created_at"
+          ],
+          "unique": false,
+          "filter": null,
+          "kind": "ordered"
+        },
+        {
+          "name": "idx_mcp_clients_last_used_at",
+          "keys": [
+            "last_used_at"
+          ],
+          "unique": false,
+          "filter": null,
+          "kind": "ordered"
+        }
+      ],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "mcp_clients_auth_method_length",
+          "expr": "length(auth_method) <= 32"
+        },
+        {
+          "name": "mcp_clients_client_id_length",
+          "expr": "length(client_id) <= 64"
+        },
+        {
+          "name": "mcp_clients_secret_hash_length",
+          "expr": "(secret_hash IS NULL) OR (length(secret_hash) <= 64)"
+        }
+      ],
+      "volatile": false
+    },
+    {
+      "name": "mcp_codes",
+      "columns": [
+        {
+          "name": "code_hash",
+          "type": "text",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "client_id",
+          "type": "text",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "redirect_uri",
+          "type": "text",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "redirect_given",
+          "type": "bool",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "code_challenge",
+          "type": "text",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "scopes",
+          "type": "list(text)",
+          "nullable": false,
+          "default": "[]",
+          "autoIncrement": false
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp",
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false
+        },
+        {
+          "name": "updated",
+          "type": "timestamp",
+          "nullable": true,
+          "default": "now()",
+          "autoIncrement": false
+        }
+      ],
+      "primaryKey": [
+        "code_hash"
+      ],
+      "indexes": [
+        {
+          "name": "idx_mcp_codes_expires_at",
+          "keys": [
+            "expires_at"
+          ],
+          "unique": false,
+          "filter": null,
+          "kind": "ordered"
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "mcp_codes_client_id_fkey",
+          "columns": [
+            "client_id"
+          ],
+          "refTable": "mcp_clients",
+          "refColumns": [
+            "client_id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "mcp_codes_user_id_fkey",
+          "columns": [
+            "user_id"
+          ],
+          "refTable": "users",
+          "refColumns": [
+            "user_id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "checks": [
+        {
+          "name": "mcp_codes_client_id_length",
+          "expr": "length(client_id) <= 64"
+        },
+        {
+          "name": "mcp_codes_code_challenge_length",
+          "expr": "length(code_challenge) <= 128"
+        },
+        {
+          "name": "mcp_codes_code_hash_length",
+          "expr": "length(code_hash) <= 64"
+        }
+      ],
+      "volatile": false
+    },
+    {
       "name": "recurrings",
       "columns": [
         {

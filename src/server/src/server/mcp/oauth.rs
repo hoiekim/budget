@@ -8,8 +8,7 @@
 //! token, so once it expires, or the user revokes it under API keys, the
 //! client signs in again.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
@@ -18,8 +17,7 @@ use super::config::redirect_destination;
 use super::page::{render_consent, render_error, render_refusal, ConsentPage};
 use super::scopes::{self, Access};
 use super::token::{
-    client_digest, is_valid_verifier, now, random_id, s256_challenge, Client, Code, CODE_LIFETIME,
-    MAX_TOKEN_LENGTH, TYP_CLIENT, TYP_CODE,
+    hash_token, is_token_shape, is_valid_verifier, matches_hash, now, random_token, s256_challenge, CODE_LIFETIME,
 };
 use super::{McpConfig, McpRequest, McpResponse};
 use crate::js::JsDate;
@@ -27,6 +25,11 @@ use crate::server::bearer_auth::resolve_bearer_scopes;
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::api_keys::create_api_key;
+use crate::server::postgres::repositories::mcp_oauth::{
+    count_unused_clients, get_client, get_code, insert_client, insert_code, mark_client_used, purge_mcp_oauth,
+    remove_oldest_unused_clients, take_code, McpClient, McpCode,
+};
+use crate::server::rate_limit::RateLimiter;
 use crate::server::postgres::repositories::users::get_masked_user_by_id;
 use crate::server::validation::js_trim;
 
@@ -38,6 +41,25 @@ const DEFAULT_CLIENT_NAME: &str = "An MCP client";
 const MAX_CLIENT_NAME_CHARS: usize = 100;
 const MAX_REDIRECT_URIS: usize = 10;
 const MAX_STATE_LENGTH: usize = 2048;
+
+/// Registration is open, so it is bounded: an address may register this
+/// many clients an hour, and at most this many clients that were never
+/// signed in through are kept, the oldest of them making way for a new one.
+const REGISTRATIONS_PER_ADDRESS_PER_HOUR: i64 = 20;
+const MAX_UNUSED_CLIENTS: u64 = 1000;
+static REGISTRATION_RATE_LIMITER: RateLimiter =
+    RateLimiter::new("mcp-register", REGISTRATIONS_PER_ADDRESS_PER_HOUR, 60.0 * 60.0 * 1000.0);
+/// Held from counting the unused clients to adding one, so registrations
+/// made at once cannot together pass [`MAX_UNUSED_CLIENTS`].
+static REGISTERING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// A client never signed in through is removed this long after it registered.
+const UNUSED_CLIENT_HOURS: f64 = 24.0;
+/// A client not signed in through for this long is removed. Its grants'
+/// API keys last [`GRANT_LIFETIME_DAYS`], so it has long been unused.
+const IDLE_CLIENT_DAYS: f64 = 365.0;
+
+const NOT_REGISTERED: &str = "This client is not registered here. Remove the connector and add it again.";
 
 const AUTH_METHOD_NONE: &str = "none";
 const AUTH_METHOD_POST: &str = "client_secret_post";
@@ -125,29 +147,36 @@ fn clean_client_name(name: Option<&str>) -> String {
     }
 }
 
-/// RFC 7591 dynamic client registration. Nothing is stored: the client id is
-/// the registration, signed.
-pub fn register(req: &McpRequest, config: &McpConfig) -> McpResponse {
+/// A registration that passed its checks, not yet stored.
+#[derive(Debug, Clone, PartialEq)]
+struct Registration {
+    name: String,
+    redirect_uris: Vec<String>,
+    auth: &'static str,
+}
+
+/// Checks a registration's metadata (RFC 7591 §2).
+fn parse_registration(req: &McpRequest, config: &McpConfig) -> Result<Registration, McpResponse> {
     let invalid = |description: &str| oauth_error(400, "invalid_client_metadata", description);
     let parsed = serde_json::from_str::<Value>(&req.body).ok();
     let Some(Value::Object(body)) = parsed.filter(|_| req.media_type().as_deref() == Some("application/json")) else {
-        return invalid("The registration must be a JSON object.");
+        return Err(invalid("The registration must be a JSON object."));
     };
     let Ok(Some(redirect_uris)) = string_list(&body, "redirect_uris") else {
-        return oauth_error(400, "invalid_redirect_uri", "redirect_uris must list at least one URI.");
+        return Err(oauth_error(400, "invalid_redirect_uri", "redirect_uris must list at least one URI."));
     };
     if redirect_uris.is_empty() || redirect_uris.len() > MAX_REDIRECT_URIS {
-        return oauth_error(400, "invalid_redirect_uri", "redirect_uris must list one to ten URIs.");
+        return Err(oauth_error(400, "invalid_redirect_uri", "redirect_uris must list one to ten URIs."));
     }
     if redirect_uris.iter().any(|uri| !config.is_allowed_redirect_uri(uri)) {
-        return oauth_error(400, "invalid_redirect_uri", "This server does not send authorization codes to that redirect URI.");
+        return Err(oauth_error(400, "invalid_redirect_uri", "This server does not send authorization codes to that redirect URI."));
     }
     let auth = match body.get("token_endpoint_auth_method") {
         None | Some(Value::Null) => AUTH_METHOD_NONE,
-        Some(Value::String(method)) if [AUTH_METHOD_NONE, AUTH_METHOD_POST, AUTH_METHOD_BASIC].contains(&method.as_str()) => {
-            method.as_str()
-        }
-        Some(_) => return invalid("Unsupported token_endpoint_auth_method."),
+        Some(Value::String(method)) if method == AUTH_METHOD_NONE => AUTH_METHOD_NONE,
+        Some(Value::String(method)) if method == AUTH_METHOD_POST => AUTH_METHOD_POST,
+        Some(Value::String(method)) if method == AUTH_METHOD_BASIC => AUTH_METHOD_BASIC,
+        Some(_) => return Err(invalid("Unsupported token_endpoint_auth_method.")),
     };
     // MCP clients commonly ask for refresh_token beside authorization_code.
     // It is taken, and the answer's grant_types tells the client that only
@@ -157,56 +186,120 @@ pub fn register(req: &McpRequest, config: &McpConfig) -> McpResponse {
         Ok(Some(grants))
             if grants.iter().any(|grant| grant == "authorization_code")
                 && grants.iter().all(|grant| grant == "authorization_code" || grant == "refresh_token") => {}
-        _ => return invalid("Only the authorization_code grant is supported."),
+        _ => return Err(invalid("Only the authorization_code grant is supported.")),
     }
     match string_list(&body, "response_types") {
         Ok(None) => {}
         Ok(Some(types)) if !types.is_empty() && types.iter().all(|kind| kind == "code") => {}
-        _ => return invalid("Only the code response type is supported."),
+        _ => return Err(invalid("Only the code response type is supported.")),
     }
     let name = match body.get("client_name") {
         None | Some(Value::Null) => clean_client_name(None),
         Some(Value::String(name)) => clean_client_name(Some(name)),
-        Some(_) => return invalid("client_name must be a string."),
+        Some(_) => return Err(invalid("client_name must be a string.")),
     };
+    Ok(Registration { name, redirect_uris, auth })
+}
 
-    let issued_at = now();
-    let client = Client {
-        typ: TYP_CLIENT.into(),
-        name: name.clone(),
-        redirect_uris: redirect_uris.clone(),
-        auth: auth.into(),
-        iat: issued_at,
-        jti: random_id(),
+/// The answer to a registration refused for the load it would add.
+fn too_many_registrations(description: &str) -> McpResponse {
+    oauth_error(429, "temporarily_unavailable", description).with_header("Retry-After", "3600")
+}
+
+/// How many unused clients to remove so that, with one more, there are no
+/// more than `max`.
+fn surplus(unused: u64, max: u64) -> u64 {
+    (unused + 1).saturating_sub(max)
+}
+
+/// Adds the client, first removing the oldest unused ones while there are
+/// [`MAX_UNUSED_CLIENTS`]: a flood of registrations replaces older ones
+/// rather than shutting registration for everyone.
+async fn add_client(client: &McpClient) -> anyhow::Result<()> {
+    let _registering = REGISTERING.lock().await;
+    let removed = remove_oldest_unused_clients(surplus(count_unused_clients().await?, MAX_UNUSED_CLIENTS)).await?;
+    if removed > 0 {
+        logger::warn(
+            &format!("Removed {removed} unused connector client(s) to make room for a new one"),
+            Some(&crate::ctx! { "component": "mcp" }),
+            None,
+        );
+    }
+    insert_client(client).await
+}
+
+/// RFC 7591 dynamic client registration. The client is stored under a
+/// random id; a confidential one's secret is stored only as its SHA-256.
+pub async fn register(req: &McpRequest, config: &McpConfig) -> anyhow::Result<McpResponse> {
+    let registration = match parse_registration(req, config) {
+        Ok(registration) => registration,
+        Err(refused) => return Ok(refused),
     };
-    let client_id = config.signer.seal(&client);
-    // The id is the registration: one too long to be opened again would be
-    // refused at every later step.
-    if client_id.len() > MAX_TOKEN_LENGTH {
-        return invalid("The registration is too large: register fewer or shorter redirect URIs.");
+    // Checked and charged at once, under the limiter's lock, so
+    // registrations sent at once can't together pass the limit.
+    if !REGISTRATION_RATE_LIMITER.try_consume(&req.ip) {
+        return Ok(too_many_registrations("Too many registrations from this address: try again later."));
+    }
+    let client_id = random_token();
+    let secret = (registration.auth != AUTH_METHOD_NONE).then(random_token);
+    let added = add_client(&McpClient {
+        client_id: client_id.clone(),
+        name: registration.name.clone(),
+        redirect_uris: registration.redirect_uris.clone(),
+        auth_method: registration.auth.to_string(),
+        secret_hash: secret.as_deref().map(hash_token),
+    })
+    .await;
+    if let Err(error) = added {
+        REGISTRATION_RATE_LIMITER.refund(&req.ip, 1);
+        return Err(error);
     }
     let mut answer = json!({
         "client_id": client_id,
-        "client_id_issued_at": issued_at,
-        "client_name": name,
-        "redirect_uris": redirect_uris,
+        "client_id_issued_at": now(),
+        "client_name": registration.name,
+        "redirect_uris": registration.redirect_uris,
         "grant_types": ["authorization_code"],
         "response_types": ["code"],
-        "token_endpoint_auth_method": auth,
+        "token_endpoint_auth_method": registration.auth,
         "scope": scopes::supported_text(),
     });
-    if auth != AUTH_METHOD_NONE {
-        answer["client_secret"] = Value::String(config.signer.client_secret(&client_id));
+    if let Some(secret) = secret {
+        answer["client_secret"] = Value::String(secret);
         answer["client_secret_expires_at"] = json!(0);
     }
-    oauth_json(&answer, 201)
+    Ok(oauth_json(&answer, 201))
+}
+
+/// Removes the expired codes and the stale clients; returns what it removed.
+async fn sweep() -> anyhow::Result<u64> {
+    let ago = |hours: f64| JsDate::from_ms(JsDate::now_ms() - hours * 60.0 * 60.0 * 1000.0);
+    let purged = purge_mcp_oauth(JsDate::now(), ago(UNUSED_CLIENT_HOURS), ago(IDLE_CLIENT_DAYS * 24.0)).await?;
+    Ok(purged.total())
+}
+
+/// Starts the connector's cleanup: a minute after start, then hourly.
+pub fn start_sweep() {
+    tokio::spawn(async {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        loop {
+            match sweep().await {
+                Ok(0) => {}
+                Ok(count) => logger::info(
+                    &format!("Purged {count} expired connector sign-in row(s)"),
+                    Some(&crate::ctx! { "component": "mcp" }),
+                ),
+                Err(error) => logger::error("Connector cleanup error", Some(&crate::ctx! { "component": "mcp" }), Some(&error)),
+            }
+            tokio::time::sleep(Duration::from_secs(60 * 60)).await;
+        }
+    });
 }
 
 /// A validated authorization request.
 #[derive(Debug, Clone, PartialEq)]
 struct AuthorizeRequest {
-    client_id: String,
-    client: Client,
+    client: McpClient,
     redirect_uri: String,
     state: Option<String>,
     code_challenge: String,
@@ -234,7 +327,23 @@ fn without_trailing_slash(value: &str) -> &str {
     value.strip_suffix('/').unwrap_or(value)
 }
 
-fn parse_authorize(params: &Params, config: &McpConfig) -> Result<AuthorizeRequest, Refusal> {
+/// The client an authorization request names, from the database: `None`
+/// when it names none, or one that is not registered here.
+async fn named_client(params: &Params) -> anyhow::Result<Option<McpClient>> {
+    match param(params, "client_id").filter(|id| is_token_shape(id)) {
+        Some(client_id) => get_client(&client_id).await,
+        None => Ok(None),
+    }
+}
+
+/// Checks an authorization request, its client read from the database.
+async fn parse_authorize(params: &Params, config: &McpConfig) -> anyhow::Result<Result<AuthorizeRequest, Refusal>> {
+    let client = named_client(params).await?;
+    Ok(check_authorize(params, client, config))
+}
+
+/// Checks an authorization request whose client, if registered, is `client`.
+fn check_authorize(params: &Params, client: Option<McpClient>, config: &McpConfig) -> Result<AuthorizeRequest, Refusal> {
     if let Some(name) = repeated(params, &AUTHORIZE_PARAMS) {
         return Err(Refusal::Page(format!("The request repeats {name}.")));
     }
@@ -242,8 +351,8 @@ fn parse_authorize(params: &Params, config: &McpConfig) -> Result<AuthorizeReque
     let Some(client_id) = get("client_id").filter(|id| !id.is_empty()) else {
         return Err(Refusal::Page("The request names no client.".into()));
     };
-    let Some(client) = config.signer.open::<Client>(&client_id, TYP_CLIENT) else {
-        return Err(Refusal::Page("This client is not registered here. Remove the connector and add it again.".into()));
+    let Some(client) = client.filter(|client| client.client_id == client_id) else {
+        return Err(Refusal::Page(NOT_REGISTERED.into()));
     };
     let given = get("redirect_uri").filter(|uri| !uri.is_empty());
     let redirect_given = given.is_some();
@@ -279,7 +388,7 @@ fn parse_authorize(params: &Params, config: &McpConfig) -> Result<AuthorizeReque
             return refuse("invalid_target", "This server issues tokens for its own MCP endpoint only.");
         }
     }
-    Ok(AuthorizeRequest { client_id, client, redirect_uri, state, code_challenge: challenge, redirect_given, offered })
+    Ok(AuthorizeRequest { client, redirect_uri, state, code_challenge: challenge, redirect_given, offered })
 }
 
 /// `redirect_uri` with `pairs` added to its query.
@@ -393,8 +502,8 @@ fn carried_params(params: &Params) -> Vec<(&'static str, String)> {
 /// page from another site the browser leaves the cookie off and the page
 /// cannot tell who is signed in. Its form posts back to this origin, and that
 /// request does carry the cookie.
-pub fn authorize_page(req: &McpRequest, config: &McpConfig) -> McpResponse {
-    match parse_authorize(&req.query, config) {
+pub async fn authorize_page(req: &McpRequest, config: &McpConfig) -> anyhow::Result<McpResponse> {
+    Ok(match parse_authorize(&req.query, config).await? {
         // Reading is picked until the user picks more.
         Ok(request) => consent_response(&request, &carried_params(&req.query), Access::Read, None, 200),
         // Anyone can register a client, so an error goes back unasked only
@@ -405,7 +514,7 @@ pub fn authorize_page(req: &McpRequest, config: &McpConfig) -> McpResponse {
             html(render_refusal(description, &redirect_destination(&redirect_uri), &location), 400, None)
         }
         Err(refusal) => refusal_response(refusal, config, 302),
-    }
+    })
 }
 
 /// Whether a form post came from a page of this site: `Sec-Fetch-Site:
@@ -448,7 +557,7 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         Ok(form) => form,
         Err(refused) => return Ok(refused),
     };
-    let request = match parse_authorize(&form, config) {
+    let request = match parse_authorize(&form, config).await? {
         Ok(request) => request,
         Err(refusal) => return Ok(refusal_response(refusal, config, 303)),
     };
@@ -475,17 +584,26 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         let message = "You are not signed in to Budget in this browser. Open Budget, sign in, then press Allow again.";
         return Ok(consent_response(&request, &params, chosen, Some(message), 401));
     };
-    let code = config.signer.seal(&Code {
-        typ: TYP_CODE.into(),
-        sub: user.user_id.clone(),
-        cid: client_digest(&request.client_id),
+    let code = random_token();
+    let inserted = insert_code(&McpCode {
+        code_hash: hash_token(&code),
+        client_id: request.client.client_id.clone(),
+        user_id: user.user_id.clone(),
         redirect_uri: request.redirect_uri.clone(),
-        challenge: request.code_challenge.clone(),
-        exp: now() + CODE_LIFETIME,
-        jti: random_id(),
         redirect_given: request.redirect_given,
+        code_challenge: request.code_challenge.clone(),
         scopes: chosen.scopes(),
-    });
+        expires_at: JsDate::from_ms(JsDate::now_ms() + (CODE_LIFETIME * 1000) as f64),
+    })
+    .await;
+    if let Err(error) = inserted {
+        // The client may have been removed since the form was read, to make
+        // room for newer registrations: that is no server error.
+        if get_client(&request.client.client_id).await?.is_none() {
+            return Ok(refusal_response(Refusal::Page(NOT_REGISTERED.into()), config, 303));
+        }
+        return Err(error);
+    }
     let granted = chosen.scopes().join(" ");
     logger::info("Connector authorized", Some(&crate::ctx! { "userId": user.user_id, "client": request.client.name, "scopes": granted }));
     let mut pairs = vec![("code", code.as_str())];
@@ -494,22 +612,6 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
     }
     pairs.push(("iss", &config.base_url));
     Ok(redirect_to(&with_query(&request.redirect_uri, &pairs), 303))
-}
-
-/// Codes already redeemed, until they expire: a code is good once. Kept in
-/// memory, so it holds per server process; a replayed code still needs its
-/// PKCE verifier.
-fn redeemed_codes() -> &'static Mutex<HashMap<String, i64>> {
-    static CODES: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
-    CODES.get_or_init(Default::default)
-}
-
-/// Marks a code redeemed; `false` when it already was.
-fn redeem(code: &Code) -> bool {
-    let mut codes = redeemed_codes().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let now = now();
-    codes.retain(|_, exp| *exp > now);
-    codes.insert(code.jti.clone(), code.exp).is_none()
 }
 
 /// The credentials a token request presents: `Authorization: Basic`, or the
@@ -551,7 +653,7 @@ fn grant_key_name(client_name: &str) -> String {
 }
 
 /// `POST /oauth/token`: redeems a code for an access token, a new API key.
-pub async fn token(req: &McpRequest, config: &McpConfig) -> anyhow::Result<McpResponse> {
+pub async fn token(req: &McpRequest) -> anyhow::Result<McpResponse> {
     let form = match read_form(req) {
         Ok(form) => form,
         Err(refused) => return Ok(refused),
@@ -566,10 +668,16 @@ pub async fn token(req: &McpRequest, config: &McpConfig) -> anyhow::Result<McpRe
     let Some(client_id) = client_id else {
         return Ok(invalid_client(basic));
     };
-    let Some(client) = config.signer.open::<Client>(&client_id, TYP_CLIENT) else {
+    let client = match is_token_shape(&client_id) {
+        true => get_client(&client_id).await?,
+        false => None,
+    };
+    let Some(client) = client else {
         return Ok(invalid_client(basic));
     };
-    if client.auth != AUTH_METHOD_NONE && !client_secret.is_some_and(|secret| config.signer.is_client_secret(&client_id, &secret)) {
+    if client.auth_method != AUTH_METHOD_NONE
+        && !client_secret.zip(client.secret_hash.as_deref()).is_some_and(|(secret, stored)| matches_hash(&secret, stored))
+    {
         return Ok(invalid_client(basic));
     }
     let invalid_grant = |description: &str| oauth_error(400, "invalid_grant", description);
@@ -579,13 +687,14 @@ pub async fn token(req: &McpRequest, config: &McpConfig) -> anyhow::Result<McpRe
         Some(_) => return Ok(oauth_error(400, "unsupported_grant_type", "Only authorization_code is supported.")),
         None => return Ok(oauth_error(400, "invalid_request", "grant_type is required.")),
     }
-    let Some(code) = param(&form, "code")
-        .and_then(|code| config.signer.open::<Code>(&code, TYP_CODE))
-        .filter(|code| !code.scopes.is_empty())
-    else {
+    let code = match param(&form, "code").filter(|code| is_token_shape(code)) {
+        Some(code) => get_code(&hash_token(&code)).await?,
+        None => None,
+    };
+    let Some(code) = code.filter(|code| !code.scopes.is_empty()) else {
         return Ok(invalid_grant("The code is not valid or has expired."));
     };
-    if code.cid != client_digest(&client_id) {
+    if code.client_id != client.client_id {
         return Ok(invalid_grant("The code was issued to another client."));
     }
     match param(&form, "redirect_uri") {
@@ -598,13 +707,18 @@ pub async fn token(req: &McpRequest, config: &McpConfig) -> anyhow::Result<McpRe
         _ => {}
     }
     let verifier = param(&form, "code_verifier").unwrap_or_default();
-    if !is_valid_verifier(&verifier) || s256_challenge(&verifier) != code.challenge {
+    if !is_valid_verifier(&verifier) || s256_challenge(&verifier) != code.code_challenge {
         return Ok(invalid_grant("The PKCE code verifier does not match."));
     }
-    if !redeem(&code) {
+    // Redeeming deletes the code: of two requests with it, one takes it.
+    if !take_code(&code.code_hash).await? {
         return Ok(invalid_grant("The code has already been used."));
     }
-    let Some(user) = get_masked_user_by_id(&code.sub).await? else {
+    // Bookkeeping for the sweep: a failure here must not cost the grant.
+    if let Err(error) = mark_client_used(&client.client_id).await {
+        logger::warn("Could not note a connector client as used", Some(&crate::ctx! { "component": "mcp" }), Some(&error));
+    }
+    let Some(user) = get_masked_user_by_id(&code.user_id).await? else {
         return Ok(invalid_grant("The account is no longer available."));
     };
 
@@ -668,30 +782,42 @@ pub fn bearer_challenge(config: &McpConfig, invalid: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
+
     use crate::server::mcp::config::{parse_config, McpEnv};
 
     const CALLBACK: &str = "https://claude.ai/api/mcp/auth_callback";
     const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
     fn config() -> McpConfig {
-        parse_config(&McpEnv {
-            secret: Some("TEST_SECRET_DO_NOT_USE_0123456789".into()),
-            host_name: Some("budget.example.test".into()),
-            redirect_uris: None,
-        })
-        .unwrap()
-        .unwrap()
+        parse_config(&McpEnv { host_name: Some("budget.example.test".into()), ..McpEnv::default() }).unwrap().unwrap()
     }
 
-    fn client_id(config: &McpConfig, redirect_uris: &[&str]) -> String {
-        config.signer.seal(&Client {
-            typ: TYP_CLIENT.into(),
+    thread_local! {
+        /// The clients this test registered, as the database would hold them.
+        static REGISTERED: std::cell::RefCell<Vec<McpClient>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// A newly registered public client's id.
+    fn client_id(_config: &McpConfig, redirect_uris: &[&str]) -> String {
+        let client = McpClient {
+            client_id: random_token(),
             name: "Claude".into(),
             redirect_uris: redirect_uris.iter().map(|uri| uri.to_string()).collect(),
-            auth: AUTH_METHOD_NONE.into(),
-            iat: 0,
-            jti: random_id(),
-        })
+            auth_method: AUTH_METHOD_NONE.into(),
+            secret_hash: None,
+        };
+        let id = client.client_id.clone();
+        REGISTERED.with(|registered| registered.borrow_mut().push(client));
+        id
+    }
+
+    /// [`check_authorize`] with the client looked up among those this test registered.
+    fn parse_authorize(params: &Params, config: &McpConfig) -> Result<AuthorizeRequest, Refusal> {
+        let client = param(params, "client_id")
+            .filter(|id| is_token_shape(id))
+            .and_then(|id| REGISTERED.with(|registered| registered.borrow().iter().find(|client| client.client_id == id).cloned()));
+        check_authorize(params, client, config)
     }
 
     fn params(config: &McpConfig) -> Vec<(String, String)> {
@@ -770,19 +896,16 @@ mod tests {
         for refused in [
             with(params(&config), "client_id", None),
             with(params(&config), "client_id", Some("mcp1.forged.mac")),
+            with(params(&config), "client_id", Some(&random_token())),
             with(params(&config), "redirect_uri", Some("https://evil.example/cb")),
             with(with(params(&config), "client_id", Some(&client_id(&config, &[CALLBACK, "https://b.example/cb"]))), "redirect_uri", None),
         ] {
             assert!(matches!(parse_authorize(&refused, &config), Err(Refusal::Page(_))), "{refused:?}");
         }
-        let other = parse_config(&McpEnv {
-            secret: Some("OTHER_SECRET_0123456789abcdefghijk".into()),
-            host_name: Some("budget.example.test".into()),
-            redirect_uris: None,
-        })
-        .unwrap()
-        .unwrap();
-        assert!(matches!(parse_authorize(&with(params(&config), "client_id", Some(&client_id(&other, &[CALLBACK]))), &config), Err(Refusal::Page(_))));
+        // A client found under another id than the request's is not its client.
+        let known = client_id(&config, &[CALLBACK]);
+        let found = REGISTERED.with(|registered| registered.borrow().iter().find(|client| client.client_id == known).cloned());
+        assert!(matches!(check_authorize(&params(&config), found, &config), Err(Refusal::Page(_))));
     }
 
     #[test]
@@ -850,24 +973,6 @@ mod tests {
     }
 
     #[test]
-    fn a_code_is_redeemed_once() {
-        let code = Code {
-            typ: TYP_CODE.into(),
-            sub: "user-1".into(),
-            cid: client_digest("client"),
-            redirect_uri: CALLBACK.into(),
-            challenge: CHALLENGE.into(),
-            exp: now() + 60,
-            jti: random_id(),
-            redirect_given: true,
-            scopes: vec!["mcp:read".into()],
-        };
-        assert!(redeem(&code));
-        assert!(!redeem(&code));
-        assert!(redeem(&Code { jti: random_id(), ..code }));
-    }
-
-    #[test]
     fn basic_credentials_are_form_decoded() {
         let encoded = base64::engine::general_purpose::STANDARD.encode("my%20id:s%3Acret");
         let req = McpRequest {
@@ -896,13 +1001,17 @@ mod tests {
                 body: format!("{{\"redirect_uris\":[\"{CALLBACK}\"]{extra}}}"),
                 ip: "127.0.0.1".into(),
             };
-            let response = register(&req, &config);
-            (response.status, serde_json::from_str::<Value>(&response.body).unwrap())
+            match parse_registration(&req, &config) {
+                Ok(registration) => (200, json!({ "redirect_uris": registration.redirect_uris, "auth": registration.auth })),
+                Err(response) => (response.status, serde_json::from_str::<Value>(&response.body).unwrap()),
+            }
         };
         for extra in ["", r#","grant_types":["authorization_code"]"#, r#","grant_types":["authorization_code","refresh_token"]"#] {
-            let (status, body) = register_with(extra);
-            assert_eq!(status, 201, "{extra}");
-            assert_eq!(body["grant_types"], json!(["authorization_code"]), "{extra}");
+            assert_eq!(register_with(extra), (200, json!({ "redirect_uris": [CALLBACK], "auth": "none" })), "{extra}");
+        }
+        for method in [AUTH_METHOD_POST, AUTH_METHOD_BASIC] {
+            let extra = format!(r#","token_endpoint_auth_method":"{method}""#);
+            assert_eq!(register_with(&extra).1["auth"], json!(method));
         }
         for extra in [r#","grant_types":[]"#, r#","grant_types":["refresh_token"]"#, r#","grant_types":["authorization_code","implicit"]"#] {
             assert_eq!(register_with(extra), (400, json!({ "error": "invalid_client_metadata", "error_description": "Only the authorization_code grant is supported." })), "{extra}");
@@ -935,5 +1044,14 @@ mod tests {
              scope=\"mcp:read mcp:write\""
         );
         assert!(bearer_challenge(&config, true).ends_with(", error=\"invalid_token\""));
+    }
+
+    #[test]
+    fn a_new_client_makes_room_only_once_the_unused_ones_are_at_the_limit() {
+        assert_eq!(surplus(0, MAX_UNUSED_CLIENTS), 0);
+        assert_eq!(surplus(MAX_UNUSED_CLIENTS - 1, MAX_UNUSED_CLIENTS), 0);
+        assert_eq!(surplus(MAX_UNUSED_CLIENTS, MAX_UNUSED_CLIENTS), 1);
+        // Over the limit, as after lowering it: back down to it.
+        assert_eq!(surplus(MAX_UNUSED_CLIENTS + 5, MAX_UNUSED_CLIENTS), 6);
     }
 }
