@@ -378,6 +378,27 @@ describe("recurring detection", () => {
     ]);
   });
 
+  test("a recurring keyed on a description collects it once enrichment names the merchant, past a fee put in by hand", async () => {
+    const stack = await start();
+    const erin = await owner(stack, "erin");
+    const described = (merchant_name: string | null) => () => ({ merchant_name, name: "Acme Housing Payment" });
+    // Billed with no merchant name, so the recurring is keyed on the description.
+    const rent = await erin.charges("rent", null, 1200, [-121, -91, -61], described(null));
+    // Then enrichment names the merchant. A fee was put in by hand: the rent of
+    // its day and the next one join, and the next fee does not.
+    const fee = await erin.charges("fee", null, 2.5, [-31, -1], described("Acme"));
+    const named = await erin.charges("named", null, 1210, [-31, -1], described("Acme"));
+    const id = await seedRecurring(stack, erin.id, {
+      merchant_key: "acme housing payment",
+      merchant_name: "Acme Housing Payment",
+      status: "confirmed",
+      transaction_ids: [...rent, fee[0]],
+    });
+
+    await runDetection(stack);
+    expect((await stored(stack, "recurrings", { recurring_id: id }))[0].transaction_ids).toEqual([...rent, fee[0], ...named]);
+  });
+
   test("a user whose run fails is rolled back and left out of the count, and the others carry on", async () => {
     const stack = await start();
     const victim = await owner(stack, "victim");
