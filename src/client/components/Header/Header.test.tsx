@@ -89,6 +89,24 @@ describe("Header", () => {
     expect(calls.back).toBe(1);
   });
 
+  test("on a phone, the menu leaves settings from every settings page", () => {
+    const config = route("s", PATH.CONFIG);
+    [
+      route("k", PATH.API_KEY_DETAIL, "key_id=K"),
+      route("d", PATH.SHARE_DATA),
+      route("c", PATH.CONNECTION_DETAIL, "item_id=I"),
+    ].forEach((page) => {
+      const { hamburger, calls } = renderHeader([config, page], ScreenType.Narrow);
+      fireEvent.click(hamburger);
+      expect(calls.go).toEqual([]);
+      const [isLeaving] = calls.backOut;
+      // Leaving steps past an earlier visit to any settings page.
+      expect(isLeaving([config, route("k", PATH.API_KEY_DETAIL, "key_id=K")])).toBe(true);
+      expect(isLeaving([config, route("d", PATH.SHARE_DATA)])).toBe(true);
+      cleanup();
+    });
+  });
+
   test("side by side, leaving settings stops at a page that only has a connection open", () => {
     const { hamburger, calls } = renderHeader([route("s", PATH.CONFIG)], ScreenType.Wide);
     fireEvent.click(hamburger);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { PATH, PaneStack, ScreenType } from "client";
+import { Account, Data, PATH, PaneStack, ScreenType } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
 import { Panes } from "./Panes";
 
@@ -22,11 +22,11 @@ const budgets = route("g", PATH.BUDGETS);
 const config = route("c", PATH.TRANSACTIONS);
 const dashboard = route("d", PATH.DASHBOARD);
 
-const contextWith = (stack: PaneStack, hiddenRight = 0) => {
+const contextWith = (stack: PaneStack, hiddenRight = 0, data = new Data()) => {
   const { router, calls } = buildRouter(stack[stack.length - 1].path);
   router.stack = stack;
   router.hiddenRight = hiddenRight;
-  return { context: buildContext({ router, screenType: ScreenType.Wide }), calls };
+  return { context: buildContext({ router, screenType: ScreenType.Wide, data }), calls };
 };
 
 const sections = (container: HTMLElement) =>
@@ -107,7 +107,137 @@ describe("Panes", () => {
     expect(first.classList.contains("anchorEnd")).toBe(true);
     expect(second.dataset.pane).toBe("a");
     expect(third.dataset.pane).toBe("c");
+  });
+
+  describe("a page opened from a pane", () => {
+    test("slides out from under it: anchored to its right edge while it grows in", async () => {
+      const { context } = contextWith([budgets, accounts]);
+      const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+      rerenderWithContext(contextWith([budgets, accounts, config]).context);
+      const opened = sections(container).find((s) => s.dataset.pane === "c")!;
+      expect(opened.classList.contains("anchorEnd")).toBe(true);
+
+      await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+      expect(opened.classList.contains("anchorEnd")).toBe(false);
+    });
+
+    test("comes in before the panes it pushes off to the right", () => {
+      // The transactions list beside a lone page gives way to the page
+      // opened from it.
+      const detail = route("x", PATH.ACCOUNT_DETAIL, "account_id=A");
+      const { context } = contextWith([accounts]);
+      const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+      rerenderWithContext(contextWith([accounts, detail]).context);
+      const [first, second, third] = sections(container);
+      expect(first.dataset.pane).toBe("a");
+      expect(second.dataset.pane).toBe("x");
+      expect(second.classList.contains("anchorEnd")).toBe(true);
+      expect(third.dataset.pane).toBe("a-companion");
+      expect(third.classList.contains("leaving")).toBe(true);
+      expect(third.classList.contains("anchorEnd")).toBe(false);
+    });
+
+    test("replaces the page opened before it the same way", () => {
+      const first = route("x", PATH.ACCOUNT_DETAIL, "account_id=A");
+      const second = route("y", PATH.ACCOUNT_DETAIL, "account_id=B");
+      const { context } = contextWith([accounts, first]);
+      const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+      rerenderWithContext(contextWith([accounts, second]).context);
+      expect(sections(container).map((s) => s.dataset.pane)).toEqual(["a", "y", "x"]);
+      const [, opened, pushed] = sections(container);
+      expect(opened.classList.contains("anchorEnd")).toBe(true);
+      expect(pushed.classList.contains("anchorEnd")).toBe(false);
+    });
+  });
+
+  test("a page closed slides back under the pane on its left", () => {
+    const { context } = contextWith([budgets, accounts, config]);
+    const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+    rerenderWithContext(contextWith([budgets, config]).context);
+    const closed = sections(container).find((s) => s.dataset.pane === "a")!;
+    expect(closed.classList.contains("leaving")).toBe(true);
+    expect(closed.classList.contains("anchorEnd")).toBe(true);
+    const following = sections(container).find((s) => s.dataset.pane === "c")!;
+    expect(following.classList.contains("anchorEnd")).toBe(false);
+  });
+
+  test("the list beside a lone page comes back into view behind a page closed", () => {
+    const detail = route("x", PATH.ACCOUNT_DETAIL, "account_id=A");
+    const { context } = contextWith([accounts, detail]);
+    const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+    rerenderWithContext(contextWith([accounts]).context);
+    const [first, second, third] = sections(container);
+    expect(first.dataset.pane).toBe("a");
+    expect(second.dataset.pane).toBe("x");
+    expect(second.classList.contains("anchorEnd")).toBe(true);
+    expect(third.dataset.pane).toBe("a-companion");
     expect(third.classList.contains("anchorEnd")).toBe(false);
+  });
+
+  describe("a lone settings page", () => {
+    const settings = route("s", PATH.CONFIG);
+
+    test("has an empty place beside it, not the transactions list", () => {
+      const { context } = contextWith([settings]);
+      const { container } = renderWithContext(<Panes />, context);
+      const [page, blank] = sections(container);
+      expect(sections(container)).toHaveLength(2);
+      expect(page.getAttribute("aria-label")).toBe("Settings");
+      expect(blank.classList.contains("blank")).toBe(true);
+      expect(blank.getAttribute("aria-hidden")).toBe("true");
+      expect(blank.textContent).toBe("");
+      expect(blank.querySelector("button")).toBeNull();
+    });
+
+    test("a page opened from it takes the empty place", () => {
+      const detail = route("k", PATH.API_KEY_DETAIL, "key_id=K");
+      const { context } = contextWith([settings]);
+      const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+      rerenderWithContext(contextWith([settings, detail]).context);
+      expect(sections(container).map((s) => s.dataset.pane)).toEqual(["s", "k", "s-blank"]);
+      expect(sections(container)[1].classList.contains("anchorEnd")).toBe(true);
+    });
+
+    test("focus goes back to it when the page opened from it closes", () => {
+      const detail = route("k", PATH.SHARE_DATA);
+      const { context } = contextWith([settings, detail]);
+      const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+      const scrollOf = (key: string) =>
+        container.querySelector<HTMLElement>(`section[data-pane="${key}"] .paneScroll`)!;
+      scrollOf("k").focus();
+      rerenderWithContext(contextWith([settings]).context);
+      expect(document.activeElement).toBe(scrollOf("s"));
+    });
+  });
+
+  describe("the pane title", () => {
+    const title = (section: HTMLElement) =>
+      [...section.querySelectorAll(".paneTitle > span")].map((span) => span.textContent);
+
+    test("names the kind of page, and for a page about one thing, that thing", () => {
+      const data = new Data();
+      const checking = new Account({ account_id: "A", name: "Checking", custom_name: "" } as never);
+      data.accounts.set("A", checking);
+      const detail = route("x", PATH.ACCOUNT_DETAIL, "account_id=A");
+      const { context } = contextWith([accounts, detail], 0, data);
+      const { container } = renderWithContext(<Panes />, context);
+      const [list, page] = sections(container);
+      expect(title(list)).toEqual(["Accounts"]);
+      expect(title(page)).toEqual(["Account Details", "Checking"]);
+      expect(page.getAttribute("aria-label")).toBe("Account Details - Checking");
+      expect(page.querySelector("button.paneClose")!.getAttribute("aria-label")).toBe(
+        "Close Account Details",
+      );
+    });
+
+    test("follows the page past the back button", () => {
+      setWidth(900); // two panes
+      const { context } = contextWith([budgets, accounts, config]);
+      const { container } = renderWithContext(<Panes />, context);
+      const toolbar = sections(container)[0].querySelector(".paneToolbar")!;
+      const children = [...toolbar.children].map((child) => child.className);
+      expect(children.slice(0, 2)).toEqual(["paneStep paneBack", "paneTitle"]);
+    });
   });
 
   test("starting over swaps every pane at once", () => {

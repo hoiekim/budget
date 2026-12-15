@@ -230,6 +230,44 @@ main.Panes div.paneToolbar {
   gap: 4px;
 }
 
+/* What the pane shows, at the toolbar's left end: its text starts as far
+ * in from the pane's left edge as the close icon ends from its right. The
+ * kind of page is in the close icon's colour, as part of the pane's frame
+ * rather than of the page; what the page is about is in the page's own. */
+main.Panes div.paneTitle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  padding-left: 7px;
+  font-size: 14px;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+main.Panes button.paneBack + div.paneTitle {
+  padding-left: 4px;
+}
+
+main.Panes span.paneLabel {
+  flex: none;
+  font-weight: 600;
+  color: var(--textDim);
+}
+
+main.Panes span.paneSubject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--textBright);
+}
+
+main.Panes span.paneSubject::before {
+  content: "-";
+  margin: 0 6px;
+  color: var(--textMuted);
+}
+
 /* The pane back button sits at the toolbar's left end; forward sits by
  * the close button. Shared with the phone's page toolbar below. */
 button.paneStep.paneBack {

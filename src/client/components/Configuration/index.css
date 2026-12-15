@@ -1,5 +1,14 @@
-div.Configuration .row > .connection {
+div.Configuration .row > .connection,
+div.Configuration .row > .sharingMember {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+/* A destructive action, in the colour of the delete buttons, on a row
+ * that asks before it acts. */
+div.Configuration .row > .sharingMember > span.unshare {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--darkRed);
 }

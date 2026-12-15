@@ -17,6 +17,7 @@ import {
   SnapshotsPage,
   PlanStatementImportPage,
   ApiKeyDetailPage,
+  ShareDataPage,
 } from "client/pages";
 
 export const getPage = (path: string) => {
@@ -34,6 +35,7 @@ export const getPage = (path: string) => {
   if (path === PATH.CONFIG) return <ConfigPage />;
   if (path === PATH.CONNECTION_DETAIL) return <ConnectionDetailPage />;
   if (path === PATH.API_KEY_DETAIL) return <ApiKeyDetailPage />;
+  if (path === PATH.SHARE_DATA) return <ShareDataPage />;
   if (path === PATH.DASHBOARD) return <DashboardPage />;
   if (path === PATH.CHART_DETAIL) return <ChartDetailPage />;
   if (path === PATH.CHART_ACCOUNTS) return <ChartAccountsPage />;

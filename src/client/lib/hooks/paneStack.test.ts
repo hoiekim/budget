@@ -229,6 +229,13 @@ describe("getCompanion", () => {
     expect(getCompanion([accounts, account])).toBeUndefined();
     expect(getCompanion([])).toBeUndefined();
   });
+
+  test("no companion beside a settings page: no transactions are about it", () => {
+    expect(getCompanion([route("s", PATH.CONFIG)])).toBeUndefined();
+    expect(getCompanion([route("n", PATH.CONNECTION_DETAIL, "item_id=I")])).toBeUndefined();
+    expect(getCompanion([route("k", PATH.API_KEY_DETAIL, "key_id=K")])).toBeUndefined();
+    expect(getCompanion([route("h", PATH.SHARE_DATA)])).toBeUndefined();
+  });
 });
 
 describe("getPaneCount", () => {
@@ -261,6 +268,17 @@ describe("getVisiblePanes", () => {
       ["b-companion", 1, true],
     ]);
     expect(getVisiblePanes([account], 1).map((v) => v.route.id)).toEqual(["b"]);
+  });
+
+  test("keeps an empty place beside a lone settings page when two panes fit", () => {
+    const settings = route("s", PATH.CONFIG);
+    const wide = getVisiblePanes([settings], 3);
+    expect(wide.map((v) => [v.route.id, v.index, v.isCompanion, !!v.isBlank])).toEqual([
+      ["s", 0, false, false],
+      ["s-blank", 1, false, true],
+    ]);
+    expect(getVisiblePanes([settings], 1).map((v) => v.route.id)).toEqual(["s"]);
+    expect(getVisiblePanes([settings, route("k", PATH.API_KEY_DETAIL)], 3)).toHaveLength(2);
   });
 
   test("shows the pages the back button moved to, with their stack positions", () => {
@@ -325,8 +343,23 @@ describe("mergePaneKeys", () => {
     expect(mergePaneKeys(["a", "b", "c"], ["a", "c"])).toEqual(["a", "b", "c"]);
   });
 
-  test("panes leaving on the right sit before the new pane that replaces them", () => {
+  test("panes leaving on the right sit before a new pane that comes back into view", () => {
     expect(mergePaneKeys(["a", "b", "c"], ["a", "x"])).toEqual(["a", "b", "c", "x"]);
+  });
+
+  test("panes leaving on the right sit after a page opened in their place", () => {
+    expect(mergePaneKeys(["a", "b", "c"], ["a", "x"], new Set(["x"]))).toEqual([
+      "a",
+      "x",
+      "b",
+      "c",
+    ]);
+    expect(mergePaneKeys(["a", "b"], ["a", "x", "y"], new Set(["x"]))).toEqual([
+      "a",
+      "x",
+      "b",
+      "y",
+    ]);
   });
 
   test("with nothing shared, the old panes come first", () => {

@@ -1,0 +1,7 @@
+/* The section's opening row: what sharing means, in muted copy that wraps
+ * across the row rather than a key on its left. */
+div.ShareDataProperties .row.instructions > span {
+  color: var(--textMuted);
+  font-size: 14px;
+  line-height: 1.45;
+}

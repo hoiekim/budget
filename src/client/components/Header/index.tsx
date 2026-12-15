@@ -7,6 +7,7 @@ import {
   ScreenType,
   getPaneParams,
   getPaneWindow,
+  isSettingsPath,
 } from "client";
 import {
   BankIcon,
@@ -38,8 +39,6 @@ const getShownPage = (router: ClientRouter) =>
 const getSectionPath = (router: ClientRouter, screenType: ScreenType) =>
   getSectionPage(router.stack, screenType, router.hiddenRight)?.path ?? router.path;
 
-const SETTINGS_PATHS = [PATH.CONFIG, PATH.CONNECTION_DETAIL];
-
 export const Header = () => {
   const { user, router, viewDate, setViewDate, screenType } = useAppContext();
 
@@ -64,12 +63,12 @@ export const Header = () => {
     // user came in, past every settings page opened since. Config opened
     // directly has no way back, so closing it lands on the dashboard
     // rather than leaving the button inert.
-    if (SETTINGS_PATHS.includes(getSectionPath(router, screenType))) {
+    if (isSettingsPath(getSectionPath(router, screenType))) {
       // Back/forward show an entry's newest pages, so its section is
       // read with nothing hidden.
       const isInSettings = (entry: PaneStack) => {
         const page = getSectionPage(entry, screenType, 0);
-        return !!page && SETTINGS_PATHS.includes(page.path);
+        return !!page && isSettingsPath(page.path);
       };
       if (backOut(isInSettings)) return;
       if (canGoBack) back();

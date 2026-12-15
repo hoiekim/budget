@@ -5,6 +5,8 @@ import InvestmentTransactionRow from "./InvestmentTransactionRow";
 import TransferRow from "./TransferRow";
 import "./index.css";
 
+export { getTransactionTitle } from "./transactionTitle";
+
 interface Props {
   transactions: (Transaction | InvestmentTransaction | SplitTransaction)[];
 }
