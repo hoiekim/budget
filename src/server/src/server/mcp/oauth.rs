@@ -33,7 +33,6 @@ use crate::server::postgres::repositories::mcp_oauth::{
 use crate::server::rate_limit::RateLimiter;
 use crate::server::postgres::repositories::users::get_masked_user_by_id;
 use crate::server::session::parse_cookies;
-use crate::server::sso::sso_mode;
 use crate::server::validation::js_trim;
 
 /// How long a grant's API key lasts.
@@ -44,14 +43,19 @@ const NAME: &str = "Budget";
 /// The consent page's own path, which sign-in comes back to.
 const AUTHORIZE_PATH: &str = "/oauth/authorize";
 
-/// The cookie that keeps the access picked on the consent page while the
-/// user signs in: set when Allow finds no one signed in, read once by the
-/// consent page sign-in comes back to. `__Host-` keeps a sibling host from
-/// setting it, and `SameSite=Lax` lets it back after a sign-in through
-/// another site. It holds the access and the client it was picked for.
-const CHOICE_COOKIE: &str = "__Host-mcp_choice";
-/// How long a sign-in may take for the pick to be kept.
-const CHOICE_LIFETIME_S: i64 = 15 * 60;
+/// The cookie that carries an Allow pressed while no one was signed in
+/// through the sign-in: the access picked, and a digest of the exact
+/// authorization request it was pressed for. Only the consent form's own
+/// post sets it. The consent page that sign-in comes back to finishes the
+/// grant when it sees the session and this cookie for the same request,
+/// and otherwise shows the page with the pick kept. Either way it is read
+/// once. `__Host-` keeps a sibling host from setting it, and `SameSite=Lax`
+/// lets it back after a sign-in through another site.
+const ALLOW_COOKIE: &str = "__Host-mcp_allow";
+/// How long a sign-in may take for the Allow pressed before it to count:
+/// as long as single sign-on gives its own sign-in (`LOGIN_TTL_S`), so an
+/// Allow left behind at the sign-in page doesn't stay usable for long.
+const ALLOW_LIFETIME_S: i64 = 5 * 60;
 
 /// Said on the consent page when the way back from sign-in is too long to
 /// carry.
@@ -494,61 +498,97 @@ fn html(body: String, status: u16, redirect_uri: Option<&str>) -> McpResponse {
         .with_header("Content-Security-Policy", page_policy(redirect_uri))
 }
 
-/// The query parameter, on the consent form's action and on the sign-in
-/// page, that asks to sign in through single sign-on.
-const VIA_SSO: (&str, &str) = ("via", "sso");
+/// The query of the consent page for an authorization request's `params`.
+fn consent_query(params: &[(&str, String)]) -> String {
+    url::form_urlencoded::Serializer::new(String::new()).extend_pairs(params).finish()
+}
 
 /// Where the consent form sends a browser to sign in: Budget's sign-in page,
-/// which comes back to the consent page with `params` once signed in. It
-/// goes on through single sign-on at once when `via_sso` asked for it or that
-/// is the only way in, and otherwise offers every way in. Always this
-/// origin's page: the browser checks the page's `form-action` on every
-/// redirect after the form, and a sign-in provider may redirect anywhere.
-/// `None` when the way back is too long to carry.
-fn sign_in_location(params: &[(&str, String)], via_sso: bool) -> Option<String> {
-    let query: String = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(params).finish();
-    let back = format!("{AUTHORIZE_PATH}?{query}");
-    if !is_local_path(&back) {
-        return None;
-    }
-    let mode = sso_mode();
+/// which comes back to the consent page with `params` once signed in.
+/// Always this origin's page: the browser checks the page's `form-action`
+/// on every redirect after the form, and a sign-in provider may redirect
+/// anywhere. The sign-in page sends single sign-on back to this very
+/// location, so the way back is the sign-in page's own same-site step to
+/// the consent page (`LoginPage.tsx`), which carries the session cookie that
+/// a redirect from the provider cannot. `None` when that is too long to carry.
+fn sign_in_location(params: &[(&str, String)]) -> Option<String> {
+    let back = format!("{AUTHORIZE_PATH}?{}", consent_query(params));
     let mut sign_in = url::form_urlencoded::Serializer::new(String::new());
     sign_in.append_pair("returnTo", &back);
-    if mode.enabled && (via_sso || !mode.local_login) {
-        sign_in.append_pair(VIA_SSO.0, VIA_SSO.1);
-    }
-    Some(format!("/login?{}", sign_in.finish()))
+    let location = format!("/login?{}", sign_in.finish());
+    (is_local_path(&back) && is_local_path(&location)).then_some(location)
 }
 
-/// Keeps `chosen` for `client_id` while the user signs in.
-fn choice_cookie(client_id: &str, chosen: Access) -> String {
+/// What an Allow pressed before signing in is bound to: the digest of the
+/// request's parameters as the consent form carries them.
+fn request_digest(params: &[(&str, String)]) -> String {
+    hash_token(&consent_query(params))
+}
+
+/// Carries an Allow for the request with `params`, with `chosen`, through the sign-in.
+fn allow_cookie(params: &[(&str, String)], chosen: Access) -> String {
     let access = if chosen.can_write() { "write" } else { "read" };
-    format!("{CHOICE_COOKIE}={access}.{client_id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={CHOICE_LIFETIME_S}")
+    let digest = request_digest(params);
+    format!("{ALLOW_COOKIE}={access}.{digest}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={ALLOW_LIFETIME_S}")
 }
 
-fn clear_choice_cookie() -> String {
-    format!("{CHOICE_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0")
+fn clear_allow_cookie() -> String {
+    format!("{ALLOW_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0")
 }
 
-/// The access kept for `request` while the user signed in, and whether the
-/// browser held a kept pick at all, for this client or another. Reading is
-/// picked unless the kept pick is to change too, for this same client, and
-/// the client asked to.
-fn kept_choice(req: &McpRequest, request: &AuthorizeRequest) -> (Access, bool) {
+/// Whether the browser holds an Allow cookie, for any request.
+fn holds_allow(req: &McpRequest) -> bool {
+    parse_cookies(req.header("cookie").unwrap_or_default()).contains_key(ALLOW_COOKIE)
+}
+
+/// The access an Allow pressed before signing in picked for exactly this
+/// request: `None` when the browser holds none for it. Changing is picked
+/// only when the client asked for it too.
+fn pending_allow(req: &McpRequest, request: &AuthorizeRequest, params: &[(&str, String)]) -> Option<Access> {
     let cookies = parse_cookies(req.header("cookie").unwrap_or_default());
-    let Some(kept) = cookies.get(CHOICE_COOKIE) else { return (Access::Read, false) };
-    let write = kept.strip_prefix("write.") == Some(request.client.client_id.as_str()) && request.offered.can_write();
-    (if write { Access::ReadWrite } else { Access::Read }, true)
+    let (access, digest) = cookies.get(ALLOW_COOKIE)?.split_once('.')?;
+    if !matches_hash(&consent_query(params), digest) {
+        return None;
+    }
+    match access {
+        "write" if request.offered.can_write() => Some(Access::ReadWrite),
+        "read" | "write" => Some(Access::Read),
+        _ => None,
+    }
 }
 
-/// The consent page for `request`, with `chosen` picked.
+/// `response`, deleting the Allow cookie when the browser holds one: it is read once.
+fn clearing_allow(response: McpResponse, req: &McpRequest) -> McpResponse {
+    if holds_allow(req) {
+        response.with_header("Set-Cookie", clear_allow_cookie())
+    } else {
+        response
+    }
+}
+
+/// Whether this is a page of this site loading the consent page itself:
+/// `Sec-Fetch-Site: same-origin`, or no `Sec-Fetch-Site` from a browser that
+/// sends none. The session cookie is `SameSite=Strict`, so it reaches the page
+/// only from this site or a sibling host; this leaves out the sibling. And
+/// only the page loaded as a page: a `GET` with `Sec-Fetch-Mode: navigate`
+/// and `Sec-Fetch-Dest: document` where the browser sends them, never a
+/// `HEAD`, a `fetch` or an image.
+fn is_same_origin_navigation(req: &McpRequest) -> bool {
+    req.method == "GET"
+        && req.header("sec-fetch-site").is_none_or(|site| site == "same-origin")
+        && req.header("sec-fetch-mode").is_none_or(|mode| mode == "navigate")
+        && req.header("sec-fetch-dest").is_none_or(|dest| dest == "document")
+}
+
+/// The consent page for `request`, with `chosen` picked, naming who is
+/// signed in when the page can tell.
 fn consent_response(
     request: &AuthorizeRequest,
     params: &[(&str, String)],
     chosen: Access,
     error: Option<&str>,
     status: u16,
-    sso: bool,
+    signed_in_as: Option<&str>,
 ) -> McpResponse {
     let redirect_host = redirect_destination(&request.redirect_uri);
     let page = ConsentPage {
@@ -559,7 +599,7 @@ fn consent_response(
         redirect_host: &redirect_host,
         lifetime_days: GRANT_LIFETIME_DAYS,
         error,
-        sso,
+        signed_in_as,
     };
     html(render_consent(&page), status, Some(&request.redirect_uri))
 }
@@ -574,18 +614,27 @@ fn carried_params(params: &Params) -> Vec<(&'static str, String)> {
 /// page from another site the browser leaves the cookie off and the page
 /// cannot tell who is signed in. Its form posts back to this origin, and that
 /// request does carry the cookie.
+///
+/// Sign-in comes back here from the sign-in page, a step from this site
+/// that does carry the session cookie. If Allow was pressed for this very
+/// request before signing in, the grant is finished here, with the access
+/// picked then; otherwise the page is shown, with that pick kept.
 pub async fn authorize_page(req: &McpRequest, config: &McpConfig) -> anyhow::Result<McpResponse> {
     Ok(match parse_authorize(&req.query, config).await? {
-        // Reading is picked until the user picks more, or comes back from
-        // signing in with more picked.
         Ok(request) => {
-            let (chosen, kept) = kept_choice(req, &request);
-            let response = consent_response(&request, &carried_params(&req.query), chosen, None, 200, sso_mode().enabled);
-            if kept {
-                response.with_header("Set-Cookie", clear_choice_cookie())
-            } else {
-                response
+            let params = carried_params(&req.query);
+            let pending = pending_allow(req, &request, &params);
+            let user = crate::start::load_session(&req.headers).await.user;
+            if let (Some(chosen), Some(user)) = (pending, &user) {
+                if is_same_origin_navigation(req) {
+                    return Ok(clearing_allow(grant(&request, user, chosen, config, 302).await?, req));
+                }
             }
+            // Reading is picked until the user picks more, or comes back from
+            // signing in with more picked.
+            let chosen = pending.unwrap_or(Access::Read);
+            let signed_in_as = user.as_ref().map(|user| user.username.as_str());
+            clearing_allow(consent_response(&request, &params, chosen, None, 200, signed_in_as), req)
         }
         // Anyone can register a client, so an error goes back unasked only
         // to a redirect URI the operator trusts; any other gets a page that
@@ -653,7 +702,7 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
                 error: "access_denied",
                 description: "The user did not allow access.",
             };
-            return Ok(refusal_response(refusal, config, 303));
+            return Ok(clearing_allow(refusal_response(refusal, config, 303), req));
         }
         _ => return Ok(html(render_error("The form was not answered."), 400, None)),
     }
@@ -661,17 +710,20 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         return Ok(html(render_error("The form names access the app did not ask for."), 400, None));
     };
 
-    // Sign in with SSO signs in, even in a browser already signed in, and
-    // Allow signs in first in one that is not: off to sign in, and back to
-    // this page with the pick kept. Nothing is granted on the way.
-    let via_sso = sso_mode().enabled && param(&req.query, VIA_SSO.0).as_deref() == Some(VIA_SSO.1);
-    let user = crate::start::load_session(&req.headers).await.user;
-    let Some(user) = user.filter(|_| !via_sso) else {
-        return Ok(match sign_in_location(&params, via_sso) {
-            Some(location) => redirect_to(&location, 303).with_header("Set-Cookie", choice_cookie(&request.client.client_id, chosen)),
-            None => consent_response(&request, &params, chosen, Some(SIGN_IN_ELSEWHERE), 401, sso_mode().enabled),
+    // In a browser no one is signed in to, Allow signs in first: off to
+    // sign in, carrying this Allow, and back to this page, which finishes it.
+    let Some(user) = crate::start::load_session(&req.headers).await.user else {
+        return Ok(match sign_in_location(&params) {
+            Some(location) => redirect_to(&location, 303).with_header("Set-Cookie", allow_cookie(&params, chosen)),
+            None => clearing_allow(consent_response(&request, &params, chosen, Some(SIGN_IN_ELSEWHERE), 401, None), req),
         });
     };
+    Ok(clearing_allow(grant(&request, &user, chosen, config, 303).await?, req))
+}
+
+/// Issues a code for `request` to `user`, with `chosen`, and sends the
+/// browser back to the client with it.
+async fn grant(request: &AuthorizeRequest, user: &MaskedUser, chosen: Access, config: &McpConfig, status: u16) -> anyhow::Result<McpResponse> {
     let code = random_token();
     let inserted = insert_code(&McpCode {
         code_hash: hash_token(&code),
@@ -688,7 +740,7 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         // The client may have been removed since the form was read, to make
         // room for newer registrations: that is no server error.
         if get_client(&request.client.client_id).await?.is_none() {
-            return Ok(refusal_response(Refusal::Page(NOT_REGISTERED.into()), config, 303));
+            return Ok(refusal_response(Refusal::Page(NOT_REGISTERED.into()), config, status));
         }
         return Err(error);
     }
@@ -699,7 +751,7 @@ pub async fn authorize_decision(req: &McpRequest, config: &McpConfig) -> anyhow:
         pairs.push(("state", state));
     }
     pairs.push(("iss", &config.base_url));
-    Ok(redirect_to(&with_query(&request.redirect_uri, &pairs), 303))
+    Ok(redirect_to(&with_query(&request.redirect_uri, &pairs), status))
 }
 
 /// The credentials a token request presents: `Authorization: Basic`, or the
@@ -1089,43 +1141,83 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_kept_pick_counts_only_for_its_own_client_and_only_as_far_as_it_asked() {
-        let both = authorize_request("client-a", Access::ReadWrite);
-        let cookie = |value: &str| request_with_cookie(&format!("other=1; {CHOICE_COOKIE}={value}"));
-        assert!(matches!(kept_choice(&cookie("write.client-a"), &both), (Access::ReadWrite, true)));
-        assert!(matches!(kept_choice(&cookie("read.client-a"), &both), (Access::Read, true)));
-        assert!(matches!(kept_choice(&cookie("write.client-b"), &both), (Access::Read, true)));
-        assert!(matches!(kept_choice(&cookie("write.client-a"), &authorize_request("client-a", Access::Read)), (Access::Read, true)));
-        assert!(matches!(kept_choice(&request_with_cookie("other=1"), &both), (Access::Read, false)));
+    fn carried(state: &str) -> Vec<(&'static str, String)> {
+        vec![("client_id", "client-a".to_string()), ("state", state.to_string())]
     }
 
     #[test]
-    fn the_kept_pick_cookie_is_host_only_and_short_lived() {
+    fn an_allow_carried_through_sign_in_counts_only_for_its_own_request_and_only_as_far_as_it_asked() {
+        let both = authorize_request("client-a", Access::ReadWrite);
+        let digest = request_digest(&carried("s"));
+        let cookie = |value: &str| request_with_cookie(&format!("other=1; {ALLOW_COOKIE}={value}"));
+        assert_eq!(pending_allow(&cookie(&format!("write.{digest}")), &both, &carried("s")), Some(Access::ReadWrite));
+        assert_eq!(pending_allow(&cookie(&format!("read.{digest}")), &both, &carried("s")), Some(Access::Read));
+        // Changing only as far as the client asked.
+        let read_only = authorize_request("client-a", Access::Read);
+        assert_eq!(pending_allow(&cookie(&format!("write.{digest}")), &read_only, &carried("s")), Some(Access::Read));
+        // Another request, even one parameter apart, is not this Allow's.
+        assert_eq!(pending_allow(&cookie(&format!("write.{digest}")), &both, &carried("t")), None);
+        for value in ["", "write", "write.", "admin.x", &format!("admin.{digest}"), &format!("write.{digest}x")] {
+            assert_eq!(pending_allow(&cookie(value), &both, &carried("s")), None, "{value}");
+        }
+        assert_eq!(pending_allow(&request_with_cookie("other=1"), &both, &carried("s")), None);
+        assert!(holds_allow(&cookie("x")) && !holds_allow(&request_with_cookie("other=1")));
+    }
+
+    #[test]
+    fn the_allow_cookie_is_host_only_short_lived_and_names_the_request_by_its_digest() {
+        let digest = request_digest(&carried("s"));
+        assert_eq!(digest, hash_token("client_id=client-a&state=s"));
         assert_eq!(
-            choice_cookie("client-a", Access::ReadWrite),
-            "__Host-mcp_choice=write.client-a; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900"
+            allow_cookie(&carried("s"), Access::ReadWrite),
+            format!("__Host-mcp_allow=write.{digest}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300")
         );
-        assert_eq!(choice_cookie("client-a", Access::Read), "__Host-mcp_choice=read.client-a; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900");
-        assert_eq!(clear_choice_cookie(), "__Host-mcp_choice=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0");
+        assert_eq!(
+            allow_cookie(&carried("s"), Access::Read),
+            format!("__Host-mcp_allow=read.{digest}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300")
+        );
+        assert_eq!(clear_allow_cookie(), "__Host-mcp_allow=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0");
+    }
+
+    #[test]
+    fn only_a_navigation_from_this_site_finishes_an_allow() {
+        let with = |method: &str, headers: &[(&str, &str)]| {
+            let mut req = request_with_cookie("");
+            req.method = method.into();
+            for (name, value) in headers {
+                req.headers.insert((*name).into(), (*value).into());
+            }
+            is_same_origin_navigation(&req)
+        };
+        let page = [("sec-fetch-site", "same-origin"), ("sec-fetch-mode", "navigate"), ("sec-fetch-dest", "document")];
+        assert!(with("GET", &page) && with("GET", &[("sec-fetch-site", "same-origin")]) && with("GET", &[]));
+        for site in ["same-site", "cross-site", "none"] {
+            assert!(!with("GET", &[("sec-fetch-site", site), page[1], page[2]]), "{site}");
+        }
+        // Only the page itself, loaded: not a HEAD, a fetch or an image.
+        assert!(!with("HEAD", &page));
+        assert!(!with("GET", &[page[0], ("sec-fetch-mode", "cors"), ("sec-fetch-dest", "empty")]));
+        assert!(!with("GET", &[page[0], ("sec-fetch-mode", "cors"), page[2]]));
+        assert!(!with("GET", &[page[0], ("sec-fetch-mode", "no-cors"), ("sec-fetch-dest", "image")]));
+        assert!(!with("GET", &[page[0], page[1], ("sec-fetch-dest", "iframe")]));
     }
 
     #[test]
     fn sign_in_comes_back_to_the_consent_page_with_its_parameters() {
-        // Single sign-on is off in unit tests: the sign-in page is the way in.
         let params = [("client_id", "a b".to_string()), ("state", "x&y=z".to_string())];
-        let location = sign_in_location(&params, false).unwrap();
+        let location = sign_in_location(&params).unwrap();
         assert_eq!(location, "/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Da%2Bb%26state%3Dx%2526y%253Dz");
-        // Single sign-on is off, so the sign-in page is not asked to use it.
         let back: String = url::form_urlencoded::parse(location.split_once('?').unwrap().1.as_bytes())
             .find(|(key, _)| key == "returnTo")
             .unwrap()
             .1
             .into_owned();
         assert_eq!(back, "/oauth/authorize?client_id=a+b&state=x%26y%3Dz");
-        assert_eq!(sign_in_location(&params, true), Some(location));
-        // A way back too long to carry is no way back.
-        assert_eq!(sign_in_location(&[("state", "x".repeat(2048))], false), None);
+        // A way back too long to carry is no way back, counting the sign-in
+        // page's own location, which single sign-on comes back to.
+        assert_eq!(sign_in_location(&[("state", "x".repeat(2048))]), None);
+        assert_eq!(sign_in_location(&[("state", "&".repeat(410))]), None);
+        assert!(sign_in_location(&[("state", "x".repeat(1900))]).is_some());
     }
 
     #[test]

@@ -47,12 +47,18 @@ describe("LoginPage", () => {
     }
   });
 
-  it("signing in with SSO from the consent page's link comes back to it", () => {
+  it("signing in with SSO from the consent page's link comes back to it through this page", () => {
     const assign = spyOn(window.location, "assign").mockImplementation(() => {});
     try {
       render({ enabled: true, localLogin: true }, new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c&state=s" }));
       fireEvent.click(ssoButton()!);
-      expect(assign.mock.calls).toEqual([["/api/auth/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc%26state%3Ds"]]);
+      // Back to /login?returnTo=<the consent page>, which takes the last
+      // step itself, from this site.
+      expect(assign.mock.calls).toEqual([
+        ["/api/auth/login?returnTo=%2Flogin%3FreturnTo%3D%252Foauth%252Fauthorize%253Fclient_id%253Dc%2526state%253Ds"],
+      ]);
+      const back = new URL(assign.mock.calls[0][0] as string, "https://budget.test").searchParams.get("returnTo")!;
+      expect(new URL(back, "https://budget.test").searchParams.get("returnTo")).toBe("/oauth/authorize?client_id=c&state=s");
     } finally {
       assign.mockRestore();
     }
@@ -70,11 +76,18 @@ describe("LoginPage", () => {
       expect(back.calls.go).toEqual([]);
       cleanup();
 
+      // Also where single sign-on is the only way in: back from it, signed
+      // in, this page goes on to the consent page rather than to sign in again.
+      const fromSso = buildRouter(PATH.LOGIN, new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c" }));
+      renderWithContext(<LoginPage />, buildContext({ user, sso: { enabled: true, localLogin: false }, router: fromSso.router }));
+      expect(replaced.mock.calls).toEqual([["/oauth/authorize?client_id=c"], ["/oauth/authorize?client_id=c"]]);
+      cleanup();
+
       // Any other page on this site is not followed: a link from another
       // site could otherwise reach it with the session cookie.
       const elsewhere = buildRouter(PATH.LOGIN, new URLSearchParams({ returnTo: "/api/new-chart" }));
       renderWithContext(<LoginPage />, buildContext({ user, router: elsewhere.router }));
-      expect(replaced.mock.calls.length).toBe(1);
+      expect(replaced.mock.calls.length).toBe(2);
       expect(elsewhere.calls.go.map((call) => [call.path, call.reset])).toEqual([[PATH.BUDGETS, true]]);
       expect(followed.mock.calls).toEqual([]);
     } finally {
@@ -83,33 +96,32 @@ describe("LoginPage", () => {
     }
   });
 
-  it("sent by the consent page to sign in with SSO, goes on to the provider at once, once", () => {
+  it("sent by the consent page where single sign-on is the only way in, goes on to it at once, once", () => {
     // Replaced, so Back from the provider doesn't land on sign-in and bounce.
     const replaced = spyOn(window.location, "replace").mockImplementation(() => {});
     const followed = spyOn(window.location, "assign").mockImplementation(() => {});
     try {
-      const params = new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c", via: "sso" });
-      const toProvider = ["/api/auth/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc"];
+      const params = new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c" });
+      const toProvider = ["/api/auth/login?returnTo=%2Flogin%3FreturnTo%3D%252Foauth%252Fauthorize%253Fclient_id%253Dc"];
       // StrictMode runs effects twice, as the app does in development.
-      const context = buildContext({ sso: { enabled: true, localLogin: true }, router: buildRouter(PATH.LOGIN, params).router });
+      const context = buildContext({ sso: { enabled: true, localLogin: false }, router: buildRouter(PATH.LOGIN, params).router });
       renderWithContext(<StrictMode><LoginPage /></StrictMode>, context);
       expect(replaced.mock.calls).toEqual([toProvider]);
       cleanup();
 
-      // A browser already signed in signs in through single sign-on too,
-      // rather than going straight back.
-      const signedIn = buildRouter(PATH.LOGIN, params);
-      const user = { user_id: "u-1", username: "alice" };
-      renderWithContext(<LoginPage />, buildContext({ user, sso: { enabled: true, localLogin: true }, router: signedIn.router }));
-      expect(replaced.mock.calls).toEqual([toProvider, toProvider]);
-      expect(signedIn.calls.go).toEqual([]);
+      // Not where the password form is a way in too: the user picks.
+      render({ enabled: true, localLogin: true }, params);
       cleanup();
-
-      // Not without single sign-on on, nor without a consent page to go back to.
-      render({ enabled: false, localLogin: true }, params);
+      // Not after single sign-on just failed: the page says why instead,
+      // keeping the way back for another try.
+      render({ enabled: true, localLogin: false }, new URLSearchParams({ returnTo: "/oauth/authorize?client_id=c", sso_error: "expired" }));
+      expect(document.querySelector(".LoginPage-error")?.textContent).toBe("The sign-in took too long or was started elsewhere. Please try again.");
       cleanup();
-      render({ enabled: true, localLogin: true }, new URLSearchParams({ returnTo: "/budgets", via: "sso" }));
-      expect(replaced.mock.calls.length).toBe(2);
+      // Nor without single sign-on, nor without a consent page to go back to.
+      render({ enabled: false, localLogin: false }, params);
+      cleanup();
+      render({ enabled: true, localLogin: false }, new URLSearchParams({ returnTo: "/budgets" }));
+      expect(replaced.mock.calls).toEqual([toProvider]);
       expect(followed.mock.calls).toEqual([]);
     } finally {
       replaced.mockRestore();

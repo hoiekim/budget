@@ -251,6 +251,15 @@ pub fn is_local_path(path: &str) -> bool {
     base.join(path).map(|url| origin_of(&url) == "https://app.invalid").unwrap_or(false)
 }
 
+/// The way back the sign-in in progress started with, from the login cookie
+/// in a `Cookie` header: `None` without a readable login cookie. For saying
+/// where to go when the sign-in fails; a sign-in that succeeds reads it
+/// through [`AuthClient::finish_login`].
+pub fn login_return_to(cookie: Option<&str>) -> Option<String> {
+    let saved = parse_segment(read_cookie(cookie, LOGIN_COOKIE).filter(|raw| is_base64url(raw))?).ok()?;
+    saved.get("returnTo").and_then(Json::as_str).filter(|path| is_local_path(path)).map(str::to_string)
+}
+
 fn same_digest(a: &str, b: &str) -> bool {
     bool::from(Sha256::digest(a.as_bytes()).ct_eq(&Sha256::digest(b.as_bytes())))
 }
@@ -993,6 +1002,23 @@ mod tests {
     use super::*;
 
     // -- Pure pieces --------------------------------------------------------
+
+    #[test]
+    fn the_way_back_of_a_sign_in_in_progress_is_read_only_when_it_is_this_sites() {
+        let cookie = |value: &str| format!("a=1; {LOGIN_COOKIE}={value}; b=2");
+        let saved = |return_to: &str| encode_base64url(serde_json::json!({ "state": "s", "returnTo": return_to }).to_string());
+        let back = "/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc";
+        assert_eq!(login_return_to(Some(&cookie(&saved(back)))).as_deref(), Some(back));
+        for other in ["//evil.example/x", "https://evil.example/", "/a b", "/a\\b", ""] {
+            assert_eq!(login_return_to(Some(&cookie(&saved(other)))), None, "{other}");
+        }
+        let without = encode_base64url(r#"{"state":"s"}"#);
+        for value in [without.as_str(), "not base64!", "e30", "bm90IGpzb24"] {
+            assert_eq!(login_return_to(Some(&cookie(value))), None, "{value}");
+        }
+        assert_eq!(login_return_to(Some("a=1")), None);
+        assert_eq!(login_return_to(None), None);
+    }
 
     #[test]
     fn base64url_is_read_leniently() {

@@ -60,8 +60,8 @@ naming the server code that builds it:
 | body too large (`payload_too_large`) | `Connection: close`, no `Content-Type` | none |
 | internal error (`internal_error`) | `SECURITY_HEADERS`, no HSTS, `Content-Type: application/json` | none |
 
-A cookie the server sets must have the exact shape `build_session_cookie` or
-the sign-in's login cookie gives it. Every other header an answer carries
+A cookie the server sets must have the exact shape `build_session_cookie`,
+the sign-in's login cookie or the connector's consent cookie gives it. Every other header an answer carries
 must be one its row names, or one of the headers hyper, the server's HTTP
 stack, adds on its own (`TRANSPORT`: `Date`, `Content-Length`,
 `Transfer-Encoding`, `Connection`, each with what adds it). Any other header

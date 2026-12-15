@@ -1,7 +1,7 @@
 //! The responses and request view the single sign-on routes share.
 
 use crate::common::constants::SSO_ERROR_PARAM;
-use crate::server::auth_client::IncomingRequest;
+use crate::server::auth_client::{is_local_path, IncomingRequest};
 use crate::server::route::{ApiResponse, Ctx, RawBody, RawResponse, Reply, Request};
 use crate::server::security_headers::response_security_headers;
 
@@ -29,10 +29,24 @@ pub fn redirect_response(location: &str, cookies: &[&str]) -> anyhow::Result<Rep
     Ok(redirect(location, cookies))
 }
 
-/// Back to the sign-in page, saying why single sign-on did not complete.
+/// Where single sign-on that did not complete goes: the sign-in page,
+/// saying why. A sign-in that started from the sign-in page with a way back
+/// of its own, as the connector's consent page sends it there, comes back to
+/// that page, so the way back is kept.
+fn sign_in_page_location(error: &str, return_to: Option<&str>) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    if let Some(kept) = return_to.filter(|path| is_local_path(path)).and_then(|path| path.strip_prefix("/login?")) {
+        query.extend_pairs(url::form_urlencoded::parse(kept.as_bytes()).filter(|(name, _)| name != SSO_ERROR_PARAM));
+    }
+    query.append_pair(SSO_ERROR_PARAM, error);
+    format!("/login?{}", query.finish())
+}
+
+/// Back to the sign-in page, saying why single sign-on did not complete, as
+/// [`sign_in_page_location`] has it for the sign-in's way back `return_to`.
 /// `clear_login_cookie` defaults to [`CLEAR_LOGIN_COOKIE`].
-pub fn sign_in_page_redirect(error: &str, clear_login_cookie: Option<&str>) -> Reply {
-    redirect(&format!("/login?{SSO_ERROR_PARAM}={error}"), &[clear_login_cookie.unwrap_or(CLEAR_LOGIN_COOKIE)])
+pub fn sign_in_page_redirect(error: &str, clear_login_cookie: Option<&str>, return_to: Option<&str>) -> Reply {
+    redirect(&sign_in_page_location(error, return_to), &[clear_login_cookie.unwrap_or(CLEAR_LOGIN_COOKIE)])
 }
 
 /// The request as the client reads it: its URL and its cookies.
@@ -82,12 +96,30 @@ mod tests {
 
     #[test]
     fn the_sign_in_page_redirect_says_why_and_deletes_the_login_cookie() {
-        let response = raw(sign_in_page_redirect("expired", None));
+        let response = raw(sign_in_page_redirect("expired", None, None));
         assert_eq!(response.status, 302);
         assert_eq!(values(&response, "Location"), ["/login?sso_error=expired"]);
         assert_eq!(values(&response, "Set-Cookie"), [CLEAR_LOGIN_COOKIE]);
-        let response = raw(sign_in_page_redirect("no_access", Some("__Host-login=; Max-Age=0")));
+        let response = raw(sign_in_page_redirect("no_access", Some("__Host-login=; Max-Age=0"), Some("/budgets")));
         assert_eq!(values(&response, "Location"), ["/login?sso_error=no_access"]);
         assert_eq!(values(&response, "Set-Cookie"), ["__Host-login=; Max-Age=0"]);
+    }
+
+    #[test]
+    fn a_sign_in_started_from_the_sign_in_page_with_a_way_back_keeps_it() {
+        let back = "/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc%26state%3Da%2Bb";
+        assert_eq!(
+            sign_in_page_location("expired", Some(back)),
+            "/login?returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dc%26state%3Da%2Bb&sso_error=expired"
+        );
+        // An error the way back already carried is replaced, not repeated.
+        assert_eq!(
+            sign_in_page_location("failed", Some(&format!("{back}&sso_error=expired"))),
+            format!("{back}&sso_error=failed")
+        );
+        // Any other way back, or one that is not this site's, is not kept.
+        for other in ["/budgets", "/oauth/authorize?client_id=c", "//evil.example/login?x=1", "/login", "/login?\\x"] {
+            assert_eq!(sign_in_page_location("expired", Some(other)), "/login?sso_error=expired", "{other}");
+        }
     }
 }

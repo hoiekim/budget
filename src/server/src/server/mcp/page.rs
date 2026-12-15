@@ -20,8 +20,9 @@ pub struct ConsentPage<'a> {
     pub lifetime_days: i64,
     /// Why the last attempt failed.
     pub error: Option<&'a str>,
-    /// Whether single sign-on is on: the page then offers to sign in with it.
-    pub sso: bool,
+    /// Who the browser is signed in to Budget as, when the page can tell:
+    /// only when it was opened from this site.
+    pub signed_in_as: Option<&'a str>,
 }
 
 pub fn escape(value: &str) -> String {
@@ -50,7 +51,6 @@ a{color:var(--blue)}.error{color:var(--orange)}.muted{color:var(--textDim);font-
 .actions{display:flex;flex-direction:row-reverse;gap:8px;margin-top:20px}button{flex:1;padding:10px;\
 border-radius:6px;border:1px solid var(--divider);font-size:16px;cursor:pointer;background:var(--panel);\
 color:var(--text)}button[value=allow]{background:var(--blue);color:#fff;border-color:var(--blue)}\
-.alt{display:flex;margin-top:8px}button.sso{background:var(--panel);color:var(--text);border-color:var(--divider)}\
 fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:4px}label{display:flex;gap:10px;\
 align-items:flex-start;padding:8px 0;line-height:1.4;cursor:pointer}input[type=radio]{margin:3px 0 0;\
 width:18px;height:18px;flex:none;accent-color:var(--blue)}";
@@ -113,10 +113,16 @@ pub fn render_consent(page: &ConsentPage) -> String {
     if let Some(error) = page.error {
         body.push_str(&format!("<p class=\"error\" role=\"alert\">{}</p>", escape(error)));
     }
-    body.push_str(
-        "<p class=\"muted\">Allow uses your Budget sign-in in this browser. If you are not signed in, it takes \
-         you to sign in first, then back here.</p>",
-    );
+    match page.signed_in_as {
+        Some(username) => body.push_str(&format!(
+            "<p class=\"muted\">Signed in to Budget as <strong>{}</strong>. Allow connects this account.</p>",
+            escape(username)
+        )),
+        None => body.push_str(
+            "<p class=\"muted\">Allow uses your Budget sign-in in this browser. If you are not signed in, it \
+             takes you to sign in first, and connects once you have.</p>",
+        ),
+    }
     body.push_str(&format!(
         "<p class=\"muted\">Access lasts {} days. It is listed under API keys in Settings, where you can \
          revoke it sooner.</p>",
@@ -128,14 +134,6 @@ pub fn render_consent(page: &ConsentPage) -> String {
         "<div class=\"actions\"><button type=\"submit\" name=\"decision\" value=\"allow\">Allow</button>\
          <button type=\"submit\" name=\"decision\" value=\"deny\">Cancel</button></div>",
     );
-    if page.sso {
-        // Signs in through single sign-on, even where someone is signed in,
-        // and comes back to this page.
-        body.push_str(
-            "<div class=\"alt\"><button type=\"submit\" class=\"sso\" formaction=\"/oauth/authorize?via=sso\" \
-             name=\"decision\" value=\"allow\">Sign in with SSO</button></div>",
-        );
-    }
     body.push_str("</form>");
     document("Connect to Budget", &body)
 }
@@ -177,7 +175,7 @@ mod tests {
             redirect_host: "claude.ai",
             lifetime_days: 30,
             error,
-            sso: false,
+            signed_in_as: None,
         }
     }
 
@@ -248,17 +246,14 @@ mod tests {
     }
 
     #[test]
-    fn single_sign_on_is_offered_only_while_it_is_on_after_allow_and_cancel() {
-        assert!(!render_consent(&page(&[], None)).contains("Sign in with SSO"));
-        let html = render_consent(&ConsentPage { sso: true, ..page(&[], None) });
-        let sso = html.find("Sign in with SSO").unwrap();
-        assert!(html.contains(
-            "<div class=\"alt\"><button type=\"submit\" class=\"sso\" formaction=\"/oauth/authorize?via=sso\" \
-             name=\"decision\" value=\"allow\">Sign in with SSO</button></div></form>"
-        ));
-        // Allow stays the first button, so the form's default.
-        let first_submit = html.find("type=\"submit\"").unwrap();
-        assert!(html[first_submit..].starts_with("type=\"submit\" name=\"decision\" value=\"allow\">Allow"));
-        assert!(html.find("value=\"deny\"").unwrap() < sso);
+    fn the_page_names_who_is_signed_in_when_it_can_tell() {
+        let html = render_consent(&page(&[], None));
+        assert!(html.contains("If you are not signed in, it takes you to sign in first, and connects once you have."));
+        assert!(!html.contains("Signed in to Budget as"));
+        let html = render_consent(&ConsentPage { signed_in_as: Some("<alice>"), ..page(&[], None) });
+        assert!(html.contains("Signed in to Budget as <strong>&lt;alice&gt;</strong>. Allow connects this account."));
+        assert!(!html.contains("If you are not signed in"));
+        // Allow and Cancel are the only buttons.
+        assert_eq!(html.matches("type=\"submit\"").count(), 2);
     }
 }
