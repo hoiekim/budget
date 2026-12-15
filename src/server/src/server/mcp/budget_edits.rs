@@ -439,7 +439,7 @@ impl ItemChange {
 
 /// Whether `id` can name an item: the ids are uuids, and the database
 /// refuses to compare anything else with one.
-fn is_id(id: &str) -> bool {
+pub(super) fn is_id(id: &str) -> bool {
     hoie_database_client::Uuid::parse(id.trim()).is_some()
 }
 

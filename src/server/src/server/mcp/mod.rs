@@ -17,10 +17,12 @@ mod budget_edits;
 pub mod config;
 pub mod oauth;
 mod page;
+mod recurrings;
 pub mod scopes;
 pub mod server;
 pub mod token;
 pub mod tools;
+mod transaction_splits;
 
 use std::collections::HashMap;
 

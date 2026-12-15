@@ -10,6 +10,8 @@ use chrono::{Datelike, Duration, NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 
 use super::budget_edits::{self, ItemChange, ItemCreation};
+use super::recurrings::{self, RecurringCall};
+use super::transaction_splits::{self, TransactionSplits};
 use crate::js::Json;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::get_accounts;
@@ -35,11 +37,24 @@ const MAX_QUERY_CHARS: usize = 200;
 const YEARS: std::ops::RangeInclusive<i32> = 1900..=9999;
 /// The longest memo `update_transaction` sets.
 const MAX_MEMO_CHARS: usize = 1000;
+/// The longest id a transaction has: its column's length.
+pub(super) const MAX_TRANSACTION_ID_CHARS: usize = 255;
 
 /// The tools that change something.
-pub const WRITE_TOOLS: [&str; 3] = ["update_transaction", "create_budget_item", "update_budget_item"];
+pub const WRITE_TOOLS: [&str; 10] = [
+    "update_transaction",
+    "set_transaction_splits",
+    "create_budget_item",
+    "update_budget_item",
+    "add_to_recurring",
+    "remove_from_recurring",
+    "set_recurring_splits",
+    "rename_recurring",
+    "confirm_recurring",
+    "dismiss_recurring",
+];
 
-fn read_only() -> Value {
+pub(super) fn read_only() -> Value {
     json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false })
 }
 
@@ -106,6 +121,7 @@ pub fn definitions() -> Value {
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": read_only(),
         },
+        recurrings::list_definition(),
         {
             "name": "update_transaction",
             "title": "Update a transaction",
@@ -132,7 +148,9 @@ pub fn definitions() -> Value {
         },
     ]);
     if let Value::Array(list) = &mut definitions {
+        list.push(transaction_splits::definition());
         list.extend(budget_edits::definitions());
+        list.extend(recurrings::write_definitions());
     }
     definitions
 }
@@ -176,7 +194,15 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
             Ok(change) => budget_edits::update_item(user, &change).await,
             Err(message) => Ok(Err(message)),
         },
-        _ => return Ok(None),
+        "set_transaction_splits" => match TransactionSplits::parse(arguments) {
+            Ok(change) => transaction_splits::set_transaction_splits(user, &change).await,
+            Err(message) => Ok(Err(message)),
+        },
+        _ => match RecurringCall::parse(name, arguments) {
+            Some(Ok(call)) => recurrings::call(user, &call).await,
+            Some(Err(message)) => Ok(Err(message)),
+            None => return Ok(None),
+        },
     };
     Ok(Some(match result? {
         Ok(value) => success(value),
@@ -190,7 +216,7 @@ fn today() -> NaiveDate {
     Utc::now().date_naive()
 }
 
-fn string_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
+pub(super) fn string_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
     match arguments.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(value)) => Ok(Some(value.clone())),
@@ -585,22 +611,32 @@ async fn list_budgets(user: &MaskedUser) -> ToolResult {
     Ok(Ok(json!({ "budgets": budgets })))
 }
 
+/// Which of `category_ids` and `budget_ids` list_budgets does not give, as
+/// the refusal the model reads; `None` when it gives them all.
+pub(super) async fn unknown_label_ids(user: &MaskedUser, category_ids: &[&str], budget_ids: &[&str]) -> anyhow::Result<Option<String>> {
+    if category_ids.is_empty() && budget_ids.is_empty() {
+        return Ok(None);
+    }
+    let (categories, budgets) = futures::join!(get_categories(user, None), search_budgets(user, None));
+    let (categories, budgets) = (categories?, budgets?);
+    let has_all = |rows: &[Json], key: &str, ids: &[&str]| ids.iter().all(|id| rows.iter().any(|row| str_field(row, key) == Some(*id)));
+    if !has_all(&categories, "category_id", category_ids) {
+        return Ok(Some("No category has that id: use a category_id from list_budgets.".into()));
+    }
+    if !has_all(&budgets, "budget_id", budget_ids) {
+        return Ok(Some("No budget has that id: use a budget_id from list_budgets.".into()));
+    }
+    Ok(None)
+}
+
 async fn update_transaction(user: &MaskedUser, change: &TransactionChange) -> ToolResult {
     // The ids must be ones list_budgets gives: the update refuses others too,
     // but this says which.
-    if change.category_id.as_ref().is_some_and(Option::is_some) || change.budget_id.as_ref().is_some_and(Option::is_some) {
-        let (categories, budgets) = futures::join!(get_categories(user, None), search_budgets(user, None));
-        let (categories, budgets) = (categories?, budgets?);
-        let has = |rows: &[Json], key: &str, id: &Option<Option<String>>| match id {
-            Some(Some(id)) => rows.iter().any(|row| str_field(row, key) == Some(id.as_str())),
-            _ => true,
-        };
-        if !has(&categories, "category_id", &change.category_id) {
-            return Ok(Err("No category has that id: use a category_id from list_budgets.".into()));
-        }
-        if !has(&budgets, "budget_id", &change.budget_id) {
-            return Ok(Err("No budget has that id: use a budget_id from list_budgets.".into()));
-        }
+    fn named(id: &Option<Option<String>>) -> Vec<&str> {
+        id.iter().flatten().map(String::as_str).collect()
+    }
+    if let Some(refusal) = unknown_label_ids(user, &named(&change.category_id), &named(&change.budget_id)).await? {
+        return Ok(Err(refusal));
     }
     let label = change.label();
     let mut body = Map::new();
@@ -682,9 +718,17 @@ mod tests {
                 "list_transactions",
                 "list_budgets",
                 "list_holdings",
+                "list_recurrings",
                 "update_transaction",
+                "set_transaction_splits",
                 "create_budget_item",
-                "update_budget_item"
+                "update_budget_item",
+                "add_to_recurring",
+                "remove_from_recurring",
+                "set_recurring_splits",
+                "rename_recurring",
+                "confirm_recurring",
+                "dismiss_recurring"
             ]
         );
         for tool in definitions.as_array().unwrap() {
@@ -694,6 +738,12 @@ mod tests {
             // Only adding is not destructive: it changes nothing that was there.
             assert_eq!(tool["annotations"]["destructiveHint"], json!(writes && name != "create_budget_item"), "{name}");
             assert_eq!(tool["inputSchema"]["type"], "object");
+            if writes {
+                assert!(tool["description"].as_str().unwrap().contains("Make only"), "{name}");
+            }
+        }
+        for name in WRITE_TOOLS {
+            assert!(names.contains(&name), "{name}");
         }
     }
 
@@ -844,6 +894,14 @@ mod tests {
         assert_eq!(
             call(&user, "update_transaction", &json!({ "transaction_id": "t-1" })).await.unwrap(),
             Some(json!({ "content": [{ "type": "text", "text": "Nothing to change: give category_id, budget_id or memo." }], "isError": true }))
+        );
+        assert_eq!(
+            call(&user, "add_to_recurring", &json!({ "recurring_id": "r-1", "transaction_ids": [] })).await.unwrap(),
+            Some(json!({ "content": [{ "type": "text", "text": "transaction_ids must name at least one transaction." }], "isError": true }))
+        );
+        assert_eq!(
+            call(&user, "set_transaction_splits", &json!({ "transaction_id": "t-1" })).await.unwrap(),
+            Some(json!({ "content": [{ "type": "text", "text": "splits must be a list: give [] for none." }], "isError": true }))
         );
     }
 }
