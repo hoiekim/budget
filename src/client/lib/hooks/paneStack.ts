@@ -1,4 +1,4 @@
-import { PATH, getParentPath, isPageTreeStep } from "./router";
+import { PATH, getParentPath, isPageTreeStep, isSettingsPath } from "./router";
 
 /**
  * The pages a user has open, left to right. Narrow screens show the last
@@ -282,17 +282,6 @@ export const applyViewDate = (stack: PaneStack, viewDate: string | null): PaneSt
       ? { ...route, search }
       : { ...route, search, companionSearch };
   });
-
-/**
- * The settings pages, which no transactions list is about. A function, not
- * a set built at load: `router.ts`, which defines `PATH`, imports this
- * module, so `PATH` may not be defined yet while this one loads.
- */
-const isSettingsPath = (path: PATH) =>
-  path === PATH.CONFIG ||
-  path === PATH.CONNECTION_DETAIL ||
-  path === PATH.API_KEY_DETAIL ||
-  path === PATH.SHARE_DATA;
 
 /**
  * Wide layouts show the transactions list beside a page that is open on

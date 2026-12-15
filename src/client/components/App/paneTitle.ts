@@ -1,6 +1,6 @@
 import { ItemProvider } from "client/common";
 import { Data, PATH, PaneRoute } from "client";
-import { getTransactionTitle } from "client/components";
+import { CASH_TICKER, getTransactionTitle } from "client/components";
 
 /**
  * What each kind of page is called: the start of its pane's title, and the
@@ -50,8 +50,14 @@ export const getPaneSubject = (
       case PATH.SNAPSHOTS:
       case PATH.PLAN_STATEMENT_IMPORT:
         return accountName(data, params.get("account_id"));
-      case PATH.HOLDING_DETAIL:
-        return params.get("ticker")?.toUpperCase();
+      case PATH.HOLDING_DETAIL: {
+        // The holdings list's bucket key: a ticker, the cash sentinel, or
+        // the security_id of a security without a ticker.
+        const ticker = params.get("ticker");
+        if (!ticker) return undefined;
+        if (ticker === CASH_TICKER) return "Cash";
+        return data.securities.get(ticker)?.name || ticker;
+      }
       case PATH.TRANSACTION_DETAIL: {
         const investmentId = params.get("investment_transaction_id");
         if (investmentId) {

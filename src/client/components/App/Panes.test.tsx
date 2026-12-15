@@ -197,6 +197,17 @@ describe("Panes", () => {
       expect(sections(container).map((s) => s.dataset.pane)).toEqual(["s", "k", "s-blank"]);
       expect(sections(container)[1].classList.contains("anchorEnd")).toBe(true);
     });
+
+    test("focus goes back to it when the page opened from it closes", () => {
+      const detail = route("k", PATH.SHARE_DATA);
+      const { context } = contextWith([settings, detail]);
+      const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+      const scrollOf = (key: string) =>
+        container.querySelector<HTMLElement>(`section[data-pane="${key}"] .paneScroll`)!;
+      scrollOf("k").focus();
+      rerenderWithContext(contextWith([settings]).context);
+      expect(document.activeElement).toBe(scrollOf("s"));
+    });
   });
 
   describe("the pane title", () => {

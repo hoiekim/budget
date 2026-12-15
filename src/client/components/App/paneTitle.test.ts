@@ -1,6 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { ItemProvider } from "client/common";
-import { Account, Category, Chart, Data, Item, PATH, Transaction } from "client";
+import {
+  Account,
+  Budget,
+  Category,
+  Chart,
+  Data,
+  InvestmentTransaction,
+  Item,
+  PATH,
+  Section,
+  Security,
+  Transaction,
+} from "client";
+import { CASH_TICKER } from "client/components";
 import { PANE_LABELS, getPaneSubject } from "./paneTitle";
 
 const data = new Data();
@@ -18,7 +31,26 @@ data.transactions.set(
     label: {},
   } as never),
 );
+data.investmentTransactions.set(
+  "I",
+  new InvestmentTransaction({
+    investment_transaction_id: "I",
+    name: "BUY VANGUARD S&P 500 ETF",
+    label: {},
+  } as never),
+);
+data.investmentTransactions.set(
+  "J",
+  new InvestmentTransaction({
+    investment_transaction_id: "J",
+    name: "DIVIDEND",
+    label: { memo: "Q3 dividend" },
+  } as never),
+);
+data.budgets.set("X", new Budget({ budget_id: "X", name: "Household" } as never));
+data.sections.set("Y", new Section({ section_id: "Y", budget_id: "X", name: "Food" } as never));
 data.categories.set("C", new Category({ category_id: "C", name: "Groceries" } as never));
+data.securities.set("sec_Abc", new Security({ security_id: "sec_Abc", name: "Private Fund" }));
 data.items.set("M", new Item({ item_id: "M", provider: ItemProvider.MANUAL }));
 data.items.set("P", new Item({ item_id: "P", provider: ItemProvider.PLAID, institution_id: "ins_3" }));
 data.institutions.set("ins_3", { institution_id: "ins_3", name: "Chase" } as never);
@@ -38,15 +70,36 @@ describe("getPaneSubject", () => {
     expect(subject(PATH.TRANSACTION_DETAIL, "transaction_id=T")).toBe("Trader Joe's");
   });
 
-  test("names the budget, section or category, the connection, the chart and the holding", () => {
+  test("names an investment transaction by its memo, else its name", () => {
+    expect(subject(PATH.TRANSACTION_DETAIL, "investment_transaction_id=J")).toBe("Q3 dividend");
+    expect(subject(PATH.TRANSACTION_DETAIL, "investment_transaction_id=I")).toBe(
+      "BUY VANGUARD S&P 500 ETF",
+    );
+    expect(subject(PATH.TRANSACTION_DETAIL, "investment_transaction_id=gone")).toBeUndefined();
+  });
+
+  test("names the narrowest of the budget, section and category a page is about", () => {
+    expect(subject(PATH.BUDGET_DETAIL, "budget_id=X")).toBe("Household");
     expect(subject(PATH.BUDGET_CONFIG, "budget_id=X&section_id=Y&category_id=C")).toBe(
       "Groceries",
     );
+    expect(subject(PATH.BUDGET_CONFIG, "budget_id=X&section_id=Y")).toBe("Food");
+    expect(subject(PATH.BUDGET_CONFIG, "budget_id=X")).toBe("Household");
+  });
+
+  test("names a holding as its page does", () => {
+    expect(subject(PATH.HOLDING_DETAIL, "account_id=A&ticker=VOO")).toBe("VOO");
+    expect(subject(PATH.HOLDING_DETAIL, `account_id=A&ticker=${CASH_TICKER}`)).toBe("Cash");
+    // A security without a ticker is keyed by its security_id.
+    expect(subject(PATH.HOLDING_DETAIL, "account_id=A&ticker=sec_Abc")).toBe("Private Fund");
+    expect(subject(PATH.HOLDING_DETAIL, "account_id=A&ticker=sec_Xyz")).toBe("sec_Xyz");
+  });
+
+  test("names the connection and the chart", () => {
     expect(subject(PATH.CONNECTION_DETAIL, "item_id=P")).toBe("Chase");
     expect(subject(PATH.CONNECTION_DETAIL, "item_id=M")).toBe("Manual Accounts");
     expect(subject(PATH.CHART_DETAIL, "chart_id=H")).toBe("Net Worth");
     expect(subject(PATH.CHART_ACCOUNTS, "chart_id=H")).toBe("Net Worth");
-    expect(subject(PATH.HOLDING_DETAIL, "account_id=A&ticker=voo")).toBe("VOO");
   });
 
   test("names nothing for a list, a page making something new, or what is not loaded", () => {

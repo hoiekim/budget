@@ -139,6 +139,14 @@ export const getParentPath = (path: PATH): PATH | undefined => {
 };
 
 /**
+ * The settings pages: Config and the pages opened from it. The header
+ * menu opens and leaves them as one section, and no transactions list
+ * sits beside them.
+ */
+export const isSettingsPath = (path: PATH) =>
+  path === PATH.CONFIG || getParentPath(path) === PATH.CONFIG;
+
+/**
  * Whether navigating from one route to another is a step through the page
  * tree (push a history entry) rather than a change of view on the page the
  * user is already on (replace it).

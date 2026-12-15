@@ -3,6 +3,7 @@ import {
   deriveActiveParams,
   getParentPath,
   isPageTreeStep,
+  isSettingsPath,
   NON_NAVIGATIONAL_PARAMS,
   PATH,
   preserveViewDateAcrossBack,
@@ -275,6 +276,7 @@ describe("getParentPath", () => {
   test("the config subtree climbs to config — it has no navigator entry", () => {
     expect(getParentPath(PATH.CONNECTION_DETAIL)).toBe(PATH.CONFIG);
     expect(getParentPath(PATH.API_KEY_DETAIL)).toBe(PATH.CONFIG);
+    expect(getParentPath(PATH.SHARE_DATA)).toBe(PATH.CONFIG);
   });
 
   test("a section root has no parent — this is where back stops", () => {
@@ -286,6 +288,20 @@ describe("getParentPath", () => {
     expect(getParentPath(PATH.ACCOUNTS)).toBeUndefined();
     expect(getParentPath(PATH.TRANSACTIONS)).toBeUndefined();
     expect(getParentPath(PATH.CONFIG)).toBeUndefined();
+  });
+});
+
+describe("isSettingsPath", () => {
+  const settings = [PATH.CONFIG, PATH.CONNECTION_DETAIL, PATH.API_KEY_DETAIL, PATH.SHARE_DATA];
+
+  test("is Config and every page opened from it", () => {
+    settings.forEach((path) => expect(isSettingsPath(path)).toBe(true));
+  });
+
+  test("is no other page", () => {
+    Object.values(PATH)
+      .filter((path) => !settings.includes(path))
+      .forEach((path) => expect(isSettingsPath(path)).toBe(false));
   });
 });
 

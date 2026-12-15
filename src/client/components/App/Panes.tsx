@@ -254,7 +254,9 @@ export const Panes = () => {
         preventScroll: true,
       });
     };
-    const opened = visibleKeys.filter((key) => !shown.panes.some((p) => keyOf(p) === key));
+    // The empty place beside a settings page has nothing to focus.
+    const focusable = visible.filter((pane) => !pane.isBlank).map(keyOf);
+    const arrived = focusable.filter((key) => !shown.panes.some((p) => keyOf(p) === key));
     const step = pendingStepFocus.current;
     pendingStepFocus.current = undefined;
     const stepButton =
@@ -264,13 +266,13 @@ export const Panes = () => {
       );
     if (stepButton) {
       stepButton.focus({ preventScroll: true });
-    } else if (step && opened.length) {
-      focusPane(step === "back" ? opened[0] : opened[opened.length - 1]);
-    } else if (opened.length && (focusLost || focusInside)) {
-      focusPane(opened[opened.length - 1]);
+    } else if (step && arrived.length) {
+      focusPane(step === "back" ? arrived[0] : arrived[arrived.length - 1]);
+    } else if (arrived.length && (focusLost || focusInside)) {
+      focusPane(arrived[arrived.length - 1]);
     } else if (focusLost && leftKeys.length) {
       const at = order.indexOf(leftKeys[0]);
-      focusPane(order.slice(at + 1).find((key) => visibleKeys.includes(key)) ?? visibleKeys.at(-1));
+      focusPane(order.slice(at + 1).find((key) => focusable.includes(key)) ?? focusable.at(-1));
     }
 
     setShown({ panes: visible, order, leaving, enteringEnd, stackIds });
