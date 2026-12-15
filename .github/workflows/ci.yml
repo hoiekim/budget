@@ -141,6 +141,10 @@ jobs:
       - name: One-off cleanup script
         if: matrix.tz == 'UTC'
         run: bun test scripts/cleanup-corrupt-crypto-snapshots-777.test.ts
+      # The one-off rescue of the recurrings "Mark as Non-Recurring" dismissed whole.
+      - name: One-off recurring rescue script
+        if: matrix.tz == 'UTC'
+        run: bun test scripts/rescue-dismissed-recurrings.test.ts
 
   # The image CD builds and deploys (Dockerfile), built from the PR and started
   # against hoie-database, so a broken Dockerfile or an image that cannot start

@@ -255,8 +255,15 @@ describe("TransactionProperties — recurring section", () => {
     expect(button(/^Mark.as.Recurring$/)).not.toBeNull();
   });
 
-  it("confirmed: Mark as Non-Recurring cancels it with a DELETE", async () => {
-    const { calls } = setup({ status: "confirmed" });
+  it("confirmed: Mark as Non-Recurring takes only this transaction out, and the rest stay recurring", async () => {
+    const rest = ["tx-1", "tx-2"].map((id, i) => buildTransaction(id, MEMBER_DATES[i + 1]));
+    const { store, calls, rerender } = setup({
+      status: "confirmed",
+      responseBody: {
+        recurring_id: RECURRING_ID,
+        recurring: buildRecurring(RECURRING_ID, "Nvidia", "confirmed", rest),
+      },
+    });
 
     expect(screen.queryByRole("button", { name: /^Dismiss.Suggestion$/ })).toBeNull();
 
@@ -265,7 +272,61 @@ describe("TransactionProperties — recurring section", () => {
     });
 
     expect(calls.requests).toEqual([
-      { url: `/api/recurrings?id=${RECURRING_ID}`, method: "DELETE" },
+      { url: `/api/recurrings?id=${RECURRING_ID}&transaction_id=tx-0`, method: "DELETE" },
+    ]);
+    const recurring = store.data.recurrings.get(RECURRING_ID);
+    expect(recurring?.status).toBe("confirmed");
+    expect(recurring?.transactions.map((t) => t.transaction_id)).toEqual(["tx-1", "tx-2"]);
+    expect(store.data.recurrings.byTransactionId.has("tx-0")).toBe(false);
+    expect(store.data.recurrings.byTransactionId.get("tx-1")?.recurring_id).toBe(RECURRING_ID);
+    expect(store.data.recurrings.byTransactionId.get("tx-2")?.recurring_id).toBe(RECURRING_ID);
+    rerender();
+    expect(nameInput()).toBeUndefined();
+    expect(button(/^Mark.as.Recurring$/)).not.toBeNull();
+  });
+
+  it("confirmed: Mark as Non-Recurring on its last member drops the recurring", async () => {
+    const { store, calls } = setup({
+      status: "confirmed",
+      responseBody: { recurring_id: RECURRING_ID },
+    });
+
+    await act(async () => {
+      fireEvent.click(button(/^Mark.as.Non-Recurring$/));
+    });
+
+    expect(calls.requests).toEqual([
+      { url: `/api/recurrings?id=${RECURRING_ID}&transaction_id=tx-0`, method: "DELETE" },
+    ]);
+    expect(store.data.recurrings.has(RECURRING_ID)).toBe(false);
+    expect(store.data.recurrings.byTransactionId.has("tx-1")).toBe(false);
+  });
+
+  it("confirmed: a refused Mark as Non-Recurring leaves the recurring as it was", async () => {
+    const { store } = setup({ status: "confirmed" });
+    fetchStub!.restore();
+    fetchStub = stubFetch([
+      {
+        path: "/api/recurrings",
+        response: { status: "failed", message: "That transaction is not in this recurring." },
+      },
+    ]);
+    const alerts: string[] = [];
+    const alert = window.alert;
+    window.alert = (message?: unknown) => void alerts.push(String(message));
+    try {
+      await act(async () => {
+        fireEvent.click(button(/^Mark.as.Non-Recurring$/));
+      });
+    } finally {
+      window.alert = alert;
+    }
+
+    expect(alerts).toEqual(["That transaction is not in this recurring."]);
+    expect(store.data.recurrings.get(RECURRING_ID)?.transactions.map((t) => t.transaction_id)).toEqual([
+      "tx-0",
+      "tx-1",
+      "tx-2",
     ]);
   });
 

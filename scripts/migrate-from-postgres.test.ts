@@ -97,6 +97,17 @@ describe("copyOrder", () => {
     expect(copiedTables(described).map((t) => t.name)).toEqual(["users", "accounts"]);
   });
 
+  test("leaves out the columns added since the Postgres release, which no source has", () => {
+    const columns = [column("id", { kind: "uuid" }, false), column("merchant_key", { kind: "text" }, false), column("excluded_transaction_ids", { kind: "text" }, false)];
+    const recurrings = table("recurrings", [], columns);
+    const users = table("users");
+    const [copiedRecurrings, copiedUsers] = copiedTables([users, recurrings]);
+    expect(copiedRecurrings!.columns.map((c) => c.name)).toEqual(["id", "merchant_key"]);
+    expect(copiedUsers).toBe(users);
+    // The target's description stays as it was.
+    expect(recurrings.columns.map((c) => c.name)).toEqual(["id", "merchant_key", "excluded_transaction_ids"]);
+  });
+
   test("refuses tables whose keys form a cycle", () => {
     expect(() => copyOrder([table("a", ["b"]), table("b", ["a"])])).toThrow("the foreign keys of a, b form a cycle");
   });
@@ -534,6 +545,9 @@ describe.skipIf(!POSTGRES_URL || !DATABASE_URL)("a copy from Postgres", () => {
       for (const row of expected.get(t.name)!) want.add(row);
       expect({ table: t.name, digest: (await holds(target, t)).value }).toEqual({ table: t.name, digest: want.value });
     }
+    // A column added since the Postgres release takes the target's default.
+    const excluded = (await target.query(Query.table("recurrings").columns(["excluded_transaction_ids"]))).objects();
+    expect(excluded).toEqual(Array.from({ length: ROWS }, () => ({ excluded_transaction_ids: [] })));
   }, 60_000);
 
   test("a second run writes nothing and still finds every table the same", async () => {

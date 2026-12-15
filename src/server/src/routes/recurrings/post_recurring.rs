@@ -97,7 +97,7 @@ async fn read_back(user: &MaskedUser, recurring_id: &str) -> anyhow::Result<Opti
 }
 
 /// `{ recurring_id, recurring }`, without `recurring` when it no longer reads back.
-async fn with_recurring(user: &MaskedUser, recurring_id: &str) -> anyhow::Result<ApiResponse> {
+pub(super) async fn with_recurring(user: &MaskedUser, recurring_id: &str) -> anyhow::Result<ApiResponse> {
     let mut body = Obj::new();
     body.insert("recurring_id".into(), json!(recurring_id));
     if let Some(recurring) = read_back(user, recurring_id).await? {

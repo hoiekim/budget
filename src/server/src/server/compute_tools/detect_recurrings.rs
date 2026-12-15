@@ -20,8 +20,8 @@ use crate::server::postgres::client::{with_transaction, Executor};
 use crate::server::postgres::database::{live_in, SearchFilters};
 use crate::server::postgres::models::base::str_of;
 use crate::server::postgres::models::common::{
-    CADENCE, IS_DELETED, IS_INCOME, MERCHANT_KEY, MERCHANT_NAME, RECURRING_ID, STATUS,
-    TRANSACTION_ID, TRANSACTION_IDS, UPDATED, USER_ID,
+    CADENCE, EXCLUDED_TRANSACTION_IDS, IS_DELETED, IS_INCOME, MERCHANT_KEY, MERCHANT_NAME, RECURRING_ID,
+    STATUS, TRANSACTION_ID, TRANSACTION_IDS, UPDATED, USER_ID,
 };
 use crate::server::postgres::models::{recurring, transaction, user, Row};
 use crate::server::postgres::repositories::recurrings::label_confirmed_recurring;
@@ -363,6 +363,8 @@ pub struct ConfirmedRecurringSnapshot {
     /// The recurring's live member transactions, any order. Only their id,
     /// amount, date and merchant name are read.
     pub members: Vec<RecurringCandidate>,
+    /// The transactions the user took out of it: never collected again.
+    pub excluded: Vec<String>,
 }
 
 /// The cadence a recurring actually bills on: measured from its members'
@@ -402,6 +404,7 @@ struct Timing {
 /// resolves the members, `claimed` (transaction ids already in any active
 /// recurring, this one included), and `group`, the transaction ids of this
 /// merchant's detection group (its latest qualifying run) when it has one.
+/// The recurring's `excluded` charges are never picked, from either source.
 ///
 /// Two sources, returned together, oldest first:
 ///
@@ -459,12 +462,13 @@ pub fn select_confirmed_attachments(
     let member_ids: HashSet<&str> = recurring.members.iter().map(|m| m.transaction_id.as_str()).collect();
     let group_ids: &[String] = group.unwrap_or(&[]);
     let same_stream = group_ids.iter().any(|id| member_ids.contains(id.as_str()));
+    let mut taken: HashSet<&str> = claimed.iter().map(String::as_str).collect();
+    taken.extend(recurring.excluded.iter().map(String::as_str));
     let from_group: Vec<&RecurringCandidate> = if same_stream {
-        group_ids.iter().filter(|id| !claimed.contains(*id)).filter_map(|id| candidate_by_id.get(id.as_str()).copied()).collect()
+        group_ids.iter().filter(|id| !taken.contains(id.as_str())).filter_map(|id| candidate_by_id.get(id.as_str()).copied()).collect()
     } else {
         Vec::new()
     };
-    let mut taken: HashSet<&str> = claimed.iter().map(String::as_str).collect();
     taken.extend(from_group.iter().map(|c| c.transaction_id.as_str()));
     let mut members: Vec<&RecurringCandidate> = recurring
         .members
@@ -704,12 +708,22 @@ fn same_id_set(a: &[String], b: &[String]) -> bool {
     a.iter().all(|id| set_b.contains(id.as_str()))
 }
 
-/// `recurring.transaction_ids`.
-fn transaction_ids_of(row: &Row) -> Vec<String> {
-    row.get(TRANSACTION_IDS)
+/// The ids a recurring's list `column` holds.
+fn ids_of(row: &Row, column: &str) -> Vec<String> {
+    row.get(column)
         .and_then(|ids| ids.as_array())
         .map(|ids| ids.iter().filter_map(|id| id.as_str().map(str::to_string)).collect())
         .unwrap_or_default()
+}
+
+/// `recurring.transaction_ids`.
+fn transaction_ids_of(row: &Row) -> Vec<String> {
+    ids_of(row, TRANSACTION_IDS)
+}
+
+/// `recurring.excluded_transaction_ids`: the charges the user took out of it.
+fn excluded_ids_of(row: &Row) -> Vec<String> {
+    ids_of(row, EXCLUDED_TRANSACTION_IDS)
 }
 
 /// `${merchant_key}::${is_income}`.
@@ -805,7 +819,9 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
             // Either way it takes only charges no active recurring holds, as
             // attaching does, and a suggestion still needs enough of them.
             let revives_confirmed = deleted_by_key.get(&key).is_some_and(|row| str_of(row, STATUS) == "confirmed");
-            let ids: Vec<String> = group.transaction_ids.iter().filter(|id| !claimed.contains(*id)).cloned().collect();
+            let excluded = deleted_by_key.get(&key).map(|row| excluded_ids_of(row)).unwrap_or_default();
+            let ids: Vec<String> =
+                group.transaction_ids.iter().filter(|id| !claimed.contains(*id) && !excluded.contains(id)).cloned().collect();
             if ids.is_empty() || (!revives_confirmed && ids.len() < MIN_OCCURRENCES) {
                 continue;
             }
@@ -869,10 +885,15 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
             // identical: that avoids `updated` churn that would spam delta
             // syncs with no-op bumps. The name is left alone: the user may
             // have renamed the suggestion. A charge another active recurring
-            // holds stays there.
+            // holds stays there, and one the user took out stays out.
             let held = transaction_ids_of(row);
-            let ids: Vec<String> =
-                group.transaction_ids.iter().filter(|id| !claimed.contains(*id) || held.contains(id)).cloned().collect();
+            let excluded = excluded_ids_of(row);
+            let ids: Vec<String> = group
+                .transaction_ids
+                .iter()
+                .filter(|id| (!claimed.contains(*id) || held.contains(id)) && !excluded.contains(id))
+                .cloned()
+                .collect();
             if !same_id_set(&held, &ids) {
                 let table = &recurring::TABLE;
                 let refresh = Update::table(RECURRINGS)
@@ -911,6 +932,7 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
                 is_income,
                 cadence: str_of(row, CADENCE).to_string(),
                 members: transaction_ids_of(row).iter().filter_map(|id| member_by_id.get(id.as_str()).map(|m| (*m).clone())).collect(),
+                excluded: excluded_ids_of(row),
             };
             let group = group_by_key.get(&row_key(row)).map(|g| g.transaction_ids.as_slice());
             let fresh = select_confirmed_attachments(&snapshot, &candidates, &claimed, group, &active_keys);
@@ -1358,7 +1380,7 @@ mod tests {
     }
 
     fn confirmed(members: Vec<RecurringCandidate>, merchant_key: &str, is_income: bool) -> ConfirmedRecurringSnapshot {
-        ConfirmedRecurringSnapshot { merchant_key: merchant_key.into(), is_income, cadence: "monthly".into(), members }
+        ConfirmedRecurringSnapshot { merchant_key: merchant_key.into(), is_income, cadence: "monthly".into(), members, excluded: Vec::new() }
     }
 
     fn netflix(members: Vec<RecurringCandidate>) -> ConfirmedRecurringSnapshot {
@@ -1503,6 +1525,26 @@ mod tests {
     }
 
     #[test]
+    fn a_charge_taken_out_of_the_recurring_is_never_collected_again() {
+        let excluding = |members: Vec<RecurringCandidate>, excluded: &[&str]| ConfirmedRecurringSnapshot {
+            excluded: strings(excluded),
+            ..netflix(members)
+        };
+        // Neither from its merchant's group…
+        let recurring = excluding(vec![nf("oct", "2026-10-15")], &["aug"]);
+        let candidates = [history(), vec![nf("oct", "2026-10-15")]].concat();
+        assert_eq!(select_with_group(&recurring, &candidates, &["jul", "aug", "sep", "oct"]), strings(&["jul", "sep"]));
+        // …nor on its schedule: the next charge after it still joins.
+        let recurring = excluding(history(), &["oct"]);
+        let charges = [nf("oct", "2026-10-15"), nf("nov", "2026-11-15")];
+        assert_eq!(select(&recurring, &charges), strings(&["nov"]));
+        assert_eq!(run_incrementally(&recurring, &charges), strings(&["nov"]));
+        // Taken out of the latest place, it doesn't count as the latest member.
+        let recurring = excluding(history()[..2].to_vec(), &["sep"]);
+        assert_eq!(select(&recurring, &[nf("sep", "2026-09-15"), nf("oct", "2026-10-15")]), strings(&["oct"]));
+    }
+
+    #[test]
     fn a_group_billed_at_another_price_does_not_join() {
         let members = vec![
             charge("jul", "2026-07-15", 2.99, "Netflix"),
@@ -1571,6 +1613,7 @@ mod tests {
                 bakery("w2", "2026-09-28", Some("Corner Bakery"), 12.0),
                 bakery("w3", "2026-10-05", Some("Corner Bakery"), 12.0),
             ],
+            excluded: Vec::new(),
         }
     }
 
@@ -1617,6 +1660,7 @@ mod tests {
             is_income: false,
             cadence: "monthly".into(),
             members: vec![billed("a1", "2026-07-15", None), billed("a2", "2026-08-15", None), billed("a3", "2026-09-15", None)],
+            excluded: Vec::new(),
         };
         assert_eq!(select(&recurring, &[billed("music", "2026-10-15", Some("Apple Music"))]), Vec::<String>::new());
         let renamed = txn("oct", "2026-10-15", 15.99, Some("Streaming Co"), "RECURRING NETFLIX 0412");
@@ -2117,6 +2161,60 @@ mod tests {
 
             assert_eq!(detect_for(&ann).await, (0, 0, 1));
             assert_eq!(stored(&recurring).await[TRANSACTION_IDS], json!(members));
+        })
+    }
+
+    #[test]
+    fn a_run_leaves_out_the_charges_the_user_took_out_of_a_recurring() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let ann = new_user().await;
+            let account = new_account(&ann, json!(false)).await;
+
+            // Confirmed: the group's other charges and the next one join, the
+            // excluded one doesn't.
+            let charges = new_charges(&ann, &account, &[125.0, 95.0, 65.0, 35.0]).await;
+            let confirmed = new_recurring(
+                &ann,
+                json!({ "merchant_key": "streamly", "transaction_ids": [charges[3]], "excluded_transaction_ids": [charges[1]] }),
+            )
+            .await;
+            let next = new_charge(&ann, &account, json!({})).await;
+            assert_eq!(detect_for(&ann).await, (0, 3, 1));
+            assert_eq!(stored(&confirmed).await[TRANSACTION_IDS], json!([charges[3], charges[0], charges[2], next]));
+            assert_eq!(detect_for(&ann).await, (0, 0, 1));
+            assert_eq!(stored(&confirmed).await[TRANSACTION_IDS], json!([charges[3], charges[0], charges[2], next]));
+
+            // A suggestion's refresh keeps it out.
+            let bob = new_user().await;
+            let account = new_account(&bob, json!(false)).await;
+            let charges = new_charges(&bob, &account, &[125.0, 95.0, 65.0, 35.0]).await;
+            let suggested = new_recurring(
+                &bob,
+                json!({ "merchant_key": "streamly", "status": "suggested", "transaction_ids": [charges[0], charges[2], charges[3]], "excluded_transaction_ids": [charges[1]] }),
+            )
+            .await;
+            let before = stored(&suggested).await;
+            assert_eq!(detect_for(&bob).await, (0, 0, 1));
+            assert_eq!(stored(&suggested).await, before);
+
+            // And so does reviving a deleted one.
+            let cam = new_user().await;
+            let account = new_account(&cam, json!(false)).await;
+            let charges = new_charges(&cam, &account, &[125.0, 95.0, 65.0, 35.0]).await;
+            let revived = new_recurring(
+                &cam,
+                json!({ "merchant_key": "streamly", "is_deleted": true, "excluded_transaction_ids": [charges[1]] }),
+            )
+            .await;
+            assert_eq!(detect_for(&cam).await, (0, 3, 1));
+            let row = stored(&revived).await;
+            assert_eq!(
+                [&row[IS_DELETED], &row[STATUS], &row[TRANSACTION_IDS]],
+                [&json!(false), &json!("confirmed"), &json!([charges[0], charges[2], charges[3]])]
+            );
         })
     }
 }

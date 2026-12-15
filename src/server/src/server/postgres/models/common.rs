@@ -98,6 +98,7 @@ pub const MERCHANT_KEY: &str = "merchant_key";
 pub const CADENCE: &str = "cadence";
 pub const IS_INCOME: &str = "is_income";
 pub const TRANSACTION_IDS: &str = "transaction_ids";
+pub const EXCLUDED_TRANSACTION_IDS: &str = "excluded_transaction_ids";
 pub const SPLITS: &str = "splits";
 pub const SPLITS_SINCE: &str = "splits_since";
 

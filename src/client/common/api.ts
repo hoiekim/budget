@@ -188,9 +188,10 @@ export type RecurringsGetResponse = Recurring[];
 
 export interface RecurringPostResponse {
   recurring_id: string;
-  /** The recurring as it stands after a confirm, create, add, or label
-   *  change, members' labels included — the writing tab applies it
-   *  directly, since it filters out its own realtime event. */
+  /** The recurring as it stands after a confirm, create, add, label
+   *  change, or a transaction's removal (`DELETE` with `transaction_id`),
+   *  members' labels included — the writing tab applies it directly, since
+   *  it filters out its own realtime event. None when it no longer shows. */
   recurring?: Recurring;
 }
 
