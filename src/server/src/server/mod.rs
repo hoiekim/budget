@@ -23,6 +23,7 @@ pub mod postgres;
 pub mod rate_limit;
 pub mod realtime;
 pub mod record_category_rejection;
+pub mod recurring_from_transactions;
 pub mod request_limits;
 pub mod route;
 pub mod security_headers;

@@ -1,131 +1,180 @@
-//! The connector's tools for recurring charges and deposits, as the app's
-//! recurring routes (`GET`, `POST` and `DELETE /recurrings`) work on them:
-//! through the same repository functions, on the recurrings of the user and
-//! of their sharing group. A change to one another member of the group owns
-//! is carried out as its owner, as the routes do.
-
-use std::collections::HashMap;
+//! The connector's tools for recurring charges and income, as the app's
+//! recurrings view has them (`GET /recurrings`, `POST /recurrings`,
+//! `DELETE /recurrings`): the app groups a merchant's repeated transactions
+//! into a recurring, suggests the ones it finds, and, once the user confirms
+//! one, gives its transactions (and the charges that join it later) its
+//! category and budget.
 
 use serde_json::{json, Map, Value};
 
-use super::budget_edits::is_id;
-use super::tools::{overwrites, read_only, string_argument, unknown_label_ids, ToolResult, MAX_TRANSACTION_ID_CHARS};
-use super::transaction_splits::{split_label_ids, SplitInput, MAX_SPLITS};
-use crate::filters;
-use crate::js::Json;
+use super::splits::amount_argument;
+use super::tools::{
+    check_label_id_lists, check_label_ids, clearable_argument, field, integer_argument, only_arguments, overwrites, read_only, required_id, str_field,
+    string_argument, LabelNames, ToolResult, DEFAULT_LIMIT, MAX_LIMIT,
+};
+use crate::js::{num, Json, Obj};
+use crate::server::recurring_from_transactions::create_from_transactions;
 use crate::server::logger;
-use crate::server::postgres::database::{shared_with, SearchFilters};
-use crate::server::postgres::models::{recurring, MaskedUser};
+use crate::server::postgres::models::{recurring, transaction, MaskedUser};
 use crate::server::postgres::repositories::recurrings::{
     add_to_recurring, confirm_recurring, dismiss_recurring, get_recurrings, remove_from_recurring, rename_recurring,
-    set_recurring_splits, GetRecurringsOptions, RecurringConfirmResult, RecurringResult,
+    set_recurring_label, set_recurring_splits, GetRecurringsOptions, RecurringConfirmResult, RecurringResult,
 };
 use crate::server::postgres::repositories::sharing::get_row_owner;
-use crate::server::realtime::{mutation_emit_domain, mutation_side_effect_domains, spawn_emit_to_sharing_group};
+use crate::server::realtime::spawn_emit_to_sharing_group;
+use crate::server::validation::is_uuid_str;
 
-/// The most transactions one call adds.
-const MAX_TRANSACTION_IDS: usize = 200;
-const MAX_NAME_CHARS: usize = 255;
+/// The domain the app's open tabs re-sync on a change to a recurring, and
+/// the ones a change to one also rewrites (its transactions' labels and
+/// splits).
+const DOMAINS: [&str; 3] = ["recurrings", "transactions", "split_transactions"];
+/// The most transactions `list_recurrings` lists of one recurring.
+const LATEST: usize = 12;
+/// The most transactions one call puts in a recurring.
+const MAX_TRANSACTIONS: usize = 100;
+/// The longest name `update_recurring` sets.
+const MAX_NAME_CHARS: usize = 200;
+/// The longest transaction id there is.
+const MAX_ID_CHARS: usize = 255;
+/// The most splits a recurring has, as the app takes them.
+const MAX_SPLITS: usize = 20;
 
-const NOT_FOUND: &str = "No recurring has that id: use a recurring_id from list_recurrings.";
+const NO_RECURRING: &str = "No recurring has that id: use a recurring_id from list_recurrings.";
+
+/// The app's refusal of transactions it cannot put in the recurring: they
+/// are not all the recurring owner's, or one is pending, zero or deleted.
+const NOT_THEIRS: &str = "A recurring takes settled transactions from list_transactions, all of one person's accounts: \
+    one of those ids is not one, is pending or has no amount.";
 
 fn recurring_id_property() -> Value {
-    json!({ "type": "string", "description": "The recurring, as list_recurrings gives it." })
+    json!({ "type": "string", "description": "The recurring's recurring_id from list_recurrings." })
 }
 
-/// What `tools/list` lists of the tool that reads.
-pub fn list_definition() -> Value {
+fn transaction_ids_property(description: &str) -> Value {
     json!({
-        "name": "list_recurrings",
-        "title": "List recurrings",
-        "description": "The recurring charges and deposits (rent, subscriptions, pay) of the user and of the people \
-            sharing data with them, as the app groups them, leaving out ones the user dismissed. status is \
-            suggested (found by the app, waiting for the user) or confirmed. While a recurring is confirmed its \
-            transactions take its default label (budget_id and category_id, ids from list_budgets), and a charge \
-            that joins it dated on or after splits_since is split by its default splits: each takes its amount \
-            of the charge, with its own category and budget, and the charge keeps the rest. is_income tells \
-            deposits from charges. transaction_count is how many transactions it holds and first_date and \
-            last_date the dates of the earliest and latest; give recurring_id to list them.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "recurring_id": { "type": "string", "description": "Only this recurring, with its transactions." },
-            },
-            "additionalProperties": false,
-        },
-        "annotations": read_only(),
+        "type": "array",
+        "items": { "type": "string" },
+        "minItems": 1,
+        "maxItems": MAX_TRANSACTIONS,
+        "description": description,
     })
 }
 
-/// What `tools/list` lists of the tools that write.
-pub fn write_definitions() -> Vec<Value> {
-    let only_recurring_id = json!({
-        "type": "object",
-        "properties": { "recurring_id": recurring_id_property() },
-        "required": ["recurring_id"],
-        "additionalProperties": false,
-    });
+/// A tool that adds what it is given, so a second call changes nothing more.
+fn adds() -> Value {
+    json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false })
+}
+
+/// What `tools/list` lists of these tools.
+pub fn definitions() -> Vec<Value> {
     vec![
         json!({
-            "name": "add_to_recurring",
-            "title": "Add transactions to a recurring",
-            "description": "Puts transactions in a recurring, as the app's \"add to recurring\" does. Make only \
-                changes the user asked for. The transactions must be the recurring's owner's, settled, and run its \
-                way (a charge into a charge's recurring, a deposit into income's); one in another recurring the user \
-                has not dismissed refuses the whole call, and one already in this recurring is left as it is. While \
-                the recurring is confirmed the transactions added take its default label and splits as charges \
-                joining it in the app do (see list_recurrings). It answers with the \
-                transaction_ids it was given and the recurring as list_recurrings gives it.",
+            "name": "list_recurrings",
+            "title": "List recurring charges",
+            "description": "Recurring charges and income the app found in the user's transactions, by merchant: \
+                subscriptions, bills, pay. status confirmed is one the user confirmed: its transactions, and the ones \
+                that join it later, take its category and budget, and its splits split each new one. suggested is one \
+                the app found and the user has not confirmed; dismissed ones are not listed. cadence is how often it \
+                comes (weekly, biweekly, monthly, quarterly, semiannual or annual); is_income marks money coming in. \
+                Each lists how many transactions it has, its latest one, and its latest transactions, newest first, \
+                with amounts in the sign of their account's feed as list_transactions gives them.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "recurring_id": recurring_id_property(),
-                    "transaction_ids": {
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": MAX_TRANSACTION_IDS,
-                        "items": { "type": "string" },
-                        "description": "The transactions, as list_transactions gives them.",
-                    },
+                    "status": { "type": "string", "enum": ["suggested", "confirmed"], "description": "Only those with this status." },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "description": format!("At most this many (default {DEFAULT_LIMIT}).") },
+                    "offset": { "type": "integer", "minimum": 0, "description": "Skip this many: next_offset of the previous page." },
                 },
-                "required": ["recurring_id", "transaction_ids"],
+                "additionalProperties": false,
+            },
+            "annotations": read_only(),
+        }),
+        json!({
+            "name": "create_recurring",
+            "title": "Create a recurring",
+            "description": "Marks transactions as one recurring charge or income, as the user can in the app, and \
+                confirms it: they must be the same merchant, all money leaving or all coming in, and settled. The app \
+                works out how often it comes from their dates, and later charges from the merchant join it. If the \
+                user dismissed a recurring for this merchant, it comes back. A transaction can be in one recurring at \
+                a time. Make only recurrings the user asked for. It answers with the recurring as list_recurrings \
+                gives it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "transaction_ids": transaction_ids_property("Its transactions, as list_transactions gives them."),
+                    "name": { "type": "string", "maxLength": MAX_NAME_CHARS, "description": "Its name (default: its transactions' most common merchant name)." },
+                },
+                "required": ["transaction_ids"],
+                "additionalProperties": false,
+            },
+            "annotations": adds(),
+        }),
+        json!({
+            "name": "confirm_recurring",
+            "title": "Confirm a recurring",
+            "description": "Confirms a recurring list_recurrings suggests, as the user can in the app: its transactions \
+                take its category and budget (with none set, the one most of them have), and later charges from the \
+                merchant join it. Confirm only one the user asked to confirm. It answers with the recurring.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "recurring_id": recurring_id_property() },
+                "required": ["recurring_id"],
                 "additionalProperties": false,
             },
             "annotations": overwrites(),
         }),
         json!({
-            "name": "remove_from_recurring",
-            "title": "Take a transaction out of a recurring",
-            "description": "Takes one transaction out of a recurring, as the app's \"Mark as Non-Recurring\" does: \
-                the rest stay in it. Make only changes the user asked for. The transaction keeps its label and \
-                splits, and the app does not put it back in on its own. When it was the recurring's last \
-                transaction, the recurring is dismissed and the answer's recurring is null; otherwise it is the \
-                recurring as list_recurrings gives it.",
+            "name": "update_recurring",
+            "title": "Update a recurring",
+            "description": "Renames a recurring, or sets the category and budget its transactions take, as the user can \
+                in the app. Make only changes the user asked for; fields left out stay as they are. category_id is a \
+                category's id from list_budgets and budget_id a budget's; null clears it. While the recurring is \
+                confirmed, its transactions follow a new category or budget, except ones the user labeled \
+                differently, and so do charges that join it later. It answers with the recurring.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "recurring_id": recurring_id_property(),
-                    "transaction_id": { "type": "string", "description": "The transaction, one of the recurring's." },
+                    "name": { "type": "string", "maxLength": MAX_NAME_CHARS, "description": "Its new name." },
+                    "category_id": { "type": ["string", "null"], "description": "A category's id from list_budgets, or null to clear it." },
+                    "budget_id": { "type": ["string", "null"], "description": "A budget's id from list_budgets, or null to clear it." },
                 },
-                "required": ["recurring_id", "transaction_id"],
+                "required": ["recurring_id"],
                 "additionalProperties": false,
             },
             "annotations": overwrites(),
         }),
         json!({
             "name": "set_recurring_splits",
-            "title": "Set a recurring's default splits",
-            "description": "Sets the splits each charge that joins a recurring takes, replacing the ones it had, as \
-                the app's recurring page does. Make only changes the user asked for. They apply from today: \
-                splits_since becomes today, and transactions dated earlier, ones it already holds included, keep \
-                their own splits (set_transaction_splits changes those). A charge is split only when it is larger \
-                than the splits together. An empty list stops splitting new charges. It answers with the recurring \
-                as list_recurrings gives it.",
+            "title": "Set a recurring's splits",
+            "description": "Sets how a recurring's charges are split, as the user can in the app: each charge that \
+                joins it from today on is split into these parts, each counting toward its own category or budget, \
+                and what is left of the charge keeps the recurring's category. Charges dated earlier keep the splits \
+                they have: change those with create_split, update_split and delete_split. An empty list stops \
+                splitting new charges. Make only changes the user asked for.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "recurring_id": recurring_id_property(),
-                    "splits": SplitInput::schema("The splits, at most 20: each a positive amount, taken from the charge whichever way it runs."),
+                    "splits": {
+                        "type": "array",
+                        "maxItems": MAX_SPLITS,
+                        "description": "Every split the recurring's new charges take, replacing the ones it has.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "amount": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0,
+                                    "description": "How much of each charge the split takes, as a positive amount, rounded to cents.",
+                                },
+                                "category_id": { "type": ["string", "null"], "description": "A category's id from list_budgets." },
+                                "budget_id": { "type": ["string", "null"], "description": "A budget's id from list_budgets: the budget of a split with no category." },
+                            },
+                            "required": ["amount"],
+                            "additionalProperties": false,
+                        },
+                    },
                 },
                 "required": ["recurring_id", "splits"],
                 "additionalProperties": false,
@@ -133,320 +182,448 @@ pub fn write_definitions() -> Vec<Value> {
             "annotations": overwrites(),
         }),
         json!({
-            "name": "rename_recurring",
-            "title": "Rename a recurring",
-            "description": "Changes the name a recurring shows under in the app; what it groups stays the same. \
-                Make only changes the user asked for. It answers with the recurring as list_recurrings gives it.",
+            "name": "add_to_recurring",
+            "title": "Add transactions to a recurring",
+            "description": "Puts transactions in a recurring, as the user can in the app: money going the same way as \
+                its other transactions. A confirmed recurring gives them its category and budget, and its splits. A \
+                transaction can be in one recurring at a time. It answers with the recurring.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "recurring_id": recurring_id_property(),
-                    "name": { "type": "string", "maxLength": MAX_NAME_CHARS, "description": "The new name." },
+                    "transaction_ids": transaction_ids_property("The transactions, as list_transactions gives them."),
                 },
-                "required": ["recurring_id", "name"],
+                "required": ["recurring_id", "transaction_ids"],
+                "additionalProperties": false,
+            },
+            "annotations": adds(),
+        }),
+        json!({
+            "name": "remove_from_recurring",
+            "title": "Take a transaction out of a recurring",
+            "description": "Takes one transaction out of a recurring, as the user can in the app (Mark as Non-Recurring): \
+                the rest stays in it, the transaction keeps its own category and budget, and the app does not put it \
+                back. Taking out the last one dismisses the recurring. It answers with the recurring, or dismissed.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "recurring_id": recurring_id_property(),
+                    "transaction_id": { "type": "string", "description": "One of its transactions, as list_recurrings lists them." },
+                },
+                "required": ["recurring_id", "transaction_id"],
                 "additionalProperties": false,
             },
             "annotations": overwrites(),
         }),
         json!({
-            "name": "confirm_recurring",
-            "title": "Confirm a recurring",
-            "description": "Confirms a recurring the app suggested, as the app's confirm does. Make only changes the \
-                user asked for. Its transactions then take its default label (one taken from them when it has \
-                none), and the app adds matching charges to it as they come. It answers with the recurring as \
-                list_recurrings gives it.",
-            "inputSchema": only_recurring_id.clone(),
-            "annotations": overwrites(),
-        }),
-        json!({
             "name": "dismiss_recurring",
             "title": "Dismiss a recurring",
-            "description": "Dismisses a recurring, as the app's \"this isn't right\" does: it leaves the list and \
-                the app does not suggest that merchant again. Make only changes the user asked for. Its \
-                transactions keep their labels and splits. It answers with the recurring_id dismissed.",
-            "inputSchema": only_recurring_id,
+            "description": "Says a suggested or confirmed recurring is not one, as the user can in the app: it leaves \
+                the list, the app stops suggesting it, and new charges from the merchant no longer join it. Its \
+                transactions keep their categories and budgets. create_recurring with its transactions brings it \
+                back. Dismiss only one the user asked to dismiss.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "recurring_id": recurring_id_property() },
+                "required": ["recurring_id"],
+                "additionalProperties": false,
+            },
             "annotations": overwrites(),
         }),
     ]
 }
 
-fn refuse_unknown(arguments: &Map<String, Value>, tool: &str, own: &[&str]) -> Result<(), String> {
-    let Some(unknown) = arguments.keys().find(|key| !own.contains(&key.as_str())) else { return Ok(()) };
-    let takes = match own {
-        [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-        _ => own.join(""),
-    };
-    Err(format!("Unknown argument: {unknown}. {tool} takes {takes}."))
+/// `list_recurrings`' arguments, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecurringsQuery {
+    status: Option<String>,
+    limit: u64,
+    offset: u64,
 }
 
-fn required_string(arguments: &Map<String, Value>, key: &str) -> Result<String, String> {
-    match string_argument(arguments, key)?.map(|value| value.trim().to_string()) {
-        Some(value) if !value.is_empty() => Ok(value),
-        _ => Err(format!("{key} is required.")),
-    }
-}
-
-/// A recurring tool's arguments, checked.
-#[derive(Clone, Debug, PartialEq)]
-pub enum RecurringCall {
-    /// All the recurrings, or the one named with its transactions.
-    List { recurring_id: Option<String> },
-    Change { recurring_id: String, change: RecurringChange },
-}
-
-/// What a tool that writes changes in its recurring.
-#[derive(Clone, Debug, PartialEq)]
-pub enum RecurringChange {
-    Add(Vec<String>),
-    Remove(String),
-    SetSplits(Vec<SplitInput>),
-    Rename(String),
-    Confirm,
-    Dismiss,
-}
-
-impl RecurringCall {
-    /// `None` when `name` is none of these tools.
-    pub fn parse(name: &str, arguments: &Map<String, Value>) -> Option<Result<RecurringCall, String>> {
-        let own: &[&str] = match name {
-            "list_recurrings" => return Some(Self::list(arguments)),
-            "add_to_recurring" => &["recurring_id", "transaction_ids"],
-            "remove_from_recurring" => &["recurring_id", "transaction_id"],
-            "set_recurring_splits" => &["recurring_id", "splits"],
-            "rename_recurring" => &["recurring_id", "name"],
-            "confirm_recurring" | "dismiss_recurring" => &["recurring_id"],
-            _ => return None,
+impl RecurringsQuery {
+    pub fn parse(arguments: &Map<String, Value>) -> Result<RecurringsQuery, String> {
+        only_arguments(arguments, "list_recurrings", &["status", "limit", "offset"])?;
+        let status = match string_argument(arguments, "status")?.as_deref() {
+            None => None,
+            Some(status @ ("suggested" | "confirmed")) => Some(status.to_string()),
+            Some(_) => return Err("status must be suggested or confirmed.".into()),
         };
-        let parsed = refuse_unknown(arguments, name, own).and_then(|()| {
-            let recurring_id = required_string(arguments, "recurring_id")?;
-            let change = match name {
-                "add_to_recurring" => RecurringChange::Add(transaction_ids(arguments)?),
-                "remove_from_recurring" => RecurringChange::Remove(required_string(arguments, "transaction_id")?),
-                "set_recurring_splits" => RecurringChange::SetSplits(SplitInput::parse_list(arguments.get("splits"), MAX_SPLITS)?),
-                "rename_recurring" => RecurringChange::Rename(new_name(arguments)?),
-                "confirm_recurring" => RecurringChange::Confirm,
-                _ => RecurringChange::Dismiss,
-            };
-            Ok(RecurringCall::Change { recurring_id, change })
-        });
-        Some(parsed)
-    }
-
-    fn list(arguments: &Map<String, Value>) -> Result<RecurringCall, String> {
-        refuse_unknown(arguments, "list_recurrings", &["recurring_id"])?;
-        let recurring_id = string_argument(arguments, "recurring_id")?.map(|id| id.trim().to_string()).filter(|id| !id.is_empty());
-        Ok(RecurringCall::List { recurring_id })
+        let limit = integer_argument(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT)?;
+        let offset = integer_argument(arguments, "offset", 0, 0, u64::from(u32::MAX))?;
+        Ok(RecurringsQuery { status, limit, offset })
     }
 }
 
-fn transaction_ids(arguments: &Map<String, Value>) -> Result<Vec<String>, String> {
-    let invalid = || "transaction_ids must be a list of transaction ids from list_transactions.".to_string();
-    let Some(Value::Array(ids)) = arguments.get("transaction_ids") else { return Err(invalid()) };
-    if ids.is_empty() {
-        return Err("transaction_ids must name at least one transaction.".into());
-    }
-    if ids.len() > MAX_TRANSACTION_IDS {
-        return Err(format!("transaction_ids can hold at most {MAX_TRANSACTION_IDS}: add the rest in another call."));
-    }
-    ids.iter()
-        .map(|id| match id {
-            Value::String(id) if !id.trim().is_empty() && id.trim().chars().count() <= MAX_TRANSACTION_ID_CHARS => Ok(id.trim().to_string()),
-            _ => Err(invalid()),
-        })
-        .collect()
-}
-
-fn new_name(arguments: &Map<String, Value>) -> Result<String, String> {
-    let name = match arguments.get("name") {
-        Some(Value::String(name)) if !name.trim().is_empty() => name.trim().to_string(),
-        Some(Value::String(_)) => return Err("name must not be empty.".into()),
-        None | Some(Value::Null) => return Err("name is required.".into()),
-        Some(_) => return Err("name must be a string.".into()),
+/// A list of transaction ids, checked: each once, in the order given.
+fn transaction_ids_argument(arguments: &Map<String, Value>) -> Result<Vec<String>, String> {
+    let Some(Value::Array(items)) = arguments.get("transaction_ids") else {
+        return Err("transaction_ids must be a list of transaction ids.".into());
     };
+    let mut ids: Vec<String> = Vec::new();
+    for item in items {
+        let Some(id) = item.as_str().filter(|id| !id.is_empty()) else {
+            return Err("transaction_ids must be a list of transaction ids.".into());
+        };
+        if id.chars().count() > MAX_ID_CHARS {
+            return Err("No transaction has one of those ids: use transaction_ids from list_transactions.".into());
+        }
+        if !ids.iter().any(|known| known == id) {
+            ids.push(id.to_string());
+        }
+    }
+    if ids.is_empty() {
+        return Err("transaction_ids needs at least one transaction.".into());
+    }
+    if ids.len() > MAX_TRANSACTIONS {
+        return Err(format!("transaction_ids can have at most {MAX_TRANSACTIONS} transactions."));
+    }
+    Ok(ids)
+}
+
+/// A name argument, trimmed; an empty one is refused.
+fn name_argument(arguments: &Map<String, Value>) -> Result<Option<String>, String> {
+    let Some(name) = string_argument(arguments, "name")? else { return Ok(None) };
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("name can't be empty.".into());
+    }
     if name.chars().count() > MAX_NAME_CHARS {
         return Err(format!("name can be at most {MAX_NAME_CHARS} characters."));
     }
-    Ok(name)
+    Ok(Some(name.to_string()))
 }
 
-/// The value of `key`, or `null` when it is absent.
-fn field(value: &Json, key: &str) -> Json {
-    value.get(key).cloned().unwrap_or(Json::Null)
+/// `create_recurring`'s arguments, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecurringCreation {
+    transaction_ids: Vec<String>,
+    name: Option<String>,
 }
 
-/// A stored default split, `{ amount, label: { budget_id, category_id } }`,
-/// as the tools take one.
-fn split_of(split: &Json) -> Json {
-    let label = field(split, "label");
-    json!({ "amount": field(split, "amount"), "category_id": field(&label, "category_id"), "budget_id": field(&label, "budget_id") })
+impl RecurringCreation {
+    pub fn parse(arguments: &Map<String, Value>) -> Result<RecurringCreation, String> {
+        only_arguments(arguments, "create_recurring", &["transaction_ids", "name"])?;
+        Ok(RecurringCreation { transaction_ids: transaction_ids_argument(arguments)?, name: name_argument(arguments)? })
+    }
 }
 
-/// A recurring as `get_recurrings` gives it, as the tools give it: its
-/// transactions counted and dated, and listed when `with_transactions`.
-fn summary(recurring: &Json, splits_since: Json, with_transactions: bool) -> Json {
-    let mut members: Vec<&Json> = recurring.get("transactions").and_then(Json::as_array).map(|list| list.iter().collect()).unwrap_or_default();
-    let date = |transaction: &&Json| transaction.get("date").and_then(Json::as_str).unwrap_or_default().to_string();
-    members.sort_by_key(|transaction| (date(transaction), transaction.get("transaction_id").and_then(Json::as_str).unwrap_or_default().to_string()));
-    let splits: Vec<Json> = recurring.get("splits").and_then(Json::as_array).map(|splits| splits.iter().map(split_of).collect()).unwrap_or_default();
-    let label = field(recurring, "label");
-    let mut summary = json!({
+/// `update_recurring`'s arguments, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecurringChange {
+    recurring_id: String,
+    name: Option<String>,
+    category_id: Option<Option<String>>,
+    budget_id: Option<Option<String>>,
+}
+
+impl RecurringChange {
+    pub fn parse(arguments: &Map<String, Value>) -> Result<RecurringChange, String> {
+        only_arguments(arguments, "update_recurring", &["recurring_id", "name", "category_id", "budget_id"])?;
+        let change = RecurringChange {
+            recurring_id: required_id(arguments, "recurring_id")?,
+            name: name_argument(arguments)?,
+            category_id: clearable_argument(arguments, "category_id")?,
+            budget_id: clearable_argument(arguments, "budget_id")?,
+        };
+        if change.name.is_none() && change.category_id.is_none() && change.budget_id.is_none() {
+            return Err("Nothing to change: give name, category_id or budget_id.".into());
+        }
+        Ok(change)
+    }
+}
+
+/// `set_recurring_splits`' arguments, checked: each split as the app keeps
+/// it, `{ amount, label: { budget_id, category_id } }`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecurringSplits {
+    recurring_id: String,
+    splits: Vec<Json>,
+}
+
+impl RecurringSplits {
+    pub fn parse(arguments: &Map<String, Value>) -> Result<RecurringSplits, String> {
+        only_arguments(arguments, "set_recurring_splits", &["recurring_id", "splits"])?;
+        let recurring_id = required_id(arguments, "recurring_id")?;
+        let Some(Value::Array(items)) = arguments.get("splits") else {
+            return Err("splits must be a list of splits: [] to stop splitting.".into());
+        };
+        if items.len() > MAX_SPLITS {
+            return Err(format!("A recurring can have at most {MAX_SPLITS} splits."));
+        }
+        let mut splits = Vec::new();
+        for item in items {
+            let Some(split) = item.as_object() else { return Err("Each split must be an object with an amount.".into()) };
+            if let Some(key) = split.keys().find(|key| !["amount", "category_id", "budget_id"].contains(&key.as_str())) {
+                return Err(format!("Unknown split field: {key}. A split takes amount, category_id and budget_id."));
+            }
+            let Some(amount) = amount_argument(split)? else { return Err("Each split needs an amount.".into()) };
+            let mut label = Obj::new();
+            for key in ["budget_id", "category_id"] {
+                label.insert(key.into(), clearable_argument(split, key)?.flatten().map(Json::String).unwrap_or(Json::Null));
+            }
+            splits.push(json!({ "amount": num(amount), "label": label }));
+        }
+        Ok(RecurringSplits { recurring_id, splits })
+    }
+
+    /// The ids of one kind (`category_id` or `budget_id`) the splits name.
+    fn label_ids(&self, key: &str) -> Vec<String> {
+        self.splits.iter().filter_map(|split| str_field(split.get("label")?, key).map(str::to_string)).collect()
+    }
+}
+
+/// `add_to_recurring`'s arguments, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecurringAddition {
+    recurring_id: String,
+    transaction_ids: Vec<String>,
+}
+
+impl RecurringAddition {
+    pub fn parse(arguments: &Map<String, Value>) -> Result<RecurringAddition, String> {
+        only_arguments(arguments, "add_to_recurring", &["recurring_id", "transaction_ids"])?;
+        Ok(RecurringAddition { recurring_id: required_id(arguments, "recurring_id")?, transaction_ids: transaction_ids_argument(arguments)? })
+    }
+}
+
+/// `remove_from_recurring`'s arguments, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecurringRemoval {
+    recurring_id: String,
+    transaction_id: String,
+}
+
+impl RecurringRemoval {
+    pub fn parse(arguments: &Map<String, Value>) -> Result<RecurringRemoval, String> {
+        only_arguments(arguments, "remove_from_recurring", &["recurring_id", "transaction_id"])?;
+        Ok(RecurringRemoval {
+            recurring_id: required_id(arguments, "recurring_id")?,
+            transaction_id: required_id(arguments, "transaction_id")?,
+        })
+    }
+}
+
+/// The `recurring_id` argument of `confirm_recurring` or `dismiss_recurring`.
+pub fn parse_recurring_id(arguments: &Map<String, Value>, tool: &str) -> Result<String, String> {
+    only_arguments(arguments, tool, &["recurring_id"])?;
+    required_id(arguments, "recurring_id")
+}
+
+/// A transaction's day, `YYYY-MM-DD`.
+fn day_of(transaction: &Json) -> String {
+    str_field(transaction, "date").unwrap_or_default().chars().take(10).collect()
+}
+
+/// A recurring as the connector gives it.
+fn view(recurring: &Json, names: &LabelNames) -> Json {
+    let label = recurring.get("label").cloned().unwrap_or(Json::Null);
+    let category_id = str_field(&label, "category_id").filter(|id| !id.is_empty());
+    let budget_id = str_field(&label, "budget_id").filter(|id| !id.is_empty());
+    let mut transactions: Vec<&Json> = recurring.get("transactions").and_then(Json::as_array).into_iter().flatten().collect();
+    transactions.sort_by_key(|transaction| std::cmp::Reverse(day_of(transaction)));
+    let latest = transactions.first().copied();
+    let splits: Vec<Json> = recurring
+        .get("splits")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .map(|split| {
+            let label = split.get("label").cloned().unwrap_or(Json::Null);
+            let category_id = str_field(&label, "category_id").filter(|id| !id.is_empty());
+            let budget_id = str_field(&label, "budget_id").filter(|id| !id.is_empty());
+            json!({
+                "amount": field(split, "amount"),
+                "category_id": category_id,
+                "category": names.category(category_id),
+                "budget_id": budget_id,
+                "budget": names.budget(budget_id),
+            })
+        })
+        .collect();
+    json!({
         "recurring_id": field(recurring, "recurring_id"),
         "name": field(recurring, "merchant_name"),
-        "merchant_key": field(recurring, "merchant_key"),
         "status": field(recurring, "status"),
         "cadence": field(recurring, "cadence"),
-        "is_income": field(recurring, "is_income"),
-        "label": { "budget_id": field(&label, "budget_id"), "category_id": field(&label, "category_id") },
+        "is_income": recurring.get("is_income").and_then(Json::as_bool).unwrap_or(false),
+        "category_id": category_id,
+        "category": names.category(category_id),
+        "budget_id": budget_id,
+        "budget": names.budget(budget_id),
         "splits": splits,
-        "splits_since": splits_since,
-        "transaction_count": members.len(),
-        "first_date": members.first().map(|transaction| field(transaction, "date")).unwrap_or(Json::Null),
-        "last_date": members.last().map(|transaction| field(transaction, "date")).unwrap_or(Json::Null),
-    });
-    if with_transactions {
-        let transactions: Vec<Json> = members
-            .iter()
-            .map(|transaction| {
-                json!({
-                    "transaction_id": field(transaction, "transaction_id"),
-                    "date": field(transaction, "date"),
-                    "name": field(transaction, "name"),
-                    "merchant_name": field(transaction, "merchant_name"),
-                    "amount": field(transaction, "amount"),
-                    "account_id": field(transaction, "account_id"),
-                })
-            })
-            .collect();
-        summary["transactions"] = Json::Array(transactions);
-    }
-    summary
+        "transaction_count": transactions.len(),
+        "latest_date": latest.map(day_of),
+        "latest_amount": latest.map(|transaction| field(transaction, "amount")),
+        "transactions": transactions.iter().take(LATEST).map(|transaction| json!({
+            "transaction_id": field(transaction, "transaction_id"),
+            "date": day_of(transaction),
+            "name": field(transaction, "name"),
+            "amount": field(transaction, "amount"),
+            "iso_currency_code": field(transaction, "iso_currency_code"),
+            "account_id": field(transaction, "account_id"),
+        })).collect::<Vec<Json>>(),
+    })
 }
 
-/// The recurrings `user` sees, as the tools give them: all of them, or the
-/// one `recurring_id` names with its transactions.
-async fn summaries(user: &MaskedUser, recurring_id: Option<&str>) -> anyhow::Result<Vec<Json>> {
-    let only = recurring_id.map(|id| vec![id.to_string()]);
-    let recurrings = get_recurrings(user, GetRecurringsOptions { recurring_ids: only, ..Default::default() }).await?;
-    if recurrings.is_empty() {
-        return Ok(Vec::new());
-    }
-    // `get_recurrings` gives the app what it shows, which is not when the splits start.
-    let ids: Vec<Json> = recurrings.iter().map(|recurring| field(recurring, "recurring_id")).collect();
-    let rows = recurring::TABLE
-        .query(
-            filters! { "user_id" => shared_with(user) },
-            SearchFilters { in_filters: vec![("recurring_id".to_string(), ids)], ..Default::default() },
-            None,
-        )
-        .await?;
-    let since: HashMap<String, Json> = rows
-        .iter()
-        .filter_map(|row| Some((row.get("recurring_id")?.as_str()?.to_string(), row.get("splits_since").cloned().unwrap_or(Json::Null))))
-        .collect();
-    Ok(recurrings
-        .iter()
-        .map(|recurring| {
-            let splits_since = recurring.get("recurring_id").and_then(Json::as_str).and_then(|id| since.get(id)).cloned().unwrap_or(Json::Null);
-            summary(recurring, splits_since, recurring_id.is_some())
-        })
-        .collect())
+/// One recurring of the user's sharing group as `view` gives it, if it is
+/// still listed.
+async fn read_back(user: &MaskedUser, recurring_id: &str) -> anyhow::Result<Option<Json>> {
+    let options = GetRecurringsOptions { recurring_ids: Some(vec![recurring_id.to_string()]), ..Default::default() };
+    let (recurrings, names) = futures::join!(get_recurrings(user, options), LabelNames::load(user));
+    let (recurrings, names) = (recurrings?, names?);
+    Ok(recurrings.iter().find(|recurring| str_field(recurring, "recurring_id") == Some(recurring_id)).map(|recurring| view(recurring, &names)))
 }
 
-/// The recurring as the tools give it after a change, or `null` when it is no
-/// longer listed.
-async fn read_back(user: &MaskedUser, recurring_id: &str) -> anyhow::Result<Json> {
-    Ok(summaries(user, Some(recurring_id)).await?.into_iter().next().map(without_transactions).unwrap_or(Json::Null))
-}
-
-fn without_transactions(mut summary: Json) -> Json {
-    if let Json::Object(fields) = &mut summary {
-        fields.remove("transactions");
-    }
-    summary
-}
-
-/// Tells the open tabs what the app's own recurring routes tell them, and logs the change.
-fn changed(user: &MaskedUser, recurring_id: &str, message: &str) {
-    let domains = mutation_emit_domain("POST", "/recurrings").into_iter().chain(mutation_side_effect_domains("POST", "/recurrings").iter().copied());
-    for domain in domains {
-        spawn_emit_to_sharing_group(&user.user_id, domain, None);
-    }
-    logger::info(message, Some(&crate::ctx! { "userId": user.user_id, "recurringId": recurring_id }));
-}
-
-/// Who a change to the recurring `recurring_id` is carried out as: its owner,
-/// when the user can see it.
+/// The user a write to the recurring acts as: its owner, who may be
+/// someone sharing data with the user. `None` when no visible recurring has
+/// the id.
 async fn owner_of(user: &MaskedUser, recurring_id: &str) -> anyhow::Result<Option<MaskedUser>> {
-    if !is_id(recurring_id) {
+    if !is_uuid_str(recurring_id) {
         return Ok(None);
     }
-    get_row_owner(user, &recurring::TABLE, recurring_id).await
+    if read_back(user, recurring_id).await?.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(get_row_owner(user, &recurring::TABLE, recurring_id).await?.unwrap_or_else(|| user.clone())))
 }
 
-/// The refusal a repository answered, if it refused.
-fn refusal_of(result: RecurringConfirmResult) -> Option<String> {
-    match result {
-        RecurringConfirmResult::Ok => None,
-        RecurringConfirmResult::Failed { error } => Some(error),
+fn emit(user: &MaskedUser) {
+    for domain in DOMAINS {
+        spawn_emit_to_sharing_group(&user.user_id, domain, None);
     }
 }
 
-pub async fn call(user: &MaskedUser, call: &RecurringCall) -> ToolResult {
-    match call {
-        RecurringCall::List { recurring_id: None } => Ok(Ok(json!({ "recurrings": summaries(user, None).await? }))),
-        RecurringCall::List { recurring_id: Some(id) } => {
-            let found = if is_id(id) { summaries(user, Some(id)).await?.into_iter().next() } else { None };
-            Ok(found.map(|recurring| json!({ "recurrings": [recurring] })).ok_or_else(|| NOT_FOUND.to_string()))
-        }
-        RecurringCall::Change { recurring_id, change } => match owner_of(user, recurring_id).await? {
-            Some(owner) => apply(user, &owner, recurring_id, change).await,
-            None => Ok(Err(NOT_FOUND.into())),
-        },
-    }
-}
-
-/// Makes `change` as `owner`, the recurring's owner, for `user`.
-async fn apply(user: &MaskedUser, owner: &MaskedUser, recurring_id: &str, change: &RecurringChange) -> ToolResult {
-    let refusal = match change {
-        RecurringChange::Add(transaction_ids) => match add_to_recurring(owner, recurring_id, transaction_ids).await? {
-            RecurringResult::Ok { .. } => None,
-            RecurringResult::Failed { error } => Some(error),
-        },
-        RecurringChange::Remove(transaction_id) => refusal_of(remove_from_recurring(owner, recurring_id, transaction_id).await?),
-        RecurringChange::SetSplits(splits) => {
-            let (category_ids, budget_ids) = split_label_ids(splits);
-            match unknown_label_ids(user, &category_ids, &budget_ids).await? {
-                Some(refusal) => Some(refusal),
-                None => {
-                    let stored: Vec<Json> = splits.iter().map(SplitInput::stored).collect();
-                    refusal_of(set_recurring_splits(owner, recurring_id, &stored).await?)
-                }
-            }
-        }
-        RecurringChange::Rename(name) => refusal_of(rename_recurring(owner, recurring_id, name).await?),
-        RecurringChange::Confirm => refusal_of(confirm_recurring(owner, recurring_id).await?),
-        RecurringChange::Dismiss => refusal_of(dismiss_recurring(owner, recurring_id).await?),
-    };
-    if let Some(refusal) = refusal {
-        return Ok(Err(refusal));
-    }
-    let message = match change {
-        RecurringChange::Add(_) => "Connector added transactions to a recurring",
-        RecurringChange::Remove(_) => "Connector took a transaction out of a recurring",
-        RecurringChange::SetSplits(_) => "Connector set a recurring's splits",
-        RecurringChange::Rename(_) => "Connector renamed a recurring",
-        RecurringChange::Confirm => "Connector confirmed a recurring",
-        RecurringChange::Dismiss => "Connector dismissed a recurring",
-    };
-    changed(user, recurring_id, message);
-    Ok(Ok(match change {
-        RecurringChange::Dismiss => json!({ "dismissed": recurring_id }),
-        RecurringChange::Add(transaction_ids) => json!({ "added": transaction_ids, "recurring": read_back(owner, recurring_id).await? }),
-        RecurringChange::Remove(transaction_id) => json!({ "removed": transaction_id, "recurring": read_back(owner, recurring_id).await? }),
-        RecurringChange::SetSplits(_) | RecurringChange::Rename(_) | RecurringChange::Confirm => {
-            json!({ "recurring": read_back(owner, recurring_id).await? })
-        }
+/// The answer to a write: the recurring as it now reads.
+async fn answer(user: &MaskedUser, owner: &MaskedUser, recurring_id: &str, what: &str) -> ToolResult {
+    emit(user);
+    logger::info(what, Some(&crate::ctx! { "userId": user.user_id, "recurringId": recurring_id }));
+    Ok(Ok(match read_back(owner, recurring_id).await? {
+        Some(recurring) => recurring,
+        None => json!({ "recurring_id": recurring_id, "status": "dismissed" }),
     }))
+}
+
+/// What the model reads for a write the app refused: the app's own words,
+/// but where they speak of what the model cannot see, the tool's.
+fn refused(error: String) -> ToolResult {
+    Ok(Err(match error.as_str() {
+        "Recurring not found." | "That recurring no longer exists." => NO_RECURRING.into(),
+        "One or more transactions no longer exist (deleted or never belonged to this user)." => NOT_THEIRS.into(),
+        _ => error,
+    }))
+}
+
+pub async fn list_recurrings(user: &MaskedUser, query: &RecurringsQuery) -> ToolResult {
+    let (recurrings, names) = futures::join!(get_recurrings(user, GetRecurringsOptions::default()), LabelNames::load(user));
+    let (recurrings, names) = (recurrings?, names?);
+    let mut views: Vec<Json> = recurrings
+        .iter()
+        .filter(|recurring| query.status.as_deref().is_none_or(|status| str_field(recurring, "status") == Some(status)))
+        .map(|recurring| view(recurring, &names))
+        .collect();
+    views.sort_by(|a, b| {
+        let latest = |view: &Json| str_field(view, "latest_date").unwrap_or_default().to_string();
+        latest(b).cmp(&latest(a)).then_with(|| str_field(a, "recurring_id").cmp(&str_field(b, "recurring_id")))
+    });
+    let (limit, offset) = (query.limit as usize, query.offset as usize);
+    let more = views.len() > offset + limit;
+    let page: Vec<Json> = views.into_iter().skip(offset).take(limit).collect();
+    Ok(Ok(json!({ "recurrings": page, "next_offset": if more { json!(offset + limit) } else { Json::Null } })))
+}
+
+pub async fn create_recurring(user: &MaskedUser, creation: &RecurringCreation) -> ToolResult {
+    // The recurring belongs to its transactions' owner, as the app's own
+    // "mark as recurring" makes it.
+    let first = &creation.transaction_ids[0];
+    let owner = get_row_owner(user, &transaction::TABLE, first).await?.unwrap_or_else(|| user.clone());
+    match create_from_transactions(&owner, creation.transaction_ids.clone(), creation.name.clone()).await? {
+        RecurringResult::Ok { recurring_id } => answer(user, &owner, &recurring_id, "Connector created a recurring").await,
+        RecurringResult::Failed { error } => refused(error),
+    }
+}
+
+pub async fn confirm(user: &MaskedUser, recurring_id: &str) -> ToolResult {
+    let Some(owner) = owner_of(user, recurring_id).await? else { return Ok(Err(NO_RECURRING.into())) };
+    match confirm_recurring(&owner, recurring_id).await? {
+        RecurringConfirmResult::Ok => answer(user, &owner, recurring_id, "Connector confirmed a recurring").await,
+        RecurringConfirmResult::Failed { error } => refused(error),
+    }
+}
+
+pub async fn update_recurring(user: &MaskedUser, change: &RecurringChange) -> ToolResult {
+    let Some(owner) = owner_of(user, &change.recurring_id).await? else { return Ok(Err(NO_RECURRING.into())) };
+    if let Err(message) = check_label_ids(user, &change.category_id, &change.budget_id).await? {
+        return Ok(Err(message));
+    }
+    if change.category_id.is_some() || change.budget_id.is_some() {
+        // The app sets the label whole: the side left out keeps its value.
+        let current = get_recurrings(
+            &owner,
+            GetRecurringsOptions { recurring_ids: Some(vec![change.recurring_id.clone()]), ..Default::default() },
+        )
+        .await?
+        .into_iter()
+        .find(|recurring| str_field(recurring, "recurring_id") == Some(change.recurring_id.as_str()))
+        .and_then(|recurring| recurring.get("label").cloned())
+        .unwrap_or(Json::Null);
+        let mut label = Obj::new();
+        for (key, value) in [("budget_id", &change.budget_id), ("category_id", &change.category_id)] {
+            let value = match value {
+                Some(value) => value.clone().map(Json::String).unwrap_or(Json::Null),
+                None => current.get(key).cloned().unwrap_or(Json::Null),
+            };
+            label.insert(key.into(), value);
+        }
+        if let RecurringConfirmResult::Failed { error } = set_recurring_label(&owner, &change.recurring_id, &label).await? {
+            return refused(error);
+        }
+    }
+    if let Some(name) = &change.name {
+        if let RecurringConfirmResult::Failed { error } = rename_recurring(&owner, &change.recurring_id, name).await? {
+            return refused(error);
+        }
+    }
+    answer(user, &owner, &change.recurring_id, "Connector updated a recurring").await
+}
+
+pub async fn set_splits(user: &MaskedUser, change: &RecurringSplits) -> ToolResult {
+    let Some(owner) = owner_of(user, &change.recurring_id).await? else { return Ok(Err(NO_RECURRING.into())) };
+    if let Err(message) = check_label_id_lists(user, &change.label_ids("category_id"), &change.label_ids("budget_id")).await? {
+        return Ok(Err(message));
+    }
+    match set_recurring_splits(&owner, &change.recurring_id, &change.splits).await? {
+        RecurringConfirmResult::Ok => answer(user, &owner, &change.recurring_id, "Connector set a recurring's splits").await,
+        RecurringConfirmResult::Failed { error } => refused(error),
+    }
+}
+
+pub async fn add(user: &MaskedUser, addition: &RecurringAddition) -> ToolResult {
+    let Some(owner) = owner_of(user, &addition.recurring_id).await? else { return Ok(Err(NO_RECURRING.into())) };
+    match add_to_recurring(&owner, &addition.recurring_id, &addition.transaction_ids).await? {
+        RecurringResult::Ok { .. } => answer(user, &owner, &addition.recurring_id, "Connector added to a recurring").await,
+        RecurringResult::Failed { error } => refused(error),
+    }
+}
+
+pub async fn remove(user: &MaskedUser, removal: &RecurringRemoval) -> ToolResult {
+    let Some(owner) = owner_of(user, &removal.recurring_id).await? else { return Ok(Err(NO_RECURRING.into())) };
+    match remove_from_recurring(&owner, &removal.recurring_id, &removal.transaction_id).await? {
+        RecurringConfirmResult::Ok => answer(user, &owner, &removal.recurring_id, "Connector took a transaction out of a recurring").await,
+        RecurringConfirmResult::Failed { error } => refused(error),
+    }
+}
+
+pub async fn dismiss(user: &MaskedUser, recurring_id: &str) -> ToolResult {
+    let Some(owner) = owner_of(user, recurring_id).await? else { return Ok(Err(NO_RECURRING.into())) };
+    match dismiss_recurring(&owner, recurring_id).await? {
+        RecurringConfirmResult::Ok => {
+            emit(user);
+            logger::info("Connector dismissed a recurring", Some(&crate::ctx! { "userId": user.user_id, "recurringId": recurring_id }));
+            Ok(Ok(json!({ "recurring_id": recurring_id, "status": "dismissed" })))
+        }
+        RecurringConfirmResult::Failed { error } => refused(error),
+    }
 }
 
 #[cfg(test)]
@@ -457,143 +634,103 @@ mod tests {
         value.as_object().unwrap().clone()
     }
 
-    fn parse(name: &str, value: Value) -> Result<RecurringCall, String> {
-        RecurringCall::parse(name, &args(value)).unwrap()
-    }
-
-    fn change(recurring_id: &str, change: RecurringChange) -> Result<RecurringCall, String> {
-        Ok(RecurringCall::Change { recurring_id: recurring_id.into(), change })
-    }
-
     #[test]
-    fn only_its_own_tools_are_parsed_here() {
-        assert_eq!(RecurringCall::parse("update_transaction", &Map::new()), None);
-        assert_eq!(RecurringCall::parse("delete_recurring", &Map::new()), None);
-    }
-
-    #[test]
-    fn each_tool_takes_its_recurring_and_what_it_changes() {
-        assert_eq!(parse("list_recurrings", json!({})), Ok(RecurringCall::List { recurring_id: None }));
-        assert_eq!(parse("list_recurrings", json!({ "recurring_id": " r-1 " })), Ok(RecurringCall::List { recurring_id: Some("r-1".into()) }));
-        assert_eq!(parse("list_recurrings", json!({ "recurring_id": "" })), Ok(RecurringCall::List { recurring_id: None }));
+    fn transaction_ids_are_a_list_of_ids_each_once() {
         assert_eq!(
-            parse("add_to_recurring", json!({ "recurring_id": "r-1", "transaction_ids": ["t-1", " t-2 "] })),
-            change("r-1", RecurringChange::Add(vec!["t-1".into(), "t-2".into()]))
+            RecurringCreation::parse(&args(json!({ "transaction_ids": ["a", "b", "a"], "name": "  Gym " }))),
+            Ok(RecurringCreation { transaction_ids: vec!["a".into(), "b".into()], name: Some("Gym".into()) })
+        );
+        let not_a_list = Err("transaction_ids must be a list of transaction ids.".to_string());
+        assert_eq!(RecurringCreation::parse(&args(json!({}))), not_a_list);
+        assert_eq!(RecurringCreation::parse(&args(json!({ "transaction_ids": "a" }))), not_a_list);
+        assert_eq!(RecurringCreation::parse(&args(json!({ "transaction_ids": [5] }))), not_a_list);
+        assert_eq!(RecurringCreation::parse(&args(json!({ "transaction_ids": [""] }))), not_a_list);
+        assert_eq!(
+            RecurringCreation::parse(&args(json!({ "transaction_ids": [] }))),
+            Err("transaction_ids needs at least one transaction.".into())
+        );
+        let many: Vec<String> = (0..=MAX_TRANSACTIONS).map(|n| n.to_string()).collect();
+        assert_eq!(
+            RecurringCreation::parse(&args(json!({ "transaction_ids": many }))),
+            Err("transaction_ids can have at most 100 transactions.".into())
+        );
+        assert_eq!(RecurringCreation::parse(&args(json!({ "transaction_ids": ["a"], "name": " " }))), Err("name can't be empty.".into()));
+    }
+
+    #[test]
+    fn an_update_changes_something() {
+        assert_eq!(
+            RecurringChange::parse(&args(json!({ "recurring_id": "r" }))),
+            Err("Nothing to change: give name, category_id or budget_id.".into())
         );
         assert_eq!(
-            parse("remove_from_recurring", json!({ "recurring_id": "r-1", "transaction_id": "t-1" })),
-            change("r-1", RecurringChange::Remove("t-1".into()))
+            RecurringChange::parse(&args(json!({ "recurring_id": "r", "category_id": null }))),
+            Ok(RecurringChange { recurring_id: "r".into(), name: None, category_id: Some(None), budget_id: None })
         );
+        assert_eq!(RecurringChange::parse(&args(json!({ "category_id": "c" }))), Err("recurring_id is required.".into()));
         assert_eq!(
-            parse("set_recurring_splits", json!({ "recurring_id": "r-1", "splits": [{ "amount": 12.345, "category_id": "c-1" }] })),
-            change("r-1", RecurringChange::SetSplits(vec![SplitInput { amount: 12.35, category_id: Some("c-1".into()), budget_id: None }]))
+            RecurringRemoval::parse(&args(json!({ "recurring_id": "r" }))),
+            Err("transaction_id is required.".into())
         );
-        assert_eq!(parse("set_recurring_splits", json!({ "recurring_id": "r-1", "splits": [] })), change("r-1", RecurringChange::SetSplits(vec![])));
-        assert_eq!(parse("rename_recurring", json!({ "recurring_id": "r-1", "name": " Rent " })), change("r-1", RecurringChange::Rename("Rent".into())));
-        assert_eq!(parse("confirm_recurring", json!({ "recurring_id": "r-1" })), change("r-1", RecurringChange::Confirm));
-        assert_eq!(parse("dismiss_recurring", json!({ "recurring_id": "r-1" })), change("r-1", RecurringChange::Dismiss));
+        assert_eq!(parse_recurring_id(&args(json!({ "recurring_id": "r" })), "dismiss_recurring"), Ok("r".into()));
+        assert_eq!(RecurringsQuery::parse(&args(json!({ "status": "dismissed" }))), Err("status must be suggested or confirmed.".into()));
     }
 
     #[test]
-    fn bad_arguments_are_answers_the_model_can_correct() {
-        let too_many: Vec<String> = (0..=MAX_TRANSACTION_IDS).map(|n| format!("t-{n}")).collect();
-        for (tool, arguments, message) in [
-            ("list_recurrings", json!({ "recurring_id": 5 }), "recurring_id must be a string."),
-            ("list_recurrings", json!({ "status": "confirmed" }), "Unknown argument: status. list_recurrings takes recurring_id."),
-            ("confirm_recurring", json!({}), "recurring_id is required."),
-            ("dismiss_recurring", json!({ "recurring_id": " " }), "recurring_id is required."),
-            ("add_to_recurring", json!({ "recurring_id": "r-1" }), "transaction_ids must be a list of transaction ids from list_transactions."),
-            ("add_to_recurring", json!({ "recurring_id": "r-1", "transaction_ids": "t-1" }), "transaction_ids must be a list of transaction ids from list_transactions."),
-            ("add_to_recurring", json!({ "recurring_id": "r-1", "transaction_ids": ["t-1", 2] }), "transaction_ids must be a list of transaction ids from list_transactions."),
-            ("add_to_recurring", json!({ "recurring_id": "r-1", "transaction_ids": ["x".repeat(256)] }), "transaction_ids must be a list of transaction ids from list_transactions."),
-            ("add_to_recurring", json!({ "recurring_id": "r-1", "transaction_ids": [] }), "transaction_ids must name at least one transaction."),
-            ("add_to_recurring", json!({ "recurring_id": "r-1", "transaction_ids": too_many }), "transaction_ids can hold at most 200: add the rest in another call."),
-            (
-                "add_to_recurring",
-                json!({ "recurring_id": "r-1", "transaction_id": "t-1" }),
-                "Unknown argument: transaction_id. add_to_recurring takes recurring_id and transaction_ids.",
-            ),
-            ("remove_from_recurring", json!({ "recurring_id": "r-1" }), "transaction_id is required."),
-            ("set_recurring_splits", json!({ "recurring_id": "r-1" }), "splits must be a list: give [] for none."),
-            ("rename_recurring", json!({ "recurring_id": "r-1" }), "name is required."),
-            ("rename_recurring", json!({ "recurring_id": "r-1", "name": "  " }), "name must not be empty."),
-            ("rename_recurring", json!({ "recurring_id": "r-1", "name": 3 }), "name must be a string."),
-            ("rename_recurring", json!({ "recurring_id": "r-1", "name": "é".repeat(MAX_NAME_CHARS + 1) }), "name can be at most 255 characters."),
-        ] {
-            assert_eq!(parse(tool, arguments.clone()), Err(message.to_string()), "{tool} {arguments}");
-        }
-        assert!(parse("rename_recurring", json!({ "recurring_id": "r-1", "name": "é".repeat(MAX_NAME_CHARS) })).is_ok());
-        assert!(parse("add_to_recurring", json!({ "recurring_id": "r-1", "transaction_ids": vec!["t"; MAX_TRANSACTION_IDS] })).is_ok());
-    }
-
-    #[test]
-    fn a_recurring_is_given_with_its_transactions_counted_dated_and_listed_on_request() {
+    fn a_recurring_lists_its_latest_transactions_first() {
+        let names = LabelNames::empty();
         let recurring = json!({
-            "recurring_id": "r-1",
-            "merchant_key": "acme rent",
-            "merchant_name": "Acme Rent",
+            "recurring_id": "r",
+            "merchant_name": "Gym",
+            "status": "confirmed",
             "cadence": "monthly",
             "is_income": false,
-            "status": "confirmed",
+            "label": { "budget_id": null, "category_id": null },
+            "splits": [],
             "transactions": [
-                { "transaction_id": "t-2", "date": "2026-02-01", "name": "ACME RENT", "merchant_name": null, "amount": 1000, "account_id": "a-1", "label": {} },
-                { "transaction_id": "t-1", "date": "2026-01-01", "name": "ACME RENT", "merchant_name": "Acme", "amount": 1000, "account_id": "a-1", "label": {} },
+                { "transaction_id": "t1", "date": "2026-01-05", "amount": 30, "name": "GYM" },
+                { "transaction_id": "t2", "date": "2026-02-05T00:00:00", "amount": 31, "name": "GYM" },
             ],
-            "label": { "budget_id": "b-1", "category_id": null },
-            "splits": [{ "amount": 50, "label": { "budget_id": null, "category_id": "c-1" } }],
-            "updated": "2026-02-01T00:00:00.000Z",
         });
-        let expected = json!({
-            "recurring_id": "r-1",
-            "name": "Acme Rent",
-            "merchant_key": "acme rent",
-            "status": "confirmed",
-            "cadence": "monthly",
-            "is_income": false,
-            "label": { "budget_id": "b-1", "category_id": null },
-            "splits": [{ "amount": 50, "category_id": "c-1", "budget_id": null }],
-            "splits_since": "2026-01-15",
-            "transaction_count": 2,
-            "first_date": "2026-01-01",
-            "last_date": "2026-02-01",
-        });
-        assert_eq!(summary(&recurring, json!("2026-01-15"), false), expected);
-        let mut listed = expected;
-        listed["transactions"] = json!([
-            { "transaction_id": "t-1", "date": "2026-01-01", "name": "ACME RENT", "merchant_name": "Acme", "amount": 1000, "account_id": "a-1" },
-            { "transaction_id": "t-2", "date": "2026-02-01", "name": "ACME RENT", "merchant_name": null, "amount": 1000, "account_id": "a-1" },
-        ]);
-        assert_eq!(summary(&recurring, json!("2026-01-15"), true), listed);
+        let view = view(&recurring, &names);
+        assert_eq!(view["transaction_count"], json!(2));
+        assert_eq!(view["latest_date"], json!("2026-02-05"));
+        assert_eq!(view["latest_amount"], json!(31));
+        assert_eq!(view["transactions"][0]["transaction_id"], json!("t2"));
+        assert_eq!(view["category_id"], Json::Null);
     }
 
     #[test]
-    fn a_recurring_with_nothing_stored_is_given_empty() {
+    fn splits_are_rounded_to_cents_with_nulls_filled_in() {
+        let id = "8d2b8f53-31b8-4fd0-9a0a-0c7a4bd4f2a1";
+        let parsed = RecurringSplits::parse(&args(json!({
+            "recurring_id": id,
+            "splits": [{ "amount": 10.004, "category_id": "c" }, { "amount": 5, "budget_id": "b", "category_id": "" }],
+        })))
+        .unwrap();
+        assert_eq!(parsed.recurring_id, id);
         assert_eq!(
-            summary(&json!({ "recurring_id": "r-1", "splits": null }), Json::Null, false),
-            json!({
-                "recurring_id": "r-1",
-                "name": null,
-                "merchant_key": null,
-                "status": null,
-                "cadence": null,
-                "is_income": null,
-                "label": { "budget_id": null, "category_id": null },
-                "splits": [],
-                "splits_since": null,
-                "transaction_count": 0,
-                "first_date": null,
-                "last_date": null,
-            })
+            parsed.splits,
+            vec![
+                json!({ "amount": 10, "label": { "budget_id": null, "category_id": "c" } }),
+                json!({ "amount": 5, "label": { "budget_id": "b", "category_id": null } }),
+            ]
         );
+        let empty = RecurringSplits::parse(&args(json!({ "recurring_id": id, "splits": [] }))).unwrap();
+        assert!(empty.splits.is_empty());
     }
 
-    #[tokio::test]
-    async fn an_id_that_is_not_a_uuid_is_not_found_before_the_database_is_asked() {
-        let user = MaskedUser { user_id: "user-1".into(), username: "alice".into() };
-        assert_eq!(owner_of(&user, "no-such-recurring").await.unwrap(), None);
-        let listed = call(&user, &RecurringCall::List { recurring_id: Some("no-such-recurring".into()) }).await.unwrap();
-        assert_eq!(listed, Err(NOT_FOUND.to_string()));
-        let confirmed = call(&user, &RecurringCall::Change { recurring_id: "no-such-recurring".into(), change: RecurringChange::Confirm }).await.unwrap();
-        assert_eq!(confirmed, Err(NOT_FOUND.to_string()));
+    #[test]
+    fn bad_splits_are_refused() {
+        let id = "8d2b8f53-31b8-4fd0-9a0a-0c7a4bd4f2a1";
+        let refusal = |splits: Value| RecurringSplits::parse(&args(json!({ "recurring_id": id, "splits": splits }))).unwrap_err();
+        assert!(refusal(json!(null)).starts_with("splits must be a list"));
+        assert!(refusal(json!([{ "amount": 0 }])).starts_with("amount must be a positive number"));
+        assert!(refusal(json!([{ "amount": -3 }])).starts_with("amount must be a positive number"));
+        assert_eq!(refusal(json!([{}])), "Each split needs an amount.");
+        assert_eq!(refusal(json!([3])), "Each split must be an object with an amount.");
+        assert!(refusal(json!([{ "amount": 1, "memo": "x" }])).starts_with("Unknown split field: memo."));
+        assert_eq!(refusal(json!(vec![json!({ "amount": 1 }); 21])), "A recurring can have at most 20 splits.");
+        assert!(RecurringSplits::parse(&args(json!({ "splits": [] }))).is_err());
     }
 }

@@ -10,8 +10,10 @@ use chrono::{Datelike, Duration, NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 
 use super::budget_edits::{self, ItemChange, ItemCreation};
-use super::recurrings::{self, RecurringCall};
-use super::transaction_splits::{self, TransactionSplits};
+use super::history::{self, BalancesQuery, TradesQuery};
+use super::recurrings::{self, RecurringAddition, RecurringChange, RecurringCreation, RecurringRemoval, RecurringSplits, RecurringsQuery};
+use super::splits::{self, SplitChange, SplitCreation, SplitsReplacement};
+use super::transfers::{self, TransferConfirmation, TransfersQuery};
 use crate::js::Json;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::get_accounts;
@@ -27,31 +29,35 @@ use crate::server::transaction_label::update_transaction as apply_transaction_up
 use crate::server::logger;
 use crate::server::realtime::spawn_emit_to_sharing_group;
 
-const DEFAULT_DAYS: i64 = 30;
+pub(super) const DEFAULT_DAYS: i64 = 30;
 /// The longest range `list_transactions` reads at once, in days.
-const MAX_DAYS: i64 = 366;
-const DEFAULT_LIMIT: u64 = 50;
-const MAX_LIMIT: u64 = 200;
+pub(super) const MAX_DAYS: i64 = 366;
+pub(super) const DEFAULT_LIMIT: u64 = 50;
+pub(super) const MAX_LIMIT: u64 = 200;
 const MAX_QUERY_CHARS: usize = 200;
 /// The years a date argument, and the range it leads to, may fall in.
 const YEARS: std::ops::RangeInclusive<i32> = 1900..=9999;
 /// The longest memo `update_transaction` sets.
 const MAX_MEMO_CHARS: usize = 1000;
-/// The longest id a transaction has: its column's length.
-pub(super) const MAX_TRANSACTION_ID_CHARS: usize = 255;
 
 /// The tools that change something.
-pub const WRITE_TOOLS: [&str; 10] = [
+pub const WRITE_TOOLS: [&str; 16] = [
     "update_transaction",
-    "set_transaction_splits",
-    "create_budget_item",
-    "update_budget_item",
+    "create_split",
+    "update_split",
+    "delete_split",
+    "replace_splits",
+    "confirm_transfer",
+    "reject_transfer",
+    "create_recurring",
+    "confirm_recurring",
+    "update_recurring",
+    "set_recurring_splits",
     "add_to_recurring",
     "remove_from_recurring",
-    "set_recurring_splits",
-    "rename_recurring",
-    "confirm_recurring",
     "dismiss_recurring",
+    "create_budget_item",
+    "update_budget_item",
 ];
 
 pub(super) fn read_only() -> Value {
@@ -121,7 +127,6 @@ pub fn definitions() -> Value {
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": read_only(),
         },
-        recurrings::list_definition(),
         {
             "name": "update_transaction",
             "title": "Update a transaction",
@@ -148,15 +153,48 @@ pub fn definitions() -> Value {
         },
     ]);
     if let Value::Array(list) = &mut definitions {
-        list.push(transaction_splits::definition());
+        list.extend(history::definitions());
+        list.extend(transfers::definitions());
+        list.extend(recurrings::definitions());
+        list.extend(splits::definitions());
         list.extend(budget_edits::definitions());
-        list.extend(recurrings::write_definitions());
+        // The reads first, then the writes, each as ORDER lists them.
+        let place = |tool: &Value| ORDER.iter().position(|name| tool["name"] == *name).unwrap_or(ORDER.len());
+        list.sort_by_key(place);
     }
     definitions
 }
 
+/// The order `tools/list` lists the tools in.
+const ORDER: [&str; 24] = [
+    "list_accounts",
+    "list_transactions",
+    "list_budgets",
+    "list_holdings",
+    "list_investment_transactions",
+    "list_balance_history",
+    "list_transfers",
+    "list_recurrings",
+    "update_transaction",
+    "create_split",
+    "update_split",
+    "delete_split",
+    "replace_splits",
+    "confirm_transfer",
+    "reject_transfer",
+    "create_recurring",
+    "confirm_recurring",
+    "update_recurring",
+    "set_recurring_splits",
+    "add_to_recurring",
+    "remove_from_recurring",
+    "dismiss_recurring",
+    "create_budget_item",
+    "update_budget_item",
+];
+
 /// A tool's answer: the value as JSON text, and as structured content.
-fn success(value: Value) -> Value {
+pub(super) fn success(value: Value) -> Value {
     let text = serde_json::to_string_pretty(&value).unwrap_or_default();
     json!({ "content": [{ "type": "text", "text": text }], "structuredContent": value, "isError": false })
 }
@@ -186,6 +224,74 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
             Ok(change) => update_transaction(user, &change).await,
             Err(message) => Ok(Err(message)),
         },
+        "list_investment_transactions" => match TradesQuery::parse(arguments, today()) {
+            Ok(query) => history::list_investment_transactions(user, &query).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "list_balance_history" => match BalancesQuery::parse(arguments, today()) {
+            Ok(query) => history::list_balance_history(user, &query).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "list_transfers" => match TransfersQuery::parse(arguments, today()) {
+            Ok(query) => transfers::list_transfers(user, &query).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "list_recurrings" => match RecurringsQuery::parse(arguments) {
+            Ok(query) => recurrings::list_recurrings(user, &query).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "create_split" => match SplitCreation::parse(arguments) {
+            Ok(creation) => splits::create_split(user, &creation).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "update_split" => match SplitChange::parse(arguments) {
+            Ok(change) => splits::update_split(user, &change).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "delete_split" => match splits::parse_deletion(arguments) {
+            Ok(split_transaction_id) => splits::delete_split(user, &split_transaction_id).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "replace_splits" => match SplitsReplacement::parse(arguments) {
+            Ok(replacement) => splits::replace_splits(user, &replacement).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "confirm_transfer" => match TransferConfirmation::parse(arguments) {
+            Ok(confirmation) => transfers::confirm_transfer(user, &confirmation).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "reject_transfer" => match transfers::parse_rejection(arguments) {
+            Ok(pair_id) => transfers::reject_transfer(user, &pair_id).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "create_recurring" => match RecurringCreation::parse(arguments) {
+            Ok(creation) => recurrings::create_recurring(user, &creation).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "confirm_recurring" => match recurrings::parse_recurring_id(arguments, "confirm_recurring") {
+            Ok(recurring_id) => recurrings::confirm(user, &recurring_id).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "update_recurring" => match RecurringChange::parse(arguments) {
+            Ok(change) => recurrings::update_recurring(user, &change).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "set_recurring_splits" => match RecurringSplits::parse(arguments) {
+            Ok(change) => recurrings::set_splits(user, &change).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "add_to_recurring" => match RecurringAddition::parse(arguments) {
+            Ok(addition) => recurrings::add(user, &addition).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "remove_from_recurring" => match RecurringRemoval::parse(arguments) {
+            Ok(removal) => recurrings::remove(user, &removal).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "dismiss_recurring" => match recurrings::parse_recurring_id(arguments, "dismiss_recurring") {
+            Ok(recurring_id) => recurrings::dismiss(user, &recurring_id).await,
+            Err(message) => Ok(Err(message)),
+        },
         "create_budget_item" => match ItemCreation::parse(arguments) {
             Ok(creation) => budget_edits::create_item(user, &creation).await,
             Err(message) => Ok(Err(message)),
@@ -194,15 +300,7 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
             Ok(change) => budget_edits::update_item(user, &change).await,
             Err(message) => Ok(Err(message)),
         },
-        "set_transaction_splits" => match TransactionSplits::parse(arguments) {
-            Ok(change) => transaction_splits::set_transaction_splits(user, &change).await,
-            Err(message) => Ok(Err(message)),
-        },
-        _ => match RecurringCall::parse(name, arguments) {
-            Some(Ok(call)) => recurrings::call(user, &call).await,
-            Some(Err(message)) => Ok(Err(message)),
-            None => return Ok(None),
-        },
+        _ => return Ok(None),
     };
     Ok(Some(match result? {
         Ok(value) => success(value),
@@ -212,7 +310,7 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
 
 pub(super) type ToolResult = anyhow::Result<Result<Value, String>>;
 
-fn today() -> NaiveDate {
+pub(super) fn today() -> NaiveDate {
     Utc::now().date_naive()
 }
 
@@ -224,7 +322,7 @@ pub(super) fn string_argument(arguments: &Map<String, Value>, key: &str) -> Resu
     }
 }
 
-fn integer_argument(arguments: &Map<String, Value>, key: &str, default: u64, min: u64, max: u64) -> Result<u64, String> {
+pub(super) fn integer_argument(arguments: &Map<String, Value>, key: &str, default: u64, min: u64, max: u64) -> Result<u64, String> {
     match arguments.get(key) {
         None | Some(Value::Null) => Ok(default),
         Some(value) => value
@@ -234,7 +332,7 @@ fn integer_argument(arguments: &Map<String, Value>, key: &str, default: u64, min
     }
 }
 
-fn date_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<NaiveDate>, String> {
+pub(super) fn date_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<NaiveDate>, String> {
     let invalid = || format!("{key} must be a date as YYYY-MM-DD.");
     let Some(text) = string_argument(arguments, key)? else { return Ok(None) };
     // `%Y` reads more than four digits and `%m` one: only the exact form is a date here.
@@ -245,9 +343,42 @@ fn date_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<Nai
     NaiveDate::parse_from_str(&text, "%Y-%m-%d").map(Some).map_err(|_| invalid())
 }
 
+/// `start_date` and `end_date`, checked: by default the 30 days up to
+/// today, and at most a leap year long.
+pub(super) fn date_range(arguments: &Map<String, Value>, today: NaiveDate) -> Result<(NaiveDate, NaiveDate), String> {
+    let end = date_argument(arguments, "end_date")?.unwrap_or(today);
+    let start = date_argument(arguments, "start_date")?.unwrap_or(end - Duration::days(DEFAULT_DAYS));
+    if !YEARS.contains(&start.year()) || !YEARS.contains(&end.year()) {
+        return Err(format!("The range must fall within the years {} to {}.", YEARS.start(), YEARS.end()));
+    }
+    if start > end {
+        return Err("start_date must not be after end_date.".into());
+    }
+    if (end - start).num_days() > MAX_DAYS {
+        return Err(format!("The range can be at most {MAX_DAYS} days: ask for a year at a time."));
+    }
+    Ok((start, end))
+}
+
+/// Refuses an argument the tool does not take, naming the ones it does.
+pub(super) fn only_arguments(arguments: &Map<String, Value>, tool: &str, known: &[&str]) -> Result<(), String> {
+    let Some(unknown) = arguments.keys().find(|key| !known.contains(&key.as_str())) else { return Ok(()) };
+    let names = match known {
+        [] => "no arguments".to_string(),
+        [only] => only.to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    Err(format!("Unknown argument: {unknown}. {tool} takes {names}."))
+}
+
+/// An id argument the tool needs: a non-empty string.
+pub(super) fn required_id(arguments: &Map<String, Value>, key: &str) -> Result<String, String> {
+    string_argument(arguments, key)?.filter(|id| !id.is_empty()).ok_or_else(|| format!("{key} is required."))
+}
+
 /// An argument that may be a string or null: `None` when it is left out,
 /// `Some(None)` when it is null or empty, which clears what it names.
-fn clearable_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<Option<String>>, String> {
+pub(super) fn clearable_argument(arguments: &Map<String, Value>, key: &str) -> Result<Option<Option<String>>, String> {
     match arguments.get(key) {
         None => Ok(None),
         Some(Value::Null) => Ok(Some(None)),
@@ -270,12 +401,8 @@ impl TransactionChange {
     const ARGUMENTS: [&'static str; 4] = ["transaction_id", "category_id", "budget_id", "memo"];
 
     fn parse(arguments: &Map<String, Value>) -> Result<TransactionChange, String> {
-        if let Some(unknown) = arguments.keys().find(|key| !Self::ARGUMENTS.contains(&key.as_str())) {
-            return Err(format!("Unknown argument: {unknown}. update_transaction takes transaction_id, category_id, budget_id and memo."));
-        }
-        let Some(transaction_id) = string_argument(arguments, "transaction_id")?.filter(|id| !id.is_empty()) else {
-            return Err("transaction_id is required.".into());
-        };
+        only_arguments(arguments, "update_transaction", &Self::ARGUMENTS)?;
+        let transaction_id = required_id(arguments, "transaction_id")?;
         let change = TransactionChange {
             transaction_id,
             category_id: clearable_argument(arguments, "category_id")?,
@@ -317,17 +444,7 @@ struct TransactionsQuery {
 
 impl TransactionsQuery {
     fn parse(arguments: &Map<String, Value>, today: NaiveDate) -> Result<TransactionsQuery, String> {
-        let end = date_argument(arguments, "end_date")?.unwrap_or(today);
-        let start = date_argument(arguments, "start_date")?.unwrap_or(end - Duration::days(DEFAULT_DAYS));
-        if !YEARS.contains(&start.year()) || !YEARS.contains(&end.year()) {
-            return Err(format!("The range must fall within the years {} to {}.", YEARS.start(), YEARS.end()));
-        }
-        if start > end {
-            return Err("start_date must not be after end_date.".into());
-        }
-        if (end - start).num_days() > MAX_DAYS {
-            return Err(format!("The range can be at most {MAX_DAYS} days: ask for a year at a time."));
-        }
+        let (start, end) = date_range(arguments, today)?;
         let account_id = string_argument(arguments, "account_id")?.filter(|id| !id.is_empty());
         let text = string_argument(arguments, "query")?.map(|text| text.trim().to_lowercase()).filter(|text| !text.is_empty());
         if text.as_ref().is_some_and(|text| text.chars().count() > MAX_QUERY_CHARS) {
@@ -339,12 +456,12 @@ impl TransactionsQuery {
     }
 }
 
-fn str_field<'a>(value: &'a Json, key: &str) -> Option<&'a str> {
+pub(super) fn str_field<'a>(value: &'a Json, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Json::as_str)
 }
 
 /// The name an account shows under in the app: the user's own, when they gave one.
-fn account_name(account: &Json) -> Json {
+pub(super) fn account_name(account: &Json) -> Json {
     match str_field(account, "custom_name").filter(|name| !name.trim().is_empty()) {
         Some(name) => json!(name),
         None => account.get("name").cloned().unwrap_or(Json::Null),
@@ -352,17 +469,17 @@ fn account_name(account: &Json) -> Json {
 }
 
 /// The value of `key`, or `null` when it is absent.
-fn field(value: &Json, key: &str) -> Json {
+pub(super) fn field(value: &Json, key: &str) -> Json {
     value.get(key).cloned().unwrap_or(Json::Null)
 }
 
-fn is_true(value: &Json, key: &str) -> bool {
+pub(super) fn is_true(value: &Json, key: &str) -> bool {
     value.get(key).and_then(Json::as_bool).unwrap_or(false)
 }
 
 /// Each account's provider (`plaid`, `simple_fin` or `manual`), from its
 /// connection: it decides the sign of the account's amounts.
-async fn providers(user: &MaskedUser) -> anyhow::Result<HashMap<String, Json>> {
+pub(super) async fn providers(user: &MaskedUser) -> anyhow::Result<HashMap<String, Json>> {
     Ok(search_items(user, SearchItemsOptions::default())
         .await?
         .iter()
@@ -370,7 +487,7 @@ async fn providers(user: &MaskedUser) -> anyhow::Result<HashMap<String, Json>> {
         .collect())
 }
 
-fn provider_of(account: &Json, providers: &HashMap<String, Json>) -> Json {
+pub(super) fn provider_of(account: &Json, providers: &HashMap<String, Json>) -> Json {
     str_field(account, "item_id").and_then(|id| providers.get(id)).cloned().unwrap_or(Json::Null)
 }
 
@@ -425,7 +542,7 @@ fn matches_text(transaction: &Json, text: &str) -> bool {
 /// A label's category, as the app counts it: `(confirmed, suggested)`.
 /// Only a category the user confirmed (confidence 1) counts in budgets; one
 /// the app suggested (confidence between 0 and 1) waits for the user.
-fn label_categories(label: &Json) -> (Option<&str>, Option<&str>) {
+pub(super) fn label_categories(label: &Json) -> (Option<&str>, Option<&str>) {
     let Some(category_id) = str_field(label, "category_id").filter(|id| !id.is_empty()) else { return (None, None) };
     match label.get("category_confidence").and_then(Json::as_f64) {
         Some(1.0) => (Some(category_id), None),
@@ -611,32 +728,78 @@ async fn list_budgets(user: &MaskedUser) -> ToolResult {
     Ok(Ok(json!({ "budgets": budgets })))
 }
 
-/// Which of `category_ids` and `budget_ids` list_budgets does not give, as
-/// the refusal the model reads; `None` when it gives them all.
-pub(super) async fn unknown_label_ids(user: &MaskedUser, category_ids: &[&str], budget_ids: &[&str]) -> anyhow::Result<Option<String>> {
+/// Refuses a category or budget id that is not one list_budgets gives.
+/// `None` and `Some(None)` (left out, cleared) pass.
+pub(super) async fn check_label_ids(
+    user: &MaskedUser,
+    category_id: &Option<Option<String>>,
+    budget_id: &Option<Option<String>>,
+) -> anyhow::Result<Result<(), String>> {
+    let given = |id: &Option<Option<String>>| id.clone().flatten().into_iter().collect::<Vec<String>>();
+    check_label_id_lists(user, &given(category_id), &given(budget_id)).await
+}
+
+/// Refuses any of `category_ids` or `budget_ids` that is not one
+/// list_budgets gives, reading the categories and budgets once.
+pub(super) async fn check_label_id_lists(
+    user: &MaskedUser,
+    category_ids: &[String],
+    budget_ids: &[String],
+) -> anyhow::Result<Result<(), String>> {
     if category_ids.is_empty() && budget_ids.is_empty() {
-        return Ok(None);
+        return Ok(Ok(()));
     }
     let (categories, budgets) = futures::join!(get_categories(user, None), search_budgets(user, None));
     let (categories, budgets) = (categories?, budgets?);
-    let has_all = |rows: &[Json], key: &str, ids: &[&str]| ids.iter().all(|id| rows.iter().any(|row| str_field(row, key) == Some(*id)));
-    if !has_all(&categories, "category_id", category_ids) {
-        return Ok(Some("No category has that id: use a category_id from list_budgets.".into()));
+    let all_in = |rows: &[Json], key: &str, ids: &[String]| {
+        ids.iter().all(|id| rows.iter().any(|row| str_field(row, key) == Some(id.as_str())))
+    };
+    if !all_in(&categories, "category_id", category_ids) {
+        return Ok(Err("No category has that id: use a category_id from list_budgets.".into()));
     }
-    if !has_all(&budgets, "budget_id", budget_ids) {
-        return Ok(Some("No budget has that id: use a budget_id from list_budgets.".into()));
+    if !all_in(&budgets, "budget_id", budget_ids) {
+        return Ok(Err("No budget has that id: use a budget_id from list_budgets.".into()));
     }
-    Ok(None)
+    Ok(Ok(()))
+}
+
+/// The names of the user's categories and budgets, by id: what a label's ids
+/// read as.
+pub(super) struct LabelNames {
+    categories: HashMap<String, Json>,
+    budgets: HashMap<String, Json>,
+}
+
+impl LabelNames {
+    pub(super) async fn load(user: &MaskedUser) -> anyhow::Result<LabelNames> {
+        let (categories, budgets) = futures::join!(get_categories(user, None), search_budgets(user, None));
+        let (categories, budgets) = (categories?, budgets?);
+        let names = |rows: &[Json], key: &str| -> HashMap<String, Json> {
+            rows.iter().filter_map(|row| Some((str_field(row, key)?.to_string(), field(row, "name")))).collect()
+        };
+        Ok(LabelNames { categories: names(&categories, "category_id"), budgets: names(&budgets, "budget_id") })
+    }
+
+    pub(super) fn category(&self, id: Option<&str>) -> Json {
+        id.and_then(|id| self.categories.get(id)).cloned().unwrap_or(Json::Null)
+    }
+
+    pub(super) fn budget(&self, id: Option<&str>) -> Json {
+        id.and_then(|id| self.budgets.get(id)).cloned().unwrap_or(Json::Null)
+    }
+
+    /// Names for none of them.
+    #[cfg(test)]
+    pub(super) fn empty() -> LabelNames {
+        LabelNames { categories: HashMap::new(), budgets: HashMap::new() }
+    }
 }
 
 async fn update_transaction(user: &MaskedUser, change: &TransactionChange) -> ToolResult {
     // The ids must be ones list_budgets gives: the update refuses others too,
     // but this says which.
-    fn named(id: &Option<Option<String>>) -> Vec<&str> {
-        id.iter().flatten().map(String::as_str).collect()
-    }
-    if let Some(refusal) = unknown_label_ids(user, &named(&change.category_id), &named(&change.budget_id)).await? {
-        return Ok(Err(refusal));
+    if let Err(message) = check_label_ids(user, &change.category_id, &change.budget_id).await? {
+        return Ok(Err(message));
     }
     let label = change.label();
     let mut body = Map::new();
@@ -713,37 +876,17 @@ mod tests {
         let names: Vec<&str> = definitions.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
         assert_eq!(
             names,
-            [
-                "list_accounts",
-                "list_transactions",
-                "list_budgets",
-                "list_holdings",
-                "list_recurrings",
-                "update_transaction",
-                "set_transaction_splits",
-                "create_budget_item",
-                "update_budget_item",
-                "add_to_recurring",
-                "remove_from_recurring",
-                "set_recurring_splits",
-                "rename_recurring",
-                "confirm_recurring",
-                "dismiss_recurring"
-            ]
+            ORDER
         );
+        assert_eq!(WRITE_TOOLS, ORDER[8..]);
         for tool in definitions.as_array().unwrap() {
             let name = tool["name"].as_str().unwrap();
             let writes = WRITE_TOOLS.contains(&name);
             assert_eq!(tool["annotations"]["readOnlyHint"], json!(!writes), "{name}");
             // Only adding is not destructive: it changes nothing that was there.
-            assert_eq!(tool["annotations"]["destructiveHint"], json!(writes && name != "create_budget_item"), "{name}");
+            let adds = ["create_split", "create_recurring", "add_to_recurring", "create_budget_item"].contains(&name);
+            assert_eq!(tool["annotations"]["destructiveHint"], json!(writes && !adds), "{name}");
             assert_eq!(tool["inputSchema"]["type"], "object");
-            if writes {
-                assert!(tool["description"].as_str().unwrap().contains("Make only"), "{name}");
-            }
-        }
-        for name in WRITE_TOOLS {
-            assert!(names.contains(&name), "{name}");
         }
     }
 
@@ -894,14 +1037,6 @@ mod tests {
         assert_eq!(
             call(&user, "update_transaction", &json!({ "transaction_id": "t-1" })).await.unwrap(),
             Some(json!({ "content": [{ "type": "text", "text": "Nothing to change: give category_id, budget_id or memo." }], "isError": true }))
-        );
-        assert_eq!(
-            call(&user, "add_to_recurring", &json!({ "recurring_id": "r-1", "transaction_ids": [] })).await.unwrap(),
-            Some(json!({ "content": [{ "type": "text", "text": "transaction_ids must name at least one transaction." }], "isError": true }))
-        );
-        assert_eq!(
-            call(&user, "set_transaction_splits", &json!({ "transaction_id": "t-1" })).await.unwrap(),
-            Some(json!({ "content": [{ "type": "text", "text": "splits must be a list: give [] for none." }], "isError": true }))
         );
     }
 }

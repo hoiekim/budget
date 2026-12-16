@@ -116,21 +116,36 @@ describe("a key the provider issued, at the MCP connector", () => {
   };
 
   test("opens the tools of the connector scope the provider says it holds", async () => {
-    const reading = ["list_accounts", "list_transactions", "list_budgets", "list_holdings", "list_recurrings"];
-    expect(await toolNames("mcp:read transactions:suggest")).toEqual(reading);
-    expect(await toolNames("transactions:suggest mcp:write")).toEqual([
-      ...reading,
+    const reading = [
+      "list_accounts",
+      "list_transactions",
+      "list_budgets",
+      "list_holdings",
+      "list_investment_transactions",
+      "list_balance_history",
+      "list_transfers",
+      "list_recurrings",
+    ];
+    const writing = [
       "update_transaction",
-      "set_transaction_splits",
-      "create_budget_item",
-      "update_budget_item",
+      "create_split",
+      "update_split",
+      "delete_split",
+      "replace_splits",
+      "confirm_transfer",
+      "reject_transfer",
+      "create_recurring",
+      "confirm_recurring",
+      "update_recurring",
+      "set_recurring_splits",
       "add_to_recurring",
       "remove_from_recurring",
-      "set_recurring_splits",
-      "rename_recurring",
-      "confirm_recurring",
       "dismiss_recurring",
-    ]);
+      "create_budget_item",
+      "update_budget_item",
+    ];
+    expect(await toolNames("mcp:read transactions:suggest")).toEqual(reading);
+    expect(await toolNames("transactions:suggest mcp:write")).toEqual([...reading, ...writing]);
   });
 
   test("is refused as invalid when it holds no connector scope", async () => {

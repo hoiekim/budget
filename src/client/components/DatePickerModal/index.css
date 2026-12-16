@@ -4,6 +4,8 @@ div.DatePickerModal > div.panel {
   border-radius: 12px;
   padding-bottom: 10px;
   width: calc(100% - 20px);
+  /* Without a cap the panel spans the whole window on a desktop. */
+  max-width: 400px;
   display: flex;
   flex-direction: column;
   gap: 10px;

@@ -2,32 +2,18 @@
 
 use serde_json::json;
 
-use crate::filters;
-use crate::js::{math_round, num, truthy, truthy_opt, Json, JsDate, Obj};
-use crate::server::compute_tools::detect_recurrings::normalize_merchant_name;
-use crate::server::postgres::database::SearchFilters;
-use crate::server::postgres::models::common::{TRANSACTION_ID, USER_ID};
+use crate::js::{math_round, num, Json, Obj};
+use crate::server::recurring_from_transactions::create_from_transactions;
 use crate::server::postgres::models::{recurring, transaction, MaskedUser};
 use crate::server::postgres::repositories::recurrings::{
-    add_to_recurring, confirm_recurring, create_recurring, get_recurrings, rename_recurring, set_recurring_label,
-    set_recurring_splits, CreateRecurringInput, GetRecurringsOptions, Recurring, RecurringConfirmResult, RecurringResult,
+    add_to_recurring, confirm_recurring, get_recurrings, rename_recurring, set_recurring_label, set_recurring_splits,
+    GetRecurringsOptions, Recurring, RecurringConfirmResult, RecurringResult,
 };
 use crate::server::postgres::repositories::sharing::get_row_owner;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
     js_trim, require_body_object, validate_fields, validation_error, FieldSpec, FieldType, Validation,
 };
-
-/// The cadence a median interval (in days) reads as, for a recurring made by
-/// hand: the first whose bound it does not exceed.
-const CADENCE_BY_DAYS: [(f64, &str); 6] = [
-    (10.0, "weekly"),
-    (21.0, "biweekly"),
-    (45.0, "monthly"),
-    (120.0, "quarterly"),
-    (270.0, "semiannual"),
-    (f64::INFINITY, "annual"),
-];
 
 const MAX_SPLITS: usize = 20;
 
@@ -109,20 +95,6 @@ pub(super) async fn with_recurring(user: &MaskedUser, recurring_id: &str) -> any
 /// The string ids among `ids`.
 fn string_ids(ids: &[Json]) -> Vec<String> {
     ids.iter().filter_map(|id| id.as_str().map(str::to_string)).collect()
-}
-
-/// `t.merchant_name || t.name`, or `None` when both are empty.
-fn name_of(transaction: &Json) -> Option<&str> {
-    ["merchant_name", "name"]
-        .into_iter()
-        .filter_map(|key| transaction.get(key))
-        .find(|value| truthy(value))
-        .and_then(Json::as_str)
-}
-
-fn days_between_local(a: &str, b: &str) -> f64 {
-    let midnight = |date: &str| JsDate::parse(&format!("{date}T00:00:00")).get_time();
-    math_round((midnight(b) - midnight(a)) / 86_400_000.0)
 }
 
 /// Works on a recurring (`recurring_id`, with `transaction_ids`,
@@ -225,67 +197,6 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
         return Ok(validation_error("at least one transaction is required").into());
     }
 
-    let rows = transaction::TABLE
-        .query(
-            filters! { USER_ID => user.user_id.as_str() },
-            SearchFilters {
-                in_filters: vec![(TRANSACTION_ID.to_string(), transaction_ids.iter().map(|id| json!(id)).collect())],
-                ..Default::default()
-            },
-            None,
-        )
-        .await?;
-    let txns: Vec<Json> = rows
-        .iter()
-        .map(transaction::to_json)
-        .filter(|t| {
-            !truthy_opt(t.get("is_deleted"))
-                && !truthy_opt(t.get("pending"))
-                && !matches!(t.get("amount"), Some(Json::Number(n)) if n.as_f64() == Some(0.0))
-        })
-        .collect();
-    if txns.len() != transaction_ids.len() {
-        return Ok(ApiResponse::failed(
-            "One or more transactions no longer exist (deleted or never belonged to this user).",
-        )
-        .into());
-    }
-
-    let keys: Vec<String> = txns.iter().map(|t| normalize_merchant_name(name_of(t).unwrap_or(""))).collect();
-    let directions: Vec<bool> =
-        txns.iter().map(|t| t.get("amount").and_then(Json::as_f64).is_some_and(|amount| amount < 0.0)).collect();
-    let merchant_key = keys[0].clone();
-    let is_income = directions[0];
-    if merchant_key.is_empty() || !keys.iter().all(|k| *k == merchant_key) || !directions.iter().all(|d| *d == is_income) {
-        return Ok(ApiResponse::failed(
-            "Those transactions don't form a single recurring group (same merchant and direction).",
-        )
-        .into());
-    }
-
-    let mut dates: Vec<String> = txns
-        .iter()
-        .map(|t| t.get("date").and_then(Json::as_str).unwrap_or("").chars().take(10).collect())
-        .collect();
-    dates.sort();
-    let mut intervals: Vec<f64> = dates.windows(2).map(|pair| days_between_local(&pair[0], &pair[1])).collect();
-    // A single transaction has no interval to measure, so default to monthly.
-    // The detection job's auto-attach (`select_confirmed_attachments`) doesn't
-    // trust it: until a recurring has two members it takes a charge one
-    // period of any cadence later, and from then on it measures the cadence
-    // from the members.
-    let mut cadence = "monthly";
-    if !intervals.is_empty() {
-        intervals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let median_interval = intervals[intervals.len() / 2];
-        // Only a NaN interval finds no bound; stored dates always parse, so
-        // this fails, as reading `.cadence` of nothing does, only on a bad row.
-        match CADENCE_BY_DAYS.iter().find(|(max_days, _)| median_interval <= *max_days) {
-            Some((_, found)) => cadence = found,
-            None => anyhow::bail!("undefined is not an object (evaluating 'CADENCE_BY_DAYS.find(...).cadence')"),
-        }
-    }
-
     // A caller-supplied name wins (the detail page's "name this recurring"
     // input); otherwise fall back to the most common merchant_name among the
     // members.
@@ -293,46 +204,7 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
         Some(Json::String(name)) if !js_trim(name).is_empty() => Some(js_trim(name).to_string()),
         _ => None,
     };
-    let merchant_name = match &custom_name {
-        Some(name) => name.clone(),
-        None => {
-            let mut counts: Vec<(&str, usize)> = Vec::new();
-            let mut best = 0;
-            let mut chosen = "";
-            for t in &txns {
-                let n = name_of(t).unwrap_or("");
-                let count = match counts.iter_mut().find(|(name, _)| *name == n) {
-                    Some((_, count)) => {
-                        *count += 1;
-                        *count
-                    }
-                    None => {
-                        counts.push((n, 1));
-                        1
-                    }
-                };
-                if count > best {
-                    best = count;
-                    chosen = n;
-                }
-            }
-            chosen.to_string()
-        }
-    };
-
-    let result = create_recurring(
-        &user,
-        CreateRecurringInput {
-            transaction_ids,
-            merchant_key,
-            merchant_name,
-            name_is_custom: custom_name.is_some(),
-            cadence: cadence.to_string(),
-            is_income,
-        },
-    )
-    .await?;
-    Ok(match result {
+    Ok(match create_from_transactions(&user, transaction_ids, custom_name).await? {
         RecurringResult::Ok { recurring_id } => with_recurring(&user, &recurring_id).await?,
         RecurringResult::Failed { error } => ApiResponse::failed(error),
     }
@@ -391,12 +263,5 @@ mod tests {
                 json!({ "amount": 3, "label": { "budget_id": null, "category_id": null } }),
             ])
         );
-    }
-
-    #[test]
-    fn the_name_is_the_merchant_name_or_else_the_description() {
-        assert_eq!(name_of(&json!({ "merchant_name": "Netflix", "name": "NETFLIX.COM" })), Some("Netflix"));
-        assert_eq!(name_of(&json!({ "merchant_name": "", "name": "NETFLIX.COM" })), Some("NETFLIX.COM"));
-        assert_eq!(name_of(&json!({ "merchant_name": null, "name": null })), None);
     }
 }
