@@ -1806,6 +1806,35 @@ mod tests {
     }
 
     #[test]
+    fn every_repeated_price_counts_and_the_latest_is_the_bill() {
+        // An intro price, then the full price put in by hand twice, a cycle
+        // missed between: the intro charges still count in the cadence.
+        let lesson = |id: &str, date: &str, amount: f64| charge(id, date, amount, "Acme Lessons");
+        let members = vec![
+            lesson("w1", "2026-08-04", 10.0),
+            lesson("w2", "2026-08-18", 10.0),
+            lesson("w3", "2026-09-01", 10.0),
+            lesson("w4", "2026-09-15", 10.0),
+            lesson("w5", "2026-09-29", 40.0),
+            lesson("w7", "2026-10-27", 40.0),
+        ];
+        let recurring = confirmed(members, "acme lessons", false);
+        assert_eq!(select(&recurring, &[lesson("w8", "2026-11-10", 40.0)]), strings(&["w8"]));
+
+        // Two prices repeated, then a fee: it is under half the later price,
+        // so it was put in by hand, though not under half the earlier one.
+        let at = |id: &str, date: &str, amount: f64| charge(id, date, amount, "Netflix");
+        let recurring = netflix(vec![
+            at("jun", "2026-06-15", 15.99),
+            at("jul", "2026-07-15", 15.99),
+            at("aug", "2026-08-15", 39.99),
+            at("sep", "2026-09-15", 39.99),
+            at("fee", "2026-10-01", 10.0),
+        ]);
+        assert_eq!(select(&recurring, &[at("oct", "2026-10-15", 39.99)]), strings(&["oct"]));
+    }
+
+    #[test]
     fn matches_income_by_direction() {
         let pay = |id: &str, date: &str, amount: f64| charge(id, date, amount, "Employer Inc");
         let recurring = confirmed(vec![pay("sep", "2026-09-30", -3000.0)], "employer inc", true);
