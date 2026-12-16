@@ -49,8 +49,9 @@ const MAX_CLUSTER_STEP: f64 = (1.0 + AMOUNT_TOLERANCE_RATIO) / (1.0 - AMOUNT_TOL
 /// How far a confirmed recurring's next charge may move from its latest
 /// amount and still count as the same bill at a new price ($10 → $20 or $5).
 /// Wider starts admitting unrelated purchases at store-like merchants; a
-/// bigger jump (an intro price ending) takes one manual "add to recurring",
-/// after which the ±25% rule tracks the new price.
+/// bigger jump up (an intro price ending) takes one manual "add to recurring",
+/// after which the ±25% rule tracks the new price. A drop to under half takes
+/// two, so a fee put in by hand doesn't become the bill (`bill_members`).
 const REPRICE_MAX_FACTOR: f64 = 2.0;
 
 /// One cadence the detector recognizes: its period in days and how far an
@@ -112,9 +113,14 @@ pub fn normalize_merchant_name(raw: &str) -> String {
     tokens.join(" ")
 }
 
+/// Whether `key` holds all of `part`, another merchant key, word for word.
+fn key_holds(key: &str, part: &str) -> bool {
+    format!(" {key} ").contains(&format!(" {part} "))
+}
+
 /// Whether a bank description contains the whole merchant key, word for word.
 fn description_names(name: &str, key: &str) -> bool {
-    format!(" {} ", normalize_merchant_name(name)).contains(&format!(" {key} "))
+    key_holds(&normalize_merchant_name(name), key)
 }
 
 /// One settled transaction the detector considers. A recurring's members
@@ -392,6 +398,24 @@ fn add_days(date: &str, days: f64) -> String {
     format!("{}-{:02}-{:02}", d.get_full_year(), d.get_month() + 1, d.get_date())
 }
 
+/// A confirmed recurring's members less any charge put in by hand beside the
+/// bill, like a fee beside the rent: one at a price no other member shares and
+/// under half the latest price two members share. Auto-attach never takes such
+/// a charge (`REPRICE_MAX_FACTOR`), and it tells nothing of the bill's price or
+/// schedule, so the walk neither starts from it nor measures the cadence with
+/// it: starting from it, no later bill would look like the latest member, and
+/// counted, it would cut an interval in two. A jump up (an intro price ending)
+/// still leads once added. Order is kept.
+fn bill_members<'a>(members: &[&'a RecurringCandidate]) -> Vec<&'a RecurringCandidate> {
+    let shared = |m: &RecurringCandidate| {
+        members
+            .iter()
+            .any(|other| other.transaction_id != m.transaction_id && amount_within(other.amount, m.amount, AMOUNT_TOLERANCE_RATIO))
+    };
+    let Some(bill) = members.iter().rev().copied().find(|m| shared(m)) else { return members.to_vec() };
+    members.iter().copied().filter(|m| shared(m) || m.amount.abs() * REPRICE_MAX_FACTOR >= bill.amount.abs()).collect()
+}
+
 /// Where a charge falls on a recurring's schedule.
 #[derive(Clone, Copy)]
 struct Timing {
@@ -417,15 +441,16 @@ struct Timing {
 ///
 /// 2. New charges after the latest member, for when no qualifying group holds
 ///    one (one late charge, a price change, a stray purchase). Walking forward
-///    one billing cycle at a time, a charge joins when it is due on the
-///    schedule and looks like the bill:
+///    one billing cycle at a time from that member (the latest bill, past any
+///    small charge put in by hand: see `bill_members`), a charge joins when it
+///    is due on the schedule and looks like the bill:
 ///    - Due: a whole number of periods after the last due date, no more than
 ///      the cadence's tolerance early and at most half a period late. A late
 ///      charge moves the schedule to its due date, not its own, so the next
 ///      on-time charge still fits. Among several due charges in a cycle, the
 ///      one closest to the due date wins, so a same-priced purchase a few
 ///      days off can't push the real charge out.
-///    - Bill-like: within ±25% of the latest member's amount, or the same bill
+///    - Bill-like: within ±25% of the member the walk is at, or the same bill
 ///      at a new price (within 2×, on time, and repeated one period later at
 ///      ±25%, so the first new-price charge joins a cycle late).
 ///
@@ -444,8 +469,11 @@ pub fn select_confirmed_attachments(
     // charge to the next, so a bank description that names this merchant also
     // counts. Only for a key that came from a merchant name and has more than
     // one word: a key formed from a description, or a single word, also
-    // matches whatever else bills through it. A charge whose own key is
-    // another active recurring's stays with that one.
+    // matches whatever else bills through it. A key formed from a description
+    // still takes a charge whose description is exactly the key once
+    // enrichment names its merchant, if that name is part of the description:
+    // the merchant it already named, not something else billed through it. A
+    // charge whose own key is another active recurring's stays with that one.
     let describable = key.contains(' ')
         && recurring.members.iter().any(|m| {
             m.merchant_name.as_deref().is_some_and(|name| !name.is_empty() && normalize_merchant_name(name) == key)
@@ -455,8 +483,15 @@ pub fn select_confirmed_attachments(
         if own == key {
             return true;
         }
-        describable
-            && c.name.as_deref().is_some_and(|name| !name.is_empty() && !active_keys.contains(&own) && description_names(name, key))
+        let Some(name) = c.name.as_deref().filter(|name| !name.is_empty()) else { return false };
+        if active_keys.contains(&own) {
+            return false;
+        }
+        if describable {
+            description_names(name, key)
+        } else {
+            normalize_merchant_name(name) == key && key_holds(key, &own)
+        }
     };
     let candidate_by_id: HashMap<&str, &RecurringCandidate> = candidates.iter().map(|c| (c.transaction_id.as_str(), c)).collect();
     let member_ids: HashSet<&str> = recurring.members.iter().map(|m| m.transaction_id.as_str()).collect();
@@ -477,7 +512,8 @@ pub fn select_confirmed_attachments(
         .filter(|m| !is_zero(m.amount) && is_valid_date(&m.date))
         .collect();
     sort_by_date(&mut members);
-    let Some(mut most_recent) = members.last().copied() else { return Vec::new() };
+    let bills = bill_members(&members);
+    let Some(mut most_recent) = bills.last().copied() else { return Vec::new() };
 
     let mut eligible: Vec<&RecurringCandidate> = candidates
         .iter()
@@ -495,7 +531,7 @@ pub fn select_confirmed_attachments(
     let mut attached: Vec<&RecurringCandidate> = Vec::new();
     let mut schedule = most_recent.date.clone();
     loop {
-        let known: Vec<&RecurringCandidate> = members.iter().chain(attached.iter()).copied().collect();
+        let known: Vec<&RecurringCandidate> = bills.iter().chain(attached.iter()).copied().collect();
         let measured = if known.len() >= 2 { measured_spec(&known, &recurring.cadence) } else { None };
         if known.len() >= 2 && measured.is_none() {
             break;
@@ -808,6 +844,55 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
 
     let mut suggested = 0;
     let mut attached = 0;
+    // Confirmed: attach each new charge. Runs per row rather than per group,
+    // so a merchant whose history no longer qualifies (one late charge, a
+    // price change, a stray purchase), or a manual recurring that never did,
+    // keeps collecting. Runs before the groups are reconciled, so a charge it
+    // collects under another merchant key, one its description names, isn't
+    // first taken by a new suggestion for that key. A row revived below isn't
+    // in `existing`; it takes only the charges left, and collects from the
+    // next run on.
+    let confirmed: Vec<&Row> = existing.iter().copied().filter(|r| str_of(r, STATUS) == "confirmed").collect();
+    if !confirmed.is_empty() {
+        let all_member_ids: Vec<String> = confirmed.iter().flat_map(|r| transaction_ids_of(r)).collect();
+        let members = fetch_members(user_id, &all_member_ids, client).await?;
+        let member_by_id: HashMap<&str, &RecurringCandidate> = members.iter().map(|m| (m.transaction_id.as_str(), m)).collect();
+        let group_by_key: HashMap<String, &DetectedRecurringGroup> =
+            groups.iter().map(|g| (reconcile_key(&g.merchant_key, g.is_income), g)).collect();
+        for row in confirmed {
+            let is_income = row.get(IS_INCOME) == Some(&Json::Bool(true));
+            let snapshot = ConfirmedRecurringSnapshot {
+                merchant_key: str_of(row, MERCHANT_KEY).to_string(),
+                is_income,
+                cadence: str_of(row, CADENCE).to_string(),
+                members: transaction_ids_of(row).iter().filter_map(|id| member_by_id.get(id.as_str()).map(|m| (*m).clone())).collect(),
+                excluded: excluded_ids_of(row),
+            };
+            let group = group_by_key.get(&row_key(row)).map(|g| g.transaction_ids.as_slice());
+            let fresh = select_confirmed_attachments(&snapshot, &candidates, &claimed, group, &active_keys);
+            if fresh.is_empty() {
+                continue;
+            }
+            let recurring_id = str_of(row, RECURRING_ID);
+            // Appended as they are, without looking: `||` keeps an id that is
+            // already there a second time.
+            let table = &recurring::TABLE;
+            let append = Update::table(RECURRINGS)
+                .key([val(table.value(RECURRING_ID, &json!(recurring_id))?)])
+                .set(
+                    TRANSACTION_IDS,
+                    col(TRANSACTION_IDS)
+                        .list_concat(val(table.value(TRANSACTION_IDS, &json!(fresh))?)),
+                )
+                .set(UPDATED, now());
+            client.update(append).await?;
+            // New charges take the recurring's default label.
+            label_confirmed_recurring(client, user_id, recurring_id, Some(fresh.as_slice())).await?;
+            attached += fresh.len() as i64;
+            claimed.extend(fresh);
+        }
+    }
+
     for group in &groups {
         let key = reconcile_key(&group.merchant_key, group.is_income);
 
@@ -913,52 +998,6 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
         }
     }
 
-    // Confirmed: attach each new charge. Runs per row rather than per group,
-    // so a merchant whose history no longer qualifies (one late charge, a
-    // price change, a stray purchase), or a manual recurring that never did,
-    // keeps collecting. A row revived above isn't in `existing`; its charges
-    // are already in `claimed`, and it collects from the next run on.
-    let confirmed: Vec<&Row> = existing.iter().copied().filter(|r| str_of(r, STATUS) == "confirmed").collect();
-    if !confirmed.is_empty() {
-        let all_member_ids: Vec<String> = confirmed.iter().flat_map(|r| transaction_ids_of(r)).collect();
-        let members = fetch_members(user_id, &all_member_ids, client).await?;
-        let member_by_id: HashMap<&str, &RecurringCandidate> = members.iter().map(|m| (m.transaction_id.as_str(), m)).collect();
-        let group_by_key: HashMap<String, &DetectedRecurringGroup> =
-            groups.iter().map(|g| (reconcile_key(&g.merchant_key, g.is_income), g)).collect();
-        for row in confirmed {
-            let is_income = row.get(IS_INCOME) == Some(&Json::Bool(true));
-            let snapshot = ConfirmedRecurringSnapshot {
-                merchant_key: str_of(row, MERCHANT_KEY).to_string(),
-                is_income,
-                cadence: str_of(row, CADENCE).to_string(),
-                members: transaction_ids_of(row).iter().filter_map(|id| member_by_id.get(id.as_str()).map(|m| (*m).clone())).collect(),
-                excluded: excluded_ids_of(row),
-            };
-            let group = group_by_key.get(&row_key(row)).map(|g| g.transaction_ids.as_slice());
-            let fresh = select_confirmed_attachments(&snapshot, &candidates, &claimed, group, &active_keys);
-            if fresh.is_empty() {
-                continue;
-            }
-            let recurring_id = str_of(row, RECURRING_ID);
-            // Appended as they are, without looking: `||` keeps an id that is
-            // already there a second time.
-            let table = &recurring::TABLE;
-            let append = Update::table(RECURRINGS)
-                .key([val(table.value(RECURRING_ID, &json!(recurring_id))?)])
-                .set(
-                    TRANSACTION_IDS,
-                    col(TRANSACTION_IDS)
-                        .list_concat(val(table.value(TRANSACTION_IDS, &json!(fresh))?)),
-                )
-                .set(UPDATED, now());
-            client.update(append).await?;
-            // New charges take the recurring's default label.
-            label_confirmed_recurring(client, user_id, recurring_id, Some(fresh.as_slice())).await?;
-            attached += fresh.len() as i64;
-            claimed.extend(fresh);
-        }
-    }
-
     Ok(UserRun {
         suggested,
         attached,
@@ -973,18 +1012,18 @@ async fn detect_for_user(client: &dyn Executor, user_id: &str) -> anyhow::Result
 ///   1. Cascade-soft-delete recurrings whose members are all soft-deleted
 ///      (mirrors the transfer engine's stale-pair cleanup).
 ///   2. Group candidates with `detect_recurring_groups`.
-///   3. For each group, reconcile against the existing row for
-///      (merchant_key, is_income):
+///   3. For each confirmed recurring, append the charges
+///      `select_confirmed_attachments` picks: its merchant's detected group
+///      when that holds one of its members, plus new charges due on its
+///      schedule. This is how a confirmed recurring collects each new charge.
+///   4. For each group, reconcile against the existing row for
+///      (merchant_key, is_income), with the charges step 3 left:
 ///        - none → INSERT a suggestion, or revive the key's soft-deleted row
 ///          keeping its status (a confirmed one takes only unclaimed charges)
 ///        - dismissed → skip (the denylist: the user said "no" to this
 ///          merchant group, not "these transactions can never recur")
 ///        - suggested → refresh transaction_ids when the set changed
-///        - confirmed → left to step 4
-///   4. For each confirmed recurring, append the charges
-///      `select_confirmed_attachments` picks: its merchant's detected group
-///      when that holds one of its members, plus new charges due on its
-///      schedule. This is how a confirmed recurring collects each new charge.
+///        - confirmed → done in step 3
 pub async fn run_recurring_detection() -> anyhow::Result<()> {
     logger::info("Recurring-detection job started", None);
 
@@ -1652,7 +1691,7 @@ mod tests {
     }
 
     #[test]
-    fn descriptions_do_not_count_for_a_descriptor_key_or_a_one_word_key() {
+    fn descriptions_bring_no_other_merchant_into_a_descriptor_key_or_a_one_word_key() {
         let descriptor = "APPLE.COM/BILL 866-712-7753 CA";
         let billed = |id: &str, date: &str, merchant: Option<&str>| txn(id, date, 9.99, merchant, descriptor);
         let recurring = ConfirmedRecurringSnapshot {
@@ -1665,6 +1704,134 @@ mod tests {
         assert_eq!(select(&recurring, &[billed("music", "2026-10-15", Some("Apple Music"))]), Vec::<String>::new());
         let renamed = txn("oct", "2026-10-15", 15.99, Some("Streaming Co"), "RECURRING NETFLIX 0412");
         assert_eq!(select(&netflix(history()), &[renamed]), Vec::<String>::new());
+    }
+
+    fn housing(id: &str, date: &str, merchant: Option<&str>, amount: f64) -> RecurringCandidate {
+        txn(id, date, amount, merchant, "Acme Housing Payment")
+    }
+
+    /// Keyed on its description: its charges had no merchant name.
+    fn monthly_housing() -> ConfirmedRecurringSnapshot {
+        let members = vec![
+            housing("aug", "2026-08-02", None, 1200.0),
+            housing("sep", "2026-09-02", None, 1210.0),
+            housing("oct", "2026-10-02", None, 1205.0),
+        ];
+        confirmed(members, "acme housing payment", false)
+    }
+
+    #[test]
+    fn a_description_key_keeps_its_charges_once_enrichment_names_their_merchant() {
+        let recurring = monthly_housing();
+        let named = |merchant: &str| housing("nov", "2026-11-02", Some(merchant), 1208.0);
+        assert_eq!(select(&recurring, &[named("Acme")]), strings(&["nov"]));
+        assert_eq!(select(&recurring, &[named("ACME HOUSING")]), strings(&["nov"]));
+        assert_eq!(select(&recurring, &[named("Acme Rewards")]), Vec::<String>::new());
+        assert_eq!(select(&recurring, &[named("Housing Acme")]), Vec::<String>::new());
+        assert_eq!(select(&recurring, &[named("Pay")]), Vec::<String>::new());
+        let longer = txn("nov", "2026-11-02", 1208.0, Some("Acme"), "Acme Housing Payment Protection");
+        assert_eq!(select(&recurring, &[longer]), Vec::<String>::new());
+        let off_schedule = housing("mid", "2026-10-20", Some("Acme"), 1208.0);
+        let other_bill = housing("big", "2026-11-02", Some("Acme"), 5000.0);
+        assert_eq!(select(&recurring, &[off_schedule, other_bill]), Vec::<String>::new());
+        let active: HashSet<String> = ["acme housing payment", "acme"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(
+            select_confirmed_attachments(&recurring, &[named("Acme")], &claimed_by(&[&recurring]), None, &active),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_small_charge_put_in_by_hand_does_not_stop_the_bill() {
+        let fee = |id: &str, date: &str| housing(id, date, Some("Acme"), 2.5);
+        let charges = [
+            housing("nov", "2026-11-02", Some("Acme"), 1208.0),
+            fee("dec-fee", "2026-12-02"),
+            housing("dec", "2026-12-02", Some("Acme"), 1210.0),
+        ];
+        // Put in on the day the next bill lands, the bill that day still joins.
+        let mut recurring = monthly_housing();
+        recurring.members.push(fee("fee", "2026-11-02"));
+        assert_eq!(select(&recurring, &charges), strings(&["nov", "dec"]));
+        assert_eq!(run_incrementally(&recurring, &charges), strings(&["nov", "dec"]));
+        // Put in mid-cycle, the schedule still runs from the bill.
+        let mut recurring = monthly_housing();
+        recurring.members.push(fee("fee", "2026-10-20"));
+        assert_eq!(select(&recurring, &charges), strings(&["nov", "dec"]));
+    }
+
+    #[test]
+    fn a_small_charge_put_in_by_hand_does_not_count_in_the_cadence() {
+        // Monthly, with a fee halfway through a cycle: counted, it would make
+        // the intervals look biweekly once the next bill joins.
+        let rent = |id: &str, date: &str| housing(id, date, None, 1200.0);
+        let fee = housing("fee", "2026-10-17", Some("Acme"), 2.5);
+        let recurring = confirmed(vec![rent("sep", "2026-09-02"), rent("oct", "2026-10-02"), fee], "acme housing payment", false);
+        let charges = [rent("nov", "2026-11-02"), rent("mid", "2026-11-16"), rent("dec", "2026-12-07")];
+        assert_eq!(select(&recurring, &charges), strings(&["nov", "dec"]));
+        assert_eq!(run_incrementally(&recurring, &charges), strings(&["nov", "dec"]));
+
+        // Biweekly, stored monthly as a manual recurring is: counted, the fee
+        // would leave the intervals on no cadence, and the stored one would
+        // take over.
+        let lesson = |id: &str, date: &str| charge(id, date, 100.0, "Acme Lessons");
+        let members = vec![
+            lesson("w1", "2026-09-01"),
+            lesson("w2", "2026-09-15"),
+            lesson("w3", "2026-09-29"),
+            charge("fee", "2026-10-06", 2.5, "Acme Lessons"),
+        ];
+        let recurring = confirmed(members, "acme lessons", false);
+        let charges = [lesson("w4", "2026-10-13"), lesson("w5", "2026-10-27")];
+        assert_eq!(select(&recurring, &charges), strings(&["w4", "w5"]));
+        assert_eq!(run_incrementally(&recurring, &charges), strings(&["w4", "w5"]));
+    }
+
+    #[test]
+    fn a_price_put_in_by_hand_leads_when_higher_and_once_repeated_when_under_half() {
+        let at = |id: &str, date: &str, amount: f64| charge(id, date, amount, "Netflix");
+        let mut recurring = netflix(history());
+        recurring.members.push(at("oct", "2026-10-15", 39.99));
+        assert_eq!(select(&recurring, &[nf("nov-old", "2026-11-15"), at("nov", "2026-11-15", 39.99)]), strings(&["nov"]));
+
+        let mut recurring = netflix(history());
+        recurring.members.push(at("oct", "2026-10-15", 4.99));
+        assert_eq!(select(&recurring, &[at("nov", "2026-11-15", 4.99)]), Vec::<String>::new());
+        recurring.members.push(at("nov", "2026-11-15", 4.99));
+        assert_eq!(select(&recurring, &[at("dec", "2026-12-15", 4.99)]), strings(&["dec"]));
+
+        // Half the price is a new price, as auto-attach would take it.
+        let recurring = netflix(vec![at("aug", "2026-08-15", 10.0), at("sep", "2026-09-15", 10.0), at("oct", "2026-10-15", 5.0)]);
+        assert_eq!(select(&recurring, &[at("nov", "2026-11-15", 5.0)]), strings(&["nov"]));
+    }
+
+    #[test]
+    fn every_repeated_price_counts_and_the_latest_is_the_bill() {
+        // An intro price, then the full price put in by hand twice, a cycle
+        // missed between: the intro charges still count in the cadence.
+        let lesson = |id: &str, date: &str, amount: f64| charge(id, date, amount, "Acme Lessons");
+        let members = vec![
+            lesson("w1", "2026-08-04", 10.0),
+            lesson("w2", "2026-08-18", 10.0),
+            lesson("w3", "2026-09-01", 10.0),
+            lesson("w4", "2026-09-15", 10.0),
+            lesson("w5", "2026-09-29", 40.0),
+            lesson("w7", "2026-10-27", 40.0),
+        ];
+        let recurring = confirmed(members, "acme lessons", false);
+        assert_eq!(select(&recurring, &[lesson("w8", "2026-11-10", 40.0)]), strings(&["w8"]));
+
+        // Two prices repeated, then a fee: it is under half the later price,
+        // so it was put in by hand, though not under half the earlier one.
+        let at = |id: &str, date: &str, amount: f64| charge(id, date, amount, "Netflix");
+        let recurring = netflix(vec![
+            at("jun", "2026-06-15", 15.99),
+            at("jul", "2026-07-15", 15.99),
+            at("aug", "2026-08-15", 39.99),
+            at("sep", "2026-09-15", 39.99),
+            at("fee", "2026-10-01", 10.0),
+        ]);
+        assert_eq!(select(&recurring, &[at("oct", "2026-10-15", 39.99)]), strings(&["oct"]));
     }
 
     #[test]
