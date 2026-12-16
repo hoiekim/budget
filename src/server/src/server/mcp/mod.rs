@@ -15,12 +15,16 @@
 
 mod budget_edits;
 pub mod config;
+mod history;
 pub mod oauth;
 mod page;
+mod recurrings;
 pub mod scopes;
 pub mod server;
+mod splits;
 pub mod token;
 pub mod tools;
+mod transfers;
 
 use std::collections::HashMap;
 

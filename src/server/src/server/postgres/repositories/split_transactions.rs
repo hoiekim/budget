@@ -90,6 +90,15 @@ pub async fn search_split_transactions_by_transaction_ids(user: &MaskedUser, tra
     Ok(models.iter().map(split_transaction::to_json).collect())
 }
 
+/// The live split `split_transaction_id` names, of the user's sharing group.
+/// The id must be a UUID.
+pub async fn get_split_transaction(user: &MaskedUser, split_transaction_id: &str) -> anyhow::Result<Option<Json>> {
+    let model = split_transaction::TABLE
+        .query_one(filters! { "user_id" => shared_with(user), "split_transaction_id" => split_transaction_id })
+        .await?;
+    Ok(model.map(|row| split_transaction::to_json(&row)))
+}
+
 /// The columns an update of `tx` sets: never its id or its owner.
 fn update_row(tx: &PartialSplitTransaction, user_id: &str) -> QueryData {
     let mut row = split_transaction::from_json(tx, user_id);

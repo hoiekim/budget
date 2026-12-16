@@ -225,6 +225,30 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
         return Ok(validation_error("at least one transaction is required").into());
     }
 
+    // A caller-supplied name wins (the detail page's "name this recurring"
+    // input); otherwise fall back to the most common merchant_name among the
+    // members.
+    let custom_name = match body.get("merchant_name") {
+        Some(Json::String(name)) if !js_trim(name).is_empty() => Some(js_trim(name).to_string()),
+        _ => None,
+    };
+    Ok(match create_from_transactions(&user, transaction_ids, custom_name).await? {
+        RecurringResult::Ok { recurring_id } => with_recurring(&user, &recurring_id).await?,
+        RecurringResult::Failed { error } => ApiResponse::failed(error),
+    }
+    .into())
+}
+
+/// Makes a recurring of `transaction_ids`, the user's own settled ones, as
+/// the app's "mark as recurring" does (or un-dismisses the merchant's): they
+/// must share a merchant and a direction; its cadence is the median interval
+/// between them, and its name `custom_name` or else their most common name.
+/// The connector's `create_recurring` tool makes one the same way.
+pub async fn create_from_transactions(
+    user: &MaskedUser,
+    transaction_ids: Vec<String>,
+    custom_name: Option<String>,
+) -> anyhow::Result<RecurringResult> {
     let rows = transaction::TABLE
         .query(
             filters! { USER_ID => user.user_id.as_str() },
@@ -245,10 +269,9 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
         })
         .collect();
     if txns.len() != transaction_ids.len() {
-        return Ok(ApiResponse::failed(
-            "One or more transactions no longer exist (deleted or never belonged to this user).",
-        )
-        .into());
+        return Ok(RecurringResult::Failed {
+            error: "One or more transactions no longer exist (deleted or never belonged to this user).".to_string(),
+        });
     }
 
     let keys: Vec<String> = txns.iter().map(|t| normalize_merchant_name(name_of(t).unwrap_or(""))).collect();
@@ -257,10 +280,9 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
     let merchant_key = keys[0].clone();
     let is_income = directions[0];
     if merchant_key.is_empty() || !keys.iter().all(|k| *k == merchant_key) || !directions.iter().all(|d| *d == is_income) {
-        return Ok(ApiResponse::failed(
-            "Those transactions don't form a single recurring group (same merchant and direction).",
-        )
-        .into());
+        return Ok(RecurringResult::Failed {
+            error: "Those transactions don't form a single recurring group (same merchant and direction).".to_string(),
+        });
     }
 
     let mut dates: Vec<String> = txns
@@ -286,13 +308,6 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
         }
     }
 
-    // A caller-supplied name wins (the detail page's "name this recurring"
-    // input); otherwise fall back to the most common merchant_name among the
-    // members.
-    let custom_name = match body.get("merchant_name") {
-        Some(Json::String(name)) if !js_trim(name).is_empty() => Some(js_trim(name).to_string()),
-        _ => None,
-    };
     let merchant_name = match &custom_name {
         Some(name) => name.clone(),
         None => {
@@ -320,8 +335,8 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
         }
     };
 
-    let result = create_recurring(
-        &user,
+    create_recurring(
+        user,
         CreateRecurringInput {
             transaction_ids,
             merchant_key,
@@ -331,12 +346,7 @@ async fn post_recurring(ctx: &mut Ctx) -> HandlerResult {
             is_income,
         },
     )
-    .await?;
-    Ok(match result {
-        RecurringResult::Ok { recurring_id } => with_recurring(&user, &recurring_id).await?,
-        RecurringResult::Failed { error } => ApiResponse::failed(error),
-    }
-    .into())
+    .await
 }
 
 pub fn routes() -> Vec<Route> {
