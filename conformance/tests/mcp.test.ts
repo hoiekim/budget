@@ -2529,29 +2529,37 @@ describe("get_budget_summary after a change", () => {
     const moveOut = await seedTransaction(stack, me.user_id, { account_id: account, name: "TO SAVINGS", amount: "100", date: "2026-05-12" });
     const moveIn = await seedTransaction(stack, me.user_id, { account_id: savings, name: "FROM CHECKING", amount: "-100", date: "2026-05-12" });
     const token = await connect(signedIn.client, true);
-    type Summary = { budgets: { sorted: number; unsorted: number; unsorted_count: number; sections: { categories: { sorted: number }[] }[] }[] };
+    type Summary = { budgets: { sorted: number; unsorted: number; unsorted_count: number; sections: { categories: { capacity: number; sorted: number }[] }[] }[] };
     const figures = async () => {
       const [household] = ((await callTool(token, "get_budget_summary", { month: "2026-05" })) as Summary).budgets;
-      return { sorted: household.sorted, unsorted: household.unsorted, count: household.unsorted_count, groceries: household.sections[0].categories[0].sorted };
+      const [category] = household.sections[0].categories;
+      return { sorted: household.sorted, unsorted: household.unsorted, count: household.unsorted_count, groceries: category.sorted, plan: category.capacity };
     };
     const loads = () => stack.logCount("Budget inputs loaded");
     const before = loads();
 
-    expect(await figures()).toEqual({ sorted: 0, unsorted: 40, count: 3, groceries: 0 });
+    expect(await figures()).toEqual({ sorted: 0, unsorted: 40, count: 3, groceries: 0, plan: 300 });
     // Read again, it comes from what the server keeps; a change through the connector reloads it.
-    expect(await figures()).toEqual({ sorted: 0, unsorted: 40, count: 3, groceries: 0 });
+    expect(await figures()).toEqual({ sorted: 0, unsorted: 40, count: 3, groceries: 0, plan: 300 });
     await callTool(token, "update_transaction", { transaction_id: market, category_id: groceries });
-    expect(await figures()).toEqual({ sorted: 40, unsorted: 0, count: 2, groceries: 40 });
+    expect(await figures()).toEqual({ sorted: 40, unsorted: 0, count: 2, groceries: 40, plan: 300 });
     // And so does one through the app's own API.
     expect((await signedIn.client.post("/transaction", { transaction_id: market, amount: 55 })).json.status).toBe("success");
-    expect(await figures()).toEqual({ sorted: 55, unsorted: 0, count: 2, groceries: 55 });
+    expect(await figures()).toEqual({ sorted: 55, unsorted: 0, count: 2, groceries: 55, plan: 300 });
     // And one written in a database transaction, as confirming a transfer is: the pair leaves the budget.
     await callTool(token, "confirm_transfer", { transaction_id_a: moveOut, transaction_id_b: moveIn });
-    expect(await figures()).toEqual({ sorted: 55, unsorted: 0, count: 0, groceries: 55 });
-    // Loaded four times: first, and after each change; not for the read in between.
-    await stack.waitFor(() => loads() >= before + 4, { what: "the loads' log lines" });
+    expect(await figures()).toEqual({ sorted: 55, unsorted: 0, count: 0, groceries: 55, plan: 300 });
+    // A plan changed, a split made, an account hidden: each table the summary reads.
+    await callTool(token, "update_budget_item", { kind: "category", id: groceries, capacities: [{ month: 500 }] });
+    expect(await figures()).toEqual({ sorted: 55, unsorted: 0, count: 0, groceries: 55, plan: 500 });
+    await callTool(token, "create_split", { transaction_id: market, amount: 15, category_id: null });
+    expect(await figures()).toEqual({ sorted: 40, unsorted: 15, count: 1, groceries: 40, plan: 500 });
+    expect((await signedIn.client.post("/account", { account_id: account, hide: true })).json.status).toBe("success");
+    expect(await figures()).toEqual({ sorted: 0, unsorted: 0, count: 0, groceries: 0, plan: 500 });
+    // Loaded seven times: first, and after each change; not for the read in between.
+    await stack.waitFor(() => loads() >= before + 7, { what: "the loads' log lines" });
     await Bun.sleep(300);
-    expect(loads()).toBe(before + 4);
+    expect(loads()).toBe(before + 7);
   });
 });
 

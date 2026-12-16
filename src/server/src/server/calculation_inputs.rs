@@ -161,9 +161,21 @@ mod tests {
 
     #[test]
     fn the_tables_the_calculations_read_are_the_ones_that_mark_them_stale() {
-        for table in INPUT_TABLES {
-            assert!(is_input_table(table), "{table}");
-        }
+        // What `load_rows` reads, and the sharing that decides whose rows: a
+        // table it starts reading belongs here too.
+        assert_eq!(
+            INPUT_TABLES,
+            [
+                "transactions",
+                "split_transactions",
+                "accounts",
+                "budgets",
+                "sections",
+                "categories",
+                "transaction_pairs",
+                "sharing_members",
+            ]
+        );
         for table in ["api_keys", "snapshots", "holdings", "recurrings", "users"] {
             assert!(!is_input_table(table), "{table}");
         }
