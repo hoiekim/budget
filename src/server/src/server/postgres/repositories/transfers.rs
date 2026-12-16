@@ -214,6 +214,11 @@ async fn with_transactions(
     include_deleted: bool,
     evictions: Vec<TransferPair>,
 ) -> anyhow::Result<Vec<TransferPair>> {
+    // An empty id list would leave the read unfiltered (`select_with` skips
+    // an empty `in_filters`), reading the group's every transaction.
+    if visible_pairs.is_empty() {
+        return Ok(evictions);
+    }
     let txn_ids: Vec<Json> =
         visible_pairs.iter().flat_map(|pair| [value_of(pair, TRANSACTION_ID_A), value_of(pair, TRANSACTION_ID_B)]).collect();
 

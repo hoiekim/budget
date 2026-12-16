@@ -254,11 +254,13 @@ pub async fn create_split(user: &MaskedUser, creation: &SplitCreation) -> ToolRe
     };
 
     // Like the app, a split starts with its transaction's label, unless the
-    // user gave one: its confirmed category and its budget.
+    // user gave one: its confirmed category and its budget. What the
+    // transaction lacks is left unset rather than cleared, so the split's
+    // category stays open to suggestions.
     let (category_id, budget_id) = if creation.category_id.is_none() && creation.budget_id.is_none() {
         let parent_label = parent.get("label").cloned().unwrap_or(Json::Null);
-        let budget = str_field(&parent_label, "budget_id").filter(|id| !id.is_empty()).map(str::to_string);
-        (Some(label_categories(&parent_label).0.map(str::to_string)), Some(budget))
+        let budget = str_field(&parent_label, "budget_id").filter(|id| !id.is_empty()).map(|id| Some(id.to_string()));
+        (label_categories(&parent_label).0.map(|id| Some(id.to_string())), budget)
     } else {
         (creation.category_id.clone(), creation.budget_id.clone())
     };

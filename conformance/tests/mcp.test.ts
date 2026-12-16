@@ -3047,6 +3047,18 @@ describe("list_investment_transactions and list_balance_history", () => {
     });
   });
 
+  test("list_balance_history reads ranges at either end of the years it takes", async () => {
+    for (const range of [
+      { start_date: "9999-12-01", end_date: "9999-12-30" },
+      { start_date: "9999-12-01", end_date: "9999-12-31" },
+      { start_date: "1900-01-01", end_date: "1900-01-31" },
+    ]) {
+      const answer = (await callTool(token, "list_balance_history", range)) as { accounts: { balances: unknown[] }[] };
+      expect(answer).toMatchObject(range);
+      expect(answer.accounts.flatMap((account) => account.balances)).toEqual([]);
+    }
+  });
+
   test("both refuse arguments they cannot use, telling the model why", async () => {
     const refusal = (text: string) => ({ content: [{ type: "text", text }], isError: true });
     expect(await toolRefusal(token, "list_balance_history", { limit: 5 })).toEqual(
@@ -3179,6 +3191,12 @@ describe("list_transfers, confirm_transfer and reject_transfer", () => {
     expect(await callTool(token, "list_transfers", { ...april, limit: 2, offset: 1 })).toEqual({ ...april, next_offset: null, transfers: [(listed.transfers as unknown[])[1], suggested] });
     expect(await callTool(token, "list_transfers", { ...april, limit: 1 })).toEqual({ ...april, next_offset: 1, transfers: [confirmed] });
     expect(((await callTool(token, "list_transfers", { start_date: "2026-03-31", end_date: "2026-03-31" })).transfers as { pair_id: string }[]).map((t) => t.pair_id)).toEqual([ids.march]);
+  });
+
+  test("list_transfers answers a range with transactions but no transfers with none", async () => {
+    await seedTransaction(stack, me.user_id, { account_id: ids.checking, name: "LONE COFFEE", amount: "4", date: "2026-06-15", iso_currency_code: "USD" });
+    const june = { start_date: "2026-06-01", end_date: "2026-06-30" };
+    expect(await callTool(token, "list_transfers", june)).toEqual({ ...june, next_offset: null, transfers: [] });
   });
 
   test("confirm_transfer confirms a suggested pair, one shared with the user included", async () => {
@@ -3408,7 +3426,10 @@ describe("create_split, update_split and delete_split", () => {
     const gone = refusal("No split has that id: use a split_transaction_id from list_transactions.");
     expect(await toolRefusal(token, "delete_split", { split_transaction_id: split.split_transaction_id })).toEqual(gone);
     expect(await toolRefusal(token, "update_split", { split_transaction_id: split.split_transaction_id, amount: 1 })).toEqual(gone);
-    expect(await callTool(token, "create_split", { transaction_id: ids.refund, amount: 30 })).toMatchObject({ left_unsplit: 0 });
+    // A split of a transaction with no label has none either, and stays open to category suggestions.
+    const fresh = await callTool(token, "create_split", { transaction_id: ids.refund, amount: 30 });
+    expect(fresh).toEqual({ split_transaction_id: expect.stringMatching(UUID), transaction_id: ids.refund, amount: -30, left_unsplit: 0 });
+    expect(await splitsOf(ids.refund)).toEqual([expect.objectContaining({ category_id: null, budget_id: null, confidence: null })]);
   });
 
   test("splits a transaction shared with the user, the split its owner's, as in the app", async () => {
@@ -3777,6 +3798,14 @@ describe("list_recurrings and the recurring tools", () => {
     ).toEqual(refusal("No category has that id: use a category_id from list_budgets."));
     const listed = (await callTool(token, "list_recurrings")).recurrings as { recurring_id: string; splits: unknown[] }[];
     expect(listed.find((recurring) => recurring.recurring_id === ids.gym)?.splits).toEqual([]);
+  });
+
+  test("remove_from_recurring dismisses a recurring when it takes out its last transaction", async () => {
+    const lone = await seedTransaction(stack, me.user_id, { account_id: ids.account, name: "LONE CLUB", amount: "7", date: "2026-03-03" });
+    const recurring_id = (await callTool(token, "create_recurring", { transaction_ids: [lone] })).recurring_id as string;
+    expect(await callTool(token, "remove_from_recurring", { recurring_id, transaction_id: lone })).toEqual({ recurring_id, status: "dismissed" });
+    expect((await stored_(recurring_id))?.status).toBe("dismissed");
+    expect(((await callTool(token, "list_recurrings")).recurrings as { recurring_id: string }[]).map((r) => r.recurring_id)).not.toContain(recurring_id);
   });
 
   test("dismiss_recurring says a recurring is not one, and it leaves the list", async () => {

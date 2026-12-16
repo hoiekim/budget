@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
 use serde_json::{json, Map, Value};
 
 use super::tools::{
@@ -179,6 +179,9 @@ pub async fn list_investment_transactions(user: &MaskedUser, query: &TradesQuery
     })))
 }
 
+/// The last moment the database can read: padding past it stops there.
+const LAST_MOMENT: &str = "9999-12-31T23:59:59.999999Z";
+
 /// The server's local day a snapshot was taken on: a sync dates each one at
 /// the moment it ran.
 fn snapshot_day(date: &str) -> String {
@@ -194,8 +197,15 @@ pub async fn list_balance_history(user: &MaskedUser, query: &BalancesQuery) -> T
     // A day either side, so a snapshot taken on a local day at either end is
     // read whatever the server's time zone; each is then kept or not by its
     // own local day.
+    // The database reads four-digit years only, so the padding stops at the
+    // years `date_range` allows.
     let around = |date: NaiveDate, days: Days, later: bool| {
-        (if later { date.checked_add_days(days) } else { date.checked_sub_days(days) }).unwrap_or(date).to_string()
+        let padded = if later { date.checked_add_days(days) } else { date.checked_sub_days(days) };
+        match padded.filter(|padded| padded.year() <= 9999) {
+            Some(padded) => padded.to_string(),
+            None if later => LAST_MOMENT.to_string(),
+            None => date.to_string(),
+        }
     };
     let rows = get_balance_snapshots(
         user,
