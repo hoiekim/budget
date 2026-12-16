@@ -2436,6 +2436,8 @@ describe("the tools", () => {
       [{ month: "2026-13" }, "month must be YYYY-MM, a year from 1900."],
       [{ year: 2026 }, "year must be a string."],
       [{ year: "0999" }, "year must be YYYY, from 1900."],
+      [{ year: "9999" }, "year must be at most 10 years from now."],
+      [{ month: "9999-12" }, "month must be at most 10 years from now."],
       [{ month: "2026-03", year: "2026" }, "Give month or year, not both."],
       [{ months: "2026-03" }, "Unknown argument: months. get_budget_summary takes month, year and budget_id."],
       [{ budget_id: "not-a-budget" }, "No budget not-a-budget: use an id from list_budgets."],
@@ -2529,11 +2531,17 @@ describe("get_budget_summary after a change", () => {
     const moveOut = await seedTransaction(stack, me.user_id, { account_id: account, name: "TO SAVINGS", amount: "100", date: "2026-05-12" });
     const moveIn = await seedTransaction(stack, me.user_id, { account_id: savings, name: "FROM CHECKING", amount: "-100", date: "2026-05-12" });
     const token = await connect(signedIn.client, true);
-    type Summary = { budgets: { sorted: number; unsorted: number; unsorted_count: number; sections: { categories: { capacity: number; sorted: number }[] }[] }[] };
+    type Summary = {
+      budgets: { capacity: number; sorted: number; unsorted: number; unsorted_count: number; sections: { categories: { capacity: number; sorted: number }[] }[] }[];
+    };
     const figures = async () => {
       const [household] = ((await callTool(token, "get_budget_summary", { month: "2026-05" })) as Summary).budgets;
       const [category] = household.sections[0].categories;
       return { sorted: household.sorted, unsorted: household.unsorted, count: household.unsorted_count, groceries: category.sorted, plan: category.capacity };
+    };
+    const shape = async () => {
+      const [household] = ((await callTool(token, "get_budget_summary", { month: "2026-05" })) as Summary).budgets;
+      return { budget: household.capacity, sections: household.sections.length };
     };
     const loads = () => stack.logCount("Budget inputs loaded");
     const before = loads();
@@ -2556,10 +2564,15 @@ describe("get_budget_summary after a change", () => {
     expect(await figures()).toEqual({ sorted: 40, unsorted: 15, count: 1, groceries: 40, plan: 500 });
     expect((await signedIn.client.post("/account", { account_id: account, hide: true })).json.status).toBe("success");
     expect(await figures()).toEqual({ sorted: 0, unsorted: 0, count: 0, groceries: 0, plan: 500 });
-    // Loaded seven times: first, and after each change; not for the read in between.
-    await stack.waitFor(() => loads() >= before + 7, { what: "the loads' log lines" });
+    // A budget's plan changed, a section added.
+    await callTool(token, "update_budget_item", { kind: "budget", id: budget, capacities: [{ month: 2000 }] });
+    expect(await shape()).toEqual({ budget: 2000, sections: 1 });
+    await callTool(token, "create_budget_item", { kind: "section", parent_id: budget, name: "Fun" });
+    expect(await shape()).toEqual({ budget: 2000, sections: 2 });
+    // Loaded nine times: first, and after each change; not for the read in between.
+    await stack.waitFor(() => loads() >= before + 9, { what: "the loads' log lines" });
     await Bun.sleep(300);
-    expect(loads()).toBe(before + 7);
+    expect(loads()).toBe(before + 9);
   });
 });
 

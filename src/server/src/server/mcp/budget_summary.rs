@@ -57,6 +57,9 @@ pub struct SummaryQuery {
     pub budget_id: Option<String>,
 }
 
+/// How many years past this one a period can be.
+const MAX_YEARS_AHEAD: u32 = 10;
+
 impl SummaryQuery {
     /// `today` is `YYYY-MM-DD`, for the default month.
     pub fn parse(arguments: &Map<String, Value>, today: &str) -> Result<SummaryQuery, String> {
@@ -64,17 +67,27 @@ impl SummaryQuery {
         let month = string_argument(arguments, "month")?;
         let year = string_argument(arguments, "year")?;
         let budget_id = string_argument(arguments, "budget_id")?.filter(|id| !id.is_empty());
+        // The rollover is worked out a month at a time up to the period, so
+        // a far-off one would cost the server seconds of work.
+        let latest = today[..4].parse::<u32>().unwrap_or(0) + MAX_YEARS_AHEAD;
+        let too_late = |period: &str| period[..4].parse::<u32>().map_or(true, |year| year > latest);
         let (interval, date, period) = match (month, year) {
             (Some(_), Some(_)) => return Err("Give month or year, not both.".to_string()),
             (Some(month), None) => {
                 if !MONTH.is_match(&month) || month.as_str() < "1900" {
                     return Err("month must be YYYY-MM, a year from 1900.".to_string());
                 }
+                if too_late(&month) {
+                    return Err(format!("month must be at most {MAX_YEARS_AHEAD} years from now."));
+                }
                 (Interval::Month, format!("{month}-01"), month)
             }
             (None, Some(year)) => {
                 if !YEAR.is_match(&year) || year.as_str() < "1900" {
                     return Err("year must be YYYY, from 1900.".to_string());
+                }
+                if too_late(&year) {
+                    return Err(format!("year must be at most {MAX_YEARS_AHEAD} years from now."));
                 }
                 (Interval::Year, format!("{year}-01-01"), year)
             }
@@ -213,6 +226,15 @@ mod tests {
         assert!(SummaryQuery::parse(&args(json!({ "month": "2026-13" })), "2026-12-16").is_err());
         assert!(SummaryQuery::parse(&args(json!({ "month": "2026-01", "year": "2026" })), "2026-12-16").is_err());
         assert!(SummaryQuery::parse(&args(json!({ "year": 2026 })), "2026-12-16").is_err());
+        assert!(SummaryQuery::parse(&args(json!({ "month": "2036-12" })), "2026-12-16").is_ok());
+        assert_eq!(
+            SummaryQuery::parse(&args(json!({ "month": "2037-01" })), "2026-12-16").map(|_| ()),
+            Err("month must be at most 10 years from now.".to_string())
+        );
+        assert_eq!(
+            SummaryQuery::parse(&args(json!({ "year": "9999" })), "2026-12-16").map(|_| ()),
+            Err("year must be at most 10 years from now.".to_string())
+        );
         assert_eq!(
             SummaryQuery::parse(&args(json!({ "months": "2026-03" })), "2026-12-16"),
             Err("Unknown argument: months. get_budget_summary takes month, year and budget_id.".to_string())
@@ -246,6 +268,23 @@ mod tests {
         let fun = &answer["budgets"][1];
         assert_eq!((fun["capacity"].clone(), fun["left"].clone(), fun["over"].clone()), (Value::Null, Value::Null, json!(false)));
         assert!(fun.get("carried_in").is_none());
+    }
+
+    #[test]
+    fn carried_in_shows_once_the_rollover_has_begun() {
+        let rows = |start: &str| InputRows {
+            budgets: vec![json!({ "budget_id": "b", "name": "Home", "capacities": [{ "capacity_id": "c", "month": 100 }],
+                "roll_over": true, "roll_over_start_date": start })],
+            ..Default::default()
+        };
+        let query = SummaryQuery::parse(&args(json!({ "month": "2026-03" })), "2026-12-16").unwrap();
+        let carried = |start: &str| {
+            summarize(&BudgetInputs::new(&rows(start)), &query, local_date("2026-12-16"))["budgets"][0].get("carried_in").cloned()
+        };
+        // Two months unspent are carried into March; the app shows no rolled line
+        // for a rollover that starts after the month.
+        assert_eq!(carried("2026-01-01"), Some(json!(200)));
+        assert_eq!(carried("2026-06-01"), None);
     }
 
     #[test]

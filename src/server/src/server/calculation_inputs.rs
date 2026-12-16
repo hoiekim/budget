@@ -160,9 +160,10 @@ mod tests {
     }
 
     #[test]
-    fn the_tables_the_calculations_read_are_the_ones_that_mark_them_stale() {
-        // What `load_rows` reads, and the sharing that decides whose rows: a
-        // table it starts reading belongs here too.
+    fn the_tables_that_mark_the_inputs_stale_are_pinned() {
+        // This only notices a table taken off the list. It is what `load_rows`
+        // reads, and the sharing that decides whose rows: a table it starts
+        // reading must be added both here and to INPUT_TABLES.
         assert_eq!(
             INPUT_TABLES,
             [
