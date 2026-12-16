@@ -81,4 +81,27 @@ test("the cases reach the branches they are made for", () => {
   expect(rows.length).toBeGreaterThan(CASES * 20);
   expect(confirmedTransfers).toBeGreaterThan(CASES / 2);
   expect(splitsOfKnownParents).toBeGreaterThan(CASES / 2);
+
+  type Capacityish = { month?: unknown; is_synced?: unknown; active_from?: unknown };
+  const capacitiesOf = (row: Record<string, unknown>): Capacityish[] => (Array.isArray(row.capacities) ? (row.capacities as Capacityish[]) : []);
+  const limitless = (row: Record<string, unknown>) => capacitiesOf(row).some((c) => Math.abs(Number(c.month)) === 3.402823567e38);
+  // A synced section whose category has no limit, which turns the sum limitless.
+  const limitlessSyncedChild = cases.filter((c) =>
+    c.rows.sections.some(
+      (section) =>
+        capacitiesOf(section).some((capacity) => capacity.is_synced) &&
+        c.rows.categories.some((category) => category.section_id === section.section_id && limitless(category)),
+    ),
+  ).length;
+  const orphanedSplits = cases.filter((c) =>
+    c.rows.split_transactions.some((s) => !c.rows.transactions.some((t) => t.transaction_id === s.transaction_id)),
+  ).length;
+  const storedDates = cases.filter((c) =>
+    [...c.rows.budgets, ...c.rows.sections, ...c.rows.categories].some((row) =>
+      capacitiesOf(row).some((capacity) => typeof capacity.active_from === "string" && capacity.active_from.includes("T")),
+    ),
+  ).length;
+  expect(limitlessSyncedChild).toBeGreaterThan(CASES / 20);
+  expect(orphanedSplits).toBeGreaterThan(CASES / 10);
+  expect(storedDates).toBeGreaterThan(CASES / 2);
 });

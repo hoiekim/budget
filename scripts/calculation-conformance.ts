@@ -99,7 +99,8 @@ export const makeCase = (seed: number): Case => {
       if (!chance(0.1)) capacity.capacity_id = `cap-${capacityIndex++}`;
       const from = int(0, 3);
       if (from === 1) capacity.active_from = null;
-      else if (from >= 2) capacity.active_from = someDay(30);
+      // As the app and the connector store it, or as a bare day.
+      else if (from >= 2) capacity.active_from = chance(0.5) ? `${someDay(30)}T00:00:00` : someDay(30);
       return capacity;
     });
   };

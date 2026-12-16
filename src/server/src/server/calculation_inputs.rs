@@ -69,29 +69,40 @@ struct Entry {
     inputs: Arc<BudgetInputs>,
 }
 
-fn cache() -> &'static Mutex<HashMap<String, Entry>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Entry>>> = OnceLock::new();
-    CACHE.get_or_init(Default::default)
+/// Users' inputs by user id, each with the generation it was loaded under.
+#[derive(Default)]
+struct Cache {
+    entries: Mutex<HashMap<String, Entry>>,
 }
 
-/// The cached entry for `user_id`, if it's still current.
-fn cached(user_id: &str, generation: u64) -> Option<Arc<BudgetInputs>> {
-    let cache = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    cache
-        .get(user_id)
-        .filter(|entry| entry.generation == generation && entry.loaded_at.elapsed() < MAX_AGE)
-        .map(|entry| entry.inputs.clone())
-}
-
-fn store(user_id: &str, generation: u64, inputs: Arc<BudgetInputs>) {
-    let mut cache = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if !cache.contains_key(user_id) && cache.len() >= MAX_ENTRIES {
-        let oldest = cache.iter().min_by_key(|(_, entry)| entry.loaded_at).map(|(id, _)| id.clone());
-        if let Some(oldest) = oldest {
-            cache.remove(&oldest);
-        }
+impl Cache {
+    fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, Entry>> {
+        self.entries.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
-    cache.insert(user_id.to_string(), Entry { generation, loaded_at: Instant::now(), inputs });
+
+    /// The entry for `user_id`, if it's still current.
+    fn get(&self, user_id: &str, generation: u64) -> Option<Arc<BudgetInputs>> {
+        self.entries()
+            .get(user_id)
+            .filter(|entry| entry.generation == generation && entry.loaded_at.elapsed() < MAX_AGE)
+            .map(|entry| entry.inputs.clone())
+    }
+
+    fn store(&self, user_id: &str, generation: u64, inputs: Arc<BudgetInputs>) {
+        let mut entries = self.entries();
+        if !entries.contains_key(user_id) && entries.len() >= MAX_ENTRIES {
+            let oldest = entries.iter().min_by_key(|(_, entry)| entry.loaded_at).map(|(id, _)| id.clone());
+            if let Some(oldest) = oldest {
+                entries.remove(&oldest);
+            }
+        }
+        entries.insert(user_id.to_string(), Entry { generation, loaded_at: Instant::now(), inputs });
+    }
+}
+
+fn cache() -> &'static Cache {
+    static CACHE: OnceLock<Cache> = OnceLock::new();
+    CACHE.get_or_init(Cache::default)
 }
 
 /// The inputs the client's budget calculations would see for `user`: their
@@ -100,7 +111,7 @@ pub async fn budget_inputs(user: &MaskedUser) -> anyhow::Result<Arc<BudgetInputs
     // Read before loading: a write landing mid-load leaves the entry under
     // the older generation, so the next call loads again.
     let generation = GENERATION.load(Ordering::SeqCst);
-    if let Some(inputs) = cached(&user.user_id, generation) {
+    if let Some(inputs) = cache().get(&user.user_id, generation) {
         return Ok(inputs);
     }
     let rows = load_rows(user).await?;
@@ -109,7 +120,7 @@ pub async fn budget_inputs(user: &MaskedUser) -> anyhow::Result<Arc<BudgetInputs
         Some(&crate::ctx! { "userId": user.user_id, "transactions": rows.transactions.len() }),
     );
     let inputs = Arc::new(BudgetInputs::new(&rows));
-    store(&user.user_id, generation, inputs.clone());
+    cache().store(&user.user_id, generation, inputs.clone());
     Ok(inputs)
 }
 
@@ -144,28 +155,36 @@ async fn load_rows(user: &MaskedUser) -> anyhow::Result<InputRows> {
 mod tests {
     use super::*;
 
+    fn inputs() -> Arc<BudgetInputs> {
+        Arc::new(BudgetInputs::new(&InputRows::default()))
+    }
+
     #[test]
-    fn only_writes_to_input_tables_mark_the_inputs_stale() {
-        let before = GENERATION.load(Ordering::SeqCst);
-        note_write("api_keys");
-        assert_eq!(GENERATION.load(Ordering::SeqCst), before);
-        note_write(TRANSACTIONS);
-        assert!(GENERATION.load(Ordering::SeqCst) > before);
+    fn the_tables_the_calculations_read_are_the_ones_that_mark_them_stale() {
+        for table in INPUT_TABLES {
+            assert!(is_input_table(table), "{table}");
+        }
+        for table in ["api_keys", "snapshots", "holdings", "recurrings", "users"] {
+            assert!(!is_input_table(table), "{table}");
+        }
     }
 
     #[test]
     fn a_stale_entry_is_not_served() {
-        let inputs = Arc::new(BudgetInputs::new(&InputRows::default()));
-        store("cache-test-user", 7, inputs);
-        assert!(cached("cache-test-user", 7).is_some());
-        assert!(cached("cache-test-user", 8).is_none());
+        let cache = Cache::default();
+        cache.store("someone", 7, inputs());
+        assert!(cache.get("someone", 7).is_some());
+        assert!(cache.get("someone", 8).is_none());
+        assert!(cache.get("someone else", 7).is_none());
     }
 
     #[test]
     fn the_cache_keeps_at_most_its_limit() {
+        let cache = Cache::default();
         for i in 0..MAX_ENTRIES + 5 {
-            store(&format!("cache-limit-user-{i}"), 0, Arc::new(BudgetInputs::new(&InputRows::default())));
+            cache.store(&format!("user-{i}"), 0, inputs());
         }
-        assert!(cache().lock().unwrap().len() <= MAX_ENTRIES);
+        assert_eq!(cache.entries().len(), MAX_ENTRIES);
+        assert!(cache.get(&format!("user-{}", MAX_ENTRIES + 4), 0).is_some());
     }
 }

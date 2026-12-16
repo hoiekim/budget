@@ -134,7 +134,7 @@ const TOOLS = [
   {
     "name": "get_budget_summary",
     "title": "Get budget summary",
-    "description": "What each budget, section and category has spent against its plan for a month or a year, as the app's budget bars show it. capacity is the planned amount for the period (negative for income, null when it has no limit); sorted is what transactions with a confirmed category in it add up to, and left is capacity minus everything counted (negative when over; null without a limit). A budget's unsorted is what its transactions with no confirmed category add up to, unsorted_count how many there are. Amounts add up transaction amounts as list_transactions gives them (positive is spending for plaid and manual accounts), and leave out confirmed transfers and hidden accounts. Where an item rolls over, carried_in is what earlier periods left it (negative: an overspend carried in), not counted in left.",
+    "description": "What each budget, section and category has spent against its plan for a month or a year, as the app's budget bars show it. capacity is the planned amount for the period (negative for income, null when it has no limit); sorted is what transactions with a confirmed category in it add up to, and left is capacity minus everything counted, in capacity's sign (null without a limit). over is true where the app shows the item over its plan: spending past a positive capacity, or income past a negative one. A budget's unsorted is what its transactions with no confirmed category add up to, unsorted_count how many there are. Amounts add up transaction amounts as list_transactions gives them (positive is spending for plaid and manual accounts), and leave out confirmed transfers and hidden accounts. Where an item with a limit rolls over, carried_in is what earlier periods left it, in the same sign as left (for spending, negative is an overspend carried in), and is not counted in left.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2402,6 +2402,7 @@ describe("the tools", () => {
           unsorted: -2500,
           unsorted_count: 1,
           left: 7493.5,
+          over: false,
           sections: [
             {
               section_id: ids.section,
@@ -2409,21 +2410,22 @@ describe("the tools", () => {
               capacity: 700,
               sorted: 6.5,
               left: 693.5,
+              over: false,
               carried_in: 1300,
               categories: [
-                { category_id: ids.dining, name: "Dining", capacity: 0, sorted: 6.5, left: -6.5 },
-                { category_id: ids.groceries, name: "Groceries", capacity: 700, sorted: 0, left: 700 },
+                { category_id: ids.dining, name: "Dining", capacity: 0, sorted: 6.5, left: -6.5, over: true },
+                { category_id: ids.groceries, name: "Groceries", capacity: 700, sorted: 0, left: 700, over: false },
               ],
             },
           ],
         },
-        { budget_id: ids.travel, name: "Travel", capacity: 0, sorted: 0, unsorted: 12, unsorted_count: 1, left: -12, sections: [] },
+        { budget_id: ids.travel, name: "Travel", capacity: 0, sorted: 0, unsorted: 12, unsorted_count: 1, left: -12, over: true, sections: [] },
       ],
     });
     const year = (await callTool(token, "get_budget_summary", { year: "2026", budget_id: ids.travel })) as Record<string, unknown>;
     expect(year).toEqual({
       year: "2026",
-      budgets: [{ budget_id: ids.travel, name: "Travel", capacity: 0, sorted: 0, unsorted: 12, unsorted_count: 1, left: -12, sections: [] }],
+      budgets: [{ budget_id: ids.travel, name: "Travel", capacity: 0, sorted: 0, unsorted: 12, unsorted_count: 1, left: -12, over: true, sections: [] }],
     });
   });
 
@@ -2435,6 +2437,7 @@ describe("the tools", () => {
       [{ year: 2026 }, "year must be a string."],
       [{ year: "0999" }, "year must be YYYY, from 1900."],
       [{ month: "2026-03", year: "2026" }, "Give month or year, not both."],
+      [{ months: "2026-03" }, "Unknown argument: months. get_budget_summary takes month, year and budget_id."],
       [{ budget_id: "not-a-budget" }, "No budget not-a-budget: use an id from list_budgets."],
       ["all of them", "arguments must be an object."],
     ];
@@ -2517,32 +2520,38 @@ describe("get_budget_summary after a change", () => {
     const signedIn = await newUser();
     const me = signedIn.user;
     const account = await seedAccount(stack, me.user_id, { name: "Checking" });
+    const savings = await seedAccount(stack, me.user_id, { name: "Savings" });
     const budget = await seedBudget(stack, me.user_id, { name: "Household", capacities: [{ capacity_id: "b1", month: 1000 }] });
     const section = await seedSection(stack, me.user_id, budget, { name: "Living" });
     const groceries = await seedCategory(stack, me.user_id, section, { name: "Groceries", capacities: [{ capacity_id: "c1", month: 300 }] });
-    await stack.db.update("accounts", { account_id: account }, { label_budget_id: budget });
+    for (const id of [account, savings]) await stack.db.update("accounts", { account_id: id }, { label_budget_id: budget });
     const market = await seedTransaction(stack, me.user_id, { account_id: account, name: "MARKET", amount: "40", date: "2026-05-10" });
+    const moveOut = await seedTransaction(stack, me.user_id, { account_id: account, name: "TO SAVINGS", amount: "100", date: "2026-05-12" });
+    const moveIn = await seedTransaction(stack, me.user_id, { account_id: savings, name: "FROM CHECKING", amount: "-100", date: "2026-05-12" });
     const token = await connect(signedIn.client, true);
-    type Summary = { budgets: { sorted: number; unsorted: number; sections: { categories: { sorted: number }[] }[] }[] };
+    type Summary = { budgets: { sorted: number; unsorted: number; unsorted_count: number; sections: { categories: { sorted: number }[] }[] }[] };
     const figures = async () => {
-      const { budgets } = (await callTool(token, "get_budget_summary", { month: "2026-05" })) as Summary;
-      return { sorted: budgets[0].sorted, unsorted: budgets[0].unsorted, groceries: budgets[0].sections[0].categories[0].sorted };
+      const [household] = ((await callTool(token, "get_budget_summary", { month: "2026-05" })) as Summary).budgets;
+      return { sorted: household.sorted, unsorted: household.unsorted, count: household.unsorted_count, groceries: household.sections[0].categories[0].sorted };
     };
-
     const loads = () => stack.logCount("Budget inputs loaded");
     const before = loads();
-    expect(await figures()).toEqual({ sorted: 0, unsorted: 40, groceries: 0 });
+
+    expect(await figures()).toEqual({ sorted: 0, unsorted: 40, count: 3, groceries: 0 });
     // Read again, it comes from what the server keeps; a change through the connector reloads it.
-    expect(await figures()).toEqual({ sorted: 0, unsorted: 40, groceries: 0 });
+    expect(await figures()).toEqual({ sorted: 0, unsorted: 40, count: 3, groceries: 0 });
     await callTool(token, "update_transaction", { transaction_id: market, category_id: groceries });
-    expect(await figures()).toEqual({ sorted: 40, unsorted: 0, groceries: 40 });
+    expect(await figures()).toEqual({ sorted: 40, unsorted: 0, count: 2, groceries: 40 });
     // And so does one through the app's own API.
     expect((await signedIn.client.post("/transaction", { transaction_id: market, amount: 55 })).json.status).toBe("success");
-    expect(await figures()).toEqual({ sorted: 55, unsorted: 0, groceries: 55 });
-    // Loaded three times: first, and after each change; not for the read in between.
-    await stack.waitFor(() => loads() >= before + 3, { what: "the loads' log lines" });
+    expect(await figures()).toEqual({ sorted: 55, unsorted: 0, count: 2, groceries: 55 });
+    // And one written in a database transaction, as confirming a transfer is: the pair leaves the budget.
+    await callTool(token, "confirm_transfer", { transaction_id_a: moveOut, transaction_id_b: moveIn });
+    expect(await figures()).toEqual({ sorted: 55, unsorted: 0, count: 0, groceries: 55 });
+    // Loaded four times: first, and after each change; not for the read in between.
+    await stack.waitFor(() => loads() >= before + 4, { what: "the loads' log lines" });
     await Bun.sleep(300);
-    expect(loads()).toBe(before + 3);
+    expect(loads()).toBe(before + 4);
   });
 });
 

@@ -7,7 +7,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
-use super::tools::{read_only, string_argument, ToolResult};
+use super::tools::{only_arguments, read_only, string_argument, ToolResult};
 use crate::calculation::budgets::{active_amount, budget_data, BudgetData};
 use crate::calculation::inputs::{BudgetInputs, Family, MAX_FLOAT};
 use crate::calculation::view_date::{Interval, ViewDate};
@@ -26,12 +26,13 @@ pub fn definitions() -> Vec<Value> {
         "description": "What each budget, section and category has spent against its plan for a month or a year, as \
             the app's budget bars show it. capacity is the planned amount for the period (negative for income, null \
             when it has no limit); sorted is what transactions with a confirmed category in it add up to, and left \
-            is capacity minus everything counted (negative when over; null without a limit). A budget's unsorted is \
-            what its transactions with no confirmed category add up to, unsorted_count how many there are. Amounts \
-            add up transaction amounts as list_transactions gives them (positive is spending for plaid and manual \
-            accounts), and leave out confirmed transfers and hidden accounts. Where \
-            an item rolls over, carried_in is what earlier periods left it (negative: an overspend carried in), not \
-            counted in left.",
+            is capacity minus everything counted, in capacity's sign (null without a limit). over is true where the \
+            app shows the item over its plan: spending past a positive capacity, or income past a negative one. \
+            A budget's unsorted is what its transactions with no confirmed category add up to, unsorted_count how \
+            many there are. Amounts add up transaction amounts as list_transactions gives them (positive is \
+            spending for plaid and manual accounts), and leave out confirmed transfers and hidden accounts. Where \
+            an item with a limit rolls over, carried_in is what earlier periods left it, in the same sign as left \
+            (for spending, negative is an overspend carried in), and is not counted in left.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -59,6 +60,7 @@ pub struct SummaryQuery {
 impl SummaryQuery {
     /// `today` is `YYYY-MM-DD`, for the default month.
     pub fn parse(arguments: &Map<String, Value>, today: &str) -> Result<SummaryQuery, String> {
+        only_arguments(arguments, "get_budget_summary", &["month", "year", "budget_id"])?;
         let month = string_argument(arguments, "month")?;
         let year = string_argument(arguments, "year")?;
         let budget_id = string_argument(arguments, "budget_id")?.filter(|id| !id.is_empty());
@@ -123,10 +125,15 @@ impl Figures<'_> {
             item.insert("unsorted".to_string(), amount(summary.unsorted_amount));
             item.insert("unsorted_count".to_string(), number(summary.number_of_unsorted_items));
         }
-        item.insert("left".to_string(), if limitless { Value::Null } else { amount(capacity - counted) });
-        // Shown where the app shows it: the item rolls over, and the rollover
-        // began before the period ends.
-        let rolling = family.roll_over
+        let left = capacity - counted;
+        item.insert("left".to_string(), if limitless { Value::Null } else { amount(left) });
+        // LabeledBar: "left" while 0 <= leftover, its sign turned for income.
+        let over = if capacity < 0.0 { -left < 0.0 } else { left < 0.0 };
+        item.insert("over".to_string(), json!(!limitless && over));
+        // Shown where the app shows it: the item has a limit and rolls over,
+        // and the rollover began before the period ends.
+        let rolling = !limitless
+            && family.roll_over
             && family.roll_over_start_date.is_some_and(|start| start.get_time() < self.view.end_date().get_time());
         if rolling {
             item.insert("carried_in".to_string(), amount(-summary.rolled_over_amount));
@@ -206,6 +213,39 @@ mod tests {
         assert!(SummaryQuery::parse(&args(json!({ "month": "2026-13" })), "2026-12-16").is_err());
         assert!(SummaryQuery::parse(&args(json!({ "month": "2026-01", "year": "2026" })), "2026-12-16").is_err());
         assert!(SummaryQuery::parse(&args(json!({ "year": 2026 })), "2026-12-16").is_err());
+        assert_eq!(
+            SummaryQuery::parse(&args(json!({ "months": "2026-03" })), "2026-12-16"),
+            Err("Unknown argument: months. get_budget_summary takes month, year and budget_id.".to_string())
+        );
+    }
+
+    #[test]
+    fn income_is_left_until_past_its_plan_and_a_limitless_rollover_carries_nothing() {
+        let rows = InputRows {
+            budgets: vec![
+                json!({ "budget_id": "pay", "name": "Pay", "capacities": [{ "capacity_id": "p", "month": -5000 }] }),
+                json!({ "budget_id": "fun", "name": "Fun", "capacities": [{ "capacity_id": "f", "month": 3.402823567e38 }],
+                    "roll_over": true, "roll_over_start_date": "2026-01-01" }),
+            ],
+            accounts: vec![json!({ "account_id": "a", "label": { "budget_id": "pay" } })],
+            transactions: vec![json!({ "transaction_id": "t", "account_id": "a", "date": "2026-03-01", "amount": -3000, "label": {} })],
+            ..Default::default()
+        };
+        let inputs = BudgetInputs::new(&rows);
+        let query = SummaryQuery::parse(&args(json!({ "month": "2026-03" })), "2026-12-16").unwrap();
+        let answer = summarize(&inputs, &query, local_date("2026-12-16"));
+        let pay = &answer["budgets"][0];
+        // The app's bar reads "2,000 left" until the pay passes its plan.
+        assert_eq!((pay["left"].clone(), pay["over"].clone()), (json!(-2000), json!(false)));
+        let more = InputRows {
+            transactions: vec![json!({ "transaction_id": "t", "account_id": "a", "date": "2026-03-01", "amount": -6000, "label": {} })],
+            ..rows.clone()
+        };
+        let answer = summarize(&BudgetInputs::new(&more), &query, local_date("2026-12-16"));
+        assert_eq!((answer["budgets"][0]["left"].clone(), answer["budgets"][0]["over"].clone()), (json!(1000), json!(true)));
+        let fun = &answer["budgets"][1];
+        assert_eq!((fun["capacity"].clone(), fun["left"].clone(), fun["over"].clone()), (Value::Null, Value::Null, json!(false)));
+        assert!(fun.get("carried_in").is_none());
     }
 
     #[test]
@@ -232,7 +272,7 @@ mod tests {
         assert_eq!(answer["month"], "2026-03");
         assert_eq!((budget["capacity"].clone(), budget["sorted"].clone()), (json!(1000), json!(30.1)));
         assert_eq!((budget["unsorted"].clone(), budget["unsorted_count"].clone()), (json!(20.2), json!(1)));
-        assert_eq!(budget["left"], json!(949.7));
+        assert_eq!((budget["left"].clone(), budget["over"].clone()), (json!(949.7), json!(false)));
         let section = &budget["sections"][0];
         assert_eq!((section["sorted"].clone(), section["left"].clone()), (json!(30.1), json!(369.9)));
         let category = &section["categories"][0];
