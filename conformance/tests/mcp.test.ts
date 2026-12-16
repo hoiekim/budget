@@ -2943,7 +2943,7 @@ describe("list_investment_transactions and list_balance_history", () => {
     await balance(strangers, stranger.user_id, "2026-03-02T09:30:00", 5);
     await balance(brokerage, me.user_id, "2026-03-02T09:30:00", 7, { is_deleted: true });
 
-    ids = { brokerage, checking, ira, strangers, fund, buy, dividend, fee };
+    ids = { me: me.user_id, brokerage, checking, ira, strangers, fund, buy, dividend, fee };
     token = await connect(signedIn.client);
   });
 
@@ -3047,16 +3047,26 @@ describe("list_investment_transactions and list_balance_history", () => {
     });
   });
 
-  test("list_balance_history reads ranges at either end of the years it takes", async () => {
-    for (const range of [
-      { start_date: "9999-12-01", end_date: "9999-12-30" },
-      { start_date: "9999-12-01", end_date: "9999-12-31" },
-      { start_date: "1900-01-01", end_date: "1900-01-31" },
-    ]) {
-      const answer = (await callTool(token, "list_balance_history", range)) as { accounts: { balances: unknown[] }[] };
-      expect(answer).toMatchObject(range);
-      expect(answer.accounts.flatMap((account) => account.balances)).toEqual([]);
+  test("list_balance_history reads ranges that end in the last days of the years it takes", async () => {
+    for (const day of ["9999-12-30", "9999-12-31"]) {
+      await seedSnapshot(stack, {
+        snapshot_id: `mcp-snap-last-${day}`,
+        user_id: ids.me,
+        snapshot_type: "account_balance",
+        snapshot_date: new Date(`${day}T12:00:00`).toISOString(),
+        account_id: ids.checking,
+        balances_current: 1,
+        balances_iso_currency_code: "USD",
+      });
     }
+    const days = async (end_date: string) => {
+      const range = { start_date: "9999-12-01", end_date };
+      const answer = (await callTool(token, "list_balance_history", range)) as { accounts: { balances: { date: string }[] }[] };
+      expect(answer).toMatchObject(range);
+      return answer.accounts.flatMap((account) => account.balances.map((balance) => balance.date));
+    };
+    expect(await days("9999-12-30")).toEqual(["9999-12-30"]);
+    expect(await days("9999-12-31")).toEqual(["9999-12-30", "9999-12-31"]);
   });
 
   test("both refuse arguments they cannot use, telling the model why", async () => {

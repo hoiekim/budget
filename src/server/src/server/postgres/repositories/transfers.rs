@@ -864,6 +864,16 @@ mod tests {
         assert!(!executor.calls().iter().any(read));
     }
 
+    #[tokio::test]
+    async fn no_visible_pairs_means_no_transactions_query() {
+        // An empty id list would leave the read unfiltered.
+        let executor = FakeExecutor::new();
+        let result = with_transactions(&executor, &uuid_user(), &[], false, Vec::new()).await.unwrap();
+        assert!(result.is_empty());
+        let read = |statement: &Statement| matches!(statement, Statement::Query(query) if query.table == TRANSACTIONS);
+        assert!(!executor.calls().iter().any(read));
+    }
+
     #[test]
     fn loads_the_group_s_pairs_with_their_transactions_one_entry_per_pair() {
         test_database::run(async {
