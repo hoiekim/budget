@@ -399,6 +399,26 @@ describe("recurring detection", () => {
     expect((await stored(stack, "recurrings", { recurring_id: id }))[0].transaction_ids).toEqual([...rent, fee[0], ...named]);
   });
 
+  test("a recurring keyed on a description collects the charges enrichment named before a suggestion for that name can", async () => {
+    const stack = await start();
+    const erin = await owner(stack, "erin");
+    const described = (merchant_name: string | null) => () => ({ merchant_name, name: "Acme Housing Payment" });
+    const rent = await erin.charges("rent", null, 1200, [-151, -121, -91], described(null));
+    // Enough charges under the new name to make a group of their own.
+    const named = await erin.charges("named", null, 1210, [-61, -31, -1], described("Acme"));
+    const id = await seedRecurring(stack, erin.id, {
+      merchant_key: "acme housing payment",
+      merchant_name: "Acme Housing Payment",
+      status: "confirmed",
+      transaction_ids: rent,
+    });
+
+    await runDetection(stack);
+    expect(await recurringsOf(stack, erin.id, ["recurring_id", "status", "transaction_ids"])).toEqual([
+      { recurring_id: id, status: "confirmed", transaction_ids: [...rent, ...named] },
+    ]);
+  });
+
   test("a user whose run fails is rolled back and left out of the count, and the others carry on", async () => {
     const stack = await start();
     const victim = await owner(stack, "victim");
