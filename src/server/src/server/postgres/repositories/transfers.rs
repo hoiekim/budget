@@ -245,6 +245,7 @@ pub async fn get_transfer_pairs_naming(user: &MaskedUser, transaction_ids: &[Str
         return Ok(Vec::new());
     }
     let mut pairs: Vec<Row> = Vec::new();
+    let mut seen = HashSet::new();
     for side in SIDES {
         let query = pairs_naming(side, &ids)?
             .filter(shared_with_expr(USER_ID, &user.user_id)?)
@@ -252,7 +253,7 @@ pub async fn get_transfer_pairs_naming(user: &MaskedUser, transaction_ids: &[Str
             .filter(col(STATUS).ne("rejected"));
         for row in pool().query(query).await?.rows {
             // A pair naming two of the ids is read from both sides.
-            if !pairs.iter().any(|pair| str_of(pair, PAIR_ID) == str_of(&row, PAIR_ID)) {
+            if seen.insert(str_of(&row, PAIR_ID).to_string()) {
                 pairs.push(row);
             }
         }
@@ -321,9 +322,10 @@ pub(crate) const SIDES: [(&str, &str); 2] = [
 pub(crate) fn pairs_naming(side: (&str, &str), transaction_ids: &[&Json]) -> anyhow::Result<Query> {
     let (column, index) = side;
     let mut ranges = Vec::new();
-    for (n, id) in transaction_ids.iter().enumerate() {
+    let mut seen = HashSet::new();
+    for id in transaction_ids {
         // Each id once: a range given twice would read its pairs twice.
-        if !transaction_ids[..n].contains(id) {
+        if seen.insert(id.to_string()) {
             ranges.push(KeyRange::eq([val(
                 transaction_pair::TABLE.value(column, id)?
             )]));

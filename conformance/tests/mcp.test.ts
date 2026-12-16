@@ -3116,8 +3116,13 @@ describe("list_transfers, confirm_transfer and reject_transfer", () => {
     const march = await seedPair(stack, me.user_id, marchA, marchB);
     const strangers_ = await seedPair(stack, stranger.user_id, strangerA, strangerB);
     const later = await seedPair(stack, me.user_id, rejectedA, marchB);
+    // A soft-deleted pair, between two live transactions in April.
+    const deletedOut = await tx(me.user_id, checking, "DELETED PAIR OUT", "25", "2026-04-15");
+    const deletedIn = await tx(me.user_id, savings, "DELETED PAIR IN", "-25", "2026-04-15");
+    const deleted = await seedPair(stack, me.user_id, deletedOut, deletedIn, { is_deleted: true });
 
     ids = {
+      deleted,
       checking,
       savings,
       card,
@@ -3164,7 +3169,7 @@ describe("list_transfers, confirm_transfer and reject_transfer", () => {
       transactions: [side(ids.toSavings, "2026-04-01", "TRANSFER TO SAVINGS", 500, "checking"), side(ids.fromChecking, "2026-04-02", "TRANSFER FROM CHECKING", -500, "savings")],
     };
     const april = { start_date: "2026-04-01", end_date: "2026-04-30" };
-    // A rejected pair is not a transfer; the March pair ends before the range, though one of its
+    // A rejected or deleted pair is not a transfer; the March pair ends before the range, though one of its
     // later pair's transactions is in it; the stranger's is not the user's to see.
     const listed = await callTool(token, "list_transfers", april);
     expect(listed).toEqual({ ...april, next_offset: null, transfers: [confirmed, (listed.transfers as unknown[])[1], suggested] });
@@ -3210,7 +3215,7 @@ describe("list_transfers, confirm_transfer and reject_transfer", () => {
 
   test("refuses a pair or transactions the user cannot see, changing nothing", async () => {
     const noPair = refusal("No transfer has that pair_id: use one from list_transfers.");
-    for (const pair_id of [ids.strangers, NO_SUCH_UUID, "not-a-uuid"]) {
+    for (const pair_id of [ids.strangers, ids.deleted, NO_SUCH_UUID, "not-a-uuid"]) {
       expect(await toolRefusal(token, "confirm_transfer", { pair_id })).toEqual(noPair);
       expect(await toolRefusal(token, "reject_transfer", { pair_id })).toEqual(noPair);
     }
@@ -3760,6 +3765,16 @@ describe("list_recurrings and the recurring tools", () => {
     expect(await toolRefusal(token, "set_recurring_splits", { recurring_id: ids.gym, splits: [{ amount: 3, budget_id: ids.strangersBudget }] })).toEqual(
       refusal("No budget has that id: use a budget_id from list_budgets."),
     );
+    // Every split's ids are checked, not only the first's.
+    expect(
+      await toolRefusal(token, "set_recurring_splits", {
+        recurring_id: ids.gym,
+        splits: [
+          { amount: 1, category_id: ids.streaming },
+          { amount: 1, category_id: NO_SUCH_UUID },
+        ],
+      }),
+    ).toEqual(refusal("No category has that id: use a category_id from list_budgets."));
     const listed = (await callTool(token, "list_recurrings")).recurrings as { recurring_id: string; splits: unknown[] }[];
     expect(listed.find((recurring) => recurring.recurring_id === ids.gym)?.splits).toEqual([]);
   });
