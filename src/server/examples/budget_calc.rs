@@ -32,7 +32,7 @@ fn rows_of(rows: &Value) -> InputRows {
 fn run(case: &Value) -> Value {
     let now = JsDate::from_ms(case["now"].as_f64().unwrap_or(f64::NAN));
     let inputs = BudgetInputs::new(&rows_of(&case["rows"]));
-    let mut data = budget_data(&inputs, now);
+    let data = budget_data(&inputs, now);
 
     let histories: Vec<Value> = data
         .histories

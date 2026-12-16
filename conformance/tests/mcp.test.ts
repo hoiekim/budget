@@ -141,12 +141,12 @@ const TOOLS = [
         "month": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}$",
-          "description": "A month, YYYY-MM (default this month)."
+          "description": "A month, YYYY-MM (default this month), up to 10 years ahead."
         },
         "year": {
           "type": "string",
           "pattern": "^\\d{4}$",
-          "description": "A whole year, YYYY, instead of a month."
+          "description": "A whole year, YYYY, instead of a month, up to 10 years ahead."
         },
         "budget_id": {
           "type": "string",
@@ -2431,13 +2431,15 @@ describe("the tools", () => {
 
   test("get_budget_summary refuses arguments it cannot use, telling the model why", async () => {
     const refusal = (text: string) => ({ content: [{ type: "text", text }], isError: true });
+    // The server's year, in the time zone the suite runs it in.
+    const latest = new Date().getFullYear() + 10;
     const cases: [unknown, string][] = [
       [{ month: "2026-3" }, "month must be YYYY-MM, a year from 1900."],
       [{ month: "2026-13" }, "month must be YYYY-MM, a year from 1900."],
       [{ year: 2026 }, "year must be a string."],
       [{ year: "0999" }, "year must be YYYY, from 1900."],
-      [{ year: "9999" }, "year must be at most 10 years from now."],
-      [{ month: "9999-12" }, "month must be at most 10 years from now."],
+      [{ year: "9999" }, `year must be no later than ${latest}.`],
+      [{ month: "9999-12" }, `month must be no later than ${latest}-12.`],
       [{ month: "2026-03", year: "2026" }, "Give month or year, not both."],
       [{ months: "2026-03" }, "Unknown argument: months. get_budget_summary takes month, year and budget_id."],
       [{ budget_id: "not-a-budget" }, "No budget not-a-budget: use an id from list_budgets."],

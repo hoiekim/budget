@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 use super::tools::{only_arguments, read_only, string_argument, ToolResult};
-use crate::calculation::budgets::{active_amount, budget_data, BudgetData};
+use crate::calculation::budgets::{active_amount, BudgetData};
 use crate::calculation::inputs::{BudgetInputs, Family, MAX_FLOAT};
 use crate::calculation::view_date::{Interval, ViewDate};
 use crate::common::date::{get_year_month_string, local_date};
@@ -36,8 +36,8 @@ pub fn definitions() -> Vec<Value> {
         "inputSchema": {
             "type": "object",
             "properties": {
-                "month": { "type": "string", "pattern": "^\\d{4}-\\d{2}$", "description": "A month, YYYY-MM (default this month)." },
-                "year": { "type": "string", "pattern": "^\\d{4}$", "description": "A whole year, YYYY, instead of a month." },
+                "month": { "type": "string", "pattern": "^\\d{4}-\\d{2}$", "description": "A month, YYYY-MM (default this month), up to 10 years ahead." },
+                "year": { "type": "string", "pattern": "^\\d{4}$", "description": "A whole year, YYYY, instead of a month, up to 10 years ahead." },
                 "budget_id": { "type": "string", "description": "Only this budget, as list_budgets gives it." },
             },
             "additionalProperties": false,
@@ -47,7 +47,7 @@ pub fn definitions() -> Vec<Value> {
 }
 
 /// What `get_budget_summary` was asked for.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SummaryQuery {
     pub interval: Interval,
     /// `YYYY-MM-DD` of a day in the period.
@@ -78,7 +78,7 @@ impl SummaryQuery {
                     return Err("month must be YYYY-MM, a year from 1900.".to_string());
                 }
                 if too_late(&month) {
-                    return Err(format!("month must be at most {MAX_YEARS_AHEAD} years from now."));
+                    return Err(format!("month must be no later than {latest}-12."));
                 }
                 (Interval::Month, format!("{month}-01"), month)
             }
@@ -87,7 +87,7 @@ impl SummaryQuery {
                     return Err("year must be YYYY, from 1900.".to_string());
                 }
                 if too_late(&year) {
-                    return Err(format!("year must be at most {MAX_YEARS_AHEAD} years from now."));
+                    return Err(format!("year must be no later than {latest}."));
                 }
                 (Interval::Year, format!("{year}-01-01"), year)
             }
@@ -116,7 +116,7 @@ fn number(value: f64) -> Value {
 
 struct Figures<'a> {
     inputs: &'a BudgetInputs,
-    data: BudgetData,
+    data: &'a BudgetData,
     view: ViewDate,
     interval: Interval,
     now: JsDate,
@@ -124,7 +124,7 @@ struct Figures<'a> {
 
 impl Figures<'_> {
     /// One item's figures, `with_unsorted` for a budget.
-    fn of(&mut self, family: &Family, id_key: &str, with_unsorted: bool) -> Map<String, Value> {
+    fn of(&self, family: &Family, id_key: &str, with_unsorted: bool) -> Map<String, Value> {
         let capacity = active_amount(self.inputs, family, self.view.end_date(), self.interval);
         let summary = self.data.summary(self.inputs, family, &self.view, self.now);
         let limitless = capacity.abs() == MAX_FLOAT;
@@ -156,19 +156,33 @@ impl Figures<'_> {
 }
 
 pub async fn get_budget_summary(user: &MaskedUser, query: &SummaryQuery) -> ToolResult {
-    let inputs = budget_inputs(user).await?;
+    let cached = budget_inputs(user).await?;
     if let Some(budget_id) = &query.budget_id {
-        if !inputs.budgets.contains_key(budget_id) {
+        if !cached.inputs.budgets.contains_key(budget_id) {
             return Ok(Err(format!("No budget {budget_id}: use an id from list_budgets.")));
         }
     }
-    Ok(Ok(summarize(&inputs, query, JsDate::now())))
+    let query = query.clone();
+    // Off the async workers: the first call after a write works out every
+    // month since the oldest rollover began.
+    let answer = tokio::task::spawn_blocking(move || {
+        let now = JsDate::now();
+        summarize_with(&cached.inputs, &cached.budget_data(now), &query, now)
+    })
+    .await?;
+    Ok(Ok(answer))
 }
 
 /// The answer for `query` from `inputs`, `now` deciding the current month.
-pub fn summarize(inputs: &BudgetInputs, query: &SummaryQuery, now: JsDate) -> Value {
+#[cfg(test)]
+fn summarize(inputs: &BudgetInputs, query: &SummaryQuery, now: JsDate) -> Value {
+    summarize_with(inputs, &crate::calculation::budgets::budget_data(inputs, now), query, now)
+}
+
+/// [`summarize`] with `data`, `budget_data(inputs, now)` worked out already.
+fn summarize_with(inputs: &BudgetInputs, data: &BudgetData, query: &SummaryQuery, now: JsDate) -> Value {
     let view = ViewDate::new(query.interval, local_date(&query.date));
-    let mut figures = Figures { inputs, data: budget_data(inputs, now), view, interval: query.interval, now };
+    let figures = Figures { inputs, data, view, interval: query.interval, now };
     let budgets: Vec<Value> = inputs
         .budgets
         .values()
@@ -229,11 +243,11 @@ mod tests {
         assert!(SummaryQuery::parse(&args(json!({ "month": "2036-12" })), "2026-12-16").is_ok());
         assert_eq!(
             SummaryQuery::parse(&args(json!({ "month": "2037-01" })), "2026-12-16").map(|_| ()),
-            Err("month must be at most 10 years from now.".to_string())
+            Err("month must be no later than 2036-12.".to_string())
         );
         assert_eq!(
             SummaryQuery::parse(&args(json!({ "year": "9999" })), "2026-12-16").map(|_| ()),
-            Err("year must be at most 10 years from now.".to_string())
+            Err("year must be no later than 2036.".to_string())
         );
         assert_eq!(
             SummaryQuery::parse(&args(json!({ "months": "2026-03" })), "2026-12-16"),

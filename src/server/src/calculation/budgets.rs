@@ -137,20 +137,30 @@ impl BudgetData {
         self.histories.entry(id.to_string()).or_default()
     }
 
+    /// `get(id).get(date)` read without adding the month, as reading it
+    /// would add an empty one (which changes no figure), so a computed
+    /// `BudgetData` can be shared between readers.
+    fn month(&self, id: &str, date: JsDate) -> BudgetSummary {
+        self.histories
+            .get(id)
+            .and_then(|history| history.data.get(&get_year_month_string(date)))
+            .copied()
+            .unwrap_or_default()
+    }
+
     /// `getRolledOver(budgetLike, date)`: the carry into the month of `date`.
     /// Through next month it is the stored one; beyond, it is projected from
     /// next month's, less each month's capacity once the rollover has begun.
-    pub fn rolled_over(&mut self, inputs: &BudgetInputs, family: &Family, date: JsDate, now: JsDate) -> f64 {
+    pub fn rolled_over(&self, inputs: &BudgetInputs, family: &Family, date: JsDate, now: JsDate) -> f64 {
         let current = ViewDate::new(Interval::Month, now);
         let target = ViewDate::new(Interval::Month, date);
-        let history = self.history(&family.id);
         if target.end_date().get_time() <= current.end_date().get_time() {
-            return history.get(target.end_date()).rolled_over_amount;
+            return self.month(&family.id, target.end_date()).rolled_over_amount;
         }
         let start_month_end = family.roll_over_start_date.map(|start| ViewDate::new(Interval::Month, start).end_date());
         let mut one_ahead = current;
         one_ahead.step_forward();
-        let mut rolled = history.get(one_ahead.end_date()).rolled_over_amount;
+        let mut rolled = self.month(&family.id, one_ahead.end_date()).rolled_over_amount;
         let mut cursor = one_ahead;
         while cursor.end_date().get_time() < target.end_date().get_time() {
             let open = match start_month_end {
@@ -167,12 +177,13 @@ impl BudgetData {
 
     /// `getSummary(budgetLike, viewDate)`: the figures a budget bar shows for
     /// the period, the rollover only where the budget-like rolls over.
-    pub fn summary(&mut self, inputs: &BudgetInputs, family: &Family, view: &ViewDate, now: JsDate) -> BudgetSummary {
+    pub fn summary(&self, inputs: &BudgetInputs, family: &Family, view: &ViewDate, now: JsDate) -> BudgetSummary {
         let date = view.end_date();
-        let history = self.history(&family.id);
         let base = match view.interval() {
-            Interval::Year => history.aggregate_year(date.get_full_year()),
-            Interval::Month => *history.get(date),
+            Interval::Year => {
+                self.histories.get(&family.id).map(|history| history.aggregate_year(date.get_full_year())).unwrap_or_default()
+            }
+            Interval::Month => self.month(&family.id, date),
         };
         let mut result = BudgetSummary {
             sorted_amount: base.sorted_amount,
@@ -455,7 +466,7 @@ mod tests {
         rows["budgets"][0]["roll_over_start_date"] = json!("2026-01-01");
         let inputs = inputs(with(rows, "transactions", json!([transaction("t1", "2026-01-10", 300.0, CONFIRMED_C1())])));
         let now = local_date("2026-02-10");
-        let mut data = budget_data(&inputs, now);
+        let data = budget_data(&inputs, now);
         let budget = inputs.budgets.get("b").unwrap();
         // January spent 300 of 1000: 700 carries into February (negative is money left).
         let february = ViewDate::new(Interval::Month, local_date("2026-02-01"));

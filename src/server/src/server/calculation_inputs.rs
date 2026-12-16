@@ -11,6 +11,10 @@
 //! entry; that is coarse, but cheap to get right, and reads between writes
 //! (the common case for an assistant asking several questions) hit the cache.
 //! [`MAX_AGE`] is a backstop in case a write slips past the hook.
+//!
+//! Each entry also keeps what the calculations make of its inputs for the
+//! current month ([`CachedInputs::budget_data`]), so the month-by-month
+//! rollover runs once per write, not on every call.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,7 +23,10 @@ use std::time::{Duration, Instant};
 
 use futures::TryStreamExt;
 
+use crate::calculation::budgets::{budget_data, BudgetData};
 use crate::calculation::inputs::{BudgetInputs, InputRows};
+use crate::common::date::get_year_month_string;
+use crate::js::JsDate;
 use crate::common::constants::{
     ACCOUNTS, BUDGETS, CATEGORIES, SECTIONS, SHARING_MEMBERS, SPLIT_TRANSACTIONS, TRANSACTIONS, TRANSACTION_PAIRS,
 };
@@ -63,10 +70,38 @@ pub fn note_write(table: &str) {
     }
 }
 
+/// A user's inputs, and what the calculations made of them, by month.
+pub struct CachedInputs {
+    pub inputs: BudgetInputs,
+    data: Mutex<Option<(String, Arc<BudgetData>)>>,
+}
+
+impl CachedInputs {
+    pub fn new(inputs: BudgetInputs) -> CachedInputs {
+        CachedInputs { inputs, data: Mutex::new(None) }
+    }
+
+    /// `budget_data(inputs, now)`, worked out once for `now`'s month (the
+    /// only part of `now` it depends on). Callers for the same month wait
+    /// for the first rather than each working it out.
+    pub fn budget_data(&self, now: JsDate) -> Arc<BudgetData> {
+        let month = get_year_month_string(now);
+        let mut data = self.data.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((for_month, data)) = data.as_ref() {
+            if *for_month == month {
+                return data.clone();
+            }
+        }
+        let computed = Arc::new(budget_data(&self.inputs, now));
+        *data = Some((month, computed.clone()));
+        computed
+    }
+}
+
 struct Entry {
     generation: u64,
     loaded_at: Instant,
-    inputs: Arc<BudgetInputs>,
+    inputs: Arc<CachedInputs>,
 }
 
 /// Users' inputs by user id, each with the generation it was loaded under.
@@ -81,14 +116,14 @@ impl Cache {
     }
 
     /// The entry for `user_id`, if it's still current.
-    fn get(&self, user_id: &str, generation: u64) -> Option<Arc<BudgetInputs>> {
+    fn get(&self, user_id: &str, generation: u64) -> Option<Arc<CachedInputs>> {
         self.entries()
             .get(user_id)
             .filter(|entry| entry.generation == generation && entry.loaded_at.elapsed() < MAX_AGE)
             .map(|entry| entry.inputs.clone())
     }
 
-    fn store(&self, user_id: &str, generation: u64, inputs: Arc<BudgetInputs>) {
+    fn store(&self, user_id: &str, generation: u64, inputs: Arc<CachedInputs>) {
         let mut entries = self.entries();
         if !entries.contains_key(user_id) && entries.len() >= MAX_ENTRIES {
             let oldest = entries.iter().min_by_key(|(_, entry)| entry.loaded_at).map(|(id, _)| id.clone());
@@ -107,7 +142,7 @@ fn cache() -> &'static Cache {
 
 /// The inputs the client's budget calculations would see for `user`: their
 /// own and their sharing group's rows, as the client's caches hold them.
-pub async fn budget_inputs(user: &MaskedUser) -> anyhow::Result<Arc<BudgetInputs>> {
+pub async fn budget_inputs(user: &MaskedUser) -> anyhow::Result<Arc<CachedInputs>> {
     // Read before loading: a write landing mid-load leaves the entry under
     // the older generation, so the next call loads again.
     let generation = GENERATION.load(Ordering::SeqCst);
@@ -119,7 +154,7 @@ pub async fn budget_inputs(user: &MaskedUser) -> anyhow::Result<Arc<BudgetInputs
         "Budget inputs loaded",
         Some(&crate::ctx! { "userId": user.user_id, "transactions": rows.transactions.len() }),
     );
-    let inputs = Arc::new(BudgetInputs::new(&rows));
+    let inputs = Arc::new(CachedInputs::new(BudgetInputs::new(&rows)));
     cache().store(&user.user_id, generation, inputs.clone());
     Ok(inputs)
 }
@@ -155,8 +190,19 @@ async fn load_rows(user: &MaskedUser) -> anyhow::Result<InputRows> {
 mod tests {
     use super::*;
 
-    fn inputs() -> Arc<BudgetInputs> {
-        Arc::new(BudgetInputs::new(&InputRows::default()))
+    fn inputs() -> Arc<CachedInputs> {
+        Arc::new(CachedInputs::new(BudgetInputs::new(&InputRows::default())))
+    }
+
+    #[test]
+    fn the_calculations_run_once_a_month_per_entry() {
+        let cached = inputs();
+        let march = JsDate::from_local_ymd(2026, 2, 10);
+        let first = cached.budget_data(march);
+        assert!(Arc::ptr_eq(&first, &cached.budget_data(JsDate::from_local_ymd(2026, 2, 28))));
+        let april = cached.budget_data(JsDate::from_local_ymd(2026, 3, 1));
+        assert!(!Arc::ptr_eq(&first, &april));
+        assert!(Arc::ptr_eq(&april, &cached.budget_data(JsDate::from_local_ymd(2026, 3, 2))));
     }
 
     #[test]
