@@ -14,6 +14,7 @@
 //! for the API.
 
 mod budget_edits;
+mod budget_summary;
 pub mod config;
 mod history;
 pub mod oauth;

@@ -1,0 +1,242 @@
+//! `get_budget_summary`: the figures the app's budget bars show for a month
+//! or a year, worked out on the server by the Rust port of the app's
+//! calculations (`crate::calculation`) from the cached inputs
+//! (`crate::server::calculation_inputs`).
+
+use regex::Regex;
+use serde_json::{json, Map, Value};
+use std::sync::LazyLock;
+
+use super::tools::{read_only, string_argument, ToolResult};
+use crate::calculation::budgets::{active_amount, budget_data, BudgetData};
+use crate::calculation::inputs::{BudgetInputs, Family, MAX_FLOAT};
+use crate::calculation::view_date::{Interval, ViewDate};
+use crate::common::date::{get_year_month_string, local_date};
+use crate::js::JsDate;
+use crate::server::calculation_inputs::budget_inputs;
+use crate::server::postgres::models::MaskedUser;
+
+static MONTH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4})-(0[1-9]|1[0-2])$").unwrap());
+static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}$").unwrap());
+
+pub fn definitions() -> Vec<Value> {
+    vec![json!({
+        "name": "get_budget_summary",
+        "title": "Get budget summary",
+        "description": "What each budget, section and category has spent against its plan for a month or a year, as \
+            the app's budget bars show it. capacity is the planned amount for the period (negative for income, null \
+            when it has no limit); sorted is what transactions with a confirmed category in it add up to, and left \
+            is capacity minus everything counted (negative when over; null without a limit). A budget's unsorted is \
+            what its transactions with no confirmed category add up to, unsorted_count how many there are. Amounts \
+            add up transaction amounts as list_transactions gives them (positive is spending for plaid and manual \
+            accounts), and leave out confirmed transfers and hidden accounts. Where \
+            an item rolls over, carried_in is what earlier periods left it (negative: an overspend carried in), not \
+            counted in left.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": { "type": "string", "pattern": "^\\d{4}-\\d{2}$", "description": "A month, YYYY-MM (default this month)." },
+                "year": { "type": "string", "pattern": "^\\d{4}$", "description": "A whole year, YYYY, instead of a month." },
+                "budget_id": { "type": "string", "description": "Only this budget, as list_budgets gives it." },
+            },
+            "additionalProperties": false,
+        },
+        "annotations": read_only(),
+    })]
+}
+
+/// What `get_budget_summary` was asked for.
+#[derive(Debug, PartialEq)]
+pub struct SummaryQuery {
+    pub interval: Interval,
+    /// `YYYY-MM-DD` of a day in the period.
+    pub date: String,
+    /// The period as the answer names it: `YYYY-MM` or `YYYY`.
+    pub period: String,
+    pub budget_id: Option<String>,
+}
+
+impl SummaryQuery {
+    /// `today` is `YYYY-MM-DD`, for the default month.
+    pub fn parse(arguments: &Map<String, Value>, today: &str) -> Result<SummaryQuery, String> {
+        let month = string_argument(arguments, "month")?;
+        let year = string_argument(arguments, "year")?;
+        let budget_id = string_argument(arguments, "budget_id")?.filter(|id| !id.is_empty());
+        let (interval, date, period) = match (month, year) {
+            (Some(_), Some(_)) => return Err("Give month or year, not both.".to_string()),
+            (Some(month), None) => {
+                if !MONTH.is_match(&month) || month.as_str() < "1900" {
+                    return Err("month must be YYYY-MM, a year from 1900.".to_string());
+                }
+                (Interval::Month, format!("{month}-01"), month)
+            }
+            (None, Some(year)) => {
+                if !YEAR.is_match(&year) || year.as_str() < "1900" {
+                    return Err("year must be YYYY, from 1900.".to_string());
+                }
+                (Interval::Year, format!("{year}-01-01"), year)
+            }
+            (None, None) => (Interval::Month, today.to_string(), today[..7].to_string()),
+        };
+        Ok(SummaryQuery { interval, date, period, budget_id })
+    }
+}
+
+/// Round to cents, so sums of floats read as the app shows them.
+fn amount(value: f64) -> Value {
+    number((value * 100.0).round() / 100.0)
+}
+
+/// `value` as JSON, a whole number without a fraction (`5000`, not `5000.0`),
+/// as JavaScript writes it.
+fn number(value: f64) -> Value {
+    if !value.is_finite() {
+        Value::Null
+    } else if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
+        json!(value as i64)
+    } else {
+        json!(value)
+    }
+}
+
+struct Figures<'a> {
+    inputs: &'a BudgetInputs,
+    data: BudgetData,
+    view: ViewDate,
+    interval: Interval,
+    now: JsDate,
+}
+
+impl Figures<'_> {
+    /// One item's figures, `with_unsorted` for a budget.
+    fn of(&mut self, family: &Family, id_key: &str, with_unsorted: bool) -> Map<String, Value> {
+        let capacity = active_amount(self.inputs, family, self.view.end_date(), self.interval);
+        let summary = self.data.summary(self.inputs, family, &self.view, self.now);
+        let limitless = capacity.abs() == MAX_FLOAT;
+        let counted = summary.sorted_amount + summary.unsorted_amount;
+        let mut item = Map::new();
+        item.insert(id_key.to_string(), json!(family.id));
+        item.insert("name".to_string(), json!(family.name));
+        item.insert("capacity".to_string(), if limitless { Value::Null } else { amount(capacity) });
+        item.insert("sorted".to_string(), amount(summary.sorted_amount));
+        if with_unsorted {
+            item.insert("unsorted".to_string(), amount(summary.unsorted_amount));
+            item.insert("unsorted_count".to_string(), number(summary.number_of_unsorted_items));
+        }
+        item.insert("left".to_string(), if limitless { Value::Null } else { amount(capacity - counted) });
+        // Shown where the app shows it: the item rolls over, and the rollover
+        // began before the period ends.
+        let rolling = family.roll_over
+            && family.roll_over_start_date.is_some_and(|start| start.get_time() < self.view.end_date().get_time());
+        if rolling {
+            item.insert("carried_in".to_string(), amount(-summary.rolled_over_amount));
+        }
+        item
+    }
+}
+
+pub async fn get_budget_summary(user: &MaskedUser, query: &SummaryQuery) -> ToolResult {
+    let inputs = budget_inputs(user).await?;
+    if let Some(budget_id) = &query.budget_id {
+        if !inputs.budgets.contains_key(budget_id) {
+            return Ok(Err(format!("No budget {budget_id}: use an id from list_budgets.")));
+        }
+    }
+    Ok(Ok(summarize(&inputs, query, JsDate::now())))
+}
+
+/// The answer for `query` from `inputs`, `now` deciding the current month.
+pub fn summarize(inputs: &BudgetInputs, query: &SummaryQuery, now: JsDate) -> Value {
+    let view = ViewDate::new(query.interval, local_date(&query.date));
+    let mut figures = Figures { inputs, data: budget_data(inputs, now), view, interval: query.interval, now };
+    let budgets: Vec<Value> = inputs
+        .budgets
+        .values()
+        .filter(|budget| query.budget_id.as_ref().is_none_or(|id| *id == budget.id))
+        .map(|budget| {
+            let mut item = figures.of(budget, "budget_id", true);
+            let sections: Vec<Value> = inputs
+                .children(budget)
+                .into_iter()
+                .map(|section| {
+                    let mut item = figures.of(section, "section_id", false);
+                    let categories: Vec<Value> = inputs
+                        .children(section)
+                        .into_iter()
+                        .map(|category| Value::Object(figures.of(category, "category_id", false)))
+                        .collect();
+                    item.insert("categories".to_string(), Value::Array(categories));
+                    Value::Object(item)
+                })
+                .collect();
+            item.insert("sections".to_string(), Value::Array(sections));
+            Value::Object(item)
+        })
+        .collect();
+    let interval = match query.interval {
+        Interval::Month => "month",
+        Interval::Year => "year",
+    };
+    json!({ interval: query.period, "budgets": budgets })
+}
+
+/// Today as `YYYY-MM-DD` in the server's time zone, the one the calculations use.
+pub fn local_today() -> String {
+    let now = JsDate::now();
+    format!("{}-{:02}", get_year_month_string(now), now.get_date())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::calculation::inputs::InputRows;
+
+    fn args(value: Value) -> Map<String, Value> {
+        value.as_object().cloned().unwrap_or_default()
+    }
+
+    #[test]
+    fn parses_a_month_a_year_or_the_default() {
+        let month = SummaryQuery::parse(&args(json!({ "month": "2026-03" })), "2026-12-16").unwrap();
+        assert_eq!((month.interval, month.date.as_str(), month.period.as_str()), (Interval::Month, "2026-03-01", "2026-03"));
+        let year = SummaryQuery::parse(&args(json!({ "year": "2025" })), "2026-12-16").unwrap();
+        assert_eq!((year.interval, year.period.as_str()), (Interval::Year, "2025"));
+        let default = SummaryQuery::parse(&args(json!({})), "2026-12-16").unwrap();
+        assert_eq!((default.date.as_str(), default.period.as_str()), ("2026-12-16", "2026-12"));
+        assert!(SummaryQuery::parse(&args(json!({ "month": "2026-13" })), "2026-12-16").is_err());
+        assert!(SummaryQuery::parse(&args(json!({ "month": "2026-01", "year": "2026" })), "2026-12-16").is_err());
+        assert!(SummaryQuery::parse(&args(json!({ "year": 2026 })), "2026-12-16").is_err());
+    }
+
+    #[test]
+    fn sums_a_months_spending_into_its_budget_section_and_category() {
+        let rows = InputRows {
+            budgets: vec![json!({ "budget_id": "b", "name": "Home", "capacities": [{ "capacity_id": "cb", "month": 1000 }] })],
+            sections: vec![json!({ "section_id": "s", "budget_id": "b", "name": "Food", "capacities": [{ "capacity_id": "cs", "month": 400 }] })],
+            categories: vec![json!({
+                "category_id": "c", "section_id": "s", "name": "Groceries",
+                "capacities": [{ "capacity_id": "cc", "month": 3.402823567e38 }],
+            })],
+            accounts: vec![json!({ "account_id": "a", "label": { "budget_id": "b" } })],
+            transactions: vec![
+                json!({ "transaction_id": "t1", "account_id": "a", "date": "2026-03-04", "amount": 30.1,
+                    "label": { "category_id": "c", "category_confidence": 1 } }),
+                json!({ "transaction_id": "t2", "account_id": "a", "date": "2026-03-05", "amount": 20.2, "label": {} }),
+            ],
+            ..Default::default()
+        };
+        let inputs = BudgetInputs::new(&rows);
+        let query = SummaryQuery::parse(&args(json!({ "month": "2026-03" })), "2026-12-16").unwrap();
+        let answer = summarize(&inputs, &query, local_date("2026-12-16"));
+        let budget = &answer["budgets"][0];
+        assert_eq!(answer["month"], "2026-03");
+        assert_eq!((budget["capacity"].clone(), budget["sorted"].clone()), (json!(1000), json!(30.1)));
+        assert_eq!((budget["unsorted"].clone(), budget["unsorted_count"].clone()), (json!(20.2), json!(1)));
+        assert_eq!(budget["left"], json!(949.7));
+        let section = &budget["sections"][0];
+        assert_eq!((section["sorted"].clone(), section["left"].clone()), (json!(30.1), json!(369.9)));
+        let category = &section["categories"][0];
+        assert_eq!((category["capacity"].clone(), category["left"].clone()), (Value::Null, Value::Null));
+        assert!(category.get("unsorted").is_none());
+    }
+}
