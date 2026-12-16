@@ -116,9 +116,21 @@ describe("a key the provider issued, at the MCP connector", () => {
   };
 
   test("opens the tools of the connector scope the provider says it holds", async () => {
-    const reading = ["list_accounts", "list_transactions", "list_budgets", "list_holdings"];
+    const reading = ["list_accounts", "list_transactions", "list_budgets", "list_holdings", "list_recurrings"];
     expect(await toolNames("mcp:read transactions:suggest")).toEqual(reading);
-    expect(await toolNames("transactions:suggest mcp:write")).toEqual([...reading, "update_transaction", "create_budget_item", "update_budget_item"]);
+    expect(await toolNames("transactions:suggest mcp:write")).toEqual([
+      ...reading,
+      "update_transaction",
+      "set_transaction_splits",
+      "create_budget_item",
+      "update_budget_item",
+      "add_to_recurring",
+      "remove_from_recurring",
+      "set_recurring_splits",
+      "rename_recurring",
+      "confirm_recurring",
+      "dismiss_recurring",
+    ]);
   });
 
   test("is refused as invalid when it holds no connector scope", async () => {
