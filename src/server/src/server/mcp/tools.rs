@@ -729,19 +729,29 @@ pub(super) async fn check_label_ids(
     category_id: &Option<Option<String>>,
     budget_id: &Option<Option<String>>,
 ) -> anyhow::Result<Result<(), String>> {
-    if !category_id.as_ref().is_some_and(Option::is_some) && !budget_id.as_ref().is_some_and(Option::is_some) {
+    let given = |id: &Option<Option<String>>| id.clone().flatten().into_iter().collect::<Vec<String>>();
+    check_label_id_lists(user, &given(category_id), &given(budget_id)).await
+}
+
+/// Refuses any of `category_ids` or `budget_ids` that is not one
+/// list_budgets gives, reading the categories and budgets once.
+pub(super) async fn check_label_id_lists(
+    user: &MaskedUser,
+    category_ids: &[String],
+    budget_ids: &[String],
+) -> anyhow::Result<Result<(), String>> {
+    if category_ids.is_empty() && budget_ids.is_empty() {
         return Ok(Ok(()));
     }
     let (categories, budgets) = futures::join!(get_categories(user, None), search_budgets(user, None));
     let (categories, budgets) = (categories?, budgets?);
-    let has = |rows: &[Json], key: &str, id: &Option<Option<String>>| match id {
-        Some(Some(id)) => rows.iter().any(|row| str_field(row, key) == Some(id.as_str())),
-        _ => true,
+    let all_in = |rows: &[Json], key: &str, ids: &[String]| {
+        ids.iter().all(|id| rows.iter().any(|row| str_field(row, key) == Some(id.as_str())))
     };
-    if !has(&categories, "category_id", category_id) {
+    if !all_in(&categories, "category_id", category_ids) {
         return Ok(Err("No category has that id: use a category_id from list_budgets.".into()));
     }
-    if !has(&budgets, "budget_id", budget_id) {
+    if !all_in(&budgets, "budget_id", budget_ids) {
         return Ok(Err("No budget has that id: use a budget_id from list_budgets.".into()));
     }
     Ok(Ok(()))

@@ -673,7 +673,7 @@ const TOOLS = [
   {
     "name": "add_to_recurring",
     "title": "Add transactions to a recurring",
-    "description": "Puts transactions in a recurring, as the user can in the app: the same merchant's, money going the same way. A confirmed recurring gives them its category and budget, and its splits. A transaction can be in one recurring at a time. It answers with the recurring.",
+    "description": "Puts transactions in a recurring, as the user can in the app: money going the same way as its other transactions. A confirmed recurring gives them its category and budget, and its splits. A transaction can be in one recurring at a time. It answers with the recurring.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1047,7 +1047,7 @@ const CLEAR_ALLOW = "__Host-mcp_allow=; Path=/; Secure; HttpOnly; SameSite=Lax; 
 /** The choice a consent page for a client that asked to make changes offers, with `picked` checked. */
 const accessChoices = (picked: "read" | "write") => [
   ["read", "Read only: it cannot change anything", picked === "read"],
-  ["write", "Read and change: it can also set a transaction's category, budget and memo, split transactions, confirm transfers and recurring charges, and add and change budgets, sections and categories, as you can in the app", picked === "write"],
+  ["write", "Read and change: it can also set a transaction's category, budget and memo, split transactions and delete splits, confirm or reject transfers, create, change, confirm or dismiss recurring charges, and add and change budgets, sections and categories, as you can in the app", picked === "write"],
 ];
 
 /** A code for `browser`'s signed-in user, issued to a newly registered client, with the access picked when given. */
@@ -2943,7 +2943,7 @@ describe("list_investment_transactions and list_balance_history", () => {
     await balance(strangers, stranger.user_id, "2026-03-02T09:30:00", 5);
     await balance(brokerage, me.user_id, "2026-03-02T09:30:00", 7, { is_deleted: true });
 
-    ids = { brokerage, checking, ira, fund, buy, dividend, fee };
+    ids = { brokerage, checking, ira, strangers, fund, buy, dividend, fee };
     token = await connect(signedIn.client);
   });
 
@@ -3045,10 +3045,6 @@ describe("list_investment_transactions and list_balance_history", () => {
       ...all,
       accounts: all.accounts.slice(1),
     });
-    expect(await callTool(token, "list_balance_history", { start_date: "2026-03-01", end_date: "2026-03-03", account_id: "no-such-account" })).toEqual({
-      ...all,
-      accounts: [],
-    });
   });
 
   test("both refuse arguments they cannot use, telling the model why", async () => {
@@ -3062,6 +3058,13 @@ describe("list_investment_transactions and list_balance_history", () => {
     expect(await toolRefusal(token, "list_investment_transactions", { start_date: "March" })).toEqual(
       (await toolRefusal(token, "list_transactions", { start_date: "March" })) as object,
     );
+    // An account that is not the user's is refused, as list_transactions refuses it, not answered with nothing.
+    const notTheirs = refusal("account_id is not one of the user's accounts: list_accounts gives them.");
+    for (const account_id of [ids.strangers, "no-such-account"]) {
+      expect(await toolRefusal(token, "list_balance_history", { account_id })).toEqual(notTheirs);
+      expect(await toolRefusal(token, "list_investment_transactions", { account_id })).toEqual(notTheirs);
+      expect(await toolRefusal(token, "list_transactions", { account_id })).toEqual(notTheirs);
+    }
     expect(await toolRefusal(token, "list_investment_transactions", { search: "x" })).toEqual(
       refusal("Unknown argument: search. list_investment_transactions takes start_date, end_date, account_id, limit and offset."),
     );
@@ -3230,16 +3233,25 @@ describe("list_transfers, confirm_transfer and reject_transfer", () => {
     expect(await statusOf(ids.march)).toBe("suggested");
   });
 
-  test("tells the open tabs of the user and of their sharing group to re-sync their transfers", async () => {
+  test("each change tells the open tabs of the user and of their sharing group to re-sync their transfers", async () => {
     const streams = [await openEventStream(browser), await openEventStream(await stack.login(partner.username, partner.password))];
     try {
       for (const stream of streams) {
         expect(stream.status).toBe(200);
         await stream.next((block) => block.event === "connected");
       }
-      await callTool(token, "confirm_transfer", { pair_id: ids.march });
-      for (const stream of streams) {
-        expect(await stream.nextEvent()).toEqual({ id: expect.any(String), event: "transaction_pairs-updated", data: {} });
+      const out = await seedTransaction(stack, me.user_id, { account_id: ids.checking, name: "EVENT OUT", amount: "3", date: "2026-04-20" });
+      const into = await seedTransaction(stack, me.user_id, { account_id: ids.savings, name: "EVENT IN", amount: "-3", date: "2026-04-20" });
+      const pair_id = await seedPair(stack, me.user_id, out, into);
+      const changes: [string, Record<string, unknown>][] = [
+        ["confirm_transfer", { pair_id: ids.march }],
+        ["reject_transfer", { pair_id }],
+      ];
+      for (const [tool, args] of changes) {
+        expect((await callTool(token, tool, args)).pair_id).toBe(tool === "confirm_transfer" ? ids.march : pair_id);
+        for (const stream of streams) {
+          expect(await stream.nextEvent()).toEqual({ id: expect.any(String), event: "transaction_pairs-updated", data: {} });
+        }
       }
     } finally {
       for (const stream of streams) await stream.close();
@@ -3430,18 +3442,26 @@ describe("create_split, update_split and delete_split", () => {
     expect((await splitsOf(ids.market))[0]).toEqual(split);
   });
 
-  test("tells the open tabs of the user and of their sharing group to re-sync their splits", async () => {
+  test("each change tells the open tabs of the user and of their sharing group to re-sync their splits", async () => {
     const streams = [await openEventStream(browser), await openEventStream(await stack.login(partner.username, partner.password))];
     try {
       for (const stream of streams) {
         expect(stream.status).toBe(200);
         await stream.next((block) => block.event === "connected");
       }
+      const resynced = async () => {
+        for (const stream of streams) {
+          expect(await stream.nextEvent()).toEqual({ id: expect.any(String), event: "split_transactions-updated", data: {} });
+        }
+      };
       const [split] = await splitsOf(ids.market);
       await callTool(token, "update_split", { split_transaction_id: split.split_transaction_id, amount: 12 });
-      for (const stream of streams) {
-        expect(await stream.nextEvent()).toEqual({ id: expect.any(String), event: "split_transactions-updated", data: {} });
-      }
+      await resynced();
+      const created = await callTool(token, "create_split", { transaction_id: ids.market, amount: 1 });
+      const split_transaction_id = created.split_transaction_id as string;
+      await resynced();
+      await callTool(token, "delete_split", { split_transaction_id });
+      await resynced();
     } finally {
       for (const stream of streams) await stream.close();
     }
@@ -3557,39 +3577,45 @@ describe("list_recurrings and the recurring tools", () => {
     account_id: ids[account],
   });
 
+  /** The gym recurring as list_recurrings and the tools answer it, as seeded, with `changes`. */
+  const gymView = (changes: Record<string, unknown> = {}) => ({
+    recurring_id: ids.gym,
+    name: "City Gym",
+    status: "confirmed",
+    cadence: "monthly",
+    is_income: false,
+    category_id: ids.fitness,
+    category: "Fitness",
+    budget_id: ids.budget,
+    budget: "Household",
+    splits: [],
+    transaction_count: 3,
+    latest_date: "2026-03-15",
+    latest_amount: 45,
+    transactions: [charge(ids.gymMar, "2026-03-15", "CITY GYM", 45), charge(ids.gymFeb, "2026-02-15", "CITY GYM", 40), charge(ids.gymJan, "2026-01-15", "CITY GYM", 40)],
+    ...changes,
+  });
+  /** The partner's Streamflix recurring as seeded, with `changes`. */
+  const tvView = (changes: Record<string, unknown> = {}) => ({
+    recurring_id: ids.tv,
+    name: "Streamflix",
+    status: "suggested",
+    cadence: "monthly",
+    is_income: false,
+    category_id: null,
+    category: null,
+    budget_id: null,
+    budget: null,
+    splits: [],
+    transaction_count: 2,
+    latest_date: "2026-02-03",
+    latest_amount: 15,
+    transactions: [charge(ids.tvFeb, "2026-02-03", "STREAMFLIX", 15, "partners"), charge(ids.tvJan, "2026-01-03", "STREAMFLIX", 15, "partners")],
+    ...changes,
+  });
+
   test("list_recurrings gives the user's and their group's recurrings, latest charge first, with their category and newest transactions", async () => {
-    const gym = {
-      recurring_id: ids.gym,
-      name: "City Gym",
-      status: "confirmed",
-      cadence: "monthly",
-      is_income: false,
-      category_id: ids.fitness,
-      category: "Fitness",
-      budget_id: ids.budget,
-      budget: "Household",
-      splits: [],
-      transaction_count: 3,
-      latest_date: "2026-03-15",
-      latest_amount: 45,
-      transactions: [charge(ids.gymMar, "2026-03-15", "CITY GYM", 45), charge(ids.gymFeb, "2026-02-15", "CITY GYM", 40), charge(ids.gymJan, "2026-01-15", "CITY GYM", 40)],
-    };
-    const tv = {
-      recurring_id: ids.tv,
-      name: "Streamflix",
-      status: "suggested",
-      cadence: "monthly",
-      is_income: false,
-      category_id: null,
-      category: null,
-      budget_id: null,
-      budget: null,
-      splits: [],
-      transaction_count: 2,
-      latest_date: "2026-02-03",
-      latest_amount: 15,
-      transactions: [charge(ids.tvFeb, "2026-02-03", "STREAMFLIX", 15, "partners"), charge(ids.tvJan, "2026-01-03", "STREAMFLIX", 15, "partners")],
-    };
+    const [gym, tv] = [gymView(), tvView()];
     // A dismissed recurring is not one; the stranger's is not the user's to see.
     expect(await callTool(token, "list_recurrings")).toEqual({ recurrings: [gym, tv], next_offset: null });
     expect(await callTool(token, "list_recurrings", { status: "suggested" })).toEqual({ recurrings: [tv], next_offset: null });
@@ -3601,13 +3627,25 @@ describe("list_recurrings and the recurring tools", () => {
     const created = await callTool(token, "create_recurring", { transaction_ids: [ids.bakeryA, ids.bakeryB, ids.bakeryC] });
     const recurring_id = created.recurring_id as string;
     expect(recurring_id).toMatch(UUID);
-    expect(created).toMatchObject({
+    expect(created).toEqual({
+      recurring_id,
       name: "CORNER BAKERY",
       status: "confirmed",
       cadence: "weekly",
       is_income: false,
+      category_id: null,
+      category: null,
+      budget_id: null,
+      budget: null,
+      splits: [],
       transaction_count: 3,
       latest_date: "2026-03-15",
+      latest_amount: 5,
+      transactions: [
+        charge(ids.bakeryC, "2026-03-15", "CORNER BAKERY", 5),
+        charge(ids.bakeryB, "2026-03-08", "CORNER BAKERY", 7),
+        charge(ids.bakeryA, "2026-03-01", "CORNER BAKERY", 6),
+      ],
     });
     await stack.waitForLog("Connector created a recurring");
     expect(await stored_(recurring_id)).toMatchObject({ user_id: me.user_id, status: "confirmed" });
@@ -3633,13 +3671,20 @@ describe("list_recurrings and the recurring tools", () => {
 
   test("add_to_recurring and remove_from_recurring put a transaction in a recurring and take it out", async () => {
     const added = await callTool(token, "add_to_recurring", { recurring_id: ids.gym, transaction_ids: [ids.gymApr] });
-    expect(added).toMatchObject({ recurring_id: ids.gym, transaction_count: 4, latest_date: "2026-04-15" });
+    const gym = gymView();
+    expect(added).toEqual({
+      ...gym,
+      transaction_count: 4,
+      latest_date: "2026-04-15",
+      latest_amount: 45,
+      transactions: [charge(ids.gymApr, "2026-04-15", "CITY GYM", 45), ...gym.transactions],
+    });
     await stack.waitForLog("Connector added to a recurring");
     // A transaction put in a labeled recurring takes its label.
     expect(await storedTransaction(stack, ids.gymApr)).toMatchObject({ label_category_id: ids.fitness, label_budget_id: ids.budget });
 
     const removed = await callTool(token, "remove_from_recurring", { recurring_id: ids.gym, transaction_id: ids.gymApr });
-    expect(removed).toMatchObject({ recurring_id: ids.gym, transaction_count: 3, latest_date: "2026-03-15" });
+    expect(removed).toEqual(gymView());
     await stack.waitForLog("Connector took a transaction out of a recurring");
     expect(await toolRefusal(token, "remove_from_recurring", { recurring_id: ids.gym, transaction_id: ids.gymApr })).toEqual(
       refusal("That transaction is not in this recurring."),
@@ -3650,22 +3695,16 @@ describe("list_recurrings and the recurring tools", () => {
   });
 
   test("confirm_recurring and update_recurring confirm, rename and label a recurring shared with the user, as its owner", async () => {
-    expect(await callTool(token, "confirm_recurring", { recurring_id: ids.tv })).toMatchObject({ recurring_id: ids.tv, status: "confirmed" });
+    expect(await callTool(token, "confirm_recurring", { recurring_id: ids.tv })).toEqual(tvView({ status: "confirmed" }));
     await stack.waitForLog("Connector confirmed a recurring");
-    expect(await callTool(token, "update_recurring", { recurring_id: ids.tv, category_id: ids.streaming })).toMatchObject({
-      recurring_id: ids.tv,
-      category_id: ids.streaming,
-      category: "Streaming",
-      budget_id: null,
-    });
+    expect(await callTool(token, "update_recurring", { recurring_id: ids.tv, category_id: ids.streaming })).toEqual(
+      tvView({ status: "confirmed", category_id: ids.streaming, category: "Streaming" }),
+    );
     await stack.waitForLog("Connector updated a recurring");
     // The side of the label left out keeps its value.
-    expect(await callTool(token, "update_recurring", { recurring_id: ids.tv, budget_id: ids.budget, name: "Streamflix Premium" })).toMatchObject({
-      name: "Streamflix Premium",
-      category_id: ids.streaming,
-      budget_id: ids.budget,
-      budget: "Household",
-    });
+    expect(await callTool(token, "update_recurring", { recurring_id: ids.tv, budget_id: ids.budget, name: "Streamflix Premium" })).toEqual(
+      tvView({ status: "confirmed", name: "Streamflix Premium", category_id: ids.streaming, category: "Streaming", budget_id: ids.budget, budget: "Household" }),
+    );
     expect(await stored_(ids.tv)).toMatchObject({
       user_id: partner.user_id,
       status: "confirmed",
@@ -3673,7 +3712,9 @@ describe("list_recurrings and the recurring tools", () => {
       label_category_id: ids.streaming,
       label_budget_id: ids.budget,
     });
-    expect(await callTool(token, "update_recurring", { recurring_id: ids.tv, category_id: null })).toMatchObject({ category_id: null, budget_id: ids.budget });
+    expect(await callTool(token, "update_recurring", { recurring_id: ids.tv, category_id: null })).toEqual(
+      tvView({ status: "confirmed", name: "Streamflix Premium", budget_id: ids.budget, budget: "Household" }),
+    );
   });
 
   test("set_recurring_splits sets the splits a recurring's new charges take, and an empty list stops splitting", async () => {
@@ -3684,13 +3725,14 @@ describe("list_recurrings and the recurring tools", () => {
         { amount: 5.004, budget_id: ids.budget, category_id: null },
       ],
     });
-    expect(set).toMatchObject({
-      recurring_id: ids.gym,
-      splits: [
-        { amount: 10, category_id: ids.streaming, category: "Streaming", budget_id: null, budget: null },
-        { amount: 5, category_id: null, category: null, budget_id: ids.budget, budget: "Household" },
-      ],
-    });
+    expect(set).toEqual(
+      gymView({
+        splits: [
+          { amount: 10, category_id: ids.streaming, category: "Streaming", budget_id: null, budget: null },
+          { amount: 5, category_id: null, category: null, budget_id: ids.budget, budget: "Household" },
+        ],
+      }),
+    );
     await stack.waitForLog("Connector set a recurring's splits");
     const stored = await stored_(ids.gym);
     expect(stored?.splits_since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -3702,12 +3744,17 @@ describe("list_recurrings and the recurring tools", () => {
     const march = (await callTool(token, "list_transactions", { start_date: "2026-03-15", end_date: "2026-03-15" })).transactions as { transaction_id: string; splits?: unknown[] }[];
     expect(march.find((transaction) => transaction.transaction_id === ids.gymMar)?.splits ?? []).toEqual([]);
 
-    expect(await callTool(token, "set_recurring_splits", { recurring_id: ids.gym, splits: [] })).toMatchObject({ recurring_id: ids.gym, splits: [] });
+    expect(await callTool(token, "set_recurring_splits", { recurring_id: ids.gym, splits: [] })).toEqual(gymView());
     // A recurring shared with the user is written as its owner's.
-    expect(await callTool(token, "set_recurring_splits", { recurring_id: ids.tv, splits: [{ amount: 3, category_id: ids.streaming }] })).toMatchObject({
-      recurring_id: ids.tv,
-      splits: [{ amount: 3, category_id: ids.streaming }],
-    });
+    expect(await callTool(token, "set_recurring_splits", { recurring_id: ids.tv, splits: [{ amount: 3, category_id: ids.streaming }] })).toEqual(
+      tvView({
+        status: "confirmed",
+        name: "Streamflix Premium",
+        budget_id: ids.budget,
+        budget: "Household",
+        splits: [{ amount: 3, category_id: ids.streaming, category: "Streaming", budget_id: null, budget: null }],
+      }),
+    );
     expect((await stored_(ids.tv))?.user_id).toBe(partner.user_id);
     await callTool(token, "set_recurring_splits", { recurring_id: ids.tv, splits: [] });
     expect(await toolRefusal(token, "set_recurring_splits", { recurring_id: ids.gym, splits: [{ amount: 3, budget_id: ids.strangersBudget }] })).toEqual(
@@ -3766,17 +3813,36 @@ describe("list_recurrings and the recurring tools", () => {
     expect(await stored_(ids.gym)).toEqual(before);
   });
 
-  test("tells the open tabs of the user and of their sharing group to re-sync their recurrings and the transactions they label", async () => {
+  test("each change tells the open tabs of the user and of their sharing group to re-sync their recurrings and the transactions they label", async () => {
     const streams = [await openEventStream(browser), await openEventStream(await stack.login(partner.username, partner.password))];
     try {
       for (const stream of streams) {
         expect(stream.status).toBe(200);
         await stream.next((block) => block.event === "connected");
       }
+      const resynced = async () => {
+        for (const stream of streams) {
+          const events = [await stream.nextEvent(), await stream.nextEvent(), await stream.nextEvent()].map((event) => event.event).sort();
+          expect(events).toEqual(["recurrings-updated", "split_transactions-updated", "transactions-updated"]);
+        }
+      };
       await callTool(token, "update_recurring", { recurring_id: ids.gym, name: "City Gym" });
-      for (const stream of streams) {
-        const events = [await stream.nextEvent(), await stream.nextEvent(), await stream.nextEvent()].map((event) => event.event).sort();
-        expect(events).toEqual(["recurrings-updated", "split_transactions-updated", "transactions-updated"]);
+      await resynced();
+      const tx = (date: string) => seedTransaction(stack, me.user_id, { account_id: ids.account, name: "EVENT CLUB", amount: "9", date, iso_currency_code: "USD" });
+      const [first, second] = [await tx("2026-06-01"), await tx("2026-07-01")];
+      const created = await callTool(token, "create_recurring", { transaction_ids: [first] });
+      const recurring_id = created.recurring_id as string;
+      await resynced();
+      const changes: [string, Record<string, unknown>][] = [
+        ["confirm_recurring", { recurring_id }],
+        ["set_recurring_splits", { recurring_id, splits: [{ amount: 1 }] }],
+        ["add_to_recurring", { recurring_id, transaction_ids: [second] }],
+        ["remove_from_recurring", { recurring_id, transaction_id: second }],
+        ["dismiss_recurring", { recurring_id }],
+      ];
+      for (const [tool, args] of changes) {
+        expect((await callTool(token, tool, args)).recurring_id).toBe(recurring_id);
+        await resynced();
       }
     } finally {
       for (const stream of streams) await stream.close();

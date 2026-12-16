@@ -389,6 +389,39 @@ pub async fn get_holding_snapshots(user: &MaskedUser, options: HoldingSnapshotsO
     Ok(snapshots.iter().map(to_holding_snapshot).collect())
 }
 
+/// The account-balance snapshots of the user's sharing group whose
+/// `snapshot_date` falls between `start` and `end` (inclusive), of one
+/// account when `account_id` is given, oldest first: what the connector's
+/// balance history reads.
+pub async fn get_balance_snapshots(
+    user: &MaskedUser,
+    start: &str,
+    end: &str,
+    account_id: Option<&str>,
+) -> anyhow::Result<Vec<Json>> {
+    let mut filters = filters! { "snapshot_type" => SnapshotType::AccountBalance.as_str() };
+    if let Some(account_id) = account_id {
+        filters.extend(filters! { "account_id" => account_id });
+    }
+    let rows = snapshot::TABLE
+        .query(
+            filters,
+            SearchFilters {
+                user_id: Some(shared_with(user)),
+                date_range: Some(DateRange {
+                    column: "snapshot_date".to_string(),
+                    start: Some(start.to_string()),
+                    end: Some(end.to_string()),
+                }),
+                order_by: Some("snapshot_date ASC".to_string()),
+                ..Default::default()
+            },
+            None,
+        )
+        .await?;
+    Ok(rows.into_iter().map(Json::Object).collect())
+}
+
 /// One holding snapshot by primary key, user-scoped. The key is filtered on
 /// by the database (which, as for `query`, leaves out soft-deleted rows), so
 /// a lookup that finds nothing answers `None`: the caller's "not found or

@@ -202,6 +202,18 @@ async fn get_transfer_pairs_on(
         return Ok(evictions);
     }
 
+    with_transactions(executor, user, &visible_pairs, options.include_deleted, evictions).await
+}
+
+/// `visible_pairs` with their two transactions inline, as
+/// [`get_transfer_pairs`] delivers them, then `evictions`.
+async fn with_transactions(
+    executor: &dyn Executor,
+    user: &MaskedUser,
+    visible_pairs: &[&Row],
+    include_deleted: bool,
+    evictions: Vec<TransferPair>,
+) -> anyhow::Result<Vec<TransferPair>> {
     let txn_ids: Vec<Json> =
         visible_pairs.iter().flat_map(|pair| [value_of(pair, TRANSACTION_ID_A), value_of(pair, TRANSACTION_ID_B)]).collect();
 
@@ -218,7 +230,52 @@ async fn get_transfer_pairs_on(
         txn_by_id.insert(str_of(model, TRANSACTION_ID).to_string(), transaction::to_json(model));
     }
 
-    Ok(resolve_pairs(&visible_pairs, &txn_by_id, options.include_deleted, evictions))
+    Ok(resolve_pairs(visible_pairs, &txn_by_id, include_deleted, evictions))
+}
+
+/// The live, unrejected pairs of the user's sharing group that name one of
+/// `transaction_ids` on either side, each with its two transactions inline
+/// as [`get_transfer_pairs`] gives them: read through the pair columns'
+/// indexes, so the cost follows the transactions asked about rather than
+/// the group's whole transfer history.
+pub async fn get_transfer_pairs_naming(user: &MaskedUser, transaction_ids: &[String]) -> anyhow::Result<Vec<TransferPair>> {
+    let ids: Vec<Json> = transaction_ids.iter().map(|id| json!(id)).collect();
+    let ids: Vec<&Json> = ids.iter().collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut pairs: Vec<Row> = Vec::new();
+    for side in SIDES {
+        let query = pairs_naming(side, &ids)?
+            .filter(shared_with_expr(USER_ID, &user.user_id)?)
+            .filter(live())
+            .filter(col(STATUS).ne("rejected"));
+        for row in pool().query(query).await?.rows {
+            // A pair naming two of the ids is read from both sides.
+            if !pairs.iter().any(|pair| str_of(pair, PAIR_ID) == str_of(&row, PAIR_ID)) {
+                pairs.push(row);
+            }
+        }
+    }
+    let pairs: Vec<&Row> = pairs.iter().collect();
+    with_transactions(pool(), user, &pairs, false, Vec::new()).await
+}
+
+/// Whether the user's sharing group has a live, unrejected pair `pair_id`
+/// (a UUID).
+pub async fn has_transfer_pair(user: &MaskedUser, pair_id: &str) -> anyhow::Result<bool> {
+    let pair_key = transaction_pair::TABLE.value(PAIR_ID, &json!(pair_id))?;
+    let found = pool()
+        .query(
+            Query::table(TRANSACTION_PAIRS)
+                .key([val(pair_key)])
+                .filter(shared_with_expr(USER_ID, &user.user_id)?)
+                .filter(live())
+                .filter(col(STATUS).ne("rejected"))
+                .columns([PAIR_ID]),
+        )
+        .await?;
+    Ok(found.row_count.unwrap_or(0) > 0 && !found.rows.is_empty())
 }
 
 /// Ends the transaction a pair mutation ran in: commits a mutation that went

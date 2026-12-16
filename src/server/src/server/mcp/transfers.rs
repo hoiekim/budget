@@ -17,8 +17,10 @@ use crate::js::Json;
 use crate::server::logger;
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::get_accounts;
+use crate::server::postgres::repositories::transactions::page_transactions_by_account_id;
 use crate::server::postgres::repositories::transfers::{
-    confirm_transfer_pair, get_transfer_pairs, pair_transactions, reject_transfer_pair, ConfirmResult, GetTransferPairsOptions, PairResult,
+    confirm_transfer_pair, get_transfer_pairs_naming, has_transfer_pair, pair_transactions, reject_transfer_pair, ConfirmResult,
+    PairResult,
 };
 use crate::server::realtime::spawn_emit_to_sharing_group;
 use crate::server::validation::is_uuid_str;
@@ -156,17 +158,21 @@ fn day_of(transaction: &Json) -> String {
     str_field(transaction, "date").unwrap_or_default().chars().take(10).collect()
 }
 
-/// The visible pairs of the user's sharing group.
-async fn pairs(user: &MaskedUser) -> anyhow::Result<Vec<Json>> {
-    get_transfer_pairs(user, GetTransferPairsOptions::default()).await
-}
-
 pub async fn list_transfers(user: &MaskedUser, query: &TransfersQuery) -> ToolResult {
-    let (pairs, accounts, providers) = futures::join!(pairs(user), get_accounts(user), providers(user));
-    let (pairs, accounts, providers) = (pairs?, accounts?, providers?);
+    let (accounts, providers) = futures::join!(get_accounts(user), providers(user));
+    let (accounts, providers) = (accounts?, providers?);
     let accounts: HashMap<String, &Json> =
         accounts.iter().filter_map(|account| Some((str_field(account, "account_id")?.to_string(), account))).collect();
     let (start, end) = (query.start.to_string(), query.end.to_string());
+    // A pair is listed by its later transaction's day, so every listed pair
+    // names a transaction in the range: read only the pairs naming those.
+    let account_ids: Vec<String> = accounts.keys().cloned().collect();
+    let in_range: Vec<String> = page_transactions_by_account_id(user, &account_ids, &start, &end, None, 0)
+        .await?
+        .iter()
+        .filter_map(|transaction| str_field(transaction, "transaction_id").map(str::to_string))
+        .collect();
+    let pairs = get_transfer_pairs_naming(user, &in_range).await?;
     let mut found: Vec<(String, &Json)> = pairs
         .iter()
         .filter(|pair| query.status.as_deref().is_none_or(|status| str_field(pair, "status") == Some(status)))
@@ -247,7 +253,7 @@ pub async fn confirm_transfer(user: &MaskedUser, confirmation: &TransferConfirma
 pub async fn reject_transfer(user: &MaskedUser, pair_id: &str) -> ToolResult {
     // The rejection reports nothing of the pair: look it up first, so an id
     // that names none is refused rather than answered as done.
-    if !is_uuid_str(pair_id) || !pairs(user).await?.iter().any(|pair| str_field(pair, "pair_id") == Some(pair_id)) {
+    if !is_uuid_str(pair_id) || !has_transfer_pair(user, pair_id).await? {
         return Ok(Err(NO_PAIR.into()));
     }
     reject_transfer_pair(user, pair_id).await?;

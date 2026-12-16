@@ -12,14 +12,12 @@ use super::tools::{
     string_argument, ToolResult, DEFAULT_DAYS, DEFAULT_LIMIT, MAX_DAYS, MAX_LIMIT,
 };
 use crate::common::date::{get_date_string, local_date};
-use crate::filters;
 use crate::js::Json;
-use crate::server::postgres::database::{shared_with, DateRange, SearchFilters};
-use crate::server::postgres::models::snapshot::{self, SnapshotType};
 use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::get_accounts;
 use crate::server::postgres::repositories::investment_transactions::{get_investment_transactions, SearchInvestmentTransactionsOptions};
 use crate::server::postgres::repositories::securities::search_securities_by_id;
+use crate::server::postgres::repositories::snapshots::get_balance_snapshots;
 
 /// What `tools/list` lists of these tools.
 pub fn definitions() -> Vec<Value> {
@@ -107,6 +105,17 @@ impl BalancesQuery {
     }
 }
 
+/// Refuses an `account_id` that is not one of the sharing group's accounts,
+/// as list_transactions does, rather than answering it with nothing.
+fn check_account(accounts: &[Json], account_id: &Option<String>) -> Result<(), String> {
+    match account_id {
+        Some(id) if !accounts.iter().any(|account| str_field(account, "account_id") == Some(id.as_str())) => {
+            Err("account_id is not one of the user's accounts: list_accounts gives them.".into())
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The accounts of the user's sharing group by id.
 fn by_id(accounts: &[Json]) -> HashMap<String, &Json> {
     accounts.iter().filter_map(|account| Some((str_field(account, "account_id")?.to_string(), account))).collect()
@@ -121,8 +130,12 @@ pub async fn list_investment_transactions(user: &MaskedUser, query: &TradesQuery
         limit: Some(query.limit as i64 + 1),
         offset: Some(query.offset as i64),
     };
-    let (trades, accounts, providers) = futures::join!(get_investment_transactions(user, &options), get_accounts(user), providers(user));
-    let (trades, accounts, providers) = (trades?, accounts?, providers?);
+    let (accounts, providers) = futures::join!(get_accounts(user), providers(user));
+    let (accounts, providers) = (accounts?, providers?);
+    if let Err(message) = check_account(&accounts, &query.account_id) {
+        return Ok(Err(message));
+    }
+    let trades = get_investment_transactions(user, &options).await?;
     // Securities are shared by every user: those the trades name, held or not.
     let mut security_ids: Vec<String> = trades.iter().filter_map(|trade| str_field(trade, "security_id").map(str::to_string)).collect();
     security_ids.sort();
@@ -173,9 +186,10 @@ fn snapshot_day(date: &str) -> String {
 }
 
 pub async fn list_balance_history(user: &MaskedUser, query: &BalancesQuery) -> ToolResult {
-    let mut filters = filters! { "snapshot_type" => SnapshotType::AccountBalance.as_str() };
-    if let Some(account_id) = &query.account_id {
-        filters.extend(filters! { "account_id" => account_id.as_str() });
+    let (accounts, providers) = futures::join!(get_accounts(user), providers(user));
+    let (accounts, providers) = (accounts?, providers?);
+    if let Err(message) = check_account(&accounts, &query.account_id) {
+        return Ok(Err(message));
     }
     // A day either side, so a snapshot taken on a local day at either end is
     // read whatever the server's time zone; each is then kept or not by its
@@ -183,19 +197,13 @@ pub async fn list_balance_history(user: &MaskedUser, query: &BalancesQuery) -> T
     let around = |date: NaiveDate, days: Days, later: bool| {
         (if later { date.checked_add_days(days) } else { date.checked_sub_days(days) }).unwrap_or(date).to_string()
     };
-    let options = SearchFilters {
-        user_id: Some(shared_with(user)),
-        date_range: Some(DateRange {
-            column: "snapshot_date".to_string(),
-            start: Some(around(query.start, Days::new(1), false)),
-            end: Some(around(query.end, Days::new(2), true)),
-        }),
-        order_by: Some("snapshot_date ASC".to_string()),
-        ..Default::default()
-    };
-    let (rows, accounts, providers) = futures::join!(snapshot::TABLE.query(filters, options, None), get_accounts(user), providers(user));
-    let (rows, accounts, providers) = (rows?, accounts?, providers?);
-    let rows: Vec<Json> = rows.into_iter().map(Json::Object).collect();
+    let rows = get_balance_snapshots(
+        user,
+        &around(query.start, Days::new(1), false),
+        &around(query.end, Days::new(2), true),
+        query.account_id.as_deref(),
+    )
+    .await?;
     let (start, end) = (query.start.to_string(), query.end.to_string());
     // Each account's balance on each day: the latest the app recorded that day.
     let mut days: HashMap<String, std::collections::BTreeMap<String, &Json>> = HashMap::new();

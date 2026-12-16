@@ -9,11 +9,11 @@ use serde_json::{json, Map, Value};
 
 use super::splits::amount_argument;
 use super::tools::{
-    check_label_ids, clearable_argument, field, integer_argument, only_arguments, overwrites, read_only, required_id, str_field,
+    check_label_id_lists, check_label_ids, clearable_argument, field, integer_argument, only_arguments, overwrites, read_only, required_id, str_field,
     string_argument, LabelNames, ToolResult, DEFAULT_LIMIT, MAX_LIMIT,
 };
 use crate::js::{num, Json, Obj};
-use crate::routes::recurrings::post_recurring::create_from_transactions;
+use crate::server::recurring_from_transactions::create_from_transactions;
 use crate::server::logger;
 use crate::server::postgres::models::{recurring, transaction, MaskedUser};
 use crate::server::postgres::repositories::recurrings::{
@@ -184,8 +184,8 @@ pub fn definitions() -> Vec<Value> {
         json!({
             "name": "add_to_recurring",
             "title": "Add transactions to a recurring",
-            "description": "Puts transactions in a recurring, as the user can in the app: the same merchant's, money \
-                going the same way. A confirmed recurring gives them its category and budget, and its splits. A \
+            "description": "Puts transactions in a recurring, as the user can in the app: money going the same way as \
+                its other transactions. A confirmed recurring gives them its category and budget, and its splits. A \
                 transaction can be in one recurring at a time. It answers with the recurring.",
             "inputSchema": {
                 "type": "object",
@@ -367,12 +367,9 @@ impl RecurringSplits {
         Ok(RecurringSplits { recurring_id, splits })
     }
 
-    /// The category and budget ids the splits name.
-    fn label_ids(&self) -> impl Iterator<Item = (Option<Option<String>>, Option<Option<String>>)> + '_ {
-        self.splits.iter().map(|split| {
-            let id = |key: &str| split.get("label").and_then(|label| str_field(label, key)).map(|id| Some(id.to_string()));
-            (id("category_id"), id("budget_id"))
-        })
+    /// The ids of one kind (`category_id` or `budget_id`) the splits name.
+    fn label_ids(&self, key: &str) -> Vec<String> {
+        self.splits.iter().filter_map(|split| str_field(split.get("label")?, key).map(str::to_string)).collect()
     }
 }
 
@@ -592,10 +589,8 @@ pub async fn update_recurring(user: &MaskedUser, change: &RecurringChange) -> To
 
 pub async fn set_splits(user: &MaskedUser, change: &RecurringSplits) -> ToolResult {
     let Some(owner) = owner_of(user, &change.recurring_id).await? else { return Ok(Err(NO_RECURRING.into())) };
-    for (category_id, budget_id) in change.label_ids() {
-        if let Err(message) = check_label_ids(user, &category_id, &budget_id).await? {
-            return Ok(Err(message));
-        }
+    if let Err(message) = check_label_id_lists(user, &change.label_ids("category_id"), &change.label_ids("budget_id")).await? {
+        return Ok(Err(message));
     }
     match set_recurring_splits(&owner, &change.recurring_id, &change.splits).await? {
         RecurringConfirmResult::Ok => answer(user, &owner, &change.recurring_id, "Connector set a recurring's splits").await,
