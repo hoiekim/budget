@@ -56,8 +56,8 @@ align-items:flex-start;padding:8px 0;line-height:1.4;cursor:pointer}input[type=r
 width:18px;height:18px;flex:none;accent-color:var(--blue)}";
 
 /// What a connection that may read can see.
-const READS: &str = "your accounts and balances, transactions, budgets and investment holdings, including those \
-shared with you";
+const READS: &str = "your accounts and balances, transactions, transfers, recurring charges, budgets and \
+investments, including those shared with you";
 
 fn document(title: &str, body: &str) -> String {
     format!(
@@ -99,7 +99,7 @@ pub fn render_consent(page: &ConsentPage) -> String {
             "write",
             page.chosen.can_write(),
             "Read and change",
-            "it can also set a transaction's category, budget and memo, and add and change budgets, sections and categories, as you can in the app",
+            "it can also set a transaction's category, budget and memo, split transactions and delete splits, confirm or reject transfers, create, change, confirm or dismiss recurring charges, and add and change budgets, sections and categories, as you can in the app",
         ));
         body.push_str("</fieldset>");
     }
@@ -237,7 +237,7 @@ mod tests {
                  <label><input type=\"radio\" name=\"access\" value=\"read\"{read}><span><strong>Read only</strong>: \
                  it cannot change anything</span></label>\
                  <label><input type=\"radio\" name=\"access\" value=\"write\"{write}><span><strong>Read and change</strong>: \
-                 it can also set a transaction&#39;s category, budget and memo, and add and change budgets, sections and categories, as you can in the app</span></label></fieldset>"
+                 it can also set a transaction&#39;s category, budget and memo, split transactions and delete splits, confirm or reject transfers, create, change, confirm or dismiss recurring charges, and add and change budgets, sections and categories, as you can in the app</span></label></fieldset>"
             )));
             let (form, fieldset, buttons) =
                 (html.find("<form").unwrap(), html.find("<fieldset>").unwrap(), html.find("<div class=\"actions\">").unwrap());
