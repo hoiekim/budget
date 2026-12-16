@@ -75,12 +75,14 @@ export const getPaneSubject = (
         return id ? data.budgets.get(id)?.name : undefined;
       }
       case PATH.BUDGET_CONFIG: {
+        // One page sets up a budget with its sections and categories, so
+        // it is about the budget, even when a link names one of those.
         const { budgets, sections, categories } = data;
         const categoryId = params.get("category_id");
-        const sectionId = params.get("section_id");
-        const budgetId = params.get("budget_id");
-        if (categoryId) return categories.get(categoryId)?.name;
-        if (sectionId) return sections.get(sectionId)?.name;
+        const sectionId =
+          params.get("section_id") || (categoryId && categories.get(categoryId)?.section_id);
+        const budgetId =
+          params.get("budget_id") || (sectionId && sections.get(sectionId)?.budget_id);
         return budgetId ? budgets.get(budgetId)?.name : undefined;
       }
       case PATH.CONNECTION_DETAIL: {

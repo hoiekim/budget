@@ -82,7 +82,7 @@ describe("DynamicCapacityInput with a non-USD prefix", () => {
 });
 
 describe("DynamicCapacityInput with normalize", () => {
-  // The budget capacity rule: floor + abs, as CapacitiesInput passes it.
+  // The budget capacity rule: floor + abs, as the budget settings page passes it.
   const normalize = (n: number) => Math.floor(Math.abs(n));
 
   it("blurs a fractional entry to the value that will be persisted", () => {

@@ -16,7 +16,12 @@ interface Props {
   onClickInfo: () => void;
   onClickEdit?: () => void;
   onSetOrder?: Dispatch<SetStateAction<string[]>>;
+  /** Shows the reorder handle in place of the edit button. */
   hideEditButton?: boolean;
+  /** Shows neither: a row that is neither edited nor reordered here. */
+  hideActions?: boolean;
+  /** Extra classes after `LabeledBar`, for a page's own variant of the row. */
+  className?: string;
 }
 
 export const LabeledBar = ({
@@ -27,6 +32,8 @@ export const LabeledBar = ({
   onClickEdit,
   onSetOrder,
   hideEditButton,
+  hideActions,
+  className,
 }: Props) => {
   const { calculations, viewDate } = useAppContext();
   const { budgetData } = calculations;
@@ -79,9 +86,11 @@ export const LabeledBar = ({
   const unlabledRatio = hasFiniteCapacity ? unsorted_amount / capacityValue : undefined;
 
   const classes = ["LabeledBar"];
+  if (className) classes.push(className);
   if (isDragging) classes.push("dragging");
 
-  const CurrencySymbolSpan = <span>{currencyCodeToSymbol(iso_currency_code)}</span>;
+  const symbol = currencyCodeToSymbol(iso_currency_code);
+  const formatMoney = (n: number) => `${symbol}${numberToCommaString(Math.abs(n), 0)}`;
 
   const shouldShowRolledAmount =
     roll_over &&
@@ -89,26 +98,35 @@ export const LabeledBar = ({
     roll_over_start_date &&
     roll_over_start_date < viewDate.getEndDate();
 
+  const isOver = (isIncome ? -leftover : leftover) < 0;
+
   return (
     <div
       className={classes.join(" ")}
       onClick={onClickInfo}
-      draggable={true}
+      draggable={!!onSetOrder}
       onDragStart={onDragStart}
       onDragEnter={onDragEnter}
       onPointerEnter={onPointerEnter}
       onDragEnd={onDragEnd}
     >
       <div className="title">
-        <span>{name}</span>
-        <EditButton
-          isCompact={!!hideEditButton}
-          onEdit={startEditing}
-          onTouchStart={onTouchHandleStart}
-          onTouchEnd={onTouchHandleEnd}
-          onGotPointerCapture={onGotPointerCapture}
-          style={{ touchAction: "none" }}
-        />
+        <div className="name">
+          <span className="label">{name}</span>
+          {!isInfinite && (
+            <span className="capacity smallText">of&nbsp;{formatMoney(capacityValue)}</span>
+          )}
+        </div>
+        {!hideActions && (
+          <EditButton
+            isCompact={!!hideEditButton}
+            onEdit={startEditing}
+            onTouchStart={onTouchHandleStart}
+            onTouchEnd={onTouchHandleEnd}
+            onGotPointerCapture={onGotPointerCapture}
+            style={{ touchAction: "none" }}
+          />
+        )}
       </div>
       <div className="statusBarWithText">
         <Bar
@@ -118,68 +136,23 @@ export const LabeledBar = ({
           noAlert={isIncome}
         />
         <div className="infoText">
-          <div className={isInfinite ? "fullLength" : undefined}>
-            <table>
-              <tbody>
-                <tr>
-                  <td>{CurrencySymbolSpan}</td>
-                  <td>
-                    <span className="currentTotal">{numberToCommaString(Math.abs(total), 0)}</span>
-                  </td>
-                  <td>
-                    <span>{total >= 0 ? "spent" : "gained"}</span>
-                  </td>
-                </tr>
-                {!isInfinite && (
-                  <tr>
-                    <td colSpan={3}>
-                      <span>of&nbsp;</span>
-                      {CurrencySymbolSpan}&nbsp;
-                      <span className="capacity">
-                        {numberToCommaString(Math.abs(capacityValue), 0)}
-                      </span>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div>
+            <span className="currentTotal">{formatMoney(total)}</span>
+            <span className="smallText">&nbsp;{total >= 0 ? "spent" : "gained"}</span>
           </div>
           {!isInfinite && (
-            <div>
-              <table>
-                <tbody>
-                  <tr>
-                    <td>{CurrencySymbolSpan}</td>
-                    <td>
-                      <span className="currentTotal">
-                        {numberToCommaString(Math.abs(leftover), 0)}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: "left" }}>
-                      <span>{0 <= (isIncome ? -leftover : leftover) ? "left" : "over"}</span>
-                    </td>
-                  </tr>
-                  {shouldShowRolledAmount && (
-                    <tr>
-                      <td>
-                        <span>{rolled_over_amount <= 0 ? "+" : "-"}</span>
-                        {CurrencySymbolSpan}
-                      </td>
-                      <td>
-                        <span className="currentTotal">
-                          {numberToCommaString(Math.abs(rolled_over_amount), 0)}
-                        </span>
-                      </td>
-                      <td>
-                        <span>rolled</span>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+            <div className={isOver ? "over" : undefined}>
+              <span className="currentTotal">{formatMoney(leftover)}</span>
+              <span className="smallText">&nbsp;{isOver ? "over" : "left"}</span>
             </div>
           )}
         </div>
+        {!isInfinite && shouldShowRolledAmount && (
+          <div className="rolled smallText">
+            {rolled_over_amount <= 0 ? "+" : "-"}
+            {formatMoney(rolled_over_amount)}&nbsp;rolled over
+          </div>
+        )}
       </div>
     </div>
   );

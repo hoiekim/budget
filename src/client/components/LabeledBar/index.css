@@ -6,23 +6,46 @@ div.LabeledBar {
 div.LabeledBar > .title {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   height: 24px;
+  gap: 8px;
 }
 
-div.LabeledBar > .title > span {
-  font-size: 20px;
+div.LabeledBar > .title > .name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+div.LabeledBar > .title > .name > .label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--textBrighter);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+div.LabeledBar > .title > .name > .capacity {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 div.LabeledBar > .statusBarWithText > .infoText {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: baseline;
   font-size: 14px;
   color: var(--textBright);
   position: relative;
 }
 
-div.LabeledBar > .statusBarWithText > .infoText > div {
+div.LabeledBar > .statusBarWithText > .infoText > div.over > .currentTotal {
+  color: var(--redBright);
+}
+
+div.LabeledBar > .statusBarWithText > .rolled {
   text-align: right;
 }
 

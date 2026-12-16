@@ -85,9 +85,8 @@ export const stateMemory = new Map<string, unknown>();
  * Sibling of `useLocalStorageState`, deliberately WITHOUT its
  * key-change resync: no caller today reaches a render where `key`
  * differs from the previous one, because the ids their template-literal
- * keys interpolate (`section_${section_id}_isOpen`,
- * `graph_svgWidth_${memoryKey}`, the `Bar` family) are fixed for the
- * lifetime of the instance that reads them — same-path navigation
+ * keys interpolate (`graph_svgWidth_${memoryKey}`, the `Bar` family) are
+ * fixed for the lifetime of the instance that reads them — same-path navigation
  * replaces the list rather than re-pointing a mounted row at another id.
  *
  * That is a property of the current callers, NOT one React enforces:

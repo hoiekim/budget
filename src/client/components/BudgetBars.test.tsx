@@ -12,92 +12,84 @@ afterEach(() => {
 });
 
 const budget = new Budget({ budget_id: "B", name: "Home" });
-// Each test uses its own section: whether a section is open is kept in
-// memory across renders, by section id.
 const sectionFor = (section_id: string) => new Section({ section_id, budget_id: "B", name: "Bills" });
 
 const renderOnBudgetDetail = (
   ui: JSX.Element,
   screenType: ScreenType,
   stack?: Parameters<typeof buildRouter>[2],
+  data = new Data(),
 ) => {
-  const data = new Data();
   data.budgets.set("B", budget);
   const params = new URLSearchParams("budget_id=B");
   const { router, calls } = buildRouter(PATH.BUDGET_DETAIL, params, stack);
   const result = renderWithContext(ui, buildContext({ data, router, screenType }));
   const bar = result.container.querySelector<HTMLElement>(".LabeledBar")!;
-  const openLabel = () => result.container.querySelector<HTMLElement>(".openLabel")!;
-  return { bar, calls, openLabel };
+  return { bar, calls, container: result.container };
 };
 
 const opened = (calls: ReturnType<typeof buildRouter>["calls"]) =>
   calls.go.map((call) => `${call.path}?${call.params?.toString() ?? ""}`);
 
 describe("bars on the budget page", () => {
-  test("side by side, opening a section opens its transactions and nothing else", () => {
-    const section = sectionFor("S1");
-    const { bar, calls } = renderOnBudgetDetail(<SectionBar section={section} />, ScreenType.Wide);
-    fireEvent.click(bar);
-    expect(opened(calls)).toEqual(["transactions?budget_id=B&section_id=S1"]);
+  test("a section shows its categories without being opened", () => {
+    const data = new Data();
+    data.sections.set("S1", sectionFor("S1"));
+    data.categories.set("C1", new Category({ category_id: "C1", section_id: "S1", name: "Rent" }));
+    data.categories.set("C2", new Category({ category_id: "C2", section_id: "S1", name: "Power" }));
+    data.categories.set("C3", new Category({ category_id: "C3", section_id: "OTHER", name: "Gas" }));
+    const { container } = renderOnBudgetDetail(
+      <SectionBar section={data.sections.get("S1")!} />,
+      ScreenType.Narrow,
+      undefined,
+      data,
+    );
+    const names = Array.from(container.querySelectorAll(".LabeledBar .label")).map(
+      (e) => e.textContent,
+    );
+    expect(names).toEqual(["Bills", "Rent", "Power"]);
+    expect(container.querySelector(".openLabel")).toBeNull();
   });
 
-  test("side by side, closing a section puts the budget's list back where it showed", () => {
-    const section = sectionFor("S3");
-    const stack = [
-      { id: "budget", path: PATH.BUDGET_DETAIL, search: "budget_id=B" },
-      { id: "list", path: PATH.TRANSACTIONS, search: "budget_id=B&section_id=S3" },
-    ];
-    const { bar, calls, openLabel } = renderOnBudgetDetail(
-      <SectionBar section={section} />,
+  test("a section without categories says so", () => {
+    const { container } = renderOnBudgetDetail(
+      <SectionBar section={sectionFor("S2")} />,
+      ScreenType.Narrow,
+    );
+    expect(container.querySelector(".noCategories")?.textContent).toBe(
+      "No categories in this section yet.",
+    );
+  });
+
+  test("a section's bar has no edit or reorder buttons: the budget's settings cover it", () => {
+    const { container } = renderOnBudgetDetail(
+      <SectionBar section={sectionFor("S3")} />,
       ScreenType.Wide,
-      stack,
+    );
+    expect(container.querySelector(".EditButton")).toBeNull();
+  });
+
+  test("side by side, a section opens its transactions beside the page", () => {
+    const { bar, calls } = renderOnBudgetDetail(
+      <SectionBar section={sectionFor("S4")} />,
+      ScreenType.Wide,
     );
     fireEvent.click(bar);
-    fireEvent.click(openLabel());
+    fireEvent.click(bar);
+    // Each click opens the same list: there is nothing to fold.
     expect(opened(calls)).toEqual([
-      "transactions?budget_id=B&section_id=S3",
-      "transactions?budget_id=B",
+      "transactions?budget_id=B&section_id=S4",
+      "transactions?budget_id=B&section_id=S4",
     ]);
   });
 
-  test("side by side, closing a section leaves panes it no longer shows", () => {
-    const section = sectionFor("S4");
-    const stack = [
-      { id: "budget", path: PATH.BUDGET_DETAIL, search: "budget_id=B" },
-      { id: "list", path: PATH.TRANSACTIONS, search: "budget_id=B&section_id=OTHER" },
-    ];
-    const { bar, calls, openLabel } = renderOnBudgetDetail(
-      <SectionBar section={section} />,
-      ScreenType.Wide,
-      stack,
+  test("on a phone, a section opens its transactions too", () => {
+    const { bar, calls } = renderOnBudgetDetail(
+      <SectionBar section={sectionFor("S5")} />,
+      ScreenType.Narrow,
     );
     fireEvent.click(bar);
-    fireEvent.click(openLabel());
-    expect(opened(calls)).toEqual(["transactions?budget_id=B&section_id=S4"]);
-  });
-
-  test("side by side, closing a section leaves a settings page open beside it", () => {
-    const section = sectionFor("S5");
-    const stack = [
-      { id: "budget", path: PATH.BUDGET_DETAIL, search: "budget_id=B" },
-      { id: "cfg", path: PATH.BUDGET_CONFIG, search: "section_id=S5" },
-    ];
-    const { bar, calls, openLabel } = renderOnBudgetDetail(
-      <SectionBar section={section} />,
-      ScreenType.Wide,
-      stack,
-    );
-    fireEvent.click(bar);
-    fireEvent.click(openLabel());
     expect(opened(calls)).toEqual(["transactions?budget_id=B&section_id=S5"]);
-  });
-
-  test("on a phone, opening a section only opens it", () => {
-    const section = sectionFor("S2");
-    const { bar, calls } = renderOnBudgetDetail(<SectionBar section={section} />, ScreenType.Narrow);
-    fireEvent.click(bar);
-    expect(opened(calls)).toEqual(["budget-detail?budget_id=B&section_id=S2"]);
   });
 
   test("side by side, the budget's own bar opens the budget's transactions", () => {

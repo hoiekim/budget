@@ -1,13 +1,11 @@
-import { Dispatch, SetStateAction } from "react";
 import { Budget, Category, Section, useAppContext, PATH } from "client";
 import { LabeledBar } from "client/components";
 
 interface Props {
   category: Category & { amount?: number };
-  onSetOrder?: Dispatch<SetStateAction<string[]>>;
 }
 
-export const CategoryBar = ({ category, onSetOrder }: Props) => {
+export const CategoryBar = ({ category }: Props) => {
   const { section_id, category_id } = category;
 
   const { data, router } = useAppContext();
@@ -24,10 +22,6 @@ export const CategoryBar = ({ category, onSetOrder }: Props) => {
     router.go(PATH.TRANSACTIONS, { params });
   };
 
-  const onClickEdit = () => {
-    router.go(PATH.BUDGET_CONFIG, { params: new URLSearchParams({ category_id }) });
-  };
-
   const { iso_currency_code } = budget;
 
   return (
@@ -37,8 +31,7 @@ export const CategoryBar = ({ category, onSetOrder }: Props) => {
         barData={category}
         iso_currency_code={iso_currency_code}
         onClickInfo={onClickInfo}
-        onClickEdit={onClickEdit}
-        onSetOrder={onSetOrder}
+        hideActions={true}
       />
     </div>
   );

@@ -105,8 +105,7 @@ type ButtonRowProps = ComponentPropsWithoutRef<"button"> & {
  *
  *  The row box (padding, flex, `> button { width: 100% }`) travels with the
  *  primitive at any depth inside a `<Property>`, so rendering it below a
- *  sub-component's own wrapper — `<CapacitiesInput>` is the one today — is
- *  laid out the same as a direct child. */
+ *  sub-component's own wrapper is laid out the same as a direct child. */
 export const ButtonRow = ({
   className,
   buttonClassName,

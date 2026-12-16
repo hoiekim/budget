@@ -15,9 +15,10 @@ interface Props {
   budget: Budget;
   onSetOrder?: Dispatch<SetStateAction<string[]>>;
   hideEditButton?: boolean;
+  className?: string;
 }
 
-export const BudgetBar = ({ budget, onSetOrder, hideEditButton }: Props) => {
+export const BudgetBar = ({ budget, onSetOrder, hideEditButton, className }: Props) => {
   const { router, screenType } = useAppContext();
   const { path, go } = router;
 
@@ -52,6 +53,7 @@ export const BudgetBar = ({ budget, onSetOrder, hideEditButton }: Props) => {
       onClickEdit={onClickEdit}
       onSetOrder={onSetOrder}
       hideEditButton={hideEditButton}
+      className={className}
     />
   );
 };
