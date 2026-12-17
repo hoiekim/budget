@@ -131,6 +131,12 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Rust unit tests
         run: cargo test
+      # The Rust port of the client's budget calculations (src/server/src/calculation)
+      # against the TypeScript it mirrors, on generated cases, in each time zone.
+      - name: Calculation conformance
+        run: |
+          cargo build --example budget_calc
+          bun test scripts/calculation-conformance.test.ts
       - name: Conformance suite
         run: bun conformance/run.ts --tz "$TZ"
       # The copy from Postgres the cutover runs once, against both databases.
