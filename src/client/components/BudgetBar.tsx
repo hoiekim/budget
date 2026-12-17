@@ -18,10 +18,9 @@ interface Props {
 }
 
 /**
- * A budget's bar. In the list it opens the budget; on the budget's own page
- * it carries the edit button, and beside other panes it opens the budget's
- * transactions. On a phone the page's own rows lead on from there, so the
- * bar is not clickable.
+ * A budget's bar. In the list it opens the budget; on the budget's own page,
+ * beside other panes, it opens the budget's transactions. On a phone the
+ * page's own rows lead on from there, so the bar is not clickable.
  */
 export const BudgetBar = ({ budget, onSetOrder, className }: Props) => {
   const { router, screenType } = useAppContext();
@@ -44,10 +43,6 @@ export const BudgetBar = ({ budget, onSetOrder, className }: Props) => {
   let onClickInfo: (() => void) | undefined = openBudget;
   if (isOwnPage) onClickInfo = screenType === ScreenType.Narrow ? undefined : openTransactions;
 
-  const onClickEdit = () => {
-    go(PATH.BUDGET_CONFIG, { params: new URLSearchParams({ budget_id }) });
-  };
-
   const displayBudget = isUnnamed ? new Budget({ ...budget, name: "Unnamed Budget" }) : budget;
 
   return (
@@ -57,7 +52,6 @@ export const BudgetBar = ({ budget, onSetOrder, className }: Props) => {
       barData={displayBudget}
       iso_currency_code={iso_currency_code}
       onClickInfo={onClickInfo}
-      onClickEdit={isOwnPage ? onClickEdit : undefined}
       onSetOrder={onSetOrder}
       className={className}
     />

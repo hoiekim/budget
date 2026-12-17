@@ -23,6 +23,7 @@ div.BudgetDetail > .summary > div.LabeledBar.hero > .title {
 
 div.BudgetDetail > .summary > div.LabeledBar.hero > .title > .name > .label {
   font-size: 20px;
+  line-height: 32px;
   font-weight: 600;
 }
 
@@ -30,9 +31,10 @@ div.BudgetDetail > .summary > div.LabeledBar.hero > .title > .name > .capacity {
   font-size: 14px;
 }
 
-/* The card's second row, sized like its other rows. As a button it would
- * otherwise take the app's 24px button height and squeeze its padding. */
-div.BudgetDetail > .summary > .unsortedRow {
+/* The card's rows under the bar: unsorted transactions, then the way to
+ * the budget's settings. As buttons they would otherwise take the app's
+ * 24px button height and squeeze their padding. */
+div.BudgetDetail > .summary > .summaryRow {
   width: 100%;
   height: auto;
   min-height: 44px;
@@ -50,11 +52,11 @@ div.BudgetDetail > .summary > .unsortedRow {
   text-align: left;
 }
 
-div.BudgetDetail > .summary > .unsortedRow.sorted {
+div.BudgetDetail > .summary > .summaryRow.sorted {
   color: var(--textMuted);
 }
 
-div.BudgetDetail > .summary > button.unsortedRow > svg {
+div.BudgetDetail > .summary > button.summaryRow > svg {
   flex-shrink: 0;
   color: var(--textMuted);
 }
@@ -174,7 +176,7 @@ div.BudgetDetail div.Bar.empty > .contentWithoutPadding {
 @media (hover: hover) {
   div.BudgetDetail > .summary > div.LabeledBar.clickable:hover,
   section.SectionBar > .children div.LabeledBar.clickable:hover,
-  div.BudgetDetail > .summary > button.unsortedRow:hover {
+  div.BudgetDetail > .summary > button.summaryRow:hover {
     background-color: var(--surfaceRaised);
   }
 

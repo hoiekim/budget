@@ -2,7 +2,6 @@ import { Dispatch, SetStateAction } from "react";
 import { currencyCodeToSymbol, numberToCommaString } from "client/common";
 import { Budget, Category, Section, getBarFigures, useLongPressReorder, useAppContext } from "client";
 import { Bar } from "client/components";
-import EditButton from "./EditButton";
 import "./index.css";
 
 export type BarData = Budget | Section | Category;
@@ -15,8 +14,6 @@ interface Props {
   iso_currency_code: string;
   /** Opens what the row stands for. Without it the row is not clickable. */
   onClickInfo?: () => void;
-  /** Shows the edit button, which calls it. */
-  onClickEdit?: () => void;
   /** Lets the row be reordered: press and hold it, then move it. */
   onSetOrder?: Dispatch<SetStateAction<string[]>>;
   /** Extra classes after `LabeledBar`, for a page's own variant of the row. */
@@ -28,7 +25,6 @@ export const LabeledBar = ({
   barData,
   iso_currency_code,
   onClickInfo,
-  onClickEdit,
   onSetOrder,
   className,
 }: Props) => {
@@ -89,7 +85,6 @@ export const LabeledBar = ({
             {formatMoney(rolled)}&nbsp;rolled over
           </span>
         )}
-        {onClickEdit && <EditButton onEdit={onClickEdit} aria-label={`Edit ${name}`} />}
       </div>
       <div className="statusBarWithText">
         <Bar

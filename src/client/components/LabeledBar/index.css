@@ -45,10 +45,12 @@ div.LabeledBar.lifted * {
   cursor: grabbing;
 }
 
+/* Everything on the title row sits on the name's baseline. The name's line
+ * fills the row's height, which centres it there. */
 div.LabeledBar > .title {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
   height: 24px;
   gap: 8px;
 }
@@ -62,6 +64,7 @@ div.LabeledBar > .title > .name {
 
 div.LabeledBar > .title > .name > .label {
   font-size: 14px;
+  line-height: 24px;
   font-weight: 600;
   color: var(--textBrighter);
   overflow: hidden;
@@ -87,33 +90,9 @@ div.LabeledBar > .statusBarWithText > .infoText > div.over > .currentTotal {
   color: var(--redBright);
 }
 
-/* Beside the name, pushed right, ahead of the edit button or reorder handle. */
+/* Beside the name, pushed right. */
 div.LabeledBar > .title > .rolled {
   margin-left: auto;
   flex-shrink: 0;
   white-space: nowrap;
-}
-
-div.EditButton {
-  width: auto;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  position: relative;
-}
-
-div.EditButton > button {
-  background-color: inherit;
-  padding: 0;
-  width: 32px;
-  height: 32px;
-  border: none;
-  margin: none;
-}
-
-div.EditButton.big > button > span {
-  font-size: 22px;
-  position: absolute;
-  left: 8px;
-  bottom: -2px;
 }
