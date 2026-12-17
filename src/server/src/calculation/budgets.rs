@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 
 use super::inputs::{BudgetInputs, Capacity, Family, Label, MAX_FLOAT};
 use super::view_date::{Interval, ViewDate};
-use crate::common::date::get_year_month_string;
+use crate::common::date::{get_date_time_string_of, get_year_month_string, local_date};
 use crate::js::JsDate;
 
 /// The sentinel kept as it is, with the sign it came with.
@@ -294,11 +294,12 @@ pub fn budget_data(inputs: &BudgetInputs, now: JsDate) -> BudgetData {
         if inputs.is_confirmed_transfer(&split.transaction_id) {
             continue;
         }
-        // A split whose transaction is gone has the default account, `Unknown`.
+        // A split whose transaction is gone has a default transaction's
+        // account, `Unknown`, and date, today.
         let parent = inputs.transactions.get(&split.transaction_id);
         process(Entry {
             id: &split.split_transaction_id,
-            date: parent.map(|parent| parent.date).unwrap_or(JsDate::INVALID),
+            date: parent.map_or_else(|| local_date(&get_date_time_string_of(now)), |parent| parent.date),
             account_id: parent.map_or(Some("Unknown"), |parent| parent.account_id.as_deref()),
             amount: split.amount,
             is_manual: parent.is_some_and(|parent| parent.is_manual),

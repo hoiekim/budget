@@ -9,6 +9,7 @@
 
 use std::io::Read;
 
+use budget_server::calculation::bar::bar_figures;
 use budget_server::calculation::budgets::{active_amount, budget_data, capacity_data, CapacitySummary};
 use budget_server::calculation::inputs::{BudgetInputs, InputRows};
 use budget_server::calculation::view_date::{Interval, ViewDate};
@@ -77,7 +78,9 @@ fn run(case: &Value) -> Value {
                 .map(|family| {
                     let capacity = active_amount(&inputs, family, view_date.end_date(), interval);
                     let s = data.summary(&inputs, family, &view_date, now);
-                    json!([family.id, capacity, s.sorted_amount, s.unsorted_amount, s.number_of_unsorted_items, s.rolled_over_amount])
+                    let bar = bar_figures(&inputs, family, &view_date, &s);
+                    let bar = json!([bar.capacity, bar.is_infinite, bar.is_income, bar.total, bar.leftover, bar.is_over, bar.rolled]);
+                    json!([family.id, capacity, s.sorted_amount, s.unsorted_amount, s.number_of_unsorted_items, s.rolled_over_amount, bar])
                 })
                 .collect();
             json!([interval_name, date_text, figures])

@@ -12,10 +12,12 @@
  *   in the order they were made (sums depend on it);
  * - `capacities`: each budget and section capacity's children totals
  *   (`getCapacityData`), by the capacity's place;
- * - `views`: for each view date, every budget-like's capacity and
- *   `getSummary` figures, as the budget bars read them.
+ * - `views`: for each view date, every budget-like's capacity,
+ *   `getSummary` figures and `getBarFigures` (the bar's left, over and
+ *   rolled line), as the budget bars read them.
  */
 import { LocalDate, MAX_FLOAT, ViewDate, type TransferPair } from "client/common";
+import { getBarFigures } from "client/lib/hooks/calculation/bar";
 import { getBudgetData, getCapacityData } from "client/lib/hooks/calculation/budgets";
 import { Account } from "client/lib/models/Account";
 import { Budget } from "client/lib/models/Budget";
@@ -136,6 +138,9 @@ export const makeCase = (seed: number): Case => {
     { account_id: "a2", hide: false, label: { budget_id: null } },
     { account_id: "a3", hide: null, label: { budget_id: pick([...budgetIds, "b-missing"]) } },
   ];
+  // A split whose transaction is gone takes the default account, "Unknown",
+  // and today as its date.
+  if (chance(0.5)) accounts.push({ account_id: "Unknown", hide: false, label: { budget_id: pick(budgetIds) } });
 
   const label = (): Row => {
     switch (int(0, 6)) {
@@ -254,7 +259,16 @@ export const run = (testCase: Case) => {
     const figures = families.map((family) => {
       const capacity = family.getActiveAmount(viewDate.getEndDate(), interval);
       const s = budgetData.getSummary(family, viewDate);
-      return [family.id, capacity, s.sorted_amount, s.unsorted_amount, s.number_of_unsorted_items, s.rolled_over_amount];
+      const bar = getBarFigures(family, viewDate, s);
+      return [
+        family.id,
+        capacity,
+        s.sorted_amount,
+        s.unsorted_amount,
+        s.number_of_unsorted_items,
+        s.rolled_over_amount,
+        [bar.capacity, bar.isInfinite, bar.isIncome, bar.total, bar.leftover, bar.isOver, bar.rolled ?? null],
+      ];
     });
     return [interval, date, figures];
   });

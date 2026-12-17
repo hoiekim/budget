@@ -25,7 +25,7 @@ use futures::TryStreamExt;
 
 use crate::calculation::budgets::{budget_data, BudgetData};
 use crate::calculation::inputs::{BudgetInputs, InputRows};
-use crate::common::date::get_year_month_string;
+use crate::common::date::get_date_string;
 use crate::js::JsDate;
 use crate::common::constants::{
     ACCOUNTS, BUDGETS, CATEGORIES, SECTIONS, SHARING_MEMBERS, SPLIT_TRANSACTIONS, TRANSACTIONS, TRANSACTION_PAIRS,
@@ -81,19 +81,20 @@ impl CachedInputs {
         CachedInputs { inputs, data: Mutex::new(None) }
     }
 
-    /// `budget_data(inputs, now)`, worked out once for `now`'s month (the
-    /// only part of `now` it depends on). Callers for the same month wait
-    /// for the first rather than each working it out.
+    /// `budget_data(inputs, now)`, worked out once for `now`'s day (the only
+    /// part of `now` it depends on: the month, and the date of a split whose
+    /// transaction is gone). Callers for the same day wait for the first
+    /// rather than each working it out.
     pub fn budget_data(&self, now: JsDate) -> Arc<BudgetData> {
-        let month = get_year_month_string(now);
+        let day = get_date_string(now);
         let mut data = self.data.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some((for_month, data)) = data.as_ref() {
-            if *for_month == month {
+        if let Some((for_day, data)) = data.as_ref() {
+            if *for_day == day {
                 return data.clone();
             }
         }
         let computed = Arc::new(budget_data(&self.inputs, now));
-        *data = Some((month, computed.clone()));
+        *data = Some((day, computed.clone()));
         computed
     }
 }
@@ -123,8 +124,13 @@ impl Cache {
             .map(|entry| entry.inputs.clone())
     }
 
+    /// Keeps `inputs`, loaded under `generation`, unless a load under a later
+    /// generation is already kept: a slow load must not replace a newer one.
     fn store(&self, user_id: &str, generation: u64, inputs: Arc<CachedInputs>) {
         let mut entries = self.entries();
+        if entries.get(user_id).is_some_and(|entry| entry.generation > generation) {
+            return;
+        }
         if !entries.contains_key(user_id) && entries.len() >= MAX_ENTRIES {
             let oldest = entries.iter().min_by_key(|(_, entry)| entry.loaded_at).map(|(id, _)| id.clone());
             if let Some(oldest) = oldest {
@@ -155,7 +161,11 @@ pub async fn budget_inputs(user: &MaskedUser) -> anyhow::Result<Arc<CachedInputs
         Some(&crate::ctx! { "userId": user.user_id, "transactions": rows.transactions.len() }),
     );
     let inputs = Arc::new(CachedInputs::new(BudgetInputs::new(&rows)));
-    cache().store(&user.user_id, generation, inputs.clone());
+    // A write during the load made these stale already: answer with them,
+    // as the call began before the write, but keep no entry for them.
+    if GENERATION.load(Ordering::SeqCst) == generation {
+        cache().store(&user.user_id, generation, inputs.clone());
+    }
     Ok(inputs)
 }
 
@@ -195,14 +205,15 @@ mod tests {
     }
 
     #[test]
-    fn the_calculations_run_once_a_month_per_entry() {
+    fn the_calculations_run_once_a_day_per_entry() {
         let cached = inputs();
-        let march = JsDate::from_local_ymd(2026, 2, 10);
-        let first = cached.budget_data(march);
-        assert!(Arc::ptr_eq(&first, &cached.budget_data(JsDate::from_local_ymd(2026, 2, 28))));
-        let april = cached.budget_data(JsDate::from_local_ymd(2026, 3, 1));
-        assert!(!Arc::ptr_eq(&first, &april));
-        assert!(Arc::ptr_eq(&april, &cached.budget_data(JsDate::from_local_ymd(2026, 3, 2))));
+        let morning = JsDate::from_local_ymd(2026, 2, 10);
+        let first = cached.budget_data(morning);
+        let evening = JsDate::from_ms(morning.get_time() + 20.0 * 3_600_000.0);
+        assert!(Arc::ptr_eq(&first, &cached.budget_data(evening)));
+        let next_day = cached.budget_data(JsDate::from_local_ymd(2026, 2, 11));
+        assert!(!Arc::ptr_eq(&first, &next_day));
+        assert!(Arc::ptr_eq(&next_day, &cached.budget_data(JsDate::from_local_ymd(2026, 2, 11))));
     }
 
     #[test]
@@ -235,6 +246,14 @@ mod tests {
         assert!(cache.get("someone", 7).is_some());
         assert!(cache.get("someone", 8).is_none());
         assert!(cache.get("someone else", 7).is_none());
+    }
+
+    #[test]
+    fn a_slow_load_does_not_replace_a_newer_one() {
+        let cache = Cache::default();
+        cache.store("someone", 8, inputs());
+        cache.store("someone", 7, inputs());
+        assert!(cache.get("someone", 8).is_some());
     }
 
     #[test]

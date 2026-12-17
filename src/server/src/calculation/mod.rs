@@ -10,6 +10,7 @@
 //! local to the process time zone (`TZ`), and comparisons with an invalid
 //! date are false.
 
+pub mod bar;
 pub mod budgets;
 pub mod inputs;
 pub mod view_date;

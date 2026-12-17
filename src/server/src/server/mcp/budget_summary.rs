@@ -8,8 +8,9 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 use super::tools::{only_arguments, read_only, string_argument, ToolResult};
-use crate::calculation::budgets::{active_amount, BudgetData};
-use crate::calculation::inputs::{BudgetInputs, Family, MAX_FLOAT};
+use crate::calculation::bar::bar_figures;
+use crate::calculation::budgets::BudgetData;
+use crate::calculation::inputs::{BudgetInputs, Family};
 use crate::calculation::view_date::{Interval, ViewDate};
 use crate::common::date::{get_year_month_string, local_date};
 use crate::js::JsDate;
@@ -118,38 +119,30 @@ struct Figures<'a> {
     inputs: &'a BudgetInputs,
     data: &'a BudgetData,
     view: ViewDate,
-    interval: Interval,
     now: JsDate,
 }
 
 impl Figures<'_> {
     /// One item's figures, `with_unsorted` for a budget.
     fn of(&self, family: &Family, id_key: &str, with_unsorted: bool) -> Map<String, Value> {
-        let capacity = active_amount(self.inputs, family, self.view.end_date(), self.interval);
         let summary = self.data.summary(self.inputs, family, &self.view, self.now);
-        let limitless = capacity.abs() == MAX_FLOAT;
-        let counted = summary.sorted_amount + summary.unsorted_amount;
+        let bar = bar_figures(self.inputs, family, &self.view, &summary);
+        let limitless = bar.is_infinite;
         let mut item = Map::new();
         item.insert(id_key.to_string(), json!(family.id));
         item.insert("name".to_string(), json!(family.name));
-        item.insert("capacity".to_string(), if limitless { Value::Null } else { amount(capacity) });
+        item.insert("capacity".to_string(), if limitless { Value::Null } else { amount(bar.capacity) });
         item.insert("sorted".to_string(), amount(summary.sorted_amount));
         if with_unsorted {
             item.insert("unsorted".to_string(), amount(summary.unsorted_amount));
             item.insert("unsorted_count".to_string(), number(summary.number_of_unsorted_items));
         }
-        let left = capacity - counted;
-        item.insert("left".to_string(), if limitless { Value::Null } else { amount(left) });
-        // LabeledBar: "left" while 0 <= leftover, its sign turned for income.
-        let over = if capacity < 0.0 { -left < 0.0 } else { left < 0.0 };
-        item.insert("over".to_string(), json!(!limitless && over));
-        // Shown where the app shows it: the item has a limit and rolls over,
-        // and the rollover began before the period ends.
-        let rolling = !limitless
-            && family.roll_over
-            && family.roll_over_start_date.is_some_and(|start| start.get_time() < self.view.end_date().get_time());
-        if rolling {
-            item.insert("carried_in".to_string(), amount(-summary.rolled_over_amount));
+        item.insert("left".to_string(), if limitless { Value::Null } else { amount(bar.leftover) });
+        // The bar shows "left" or "over" only with a limit.
+        item.insert("over".to_string(), json!(!limitless && bar.is_over));
+        // Where the bar has its "rolled" line; turned to the sign of left.
+        if let Some(rolled) = bar.rolled {
+            item.insert("carried_in".to_string(), amount(-rolled));
         }
         item
     }
@@ -182,7 +175,7 @@ fn summarize(inputs: &BudgetInputs, query: &SummaryQuery, now: JsDate) -> Value 
 /// [`summarize`] with `data`, `budget_data(inputs, now)` worked out already.
 fn summarize_with(inputs: &BudgetInputs, data: &BudgetData, query: &SummaryQuery, now: JsDate) -> Value {
     let view = ViewDate::new(query.interval, local_date(&query.date));
-    let figures = Figures { inputs, data, view, interval: query.interval, now };
+    let figures = Figures { inputs, data, view, now };
     let budgets: Vec<Value> = inputs
         .budgets
         .values()
