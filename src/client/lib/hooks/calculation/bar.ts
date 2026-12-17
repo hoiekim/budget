@@ -1,5 +1,6 @@
 import { MAX_FLOAT, ViewDate } from "client/common";
 import type { BudgetFamily } from "client/lib/models/BudgetFamily";
+import type { BudgetSummary } from "client/lib/models/Calculations";
 
 /** What a budget bar shows for one budget, section or category. */
 export interface BarFigures {
@@ -21,12 +22,6 @@ export interface BarFigures {
   rolled: number | undefined;
 }
 
-interface Amounts {
-  sorted_amount: number;
-  unsorted_amount: number;
-  rolled_over_amount: number;
-}
-
 /**
  * The bar's figures for `family` in `viewDate`, from its summary there.
  * Mirrored by the server's `calculation::bar`; the calculation conformance
@@ -35,7 +30,7 @@ interface Amounts {
 export const getBarFigures = (
   family: Pick<BudgetFamily, "roll_over" | "roll_over_start_date" | "getActiveAmount">,
   viewDate: ViewDate,
-  summary: Amounts,
+  summary: Pick<BudgetSummary, "sorted_amount" | "unsorted_amount" | "rolled_over_amount">,
 ): BarFigures => {
   const end = viewDate.getEndDate();
   // For synced capacities the stored `capacity[interval]` is just the
@@ -51,7 +46,6 @@ export const getBarFigures = (
   const showsRolled =
     !isInfinite &&
     roll_over &&
-    rolled_over_amount !== undefined &&
     !!roll_over_start_date &&
     roll_over_start_date < end;
   return {

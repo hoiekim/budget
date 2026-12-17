@@ -170,7 +170,7 @@ export class CapacityData extends Map<string, CapacitySummary> {
  * Note: this type is used when saving data in IndexedDB
  * so it must be a plain object without fancy method functions.
  */
-class BudgetSummary {
+export class BudgetSummary {
   sorted_amount = 0;
   unsorted_amount = 0;
   number_of_unsorted_items = 0;

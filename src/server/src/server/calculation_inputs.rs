@@ -13,7 +13,7 @@
 //! [`MAX_AGE`] is a backstop in case a write slips past the hook.
 //!
 //! Each entry also keeps what the calculations make of its inputs for the
-//! current month ([`CachedInputs::budget_data`]), so the month-by-month
+//! current day ([`CachedInputs::budget_data`]), so the month-by-month
 //! rollover runs once per write, not on every call.
 
 use std::collections::HashMap;
@@ -70,7 +70,7 @@ pub fn note_write(table: &str) {
     }
 }
 
-/// A user's inputs, and what the calculations made of them, by month.
+/// A user's inputs, and what the calculations made of them, by day.
 pub struct CachedInputs {
     pub inputs: BudgetInputs,
     data: Mutex<Option<(String, Arc<BudgetData>)>>,
