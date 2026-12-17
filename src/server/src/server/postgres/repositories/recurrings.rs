@@ -2553,6 +2553,8 @@ mod tests {
             )
             .await;
             let before = stored(&recurring).await[UPDATED].clone();
+            // The time is kept to the millisecond: let one pass, so the change shows in it.
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
 
             assert_eq!(remove_from_recurring(&ann, &recurring, &b).await.unwrap(), RecurringConfirmResult::Ok);
             assert_eq!(membership(&recurring).await, (json!("confirmed"), json!([a, c]), json!(["earlier", b])));
