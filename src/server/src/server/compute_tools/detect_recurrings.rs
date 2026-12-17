@@ -2029,6 +2029,18 @@ mod tests {
             .unwrap_or_else(|| panic!("no recurring {recurring_id}"))
     }
 
+    /// Moves a recurring's `updated` into the past, so the test can tell whether a
+    /// later write stamps it however soon after the last one that write comes.
+    async fn backdate(recurring_id: &str) {
+        let table = &recurring::TABLE;
+        let key = val(table.value(table.primary_key, &json!(recurring_id)).unwrap());
+        let at = val(table.value(UPDATED, &json!("2001-01-01T00:00:00.000Z")).unwrap());
+        pool()
+            .update(Update::table(table.name).key([key]).set(UPDATED, at))
+            .await
+            .unwrap();
+    }
+
     /// The user's recurrings, deleted or not, by merchant key.
     async fn recurrings_of(owner: &str) -> HashMap<String, Row> {
         let rows = recurring::TABLE
@@ -2210,6 +2222,11 @@ mod tests {
                     &json!(charges)
                 ]
             );
+            // `updated` is kept in whole milliseconds: from long ago, a run's
+            // write can't share the insert's millisecond and go unseen.
+            backdate(str_of(&row, RECURRING_ID)).await;
+            let row = stored(str_of(&row, RECURRING_ID)).await;
+            assert_eq!(row[UPDATED], json!("2001-01-01T00:00:00.000Z"));
 
             // Nothing new: the row is left alone, `updated` included.
             assert_eq!(detect_for(&ann).await, (0, 0, 1));
