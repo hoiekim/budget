@@ -116,7 +116,8 @@ const Amount = ({ node, draft, update, period, iso_currency_code }: RowProps) =>
 
 const CategoryRow = (props: RowProps) => {
   const { node, draft, update, colors, onSetOrder } = props;
-  const reorder = useReorder(node.id, onSetOrder);
+  // Inside a section card, which reorders too: each list is a group.
+  const reorder = useReorder(node.id, onSetOrder, `categories_${node.parentId}`);
   const classes = ["CategoryEditor"];
   if (reorder.isDragging) classes.push("dragging");
   return (
@@ -154,7 +155,7 @@ const CategoryRow = (props: RowProps) => {
 
 const SectionCard = (props: RowProps) => {
   const { node, draft, update, add, order, colors, period, iso_currency_code, onSetOrder } = props;
-  const reorder = useReorder(node.id, onSetOrder);
+  const reorder = useReorder(node.id, onSetOrder, "sections");
 
   // The same order the budget's page shows its categories in.
   const categories = order.categoriesOf(node.id);

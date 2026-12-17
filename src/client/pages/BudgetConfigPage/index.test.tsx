@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
-import { LocalDate } from "client/common";
+import { LocalDate, MAX_FLOAT } from "client/common";
 import {
   Budget,
   BudgetDictionary,
@@ -13,6 +13,7 @@ import {
   PATH,
   Section,
   SectionDictionary,
+  SplitTransaction,
   Transaction,
   globalData,
 } from "client";
@@ -83,6 +84,62 @@ const buildFamily = () => {
   globalData.categories.set("R", rent);
   globalData.categories.set("U", utilities);
   return data;
+};
+
+/**
+ * Budget "Home" with the given capacities, and sections "Food" and "Fun"
+ * with theirs, each with one category per amount given. Nothing adds up.
+ */
+const buildRows = (
+  budgetCapacities: Capacity[],
+  sectionRows: { id: string; name: string; month: number; categories: number[] }[] = [],
+) => {
+  const data = new Data();
+  const budget = new Budget({ budget_id: BUDGET_ID, name: "Home", capacities: budgetCapacities });
+  data.budgets.set(BUDGET_ID, budget);
+  globalData.budgets.set(BUDGET_ID, budget);
+  for (const row of sectionRows) {
+    const section = new Section({
+      section_id: row.id,
+      budget_id: BUDGET_ID,
+      name: row.name,
+      capacities: [new Capacity({ month: row.month })],
+    });
+    data.sections.set(row.id, section);
+    globalData.sections.set(row.id, section);
+    row.categories.forEach((month, i) => {
+      const category = new Category({
+        category_id: `${row.id}${i}`,
+        section_id: row.id,
+        name: `${row.name} ${i}`,
+        capacities: [new Capacity({ month })],
+      });
+      data.categories.set(category.id, category);
+      globalData.categories.set(category.id, category);
+    });
+  }
+  return data;
+};
+
+const newSectionRoute = {
+  path: "/api/new-section",
+  response: {
+    status: "success",
+    body: { section: { section_id: "S2", budget_id: BUDGET_ID, name: "New Section" } },
+  },
+};
+
+/** A drag reorders at most once per 100ms, across the app: let an earlier test's lapse. */
+const afterLastDrag = () => new Promise((resolve) => setTimeout(resolve, 110));
+
+/** Adds a section named "Pets" on the page. */
+const addPets = () => {
+  act(() => {
+    fireEvent.click(screen.getByText(/Add\s+section/));
+  });
+  act(() => {
+    fireEvent.change(document.activeElement as HTMLInputElement, { target: { value: "Pets" } });
+  });
 };
 
 /** A context whose `setData` writes to `store`, so a test can read what a save stored. */
@@ -259,7 +316,7 @@ describe("BudgetConfigPage", () => {
     chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
     const months = Number(chart.getAttribute("aria-valuemax")) + 1;
     const xOf = (month: number) => (month + 0.5) * (360 / months);
-    const touch = { pointerId: 1, pointerType: "touch" };
+    const touch = { pointerId: 1, pointerType: "touch", isPrimary: true };
     const before = cursorMonth();
 
     // A vertical swipe that starts on the chart: the page scrolls, so the
@@ -372,6 +429,43 @@ describe("BudgetConfigPage", () => {
     // The axis reaches the budget's total.
     const top = [...document.querySelectorAll(".CapacityHistory .yLabel")].map((e) => e.textContent);
     expect(top).toContain("$600");
+  });
+
+  it("leaves the budget no room a section's categories take beyond the section's own total", () => {
+    // $1,000 budget, a $600 section whose categories take $800.
+    const data = buildRows(
+      [new Capacity({ month: 1000 })],
+      [{ id: "F", name: "Food", month: 600, categories: [400, 400] }],
+    );
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+    // The categories stack to $800 and the budget's rest takes it to $1,000.
+    expect(document.querySelectorAll(".CapacityHistory path.layer.rest")).toHaveLength(1);
+    const labels = [...document.querySelectorAll(".CapacityHistory .yLabel")].map(
+      (e) => e.textContent,
+    );
+    expect(labels).toEqual(["$500", "$1,000"]);
+  });
+
+  it("moves the month with the mouse's main button only", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
+    const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, clientY: 50 };
+    const before = cursorMonth();
+
+    act(() => {
+      fireEvent.pointerDown(chart, { ...mouse, button: 2, clientX: 5 });
+    });
+    expect(cursorMonth()).toBe(before);
+
+    act(() => {
+      fireEvent.pointerDown(chart, { ...mouse, button: 0, clientX: 5 });
+      fireEvent.pointerUp(chart, { ...mouse, button: 0, clientX: 5 });
+    });
+    expect(cursorMonth()).not.toBe(before);
   });
 
   it("saves the rows an edit changes, keeping each period's capacity id", async () => {
@@ -564,6 +658,80 @@ describe("BudgetConfigPage", () => {
     expect(store.data.sections.get("S2")?.name).toBe("Pets");
   });
 
+  it("gives a row a failed Save made the budget's options on retry, not the defaults it was made with", async () => {
+    window.alert = () => {};
+    // An unlimited budget that rolls over.
+    const data = buildRows([new Capacity({ capacity_id: "cap-b", month: MAX_FLOAT })]);
+    const budget = data.budgets.get(BUDGET_ID)!;
+    budget.roll_over = true;
+    budget.roll_over_start_date = new LocalDate("2025-06-01");
+    const { store, context } = buildStoreContext(data);
+    const sectionRoute = {
+      path: "/api/section",
+      response: { status: "error", message: "Offline" },
+    };
+    fetchStub = stubFetch([newSectionRoute, sectionRoute]);
+    const { rerenderWithContext } = renderWithContext(<BudgetConfigPage />, context);
+    addPets();
+
+    await save();
+    // Made, with the server's defaults, but not saved.
+    const made = store.data.sections.get("S2")!;
+    expect(made.capacities[0].month).toBe(0);
+    expect(made.roll_over).toBe(false);
+    act(() => {
+      rerenderWithContext({ ...context, data: store.data });
+    });
+
+    sectionRoute.response = { status: "success", message: "" };
+    await save();
+
+    const pets = store.data.sections.get("S2")!;
+    expect(pets.name).toBe("Pets");
+    expect(pets.capacities.map((c) => c.month)).toEqual([MAX_FLOAT]);
+    expect(pets.roll_over).toBe(true);
+    expect(pets.roll_over_start_date?.getTime()).toBe(new LocalDate("2025-06-01").getTime());
+  });
+
+  it("saves a period removed on the page, even where the amount carries on across it", async () => {
+    const data = buildRows([
+      new Capacity({ capacity_id: "cap-b", month: 1000 }),
+      new Capacity({ capacity_id: "cap-b-mar", month: 1000, active_from: MAR_2026 }),
+    ]);
+    const { store, context } = buildStoreContext(data);
+    fetchStub = stubFetch([{ path: "/api/budget", response: { status: "success" } }]);
+    renderWithContext(<BudgetConfigPage />, context);
+
+    act(() => {
+      fireEvent.click(screen.getByLabelText("Next month"));
+      fireEvent.click(screen.getByLabelText("Next month"));
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Remove period" }));
+    });
+    await save();
+
+    expect(requests()).toEqual(["POST /api/budget"]);
+    expect(store.data.budgets.get(BUDGET_ID)!.capacities.map((c) => c.capacity_id)).toEqual([
+      "cap-b",
+    ]);
+  });
+
+  it("saves a period added on the page before any amount in it changes", async () => {
+    const data = buildRows([new Capacity({ capacity_id: "cap-b", month: 1000 })]);
+    const { store, context } = buildStoreContext(data);
+    fetchStub = stubFetch([{ path: "/api/budget", response: { status: "success" } }]);
+    renderWithContext(<BudgetConfigPage />, context);
+
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "New period from Jan 2026" }));
+    });
+    await save();
+
+    expect(requests()).toEqual(["POST /api/budget"]);
+    expect(store.data.budgets.get(BUDGET_ID)!.capacities).toHaveLength(2);
+  });
+
   it("won't save a row without a name", async () => {
     const alerts: string[] = [];
     window.alert = (message?: string) => {
@@ -606,6 +774,89 @@ describe("BudgetConfigPage", () => {
     ]);
     expect(requests()).toEqual([]);
     expect(calls.back).toBe(0);
+  });
+
+  it("counts a split labeled with a deleted category as a labeled transaction", async () => {
+    const data = buildFamily();
+    const split = new SplitTransaction({
+      split_transaction_id: "P",
+      transaction_id: "T",
+      account_id: "A",
+    });
+    split.label.category_id = "U";
+    data.splitTransactions.set("P", split);
+    const messages: string[] = [];
+    window.confirm = (message?: string) => {
+      messages.push(String(message));
+      return false;
+    };
+    fetchStub = stubFetch([]);
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+    act(() => {
+      fireEvent.click(screen.getByLabelText("Remove category Utilities"));
+    });
+    await save();
+
+    expect(messages).toEqual([
+      "Do you want to delete category “Utilities”? 1 transaction is labeled with deleted categories.",
+    ]);
+    expect(requests()).toEqual([]);
+  });
+
+  it("moves a section dragged onto another section's category among the sections", async () => {
+    await afterLastDrag();
+    const data = buildRows(
+      [new Capacity({ month: 1000 })],
+      [
+        { id: "F", name: "Food", month: 600, categories: [300, 300] },
+        { id: "N", name: "Fun", month: 400, categories: [400] },
+      ],
+    );
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+    const sectionNames = () =>
+      screen.getAllByLabelText("Section name").map((e) => (e as HTMLInputElement).value);
+    expect(sectionNames()).toEqual(["Food", "Fun"]);
+    const dataTransfer = { effectAllowed: "", dropEffect: "" };
+
+    // Fun, dragged up: the first row it enters is one of Food's categories.
+    const foodCategory = screen.getByDisplayValue("Food 1").closest(".CategoryEditor")!;
+    act(() => {
+      fireEvent.dragStart(screen.getByLabelText("Move section Fun"), { dataTransfer });
+      fireEvent.dragEnter(foodCategory, { dataTransfer });
+      fireEvent.dragEnd(screen.getByLabelText("Move section Fun"), { dataTransfer });
+    });
+
+    expect(sectionNames()).toEqual(["Fun", "Food"]);
+    // Food's categories stay as they were, and so does their stored order.
+    expect(window.localStorage.getItem("categoriesOrder_F")).toBeNull();
+  });
+
+  it("keeps the ids of rows added on the page out of the stored order", async () => {
+    await afterLastDrag();
+    const data = buildRows(
+      [new Capacity({ month: 1000 })],
+      [
+        { id: "F", name: "Food", month: 600, categories: [] },
+        { id: "N", name: "Fun", month: 400, categories: [] },
+      ],
+    );
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+    addPets();
+    const dataTransfer = { effectAllowed: "", dropEffect: "" };
+
+    act(() => {
+      fireEvent.dragStart(screen.getByLabelText("Move section Fun"), { dataTransfer });
+      fireEvent.dragEnter(screen.getByDisplayValue("Food").closest(".SectionCard")!, {
+        dataTransfer,
+      });
+      fireEvent.dragEnd(screen.getByLabelText("Move section Fun"), { dataTransfer });
+    });
+
+    expect(JSON.parse(window.localStorage.getItem(`sectionsOrder_${BUDGET_ID}`)!)).toEqual([
+      "N",
+      "F",
+    ]);
   });
 
   it("deletes a removed section once, which takes its categories with it", async () => {

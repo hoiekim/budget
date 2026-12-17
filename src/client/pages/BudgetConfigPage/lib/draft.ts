@@ -34,6 +34,13 @@ export interface DraftNode {
   initialAmounts?: Record<string, number>;
 }
 
+/**
+ * Whether a row was stored when the page opened. A row added here is not,
+ * even once an earlier, failed Save has made it: it takes the family's
+ * options, not the defaults it was made with.
+ */
+export const wasStored = (node: DraftNode) => node.initialAmounts !== undefined;
+
 /** The family-wide options and periods as the page opened with them. */
 export interface DraftInitial {
   periods: string[];
@@ -129,16 +136,22 @@ const nodeOf = (entity: Entity, kind: DraftKind, parentId: string, periods: stri
   return { id: entity.id, kind, parentId, name: entity.name, isNew: false, amounts };
 };
 
-const isSyncedEntity = (entity: Entity) => entity.capacities.some((c) => c.is_synced === true);
+/** Whether a row's total adds up from its rows in every period. */
+const isSyncedEntity = (entity: Entity) =>
+  entity.capacities.length > 0 && entity.capacities.every((c) => c.is_synced === true);
+
+/** Whether a row's total adds up from its rows in the period starting at `key`. */
+const isSyncedAt = (entity: Entity, key: string) =>
+  entity.getActiveCapacity(periodDateOf(key) ?? new Date(0)).is_synced === true;
 
 /**
  * The draft of a stored family. `date` decides which period the family's
  * type is read from: the one on screen.
  *
- * Totals start synced only when the budget and every section are: then
- * the page's sums are exactly what the bars show. Any other mix starts
- * unsynced with each synced row's total written out as the sum it shows
- * today, so opening and saving the page changes no total.
+ * Totals start synced only when the budget and every section are, in every
+ * period: then the page's sums are exactly what the bars show. Any other
+ * mix starts unsynced with each synced period's total written out as the
+ * sum it shows, so opening and saving the page changes no total.
  */
 export const draftOf = (
   budget: Budget,
@@ -181,21 +194,28 @@ export const draftOf = (
 
   if (isSynced) return withInitialAmounts(draft);
 
-  // Freeze each synced row's derived total into its own amounts, bottom up,
-  // reading the sums while the draft still derives them.
+  // Freeze each synced period's derived total into the row's own amounts,
+  // bottom up, reading the sums while the draft still derives them. An
+  // unsynced period keeps the amount it stores.
   const frozenSections = draft.sections.map((node, i) => {
-    if (!isSyncedEntity(sections[i])) return node;
-    const amounts = Object.fromEntries(periods.map((p) => [p, valueOf(draft, node, p)]));
+    const amounts = Object.fromEntries(
+      periods.map((p) => [
+        p,
+        isSyncedAt(sections[i], p) ? valueOf(draft, node, p) : node.amounts[p],
+      ]),
+    );
     return { ...node, amounts };
   });
   // The budget sums what each section shows: a synced section's sum, now
   // frozen, or an unsynced one's own amount.
-  const budgetAmounts =
-    isSyncedEntity(budget) && frozenSections.length
-      ? Object.fromEntries(
-          periods.map((p) => [p, frozenSections.reduce((sum, s) => sum + (s.amounts[p] ?? 0), 0)]),
-        )
-      : draft.budget.amounts;
+  const budgetAmounts = Object.fromEntries(
+    periods.map((p) => [
+      p,
+      isSyncedAt(budget, p) && frozenSections.length
+        ? frozenSections.reduce((sum, s) => sum + (s.amounts[p] ?? 0), 0)
+        : draft.budget.amounts[p],
+    ]),
+  );
   return withInitialAmounts({
     ...draft,
     isSynced: false,
@@ -424,9 +444,11 @@ export const capacitiesOf = (
     const sign = signOf(base);
     const isUnlimited = isLimitKept && isAsStored && !!base?.isInfinite;
     const is_synced = isSyncKept && isAsStored ? !!base?.is_synced : familySynced;
+    // An unsynced total is the row's own amount, whatever the page sums.
+    const total = is_synced ? valueOf(draft, node, key) : amount;
     return new Capacity({
       capacity_id: storedIdAt(key),
-      month: sign * (isUnlimited ? MAX_FLOAT : valueOf(draft, node, key)),
+      month: sign * (isUnlimited ? MAX_FLOAT : total),
       active_from: periodDateOf(key),
       is_synced,
     });

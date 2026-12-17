@@ -119,8 +119,19 @@ export const CapacityHistory = ({
   // add up to (only while totals don't add up) adds a layer for the rest,
   // above them, lighter: a section budgeted as a whole, or a budget with
   // room its sections don't take. Top layer first, as the rows list them.
-  const sumOf = (nodes: DraftNode[], p: string) =>
-    nodes.reduce((sum, n) => sum + valueOf(draft, n, p), 0);
+  // A row stands as high as its own total or its rows', whichever is more,
+  // so a section whose categories take more than it has leaves the budget
+  // no room it doesn't have.
+  const childrenOf = (node: DraftNode) =>
+    node.kind === "budget"
+      ? order.sections
+      : node.kind === "section"
+        ? order.categoriesOf(node.id)
+        : [];
+  const heightOf = (node: DraftNode, p: string): number =>
+    Math.max(valueOf(draft, node, p), sumOf(childrenOf(node), p));
+  const sumOf = (nodes: DraftNode[], p: string): number =>
+    nodes.reduce((sum, n) => sum + heightOf(n, p), 0);
   const restOf = (node: DraftNode, children: DraftNode[]): Layer => ({
     node,
     isRest: children.length > 0,
@@ -181,15 +192,21 @@ export const CapacityHistory = ({
   // A mouse moves the cursor as soon as it presses. A finger may be
   // starting to scroll the page instead, so it moves the cursor only once it
   // goes sideways, or when it lifts without having moved: a tap.
+  const moveTo = (clientX: number) => {
+    const month = monthAt(clientX);
+    if (month !== cursor) setCursor(month);
+  };
   const scrub = (e: PointerEvent<HTMLDivElement>) => {
     if (gesture.current) gesture.current.isScrubbing = true;
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.setPointerCapture(e.pointerId);
     }
-    const month = monthAt(e.clientX);
-    if (month !== cursor) setCursor(month);
+    moveTo(e.clientX);
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    // One finger, or the mouse's main button: a right click opens the
+    // context menu, which may swallow the button's release.
+    if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
     gesture.current = { x: e.clientX, y: e.clientY, isScrubbing: false };
     if (e.pointerType === "mouse") scrub(e);
   };
@@ -203,7 +220,8 @@ export const CapacityHistory = ({
     else if (dy > SCRUB_SLOP) gesture.current = null;
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
-    if (gesture.current && !gesture.current.isScrubbing) scrub(e);
+    // A tap: the pointer is going away, so there is nothing to capture.
+    if (gesture.current && !gesture.current.isScrubbing) moveTo(e.clientX);
     endPress(e);
   };
   const endPress = (e: PointerEvent<HTMLDivElement>) => {

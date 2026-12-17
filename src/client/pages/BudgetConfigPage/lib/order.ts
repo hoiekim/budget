@@ -18,6 +18,8 @@ const readOrder = (key: string): string[] => {
 /**
  * `order` with every id of `ids` in it: a reorder moves ids by their index
  * in the stored order, so one missing from it would move the wrong row.
+ * `ids` are stored rows only: a row added on the page has a temporary id
+ * until Save, and can't be moved before then, so it stays out of storage.
  */
 const complete = (order: string[], ids: string[]) => [
   ...order,
@@ -49,9 +51,9 @@ export const useFamilyOrder = (draft: BudgetDraft | undefined): FamilyOrder => {
 
   const draftSections = draft?.sections ?? [];
   const draftCategories = draft?.categories ?? [];
-  const sectionIds = draftSections.map((s) => s.id);
+  const sectionIds = draftSections.filter((s) => !s.isNew).map((s) => s.id);
   const categoryIdsOf = (sectionId: string) =>
-    draftCategories.filter((c) => c.parentId === sectionId).map((c) => c.id);
+    draftCategories.filter((c) => c.parentId === sectionId && !c.isNew).map((c) => c.id);
   const categoryOrderOf = (sectionId: string) =>
     categoryOrders[sectionId] ?? readOrder(categoriesKey(sectionId));
 

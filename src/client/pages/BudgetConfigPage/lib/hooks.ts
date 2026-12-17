@@ -14,7 +14,14 @@ import {
   indexedDb,
   StoreName,
 } from "client";
-import { BudgetDraft, DraftNode, capacitiesOf, isRollOverKept } from "./draft";
+import {
+  BudgetDraft,
+  DraftNode,
+  capacitiesOf,
+  isRollOverKept,
+  periodKeyOf,
+  wasStored,
+} from "./draft";
 
 type Entity = Budget | Section | Category;
 
@@ -41,11 +48,30 @@ const readsTheSame = (a: Capacity[], b: Capacity[]) =>
     return x?.month === y?.month && !!x?.is_synced === !!y?.is_synced;
   });
 
+const startsOf = (capacities: Capacity[]) =>
+  new Set(capacities.map((c) => periodKeyOf(c.active_from)));
+
+/**
+ * Whether two capacity lists start their periods on the same days. A start
+ * `b` only gains because another row of the family has it (one of
+ * `familyPeriods`) is no change; one the page added or removed is, even
+ * where the amount carries on across it.
+ */
+const startsTheSame = (a: Capacity[], b: Capacity[], familyPeriods: string[]) => {
+  const fromA = startsOf(a);
+  const fromB = startsOf(b);
+  return (
+    [...fromA].every((key) => fromB.has(key)) &&
+    [...fromB].every((key) => fromA.has(key) || familyPeriods.includes(key))
+  );
+};
+
 /** Whether saving `edited` would change nothing `stored` already reads as. */
-const isUnchanged = (stored: Entity, edited: Entity) =>
+const isUnchanged = (stored: Entity, edited: Entity, familyPeriods: string[]) =>
   stored.name === edited.name &&
   stored.roll_over === edited.roll_over &&
   timeOf(stored.roll_over_start_date) === timeOf(edited.roll_over_start_date) &&
+  startsTheSame(stored.capacities, edited.capacities, familyPeriods) &&
   readsTheSame(stored.capacities, edited.capacities);
 
 /**
@@ -121,16 +147,21 @@ export const useSaveDraft = () => {
       const save = (stored: Entity | undefined, node: DraftNode, original?: Entity) => {
         if (!stored) return;
         const entity = edited(stored, node, original);
-        if (!original || !isUnchanged(original, entity)) toSave.push(entity);
+        if (!original || !isUnchanged(original, entity, draft.initial.periods)) {
+          toSave.push(entity);
+        }
       };
+      // A row made by an earlier, failed Save is in the store by now, with
+      // the defaults it was made with: it saves as a new row, not as one
+      // whose options to keep.
       save(storedBudget, draft.budget, storedBudget);
       for (const node of draft.sections) {
-        const original = sections.get(node.id);
-        save(original ?? madeOf(node), node, original);
+        const stored = sections.get(node.id) ?? madeOf(node);
+        save(stored, node, wasStored(node) ? stored : undefined);
       }
       for (const node of draft.categories) {
-        const original = categories.get(node.id);
-        save(original ?? madeOf(node), node, original);
+        const stored = categories.get(node.id) ?? madeOf(node);
+        save(stored, node, wasStored(node) ? stored : undefined);
       }
 
       for (const entity of toSave) {

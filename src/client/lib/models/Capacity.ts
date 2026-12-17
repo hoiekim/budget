@@ -83,7 +83,7 @@ export class Capacity {
     if (typeof this.active_from === "string") {
       this.active_from = new LocalDate(this.active_from);
     }
-    excludeEnumeration(this, ["toJSON", "fromInputs", "toInputs", "getActiveAmount"]);
+    excludeEnumeration(this, ["toJSON", "getActiveAmount"]);
   }
 
   /**
@@ -150,27 +150,6 @@ export class Capacity {
       active_from: this.active_from ? getDateTimeString(this.active_from) : undefined,
       is_synced: this.is_synced,
     };
-  };
-
-  static fromInputs = (
-    capacityInput: Capacity,
-    isIncomeInput: boolean,
-    isInfiniteInput: boolean,
-  ) => {
-    const capacity = new Capacity(capacityInput);
-    const sign = isIncomeInput ? -1 : 1;
-    const value = isInfiniteInput ? MAX_FLOAT : Math.abs(capacityInput.month);
-    capacity.month = sign * value;
-    return capacity;
-  };
-
-  toInputs = () => {
-    const capacityInput = new Capacity(this);
-    const capacityValue = capacityInput.month;
-    const isInfiniteInput = Math.abs(capacityValue) === MAX_FLOAT;
-    const isIncomeInput = capacityValue < 0;
-    capacityInput.month = isInfiniteInput ? 0 : Math.abs(capacityValue);
-    return { capacityInput, isIncomeInput, isInfiniteInput };
   };
 
   get isInfinite() {

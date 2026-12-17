@@ -9,7 +9,6 @@ import {
 } from "client/common";
 import { Capacity, sortCapacities, type Interval } from "./Capacity";
 import { globalData } from "./Data";
-import { CapacityData } from "client";
 
 export type BudgetFamilyType = "budget" | "section" | "category";
 export type BudgetFamilyDictionaryKey = "budgets" | "sections" | "categories";
@@ -64,7 +63,6 @@ export class BudgetFamily {
       "getActiveCapacity",
       "getActiveAmount",
       "getYearlyAmount",
-      "isChildrenSynced",
       "getChildren",
       "getParent",
     ]);
@@ -155,26 +153,6 @@ export class BudgetFamily {
       total += amount;
     }
     return total;
-  };
-
-  isChildrenSynced = (capacityData: CapacityData) => {
-    if (this.type === "category") return true;
-    let isSynced = true;
-    this.capacities.forEach((capacity) => {
-      // Explicit flag is authoritative — if the user opted into "sync with
-      // children" via the config page, this row IS synced regardless of
-      // whether the stored `month` cache happens to match the live
-      // children sum. Falls through to the legacy "stored amount equals
-      // computed children total" check for pre-flag rows.
-      if (capacity.is_synced) return;
-      const capacityAmount = capacity.month;
-      const isChildrenSynced = capacityData.get(capacity.id).children_total === capacityAmount;
-      const isBudget = this.type === "budget";
-      const isGrandChildrenSynced =
-        !isBudget || capacityData.get(capacity.id).grand_children_total === capacityAmount;
-      isSynced = isSynced && isChildrenSynced && isGrandChildrenSynced;
-    });
-    return isSynced;
   };
 
   getChildren = () => {

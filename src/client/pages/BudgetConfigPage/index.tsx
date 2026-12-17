@@ -64,13 +64,9 @@ const budgetIdOf = (params: URLSearchParams, data: Data) => {
   return params.get("budget_id") || (sectionId && data.sections.get(sectionId)?.budget_id) || "";
 };
 
-export type BudgetFamilyConfigPageParams = {
-  id: string;
-};
-
 export const BudgetConfigPage = () => {
   const { data, router, viewDate } = useAppContext();
-  const { budgets, sections, categories, transactions } = data;
+  const { budgets, sections, categories, transactions, splitTransactions } = data;
 
   const params = router.getActiveParams(PATH.BUDGET_CONFIG);
   const budgetId = budgetIdOf(params, data);
@@ -170,10 +166,13 @@ export const BudgetConfigPage = () => {
     categories.forEach((c) => {
       if (goneSections.has(c.section_id)) goneCategories.add(c.id);
     });
+    // A split carries a label of its own, so it counts as one transaction.
     let labeled = 0;
-    transactions.forEach((t) => {
+    const count = (t: { label: { category_id?: string | null } }) => {
       if (t.label.category_id && goneCategories.has(t.label.category_id)) labeled++;
-    });
+    };
+    transactions.forEach(count);
+    splitTransactions.forEach(count);
     const takesCategories = goneCategories.size > draft.removedCategoryIds.length;
     if (labeled > 0 || takesCategories) {
       const names = [

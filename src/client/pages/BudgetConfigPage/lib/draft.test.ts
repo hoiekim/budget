@@ -349,6 +349,22 @@ describe("capacitiesOf, for a family that mixes its rows' options", () => {
     expect(written(setSynced(draft, true), section)[0].is_synced).toBe(true);
   });
 
+  it("keeps a row's unsynced periods its own when others of its periods are synced", () => {
+    // The budget was set by hand until March, and adds up from then on.
+    const { draft, budget, written } = family({
+      budget: [cap(1000), cap(0, MAR, { is_synced: true })],
+      section: [cap(0, undefined, { is_synced: true })],
+      categories: [[cap(1500)]],
+    });
+    // Totals that add up in only some periods are not the page's synced totals.
+    expect(draft.isSynced).toBe(false);
+    expect(node(draft, "M").amounts).toEqual({ [ALL_PAST]: 1000, [MAR]: 1500 });
+    expect(written(draft, budget)).toEqual([
+      { month: 1000, is_synced: false },
+      { month: 1500, is_synced: true },
+    ]);
+  });
+
   it("counts an option changed and changed back as kept", () => {
     const { draft, section, written } = family({
       budget: [cap(900)],

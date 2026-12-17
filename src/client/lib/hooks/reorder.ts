@@ -29,6 +29,8 @@ interface ReorderHelper {
 }
 
 let dragStartItem: string | undefined;
+/** The group of the row being dragged: rows reorder only among their own group. */
+let dragStartGroup: string | undefined;
 let reorderThrottliing = false;
 let touching = false;
 let isClickAllowed = true;
@@ -65,26 +67,36 @@ export const moveInOrder = (order: string[], id: string, targetId: string) => {
   return moved;
 };
 
+/**
+ * Drag-and-drop reordering by a handle. `group` names the list the row is
+ * in, when lists nest: a row dragged over a row of another list, such as a
+ * section over one of another section's categories, leaves that list alone
+ * and moves among its own, where the event reaches them.
+ */
 export const useReorder = (
   dataId: string,
-  onSetOrder?: Dispatch<SetStateAction<string[]>>
+  onSetOrder?: Dispatch<SetStateAction<string[]>>,
+  group?: string
 ): ReorderHelper => {
   const [isDragging, setIsDragging] = useState(false);
 
   const startDragging = () => {
     if (!onSetOrder) return;
     dragStartItem = dataId;
+    dragStartGroup = group;
     setIsDragging(true);
   };
 
   const finishDragging = () => {
     if (!onSetOrder) return;
     dragStartItem = undefined;
+    dragStartGroup = undefined;
     setIsDragging(false);
   };
 
   const reorderItems = () => {
     if (!onSetOrder || !dragStartItem || dragStartItem === dataId || reorderThrottliing) return;
+    if (dragStartGroup !== group) return;
 
     // Throttling is implemented because redordering differently sized elements can
     // cause another "mouseenter" or "pointerenter" event, resulting in elements
