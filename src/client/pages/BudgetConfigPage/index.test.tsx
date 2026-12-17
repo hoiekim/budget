@@ -453,7 +453,7 @@ describe("BudgetConfigPage", () => {
     });
   });
 
-  it("draws the plan as areas only, with the cursor as the one line over them", () => {
+  it("draws a plan that adds up as areas only, with the cursor as the one line over them", () => {
     measureChart();
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
 
@@ -516,21 +516,69 @@ describe("BudgetConfigPage", () => {
     expect(top).toContain("$600");
   });
 
-  it("leaves the budget no room a section's categories take beyond the section's own total", () => {
-    // $1,000 budget, a $600 section whose categories take $800.
-    const data = buildRows(
-      [new Capacity({ month: 1000 })],
-      [{ id: "F", name: "Food", month: 600, categories: [400, 400] }],
-    );
-    measureChart();
-    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+  describe("with totals set by hand", () => {
+    /** The heights the line runs at, left to right, one per flat run. */
+    const totalLineHeights = () => {
+      const d = document.querySelector(".CapacityHistory .total > .line")!.getAttribute("d")!;
+      const ys = [...d.matchAll(/[ML][\d.]+,([\d.]+)/g)].map((m) => Number(m[1]));
+      return ys.filter((y, i) => y !== ys[i - 1]);
+    };
+    const gridHeights = () =>
+      [...document.querySelectorAll(".CapacityHistory line.grid")].map((e) =>
+        Number(e.getAttribute("y1")),
+      );
+    const legend = () => document.querySelector(".CapacityHistory .legend")?.textContent;
 
-    // The categories stack to $800 and the budget's rest takes it to $1,000.
-    expect(document.querySelectorAll(".CapacityHistory path.layer.rest")).toHaveLength(1);
-    const labels = [...document.querySelectorAll(".CapacityHistory .yLabel")].map(
-      (e) => e.textContent,
-    );
-    expect(labels).toEqual(["$500", "$1,000"]);
+    it("draws the budget's own total as a line, and the room its sections leave as none", () => {
+      // $1,000 budget, a $600 section whose categories take $800.
+      const data = buildRows(
+        [new Capacity({ month: 1000 })],
+        [{ id: "F", name: "Food", month: 600, categories: [400, 400] }],
+      );
+      measureChart();
+      renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+      // The categories alone: $200 of room, but no layer for it, and none
+      // for a section whose categories take more than it has.
+      expect(layerFills()).toHaveLength(2);
+      expect(document.querySelectorAll(".CapacityHistory path.layer.rest")).toHaveLength(0);
+      const labels = [...document.querySelectorAll(".CapacityHistory .yLabel")].map(
+        (e) => e.textContent,
+      );
+      expect(labels).toEqual(["$500", "$1,000"]);
+      expect(totalLineHeights()).toEqual([gridHeights()[1]]);
+      expect(legend()).toBe("Budget total");
+    });
+
+    it("steps the line from period to period, under the sections or over them", () => {
+      // $500, then $1,000 from March 2026, over sections that take $800.
+      const data = buildRows(
+        [new Capacity({ month: 500 }), new Capacity({ month: 1000, active_from: MAR_2026 })],
+        [{ id: "F", name: "Food", month: 800, categories: [400, 400] }],
+      );
+      measureChart();
+      renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+      // The axis reaches the higher of the two: the line, from March.
+      const [half, top] = gridHeights();
+      expect(totalLineHeights()).toEqual([half, top]);
+    });
+
+    it("drops the line and its key once totals add up from categories", () => {
+      const data = buildRows(
+        [new Capacity({ month: 1000 })],
+        [{ id: "F", name: "Food", month: 600, categories: [400, 400] }],
+      );
+      measureChart();
+      renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+      expect(document.querySelector(".CapacityHistory .total")).not.toBeNull();
+
+      act(() => {
+        fireEvent.click(screen.getByLabelText("Add up totals from categories"));
+      });
+      expect(document.querySelector(".CapacityHistory .total")).toBeNull();
+      expect(legend()).toBeUndefined();
+    });
   });
 
   it("sets the amounts left of the layers, under their lines, which run under both", () => {
