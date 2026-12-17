@@ -1,5 +1,8 @@
+/* The title row is as tall as its text, so the space between the name and
+ * the bar matches the space between the bar and the amounts under it. The
+ * top padding keeps the name where a 24px title row put it. */
 div.LabeledBar {
-  padding: 10px 10px;
+  padding: 13px 10px 10px;
   position: relative;
 }
 
@@ -45,13 +48,12 @@ div.LabeledBar.lifted * {
   cursor: grabbing;
 }
 
-/* Everything on the title row sits on the name's baseline. The name's line
- * fills the row's height, which centres it there. */
+/* Everything on the title row sits on the name's baseline. */
 div.LabeledBar > .title {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  height: 24px;
+  height: 18px;
   gap: 8px;
 }
 
@@ -64,7 +66,7 @@ div.LabeledBar > .title > .name {
 
 div.LabeledBar > .title > .name > .label {
   font-size: 14px;
-  line-height: 24px;
+  line-height: 18px;
   font-weight: 600;
   color: var(--textBrighter);
   overflow: hidden;
@@ -88,6 +90,10 @@ div.LabeledBar > .title > .rolled > .smallText {
 div.LabeledBar > .title > .name > .capacity {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+div.LabeledBar > .statusBarWithText > div.Bar {
+  margin-top: 2px;
 }
 
 div.LabeledBar > .statusBarWithText > .infoText {

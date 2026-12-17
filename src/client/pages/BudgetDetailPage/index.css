@@ -15,7 +15,7 @@ div.BudgetDetail > .summary {
 /* The budget's bar reads as it does in the list: the card around it is
  * what sets it apart, and its name keeps the room the list gives it. */
 div.BudgetDetail > .summary > div.LabeledBar.hero {
-  padding: 14px 10px 12px;
+  padding: 17px 10px 12px;
 }
 
 /* The card's rows under the bar: unsorted transactions, then the way to
