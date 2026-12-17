@@ -2772,11 +2772,18 @@ describe("get_monthly_balances, get_holdings_value and get_investment_performanc
     expect(await checkingMonths()).toEqual([
       { account_id: checking, name: "Checking", months: [{ month: "2026-01", balance: 400 }, { month: "2026-02", balance: 500 }, { month: "2026-03", balance: 500 }] },
     ]);
-    const every = (await callTool(token, "get_monthly_balances", { start_month: "2026-01", end_month: "2026-01" })) as { accounts: { account_id: string; name: string }[] };
-    expect(every.accounts.map(({ account_id, name }) => ({ account_id, name })).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
-      { account_id: checking, name: "Checking" },
-      { account_id: brokerage, name: "Retirement" },
-    ]);
+    type Months = { accounts: { account_id: string; name: string; months: unknown[] }[] } & Record<string, unknown>;
+    const every = (await callTool(token, "get_monthly_balances", { start_month: "2026-01", end_month: "2026-01" })) as Months;
+    every.accounts.sort((a, b) => a.name.localeCompare(b.name));
+    // As the app's account chart works it out, which gives the brokerage 0 here too.
+    expect(every).toEqual({
+      start_month: "2026-01",
+      end_month: "2026-01",
+      accounts: [
+        { account_id: checking, name: "Checking", months: [{ month: "2026-01", balance: 400 }] },
+        { account_id: brokerage, name: "Retirement", months: [{ month: "2026-01", balance: 0 }] },
+      ],
+    });
 
     expect(await callTool(token, "get_holdings_value", { month: "2026-01", since: "2025-12" })).toEqual({
       month: "2026-01",
@@ -2803,7 +2810,10 @@ describe("get_monthly_balances, get_holdings_value and get_investment_performanc
     expect(performance.performance.window_end).toBe("2025-12-31");
     expect(performance.performance.benchmark.ticker).toBe("VOO");
     expect(typeof performance.performance.benchmark.cumulative).toBe("number");
-    expect((await callTool(token, "get_investment_performance", { account_id: checking })).performance).toBeNull();
+    // An account with no investments has no performance; the month is this one.
+    expect(await callTool(token, "get_investment_performance", { account_id: checking })).toEqual({
+      window: "1Y", month: expect.stringMatching(/^\d{4}-\d{2}$/), account_id: checking, performance: null,
+    });
 
     // Each read after the first comes from what the server keeps; a change to a transaction reloads it.
     expect(loads()).toBe(before + 1);
@@ -2826,6 +2836,72 @@ describe("get_monthly_balances, get_holdings_value and get_investment_performanc
     ] as const) {
       expect(await toolRefusal(token, name, args)).toEqual({ content: [{ type: "text", text: message }], isError: true });
     }
+  });
+
+  test("get_investment_performance gives the performance widget's figures", async () => {
+    const signedIn = await newUser();
+    const me = signedIn.user;
+    const taxable = await seedAccount(stack, me.user_id, { name: "Taxable", type: "investment", balances_current: "1440" });
+    const growth = await seedTradedSecurity(stack, { name: "Growth Fund", ticker_symbol: "GRF", type: "etf" });
+    const old = await seedTradedSecurity(stack, { name: "Old Fund", ticker_symbol: "OLD", type: "etf" });
+    await seedHolding(stack, me.user_id, taxable, growth, { quantity: 12, institution_price: 120 });
+    const trade = (security_id: string, quantity: number, price: number, date: string) =>
+      seedInvestmentTransaction(stack, me.user_id, {
+        account_id: taxable, security_id, name: "BUY", type: "buy", subtype: "buy", amount: String(quantity * price), quantity: String(quantity), price: String(price), date,
+      });
+    await trade(growth, 10, 100, "2025-03-03");
+    // Bought, but no holding record shows it.
+    await trade(old, 5, 20, "2025-04-01");
+    // The holding records show 12 shares by December: 2 more than the trades explain.
+    const holding = (day: string, quantity: number, price: number) =>
+      seedSnapshot(stack, {
+        snapshot_id: `mcp-holding-${++users}`, user_id: me.user_id, snapshot_type: "holding", snapshot_date: `${day}T12:00:00Z`,
+        holding_account_id: taxable, holding_security_id: growth, quantity, institution_price: price,
+      });
+    await holding("2025-03-03", 10, 100);
+    await holding("2025-12-15", 12, 120);
+    for (const [day, close] of [["2025-06-30", 110], ["2025-12-31", 120]] as const) {
+      await seedSnapshot(stack, { snapshot_id: `mcp-price-${++users}`, snapshot_type: "security", snapshot_date: `${day}T12:00:00Z`, security_id: growth, close_price: close });
+    }
+    // Seeded straight into the database, these reach the server unannounced: a change through the app,
+    // as a sync's writes are, tells it what it keeps is stale.
+    const note = await seedTransaction(stack, me.user_id, { account_id: taxable, name: "NOTE", amount: "0", date: "2025-03-03" });
+    expect((await signedIn.client.post("/transaction", { transaction_id: note, amount: 0 })).json.status).toBe("success");
+    const token = await connect(signedIn.client);
+
+    // The figures the widget shows for this data, worked out by the app's own calculation.
+    // The window starts on April 1, the first day every security has a price for.
+    const excluded = { value: 0, securities: [] as unknown[] };
+    const unexplained = { value: 100, securities: [{ security_id: old, ticker: null, quantity: 5, value: 100 }] };
+    expect(await callTool(token, "get_investment_performance", { window: "1Y", month: "2025-12", account_id: taxable })).toEqual({
+      window: "1Y",
+      month: "2025-12",
+      account_id: taxable,
+      performance: {
+        window_start: "2025-04-01", window_end: "2025-12-31", window_shortened: true, start_value: 1100, end_value: 1300,
+        money_weighted: { cumulative: 0.1818, annualized: 0.2492, gain: 200 },
+        time_weighted: { cumulative: 0.1818, annualized: 0.2492 },
+        benchmark: { ticker: "VOO", cumulative: 0.2158, annualized: 0.2974, gain: 237.42 },
+        difference: { cumulative: -0.034, annualized: -0.0481, dollars: -37.42 },
+        excluded_holdings: { value: 240, securities: [{ security_id: growth, ticker: "GRF", quantity: 2, value: 240 }] },
+        unexplained_trades: unexplained,
+      },
+    });
+    // Under six months: no yearly rates.
+    expect(await callTool(token, "get_investment_performance", { month: "2025-06" })).toEqual({
+      window: "1Y",
+      month: "2025-06",
+      account_id: null,
+      performance: {
+        window_start: "2025-04-01", window_end: "2025-06-30", window_shortened: true, start_value: 1100, end_value: 1200,
+        money_weighted: { cumulative: 0.0909, annualized: null, gain: 100 },
+        time_weighted: { cumulative: 0.0909, annualized: null },
+        benchmark: { ticker: "VOO", cumulative: 0.1013, annualized: null, gain: 111.39 },
+        difference: { cumulative: -0.0104, annualized: null, dollars: -11.39 },
+        excluded_holdings: excluded,
+        unexplained_trades: unexplained,
+      },
+    });
   });
 });
 

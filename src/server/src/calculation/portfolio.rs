@@ -2,8 +2,10 @@
 //! the rows the API gives the client: accounts, transactions, investment
 //! transactions, snapshots (account, holding and security, in one list as
 //! `/api/snapshots` sends them) and securities. Each is read the way the
-//! client's model constructors and `readSnapshots` (`src/client/lib/hooks/sync.ts`)
+//! client's model constructors and `readSnapshots` (`src/client/lib/models/read-snapshots.ts`)
 //! read it, keyed and ordered as the client's dictionaries are.
+
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 
@@ -266,7 +268,8 @@ pub struct PortfolioInputs {
     pub account_snapshots: IndexMap<String, AccountSnapshot>,
     /// As stored, without the positions derived from transactions.
     pub holding_snapshots: IndexMap<String, HoldingSnapshot>,
-    pub security_snapshots: IndexMap<String, SecuritySnapshot>,
+    /// Shared: they belong to no user, so every user's inputs can hold the same.
+    pub security_snapshots: Arc<IndexMap<String, SecuritySnapshot>>,
     pub securities: IndexMap<String, Security>,
 }
 
@@ -299,6 +302,20 @@ impl PortfolioInputs {
         inputs
     }
 
+    /// `rows`' security snapshots, read as [`PortfolioInputs::from_rows`] reads them.
+    pub fn read_security_snapshots(rows: &[Json]) -> IndexMap<String, SecuritySnapshot> {
+        let mut inputs = PortfolioInputs::default();
+        for row in rows {
+            inputs.read_snapshot(row);
+        }
+        Arc::unwrap_or_clone(inputs.security_snapshots)
+    }
+
+    /// These inputs with `security_snapshots` in place of their own.
+    pub fn with_security_snapshots(self, security_snapshots: Arc<IndexMap<String, SecuritySnapshot>>) -> PortfolioInputs {
+        PortfolioInputs { security_snapshots, ..self }
+    }
+
     /// One row of `/api/snapshots`, as `readSnapshots` reads it.
     fn read_snapshot(&mut self, row: &Json) {
         let Some(snapshot) = row.get("snapshot") else { return };
@@ -329,7 +346,7 @@ impl PortfolioInputs {
                 close_price: number_or(security.get("close_price"), None),
                 ticker_symbol: string_of(security.get("ticker_symbol")),
             };
-            self.security_snapshots.insert(snapshot_id, security_snapshot);
+            Arc::make_mut(&mut self.security_snapshots).insert(snapshot_id, security_snapshot);
         }
     }
 }

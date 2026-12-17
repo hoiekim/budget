@@ -294,10 +294,6 @@ pub fn to_js_string(value: &Json) -> String {
     }
 }
 
-/// `Math.round`: halves round toward positive infinity, and a value in
-/// `[-0.5, -0]` rounds to negative zero. Not `floor(value + 0.5)`, whose sum
-/// itself rounds up just under a half (0.49999999999999994) and on odd
-/// integers past 2^52.
 /// `Math.pow` (and `**`) as JavaScriptCore, which runs the app's tests,
 /// computes it: NaN for a NaN exponent or ±1 to an infinite one, repeated
 /// squaring for a whole exponent from 0 to 2^31 - 1, and the platform's
@@ -320,6 +316,10 @@ pub fn math_pow(base: f64, exponent: f64) -> f64 {
     base.powf(exponent)
 }
 
+/// `Math.round`: halves round toward positive infinity, and a value in
+/// `[-0.5, -0]` rounds to negative zero. Not `floor(value + 0.5)`, whose sum
+/// itself rounds up just under a half (0.49999999999999994) and on odd
+/// integers past 2^52.
 pub fn math_round(value: f64) -> f64 {
     if value.is_sign_negative() && value >= -0.5 {
         return -0.0;

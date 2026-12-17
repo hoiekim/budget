@@ -259,15 +259,23 @@ fn until_error(batches: SnapshotBatches) -> SnapshotBatches {
 /// union that surfacing shared security rows alongside the user's own
 /// requires. The scoped reads are yielded one after the other.
 pub fn search_snapshots(user: Option<&MaskedUser>, options: SearchSnapshotsOptions) -> SnapshotBatches {
+    let (owned, securities) = search_snapshots_apart(user, options);
+    match securities {
+        Some(securities) => until_error(Box::pin(owned.chain(securities))),
+        None => owned,
+    }
+}
+
+/// [`search_snapshots`]'s answer in two: the rows of the user (and of the
+/// accounts asked for), then the shared security snapshots, where it reads
+/// them. Each ends at its first read that fails.
+pub fn search_snapshots_apart(user: Option<&MaskedUser>, options: SearchSnapshotsOptions) -> (SnapshotBatches, Option<SnapshotBatches>) {
     let reads = snapshot_reads(user, &options);
     let mut batches = to_json_batches(read_in_batches(reads.owned));
     if let Some(read) = reads.holdings_by_account {
         batches = Box::pin(batches.chain(to_json_batches(read_in_batches(read))));
     }
-    if let Some(read) = reads.securities {
-        batches = Box::pin(batches.chain(with_securities(read_in_batches(read))));
-    }
-    until_error(batches)
+    (until_error(batches), reads.securities.map(|read| until_error(with_securities(read_in_batches(read)))))
 }
 
 /// The filters of `get_security_snapshots`; the dates bound `snapshot_date`.

@@ -32,7 +32,7 @@ use crate::calculation::accounts::{balance_data, BalanceData};
 use crate::calculation::budgets::{budget_data, BudgetData};
 use crate::calculation::holdings::{holdings_value_data, with_derived_holding_snapshots, HoldingsValueData};
 use crate::calculation::inputs::{BudgetInputs, InputRows};
-use crate::calculation::portfolio::{HoldingSnapshot, PortfolioInputs, PortfolioRows};
+use crate::calculation::portfolio::{HoldingSnapshot, PortfolioInputs, PortfolioRows, SecuritySnapshot};
 use crate::common::constants::{
     ACCOUNTS, BUDGETS, CATEGORIES, HOLDINGS, INVESTMENT_TRANSACTIONS, SECTIONS, SECURITIES, SHARING_MEMBERS, SNAPSHOTS,
     SPLIT_TRANSACTIONS, TRANSACTIONS, TRANSACTION_PAIRS,
@@ -44,7 +44,7 @@ use crate::server::postgres::models::MaskedUser;
 use crate::server::postgres::repositories::accounts::get_accounts;
 use crate::server::postgres::repositories::budgets::{get_categories, get_sections, search_budgets};
 use crate::server::postgres::repositories::securities::get_securities_for_user;
-use crate::server::postgres::repositories::snapshots::{search_snapshots, SearchSnapshotsOptions};
+use crate::server::postgres::repositories::snapshots::{search_snapshots_apart, SearchSnapshotsOptions, SnapshotBatches};
 use crate::server::postgres::repositories::split_transactions::{
     search_split_transactions, SearchSplitTransactionsOptions,
 };
@@ -80,12 +80,18 @@ pub fn is_input_table(table: &str) -> bool {
 
 /// Mark stale the cached inputs read from `table`, if any are.
 pub fn note_write(table: &str) {
-    if INPUT_TABLES.contains(&table) {
+    let (budget, portfolio) = stale_after_write(table);
+    if budget {
         GENERATION.fetch_add(1, Ordering::SeqCst);
     }
-    if PORTFOLIO_TABLES.contains(&table) {
+    if portfolio {
         PORTFOLIO_GENERATION.fetch_add(1, Ordering::SeqCst);
     }
+}
+
+/// Which cached inputs a write to `table` makes stale: (budget, portfolio).
+fn stale_after_write(table: &str) -> (bool, bool) {
+    (INPUT_TABLES.contains(&table), PORTFOLIO_TABLES.contains(&table))
 }
 
 /// What the calculations make of an entry's inputs, worked out once for a
@@ -261,11 +267,13 @@ pub async fn budget_inputs(user: &MaskedUser) -> anyhow::Result<Arc<CachedInputs
 }
 
 /// The inputs the client's account, holding and performance calculations
-/// would see for `user`: their own and their sharing group's rows.
+/// would see for `user`: their own and their sharing group's rows, and the
+/// security snapshots everyone shares.
 pub async fn portfolio_inputs(user: &MaskedUser) -> anyhow::Result<Arc<CachedPortfolio>> {
     portfolio_cache()
         .get_or_load(&user.user_id, &PORTFOLIO_GENERATION, async {
-            let rows = load_portfolio_rows(user).await?;
+            let (rows, security_snapshots) = futures::join!(load_portfolio_rows(user), shared_security_snapshots());
+            let (rows, security_snapshots) = (rows?, security_snapshots?);
             logger::info(
                 "Portfolio inputs loaded",
                 Some(&crate::ctx! {
@@ -274,9 +282,40 @@ pub async fn portfolio_inputs(user: &MaskedUser) -> anyhow::Result<Arc<CachedPor
                     "snapshots": rows.snapshots.len(),
                 }),
             );
-            Ok(CachedPortfolio::new(PortfolioInputs::from_rows(&rows)))
+            let inputs = PortfolioInputs::from_rows(&rows).with_security_snapshots(security_snapshots);
+            Ok(CachedPortfolio::new(inputs))
         })
         .await
+}
+
+type SecuritySnapshots = Arc<IndexMap<String, SecuritySnapshot>>;
+
+/// The security snapshots, which belong to no user: read once for every
+/// user's entry, and again after a write to their table, as an entry is.
+async fn shared_security_snapshots() -> anyhow::Result<SecuritySnapshots> {
+    static SHARED: Mutex<Option<(u64, Instant, SecuritySnapshots)>> = Mutex::new(None);
+    let loaded_under = PORTFOLIO_GENERATION.load(Ordering::SeqCst);
+    let kept = SHARED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().and_then(|(generation, loaded_at, snapshots)| {
+        (*generation == loaded_under && loaded_at.elapsed() < MAX_AGE).then(|| snapshots.clone())
+    });
+    if let Some(snapshots) = kept {
+        return Ok(snapshots);
+    }
+    let (_, securities) = search_snapshots_apart(None, SearchSnapshotsOptions::default());
+    let rows = match securities {
+        Some(batches) => collect_rows(batches).await?,
+        None => Vec::new(),
+    };
+    let snapshots = Arc::new(PortfolioInputs::read_security_snapshots(&rows));
+    if PORTFOLIO_GENERATION.load(Ordering::SeqCst) == loaded_under {
+        *SHARED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((loaded_under, Instant::now(), snapshots.clone()));
+    }
+    Ok(snapshots)
+}
+
+async fn collect_rows(batches: SnapshotBatches) -> anyhow::Result<Vec<serde_json::Value>> {
+    let batches: Vec<Vec<serde_json::Value>> = batches.try_collect().await?;
+    Ok(batches.into_iter().flatten().collect())
 }
 
 async fn load_rows(user: &MaskedUser) -> anyhow::Result<InputRows> {
@@ -306,17 +345,14 @@ async fn load_rows(user: &MaskedUser) -> anyhow::Result<InputRows> {
     })
 }
 
+/// The user's rows; the security snapshots come from [`shared_security_snapshots`].
 async fn load_portfolio_rows(user: &MaskedUser) -> anyhow::Result<PortfolioRows> {
-    let collect = |batches: futures::stream::BoxStream<'static, anyhow::Result<Vec<serde_json::Value>>>| async move {
-        let batches: Vec<Vec<serde_json::Value>> = batches.try_collect().await?;
-        anyhow::Ok(batches.into_iter().flatten().collect::<Vec<_>>())
-    };
     let streams = search_transactions(user, &SearchTransactionsOptions::default());
-    let snapshots = search_snapshots(Some(user), SearchSnapshotsOptions::default());
+    let (snapshots, _) = search_snapshots_apart(Some(user), SearchSnapshotsOptions::default());
     let (transactions, investment_transactions, snapshots, accounts, securities) = futures::join!(
-        collect(streams.transactions),
-        collect(streams.investment_transactions),
-        collect(snapshots),
+        collect_rows(streams.transactions),
+        collect_rows(streams.investment_transactions),
+        collect_rows(snapshots),
         get_accounts(user),
         get_securities_for_user(user),
     );
@@ -378,19 +414,18 @@ mod tests {
 
     #[test]
     fn a_write_makes_only_the_inputs_read_from_its_table_stale() {
-        let generations = || (GENERATION.load(Ordering::SeqCst), PORTFOLIO_GENERATION.load(Ordering::SeqCst));
-        // Other tests write too, so each bump is checked as at least one.
-        let (budget, portfolio) = generations();
+        assert_eq!(stale_after_write("snapshots"), (false, true));
+        assert_eq!(stale_after_write("budgets"), (true, false));
+        assert_eq!(stale_after_write("transactions"), (true, true));
+        assert_eq!(stale_after_write("api_keys"), (false, false));
+        // And note_write bumps the generations it names; other tests write
+        // too, so a bump is checked as at least one.
+        let portfolio = PORTFOLIO_GENERATION.load(Ordering::SeqCst);
         note_write("snapshots");
-        let after_snapshot = generations();
-        assert!(after_snapshot.1 > portfolio);
+        assert!(PORTFOLIO_GENERATION.load(Ordering::SeqCst) > portfolio);
+        let budget = GENERATION.load(Ordering::SeqCst);
         note_write("budgets");
-        assert!(generations().0 > budget);
-        note_write("api_keys");
-        let (budget, portfolio) = generations();
-        note_write("transactions");
-        let (budget_after, portfolio_after) = generations();
-        assert!(budget_after > budget && portfolio_after > portfolio);
+        assert!(GENERATION.load(Ordering::SeqCst) > budget);
     }
 
     #[test]

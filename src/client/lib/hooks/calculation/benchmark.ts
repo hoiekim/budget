@@ -901,10 +901,6 @@ export interface PriceRow {
 }
 
 /**
- * Latest row ≤ `date` in a date-sorted (ascending) price series, by binary
- * search; null when the series is empty or every entry postdates `date`.
- */
-/**
  * Reads the benchmark's daily-close CSV (`date,close,close_adjusted`, with a
  * header row) into date-sorted rows, keeping each row's unadjusted close.
  * Rows without a date or a finite close are skipped.
@@ -922,6 +918,10 @@ export const parsePriceHistory = (text: string): PriceRow[] => {
   return rows;
 };
 
+/**
+ * Latest row ≤ `date` in a date-sorted (ascending) price series, by binary
+ * search; null when the series is empty or every entry postdates `date`.
+ */
 export const rowAtIn = (history: PriceRow[], date: string): PriceRow | null => {
   let low = 0;
   let high = history.length - 1;
