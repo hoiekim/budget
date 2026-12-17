@@ -25,7 +25,8 @@ const renderOnBudgetDetail = (
   const { router, calls } = buildRouter(PATH.BUDGET_DETAIL, params, stack);
   const result = renderWithContext(ui, buildContext({ data, router, screenType }));
   const bar = result.container.querySelector<HTMLElement>(".LabeledBar")!;
-  return { bar, calls, container: result.container };
+  const title = result.container.querySelector<HTMLElement>(".sectionTitle")!;
+  return { bar, title, calls, container: result.container };
 };
 
 const opened = (calls: ReturnType<typeof buildRouter>["calls"]) =>
@@ -44,11 +45,11 @@ describe("bars on the budget page", () => {
       undefined,
       data,
     );
+    expect(container.querySelector(".sectionTitle")?.textContent).toBe("Bills");
     const names = Array.from(container.querySelectorAll(".LabeledBar .label")).map(
       (e) => e.textContent,
     );
-    expect(names).toEqual(["Bills", "Rent", "Power"]);
-    expect(container.querySelector(".openLabel")).toBeNull();
+    expect(names).toEqual(["Rent", "Power"]);
   });
 
   test("a section without categories says so", () => {
@@ -61,21 +62,23 @@ describe("bars on the budget page", () => {
     );
   });
 
-  test("a section's bar has no edit or reorder buttons: the budget's settings cover it", () => {
+  test("a section shows its name only: no totals, and no edit or reorder buttons", () => {
     const { container } = renderOnBudgetDetail(
       <SectionBar section={sectionFor("S3")} />,
       ScreenType.Wide,
     );
+    // No category either, so no bar at all: the section has none of its own.
+    expect(container.querySelector(".LabeledBar")).toBeNull();
     expect(container.querySelector(".EditButton")).toBeNull();
   });
 
-  test("side by side, a section opens its transactions beside the page", () => {
-    const { bar, calls } = renderOnBudgetDetail(
+  test("side by side, a section's name opens its transactions beside the page", () => {
+    const { title, calls } = renderOnBudgetDetail(
       <SectionBar section={sectionFor("S4")} />,
       ScreenType.Wide,
     );
-    fireEvent.click(bar);
-    fireEvent.click(bar);
+    fireEvent.click(title);
+    fireEvent.click(title);
     // Each click opens the same list: there is nothing to fold.
     expect(opened(calls)).toEqual([
       "transactions?budget_id=B&section_id=S4",
@@ -83,12 +86,12 @@ describe("bars on the budget page", () => {
     ]);
   });
 
-  test("on a phone, a section opens its transactions too", () => {
-    const { bar, calls } = renderOnBudgetDetail(
+  test("on a phone, a section's name opens its transactions too", () => {
+    const { title, calls } = renderOnBudgetDetail(
       <SectionBar section={sectionFor("S5")} />,
       ScreenType.Narrow,
     );
-    fireEvent.click(bar);
+    fireEvent.click(title);
     expect(opened(calls)).toEqual(["transactions?budget_id=B&section_id=S5"]);
   });
 

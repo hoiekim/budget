@@ -26,6 +26,7 @@ import {
   BudgetDraft,
   activePeriodAt,
   addPeriod,
+  colorsOf,
   draftOf,
   firstUnnamed,
   monthKeyOf,
@@ -33,6 +34,7 @@ import {
   setAmount,
   setSynced,
   shiftMonth,
+  useFamilyOrder,
   useRemoveBudget,
   useSaveDraft,
   valueOf,
@@ -99,10 +101,15 @@ export const BudgetConfigPage = () => {
     setCursor(viewMonth);
   }
 
+  const order = useFamilyOrder(draft);
   const saveDraft = useSaveDraft();
   const removeBudget = useRemoveBudget();
 
   if (!budget || !draft) return <></>;
+
+  // One colour per section and category, shared by the chart's layers and
+  // the swatches on the rows that name them.
+  const colors = colorsOf(draft);
 
   const { iso_currency_code } = budget;
   const symbol = currencyCodeToSymbol(iso_currency_code);
@@ -244,6 +251,8 @@ export const BudgetConfigPage = () => {
             <Row className="chartRow">
               <CapacityHistory
                 draft={draft}
+                order={order}
+                colors={colors}
                 cursor={cursor}
                 setCursor={setCursor}
                 iso_currency_code={iso_currency_code}
@@ -326,6 +335,8 @@ export const BudgetConfigPage = () => {
       <FamilyEditor
         draft={draft}
         setDraft={setDraft}
+        order={order}
+        colors={draft.isInfinite ? undefined : colors}
         period={period}
         monthLabel={monthLabel(cursor)}
         iso_currency_code={iso_currency_code}

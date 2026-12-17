@@ -12,6 +12,8 @@ import { ChevronLeftIcon, ChevronRightIcon } from "client/components";
 import {
   ALL_PAST,
   BudgetDraft,
+  DraftNode,
+  FamilyOrder,
   activePeriodAt,
   monthKeyOf,
   shiftMonth,
@@ -20,12 +22,16 @@ import {
 
 interface Props {
   draft: BudgetDraft;
+  /** How the rows are arranged: the layers stack in the same order, the first on top. */
+  order: FamilyOrder;
+  /** Each section's and category's colour. */
+  colors: Map<string, string>;
   cursor: string;
   setCursor: Dispatch<SetStateAction<string>>;
   iso_currency_code: string;
 }
 
-const HEIGHT = 120;
+const HEIGHT = 160;
 const PAD_TOP = 18;
 const PAD_BOTTOM = 18;
 const MIN_MONTHS = 18;
@@ -45,13 +51,25 @@ const latestOf = (keys: string[]) => [...keys].sort()[keys.length - 1];
 const earliestOf = (keys: string[]) => [...keys].sort()[0];
 
 /**
- * The budget's total capacity month by month, as a stepped area, with a
- * cursor on the month the rows below show. Dragging across the chart, the
- * arrow keys on it, or the buttons under it move the cursor one month at a
- * time; the period the cursor is in is shaded, since an amount edited below
+ * The budget's capacity month by month: each category a stepped layer in its
+ * colour, stacked in the order the rows below list them, and the budget's
+ * total as a line over them. A section with no categories is a layer of its
+ * own. With totals set by hand the line can sit apart from the stack, which
+ * shows how far the categories are from the total.
+ *
+ * A cursor marks the month the rows below show. Dragging across the chart,
+ * the arrow keys on it, or the buttons under it move it one month at a time.
+ * Months outside the cursor's period are dimmed, since an amount edited below
  * applies to that whole period.
  */
-export const CapacityHistory = ({ draft, cursor, setCursor, iso_currency_code }: Props) => {
+export const CapacityHistory = ({
+  draft,
+  order,
+  colors,
+  cursor,
+  setCursor,
+  iso_currency_code,
+}: Props) => {
   const divRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const dragging = useRef(false);
@@ -85,8 +103,24 @@ export const CapacityHistory = ({ draft, cursor, setCursor, iso_currency_code }:
     period === ALL_PAST ? 0 : months.filter((m) => m < toMonth(period)).length;
   const periodStartMonths = new Set(datedPeriods.map(toMonth));
 
-  const values = months.map((m) => valueOf(draft, draft.budget, activePeriodAt(draft.periods, m)));
-  const yMax = niceMax(Math.max(...values, 0));
+  const periodOfMonth = months.map((m) => activePeriodAt(draft.periods, m));
+  const values = periodOfMonth.map((p) => valueOf(draft, draft.budget, p));
+
+  // Top layer first, as the rows list them.
+  const layerNodes: DraftNode[] = order.sections.flatMap((section) => {
+    const categories = order.categoriesOf(section.id);
+    return categories.length ? categories : [section];
+  });
+  // Stacked from the bottom: each layer's lower and upper edge per month.
+  const layers: { node: DraftNode; lower: number[]; upper: number[] }[] = [];
+  const stackTop = months.map(() => 0);
+  [...layerNodes].reverse().forEach((node) => {
+    const lower = [...stackTop];
+    periodOfMonth.forEach((p, i) => (stackTop[i] += valueOf(draft, node, p)));
+    if (stackTop.some((top, i) => top !== lower[i])) layers.push({ node, lower, upper: [...stackTop] });
+  });
+
+  const yMax = niceMax(Math.max(...values, ...stackTop, 0));
 
   const columnWidth = months.length ? width / months.length : 0;
   const xOf = (i: number) => i * columnWidth;
@@ -98,13 +132,18 @@ export const CapacityHistory = ({ draft, cursor, setCursor, iso_currency_code }:
   const bandStart = columnOf(activePeriod);
   const bandEnd = nextPeriod ? columnOf(nextPeriod) : months.length;
 
-  let line = "";
-  values.forEach((v, i) => {
-    const y = yOf(v);
-    line += `${i ? "L" : "M"}${xOf(i)},${y} L${xOf(i + 1)},${y} `;
-  });
+  /** A stepped edge through `edge`, one flat run per month, left to right. */
+  const stepsOf = (edge: number[]) =>
+    edge.map((v, i) => `${i ? "L" : "M"}${xOf(i)},${yOf(v)} L${xOf(i + 1)},${yOf(v)}`).join(" ");
+  /** The same edge right to left, to close a layer's outline back along its bottom. */
+  const stepsBackOf = (edge: number[]) =>
+    edge
+      .map((v, i) => `L${xOf(i + 1)},${yOf(v)} L${xOf(i)},${yOf(v)}`)
+      .reverse()
+      .join(" ");
+
+  const line = stepsOf(values);
   const baseline = yOf(0);
-  const area = `${line} L${xOf(months.length)},${baseline} L0,${baseline} Z`;
 
   const monthAt = (clientX: number) => {
     const rect = divRef.current?.getBoundingClientRect();
@@ -162,25 +201,46 @@ export const CapacityHistory = ({ draft, cursor, setCursor, iso_currency_code }:
       >
         {!!width && (
           <svg width={width} height={HEIGHT} aria-hidden="true">
+            {[0.5, 1].map((r) => (
+              <line
+                key={r}
+                className="grid"
+                x1={0}
+                x2={width}
+                y1={yOf(yMax * r)}
+                y2={yOf(yMax * r)}
+              />
+            ))}
+            {layers.map(({ node, lower, upper }) => (
+              <path
+                key={node.id}
+                className="layer"
+                d={`${stepsOf(upper)} ${stepsBackOf(lower)} Z`}
+                style={{ fill: colors.get(node.id) }}
+              />
+            ))}
             <rect
-              className="band"
-              x={xOf(bandStart)}
+              className="dim"
+              x={0}
               y={0}
-              width={Math.max(xOf(bandEnd) - xOf(bandStart), 0)}
+              width={xOf(bandStart)}
               height={HEIGHT - PAD_BOTTOM}
             />
-            {[0.5, 1].map((r) => (
-              <g key={r}>
-                <line className="grid" x1={0} x2={width} y1={yOf(yMax * r)} y2={yOf(yMax * r)} />
-                <text className="yLabel" x={2} y={yOf(yMax * r) - 3}>
-                  {symbol}
-                  {numberToCommaString(yMax * r, 0)}
-                </text>
-              </g>
-            ))}
+            <rect
+              className="dim"
+              x={xOf(bandEnd)}
+              y={0}
+              width={Math.max(width - xOf(bandEnd), 0)}
+              height={HEIGHT - PAD_BOTTOM}
+            />
             <line className="axis" x1={0} x2={width} y1={baseline} y2={baseline} />
-            <path className="area" d={area} />
             <path className="line" d={line} />
+            {[0.5, 1].map((r) => (
+              <text key={r} className="yLabel" x={2} y={yOf(yMax * r) - 3}>
+                {symbol}
+                {numberToCommaString(yMax * r, 0)}
+              </text>
+            ))}
             {months.map((m, i) =>
               periodStartMonths.has(m) ? (
                 <circle key={m} className="periodStart" cx={xOf(i)} cy={yOf(values[i])} r={3} />

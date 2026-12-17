@@ -1,6 +1,6 @@
 import { Dispatch, SetStateAction, useEffect, useRef, useState } from "react";
 import { currencyCodeToSymbol, numberToCommaString } from "client/common";
-import { compareByOrder, useLocalStorageState, useReorder } from "client";
+import { useReorder } from "client";
 import {
   AddButton,
   ChevronDownIcon,
@@ -11,6 +11,7 @@ import {
 import {
   BudgetDraft,
   DraftNode,
+  FamilyOrder,
   addCategory,
   addSection,
   childrenOf,
@@ -23,6 +24,10 @@ import {
 interface Props {
   draft: BudgetDraft;
   setDraft: Dispatch<SetStateAction<BudgetDraft | undefined>>;
+  /** How the sections and categories are arranged, shared with the chart. */
+  order: FamilyOrder;
+  /** Each row's colour in the chart, for its swatch; none when there is no chart. */
+  colors?: Map<string, string>;
   /** The period the amounts are shown and edited for: the one the cursor is in. */
   period: string;
   /** The cursor's month, as the label above the rows names it. */
@@ -41,10 +46,16 @@ interface RowProps {
   draft: BudgetDraft;
   update: Update;
   add: Add;
+  order: FamilyOrder;
+  colors?: Map<string, string>;
   period: string;
   iso_currency_code: string;
   onSetOrder?: Dispatch<SetStateAction<string[]>>;
 }
+
+/** The colour a row's layer has in the chart above, so the rows read as its legend. */
+const Swatch = ({ color }: { color?: string }) =>
+  color ? <span className="swatch" style={{ backgroundColor: color }} aria-hidden="true" /> : null;
 
 const ReorderHandle = ({
   reorder,
@@ -104,7 +115,7 @@ const Amount = ({ node, draft, update, period, iso_currency_code }: RowProps) =>
 };
 
 const CategoryRow = (props: RowProps) => {
-  const { node, draft, update, onSetOrder } = props;
+  const { node, draft, update, colors, onSetOrder } = props;
   const reorder = useReorder(node.id, onSetOrder);
   const classes = ["CategoryEditor"];
   if (reorder.isDragging) classes.push("dragging");
@@ -121,6 +132,7 @@ const CategoryRow = (props: RowProps) => {
       ) : (
         <span className="reorderHandle placeholder" />
       )}
+      <Swatch color={colors?.get(node.id)} />
       <input
         className="name"
         aria-label="Category name"
@@ -141,18 +153,12 @@ const CategoryRow = (props: RowProps) => {
 };
 
 const SectionCard = (props: RowProps) => {
-  const { node, draft, update, add, period, iso_currency_code, onSetOrder } = props;
+  const { node, draft, update, add, order, colors, period, iso_currency_code, onSetOrder } = props;
   const reorder = useReorder(node.id, onSetOrder);
 
   // The same order the budget's page shows its categories in.
-  const [categoriesOrder, setCategoriesOrder] = useLocalStorageState<string[]>(
-    `categoriesOrder_${node.id}`,
-    [],
-  );
-
-  const categories = childrenOf(draft, node).sort((a, b) =>
-    compareByOrder(categoriesOrder, a.id, b.id),
-  );
+  const categories = order.categoriesOf(node.id);
+  const setCategoriesOrder = order.setCategoriesOrder(node.id);
 
   const symbol = currencyCodeToSymbol(iso_currency_code);
   const ownAmount = valueOf(draft, node, period);
@@ -177,6 +183,7 @@ const SectionCard = (props: RowProps) => {
         ) : (
           <span className="reorderHandle placeholder" />
         )}
+        <Swatch color={colors?.get(node.id)} />
         <input
           className="name"
           aria-label="Section name"
@@ -223,6 +230,8 @@ const SectionCard = (props: RowProps) => {
 export const FamilyEditor = ({
   draft,
   setDraft,
+  order,
+  colors,
   period,
   monthLabel,
   iso_currency_code,
@@ -237,12 +246,7 @@ export const FamilyEditor = ({
     setAddedId(id);
   };
 
-  const [sectionsOrder, setSectionsOrder] = useLocalStorageState<string[]>(
-    `sectionsOrder_${draft.budget.id}`,
-    [],
-  );
-
-  const sections = [...draft.sections].sort((a, b) => compareByOrder(sectionsOrder, a.id, b.id));
+  const { sections } = order;
 
   const divRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -271,9 +275,11 @@ export const FamilyEditor = ({
           draft={draft}
           update={update}
           add={add}
+          order={order}
+          colors={colors}
           period={period}
           iso_currency_code={iso_currency_code}
-          onSetOrder={section.isNew ? undefined : setSectionsOrder}
+          onSetOrder={section.isNew ? undefined : order.setSectionsOrder}
         />
       ))}
       {!sections.length && (

@@ -22,6 +22,7 @@ import { BudgetConfigPage } from ".";
 let fetchStub: ReturnType<typeof stubFetch> | undefined;
 const originalConfirm = window.confirm;
 const originalAlert = window.alert;
+const originalResizeObserver = globalThis.ResizeObserver;
 
 afterEach(() => {
   cleanup();
@@ -29,6 +30,7 @@ afterEach(() => {
   fetchStub = undefined;
   window.confirm = originalConfirm;
   window.alert = originalAlert;
+  globalThis.ResizeObserver = originalResizeObserver;
   globalData.budgets = new BudgetDictionary();
   globalData.sections = new SectionDictionary();
   globalData.categories = new CategoryDictionary();
@@ -209,6 +211,42 @@ describe("BudgetConfigPage", () => {
       fireEvent.keyDown(chart, { key: "ArrowLeft" });
     });
     expect(cursorMonth()).toBe("Dec 2025");
+  });
+
+  it("stacks each category as a layer in its swatch's colour, in the order the rows are arranged", () => {
+    const layerFills = () =>
+      [...document.querySelectorAll<SVGPathElement>(".CapacityHistory path.layer")].map(
+        (e) => e.style.fill,
+      );
+    // The swatch beside a row's name field.
+    const swatchOf = (name: string) =>
+      screen.getByDisplayValue(name).parentElement!.querySelector<HTMLElement>(".swatch")!.style
+        .backgroundColor;
+    // The chart draws once it knows its width, which the test DOM never lays out.
+    globalThis.ResizeObserver = class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe() {
+        const entry = { contentRect: { width: 360 } } as ResizeObserverEntry;
+        this.callback([entry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    };
+
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const rent = swatchOf("Rent");
+    const utilities = swatchOf("Utilities");
+    expect(rent).not.toBe(utilities);
+    expect(swatchOf("Housing")).not.toBe(rent);
+    // Painted from the bottom: the first row's layer goes on top, last.
+    expect(layerFills()).toEqual([utilities, rent]);
+
+    // Arranged the other way round on this device: the layers swap, the colours don't.
+    cleanup();
+    window.localStorage.setItem("categoriesOrder_S", JSON.stringify(["U", "R"]));
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    expect(swatchOf("Rent")).toBe(rent);
+    expect(layerFills()).toEqual([rent, utilities]);
   });
 
   it("saves every row of the family, keeping each period's capacity id", async () => {

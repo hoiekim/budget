@@ -111,7 +111,6 @@ export const BudgetDetailPage = () => {
             </div>
           )}
           <div className="sections">
-            <div className="sectionsLabel">Sections</div>
             {sectionBars.length ? (
               sectionBars
             ) : (

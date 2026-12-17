@@ -5,6 +5,24 @@ const parseMap = (s: string) => new Map(JSON.parse(s));
 const parseDictionary = (s: string) => new Dictionary(JSON.parse(s));
 const stringifyMap = (m: Map<unknown, unknown>) => JSON.stringify([...m]);
 
+/** Fired on `window` after `writeLocalStorage`, with the key written as its `detail`. */
+const LOCAL_STORAGE_WRITE = "localstoragewrite";
+
+/**
+ * Stores `value` under `key` and tells every `useLocalStorageState` reading
+ * that key in this tab. Two panes side by side can read the same key (a
+ * budget's settings arrange the categories its detail page lists), and the
+ * one that didn't write would otherwise show the old value until it remounts.
+ */
+export const writeLocalStorage = (key: string, value: string) => {
+  window.localStorage.setItem(key, value);
+  // Afterwards: writes happen inside state updates, where updating another
+  // component isn't allowed.
+  queueMicrotask(() => {
+    window.dispatchEvent(new CustomEvent(LOCAL_STORAGE_WRITE, { detail: key }));
+  });
+};
+
 /**
  * What a key-keyed state must hold after a render, given the key it was
  * last synced to. `null` when the key is unchanged, so the caller leaves
@@ -60,21 +78,43 @@ export const useLocalStorageState = <T>(key: string, initialValue: T) => {
     setStoredValue(resync.value);
   }
 
+  const stringify = isMap || isDictionary ? stringifyMap : JSON.stringify;
+
   const setValue: Dispatch<SetStateAction<T>> = useCallback(
     (value) => {
-      const stringify = isMap || isDictionary ? stringifyMap : JSON.stringify;
       try {
         setStoredValue((oldValue: T) => {
           const valueToStore = value instanceof Function ? value(oldValue) : value;
-          window.localStorage.setItem(key, stringify(valueToStore));
+          writeLocalStorage(key, stringify(valueToStore));
           return valueToStore;
         });
       } catch (error) {
         console.error(error);
       }
     },
-    [setStoredValue, key, isMap, isDictionary],
+    [setStoredValue, key, stringify],
   );
+
+  // Another reader of this key wrote to it: take what it wrote. Keeping the
+  // same value when it's already held lets the writer itself, and readers
+  // that write back what they read, settle instead of re-rendering for ever.
+  useEffect(() => {
+    const onWrite = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== key) return;
+      setStoredValue((oldValue) => {
+        try {
+          const item = window.localStorage.getItem(key);
+          if (item === null || item === stringify(oldValue)) return oldValue;
+          return parse(item);
+        } catch (error) {
+          console.error(error);
+          return oldValue;
+        }
+      });
+    };
+    window.addEventListener(LOCAL_STORAGE_WRITE, onWrite);
+    return () => window.removeEventListener(LOCAL_STORAGE_WRITE, onWrite);
+  }, [key, parse, stringify]);
 
   return [storedValue, setValue] as const;
 };

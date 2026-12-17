@@ -51,9 +51,10 @@ div.CapacityHistory > .chart svg {
   display: block;
 }
 
-div.CapacityHistory .band {
-  fill: var(--textWhite);
-  opacity: 0.06;
+/* Months outside the cursor's period: the layers show through, faded. */
+div.CapacityHistory .dim {
+  fill: var(--surface);
+  opacity: 0.55;
 }
 
 div.CapacityHistory .grid {
@@ -66,22 +67,26 @@ div.CapacityHistory .axis {
   stroke-width: 1;
 }
 
-div.CapacityHistory .area {
-  fill: var(--teal);
-  opacity: 0.25;
+/* One category's layer. The surface-coloured outline leaves a gap between
+ * neighbouring layers, so two shades of one hue stay apart. */
+div.CapacityHistory .layer {
+  stroke: var(--surface);
+  stroke-width: 1.5;
+  stroke-linejoin: miter;
 }
 
+/* The budget's total, over the layers. */
 div.CapacityHistory .line {
   fill: none;
-  stroke: var(--tealBg);
-  stroke-width: 2;
+  stroke: var(--textBrighter);
+  stroke-width: 1.5;
   stroke-linejoin: round;
 }
 
 div.CapacityHistory .periodStart {
   fill: var(--surface);
-  stroke: var(--tealBg);
-  stroke-width: 2;
+  stroke: var(--textBrighter);
+  stroke-width: 1.5;
 }
 
 div.CapacityHistory .cursor {
@@ -97,6 +102,14 @@ div.CapacityHistory .yLabel,
 div.CapacityHistory .xLabel {
   font-size: 10px;
   fill: var(--textMuted);
+}
+
+/* Over the layers: a halo in the surface colour keeps the figures legible. */
+div.CapacityHistory .yLabel {
+  fill: var(--textSoft);
+  stroke: var(--surface);
+  stroke-width: 3px;
+  paint-order: stroke;
 }
 
 div.CapacityHistory .xLabel {
@@ -304,4 +317,12 @@ div.SectionCard > button.addCategory {
   border-radius: 0;
   background-color: transparent;
   color: var(--textDim);
+}
+
+/* A row's colour in the chart above. */
+div.SectionCard .swatch {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
 }

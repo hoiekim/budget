@@ -1,29 +1,23 @@
 import { useEffect } from "react";
-import {
-  Budget,
-  Section,
-  PATH,
-  compareByOrder,
-  useAppContext,
-  useLocalStorageState,
-} from "client";
-import { LabeledBar, CategoryBar } from "client/components";
+import { Section, PATH, compareByOrder, useAppContext, useLocalStorageState } from "client";
+import { CategoryBar, ChevronRightIcon } from "client/components";
 
 interface Props {
   section: Section;
 }
 
 /**
- * One section of a budget's detail page: a card that holds the section's
- * own bar as its header and its categories under it, always open, so where
- * a section starts and ends is the card's edge. Sections and categories are
- * added, removed, renamed and reordered on the budget's settings page.
+ * One section of a budget's detail page: the section's name as a title and
+ * its categories in a card under it, always open, so where a section starts
+ * and ends is plain. The section's own totals aren't shown here; its name
+ * opens its transactions. Sections and categories are added, removed,
+ * renamed and reordered on the budget's settings page.
  */
 export const SectionBar = ({ section }: Props) => {
-  const { budget_id, section_id } = section;
+  const { section_id } = section;
 
   const { data, router } = useAppContext();
-  const { budgets, categories } = data;
+  const { categories } = data;
 
   // The order the settings page arranges; kept here only to read it.
   const [categoriesOrder, setCategoriesOrder] = useLocalStorageState<string[]>(
@@ -46,26 +40,25 @@ export const SectionBar = ({ section }: Props) => {
     .sort(([a], [b]) => compareByOrder(categoriesOrder, a, b))
     .map(([category_id, category]) => <CategoryBar key={category_id} category={category} />);
 
-  const budget = budgets.get(budget_id) as Budget;
-  const { iso_currency_code } = budget;
-
   // The section's transactions, beside this page side by side or in its
-  // place on a phone: the section is always open, so its header has no
-  // folding left to do.
-  const onClickInfo = () => {
+  // place on a phone.
+  const onClickTitle = () => {
+    const { budget_id } = section;
     router.go(PATH.TRANSACTIONS, { params: new URLSearchParams({ budget_id, section_id }) });
   };
 
+  const name = section.name || "Unnamed section";
+
   return (
-    <div className="SectionBar">
-      <LabeledBar
-        className="sectionHeader"
-        dataId={section_id}
-        barData={section}
-        iso_currency_code={iso_currency_code}
-        onClickInfo={onClickInfo}
-        hideActions={true}
-      />
+    <section className="SectionBar" aria-label={name}>
+      <button
+        className="sectionTitle"
+        onClick={onClickTitle}
+        aria-label={`${name} transactions`}
+      >
+        <span>{name}</span>
+        <ChevronRightIcon size={10} />
+      </button>
       <div className="children">
         {categoryBars.length ? (
           categoryBars
@@ -73,6 +66,6 @@ export const SectionBar = ({ section }: Props) => {
           <div className="noCategories smallText">No categories in this section yet.</div>
         )}
       </div>
-    </div>
+    </section>
   );
 };

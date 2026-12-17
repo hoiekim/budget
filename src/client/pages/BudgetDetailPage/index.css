@@ -96,46 +96,59 @@ div.BudgetDetail > .sections {
   padding-bottom: 20px;
 }
 
-div.BudgetDetail > .sections > .sectionsLabel {
-  font-size: 14px;
-  padding: 5px;
-}
-
 div.BudgetDetail > .sections > .noSections {
   padding: 5px;
 }
 
-/* A section: one card with its own bar as the header and its categories
- * inside, so the card's edges are where the section starts and ends. */
-div.SectionBar {
+/* A section: its name as a title, then its categories in one card, so the
+ * card's edges are where the section starts and ends. */
+section.SectionBar:not(:last-child) {
+  margin-bottom: 16px;
+}
+
+section.SectionBar > button.sectionTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  min-height: 32px;
+  padding: 5px;
+  border: none;
+  background-color: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--textBright);
+  text-align: left;
+}
+
+section.SectionBar > button.sectionTitle > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+section.SectionBar > button.sectionTitle > svg {
+  flex-shrink: 0;
+  color: var(--textMuted);
+}
+
+section.SectionBar > .children {
   background-color: var(--surface);
   border-radius: 5px;
   overflow: hidden;
 }
 
-div.SectionBar:not(:last-child) {
-  margin-bottom: 12px;
-}
-
-div.SectionBar > div.LabeledBar.sectionHeader {
-  padding: 12px 10px 10px;
-  background-color: var(--surfaceRaised);
-  cursor: pointer;
-}
-
-div.SectionBar > div.LabeledBar.sectionHeader > .title > .name > .label {
-  font-size: 16px;
-}
-
-div.SectionBar > .children > div.CategoryBar:not(:last-child) {
+section.SectionBar > .children > div.CategoryBar:not(:last-child) {
   border-bottom: 1px solid var(--divider);
 }
 
-div.SectionBar > .children > div.CategoryBar > div.LabeledBar {
+section.SectionBar > .children > div.CategoryBar > div.LabeledBar {
   cursor: pointer;
 }
 
-div.SectionBar > .children > .noCategories {
+section.SectionBar > .children > .noCategories {
   padding: 12px 10px;
 }
 
@@ -147,18 +160,4 @@ div.BudgetDetail div.Bar:not(.empty) > .contentWithoutPadding {
 
 div.BudgetDetail div.Bar.empty > .contentWithoutPadding {
   background: repeating-linear-gradient(135deg, var(--hover), var(--hover) 2px, #0000 2px, #0000 4px);
-}
-
-div.SectionBar > div.LabeledBar.sectionHeader div.Bar:not(.empty) > .contentWithoutPadding {
-  background-color: var(--dividerStrong);
-}
-
-div.SectionBar > div.LabeledBar.sectionHeader div.Bar.empty > .contentWithoutPadding {
-  background: repeating-linear-gradient(
-    135deg,
-    var(--dividerStrong),
-    var(--dividerStrong) 2px,
-    #0000 2px,
-    #0000 4px
-  );
 }

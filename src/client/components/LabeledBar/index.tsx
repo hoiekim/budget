@@ -114,7 +114,7 @@ export const LabeledBar = ({
         <div className="name">
           <span className="label">{name}</span>
           {!isInfinite && (
-            <span className="capacity smallText">of&nbsp;{formatMoney(capacityValue)}</span>
+            <span className="capacity smallText">{formatMoney(capacityValue)}</span>
           )}
         </div>
         {!hideActions && (
