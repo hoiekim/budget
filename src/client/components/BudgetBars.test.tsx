@@ -137,8 +137,11 @@ describe("bars on the budget page", () => {
     const title = container.querySelector(".LabeledBar > .title")!;
     // Name and amount, then the rolled-over amount: the list's rows have no
     // reorder handle or edit button beside it.
-    expect([...title.children].map((e) => e.className)).toEqual(["name", "rolled smallText"]);
+    expect([...title.children].map((e) => e.className)).toEqual(["name", "rolled"]);
     expect(title.querySelector(".rolled")?.textContent).toBe("+$875\u00a0rolled over");
+    // The amount at the size of the bar's other amounts; only the words after it are smaller.
+    expect(title.querySelector(".rolled > .smallText")?.textContent).toBe("\u00a0rolled over");
+    expect(title.querySelector(".capacity")?.classList.contains("smallText")).toBe(false);
     expect(container.querySelector(".statusBarWithText .rolled")).toBeNull();
   });
 

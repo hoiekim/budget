@@ -72,6 +72,14 @@ div.LabeledBar > .title > .name > .label {
   text-overflow: ellipsis;
 }
 
+/* The budget's own amount and what it rolled over are figures for
+ * reference: the size of the spent and left amounts below, muted. */
+div.LabeledBar > .title > .name > .capacity,
+div.LabeledBar > .title > .rolled {
+  font-size: 14px;
+  color: var(--textMuted);
+}
+
 div.LabeledBar > .title > .name > .capacity {
   flex-shrink: 0;
   white-space: nowrap;
