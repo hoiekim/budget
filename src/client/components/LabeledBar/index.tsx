@@ -117,6 +117,12 @@ export const LabeledBar = ({
             <span className="capacity smallText">{formatMoney(capacityValue)}</span>
           )}
         </div>
+        {!isInfinite && shouldShowRolledAmount && (
+          <span className="rolled smallText">
+            {rolled_over_amount <= 0 ? "+" : "-"}
+            {formatMoney(rolled_over_amount)}&nbsp;rolled over
+          </span>
+        )}
         {!hideActions && (
           <EditButton
             isCompact={!!hideEditButton}
@@ -147,12 +153,6 @@ export const LabeledBar = ({
             </div>
           )}
         </div>
-        {!isInfinite && shouldShowRolledAmount && (
-          <div className="rolled smallText">
-            {rolled_over_amount <= 0 ? "+" : "-"}
-            {formatMoney(rolled_over_amount)}&nbsp;rolled over
-          </div>
-        )}
       </div>
     </div>
   );

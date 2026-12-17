@@ -51,11 +51,11 @@ const latestOf = (keys: string[]) => [...keys].sort()[keys.length - 1];
 const earliestOf = (keys: string[]) => [...keys].sort()[0];
 
 /**
- * The budget's capacity month by month: each category a stepped layer in its
- * colour, stacked in the order the rows below list them, and the budget's
- * total as a line over them. A section with no categories is a layer of its
- * own. With totals set by hand the line can sit apart from the stack, which
- * shows how far the categories are from the total.
+ * The budget's capacity month by month: each category a stepped area in its
+ * colour, stacked in the order the rows below list them, and nothing drawn
+ * over them but the cursor. A section with no categories is a layer of its
+ * own, and so is a budget with no sections. With totals set by hand the stack
+ * is what the rows hold; the budget's own total is the figure under the chart.
  *
  * A cursor marks the month the rows below show. Dragging across the chart,
  * the arrow keys on it, or the buttons under it move it one month at a time.
@@ -101,16 +101,16 @@ export const CapacityHistory = ({
   /** The column of the month a period starts in; 0 or the end when off the chart. */
   const columnOf = (period: string) =>
     period === ALL_PAST ? 0 : months.filter((m) => m < toMonth(period)).length;
-  const periodStartMonths = new Set(datedPeriods.map(toMonth));
 
   const periodOfMonth = months.map((m) => activePeriodAt(draft.periods, m));
   const values = periodOfMonth.map((p) => valueOf(draft, draft.budget, p));
 
   // Top layer first, as the rows list them.
-  const layerNodes: DraftNode[] = order.sections.flatMap((section) => {
+  const sectionLayers: DraftNode[] = order.sections.flatMap((section) => {
     const categories = order.categoriesOf(section.id);
     return categories.length ? categories : [section];
   });
+  const layerNodes = sectionLayers.length ? sectionLayers : [draft.budget];
   // Stacked from the bottom: each layer's lower and upper edge per month.
   const layers: { node: DraftNode; lower: number[]; upper: number[] }[] = [];
   const stackTop = months.map(() => 0);
@@ -120,7 +120,7 @@ export const CapacityHistory = ({
     if (stackTop.some((top, i) => top !== lower[i])) layers.push({ node, lower, upper: [...stackTop] });
   });
 
-  const yMax = niceMax(Math.max(...values, ...stackTop, 0));
+  const yMax = niceMax(Math.max(...stackTop, 0));
 
   const columnWidth = months.length ? width / months.length : 0;
   const xOf = (i: number) => i * columnWidth;
@@ -142,7 +142,6 @@ export const CapacityHistory = ({
       .reverse()
       .join(" ");
 
-  const line = stepsOf(values);
   const baseline = yOf(0);
 
   const monthAt = (clientX: number) => {
@@ -234,18 +233,12 @@ export const CapacityHistory = ({
               height={HEIGHT - PAD_BOTTOM}
             />
             <line className="axis" x1={0} x2={width} y1={baseline} y2={baseline} />
-            <path className="line" d={line} />
             {[0.5, 1].map((r) => (
               <text key={r} className="yLabel" x={2} y={yOf(yMax * r) - 3}>
                 {symbol}
                 {numberToCommaString(yMax * r, 0)}
               </text>
             ))}
-            {months.map((m, i) =>
-              periodStartMonths.has(m) ? (
-                <circle key={m} className="periodStart" cx={xOf(i)} cy={yOf(values[i])} r={3} />
-              ) : null,
-            )}
             {months.map((m, i) =>
               new LocalDate(m).getMonth() % tickEvery === 0 ? (
                 <text key={m} className="xLabel" x={xOf(i) + columnWidth / 2} y={HEIGHT - 4}>
@@ -256,7 +249,6 @@ export const CapacityHistory = ({
               ) : null,
             )}
             <line className="cursor" x1={cursorX} x2={cursorX} y1={4} y2={HEIGHT - PAD_BOTTOM} />
-            <circle className="cursorDot" cx={cursorX} cy={yOf(cursorValue)} r={4} />
           </svg>
         )}
       </div>

@@ -1,25 +1,34 @@
-import { useCallback, useEffect, useState, Dispatch, SetStateAction, useRef } from "react";
+import { useCallback, useEffect, useId, useState, Dispatch, SetStateAction, useRef } from "react";
 import { Dictionary } from "client";
 
 const parseMap = (s: string) => new Map(JSON.parse(s));
 const parseDictionary = (s: string) => new Dictionary(JSON.parse(s));
 const stringifyMap = (m: Map<unknown, unknown>) => JSON.stringify([...m]);
 
-/** Fired on `window` after `writeLocalStorage`, with the key written as its `detail`. */
+/** Fired on `window` when `writeLocalStorage` changes a key. */
 const LOCAL_STORAGE_WRITE = "localstoragewrite";
 
+interface LocalStorageWrite {
+  key: string;
+  /** The `useLocalStorageState` that wrote it, which already holds the value. */
+  writer?: string;
+}
+
 /**
- * Stores `value` under `key` and tells every `useLocalStorageState` reading
- * that key in this tab. Two panes side by side can read the same key (a
- * budget's settings arrange the categories its detail page lists), and the
- * one that didn't write would otherwise show the old value until it remounts.
+ * Stores `value` under `key` and, if that changed what was stored, tells
+ * every `useLocalStorageState` reading that key in this tab. Two panes side
+ * by side can read the same key (a budget's settings arrange the categories
+ * its detail page lists), and the one that didn't write would otherwise show
+ * the old value until it remounts.
  */
-export const writeLocalStorage = (key: string, value: string) => {
+export const writeLocalStorage = (key: string, value: string, writer?: string) => {
+  if (window.localStorage.getItem(key) === value) return;
   window.localStorage.setItem(key, value);
   // Afterwards: writes happen inside state updates, where updating another
   // component isn't allowed.
   queueMicrotask(() => {
-    window.dispatchEvent(new CustomEvent(LOCAL_STORAGE_WRITE, { detail: key }));
+    const detail: LocalStorageWrite = { key, writer };
+    window.dispatchEvent(new CustomEvent(LOCAL_STORAGE_WRITE, { detail }));
   });
 };
 
@@ -79,28 +88,30 @@ export const useLocalStorageState = <T>(key: string, initialValue: T) => {
   }
 
   const stringify = isMap || isDictionary ? stringifyMap : JSON.stringify;
+  const instance = useId();
 
   const setValue: Dispatch<SetStateAction<T>> = useCallback(
     (value) => {
       try {
         setStoredValue((oldValue: T) => {
           const valueToStore = value instanceof Function ? value(oldValue) : value;
-          writeLocalStorage(key, stringify(valueToStore));
+          writeLocalStorage(key, stringify(valueToStore), instance);
           return valueToStore;
         });
       } catch (error) {
         console.error(error);
       }
     },
-    [setStoredValue, key, stringify],
+    [setStoredValue, key, stringify, instance],
   );
 
   // Another reader of this key wrote to it: take what it wrote. Keeping the
-  // same value when it's already held lets the writer itself, and readers
-  // that write back what they read, settle instead of re-rendering for ever.
+  // same value when it's already held lets readers that write back what they
+  // read settle instead of re-rendering for ever.
   useEffect(() => {
     const onWrite = (event: Event) => {
-      if ((event as CustomEvent<string>).detail !== key) return;
+      const { detail } = event as CustomEvent<LocalStorageWrite>;
+      if (detail.key !== key || detail.writer === instance) return;
       setStoredValue((oldValue) => {
         try {
           const item = window.localStorage.getItem(key);
@@ -114,7 +125,7 @@ export const useLocalStorageState = <T>(key: string, initialValue: T) => {
     };
     window.addEventListener(LOCAL_STORAGE_WRITE, onWrite);
     return () => window.removeEventListener(LOCAL_STORAGE_WRITE, onWrite);
-  }, [key, parse, stringify]);
+  }, [key, parse, stringify, instance]);
 
   return [storedValue, setValue] as const;
 };

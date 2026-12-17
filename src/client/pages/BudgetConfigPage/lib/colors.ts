@@ -1,35 +1,27 @@
+import { colors } from "client";
 import { BudgetDraft } from "./draft";
 
 /**
  * Colours for the capacity chart's layers and the swatches on the rows that
- * name them. Each section takes a hue, in a fixed order; its categories take
- * lighter and darker shades of that hue, so a section reads as one block of
- * colour and its categories as the parts of it.
+ * name them. Each section takes a colour from the app's chart colours, in
+ * order, as the budget donut used to; its categories take that colour and
+ * lighter shades of it, as the donut's categories did, so a section reads as
+ * one block of colour and its categories as the parts of it.
  *
- * The hues are a categorical palette stepped for a dark surface, in an order
- * whose neighbours stay apart under colour-vision deficiency. Shades of one
- * hue are spread over a wide lightness range and dealt out alternately
- * (lightest, middle, darkest, …) so no two neighbouring layers are close in
- * lightness. A ninth section and later fall back to greys rather than a made-up
- * hue that would look like one of the eight.
+ * Shades are steps of perceived lightness, wider apart the more categories
+ * share them, and dealt out alternately so neighbouring layers differ in
+ * lightness. Sections past the last colour fall back to grey rather than
+ * repeat one, which would read as the same section.
  */
-const HUES = [
-  "#338ced", // blue
-  "#e76624", // orange
-  "#00a888", // aqua
-  "#d28e05", // yellow
-  "#e24d8b", // magenta
-  "#0aac23", // green
-  "#9887ef", // violet
-  "#eb6263", // red
-];
 const OVERFLOW = "#8a8a8a";
 
-/** OKLCH lightness range the shades of one hue spread over. */
-const LIGHTEST = 0.86;
-const DARKEST = 0.5;
-/** Shades keep at least this much chroma where sRGB allows, so they don't read as grey. */
-const MIN_CHROMA = 0.12;
+/** The lightest a shade goes, in OKLab lightness: lighter reads as white on the chart. */
+const LIGHTEST = 0.9;
+/** How much lighter than its section a category's darkest shade is, where there's room. */
+const ABOVE_SECTION = 0.06;
+/** Lightness between a section's darkest and lightest shade, per category, up to `MAX_SPAN`. */
+const SPAN_PER_SHADE = 0.1;
+const MAX_SPAN = 0.36;
 
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const fromLinear = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
@@ -73,7 +65,7 @@ const toHex = (rgb: number[]) =>
 const withLightness = (hex: string, L: number) => {
   const [, a, b] = hexToOklab(hex);
   const hue = Math.atan2(b, a);
-  for (let chroma = Math.max(Math.hypot(a, b), MIN_CHROMA); chroma > 0; chroma -= 0.002) {
+  for (let chroma = Math.hypot(a, b); chroma > 0; chroma -= 0.002) {
     const rgb = oklabToRgb([L, chroma * Math.cos(hue), chroma * Math.sin(hue)]);
     if (rgb.every((c) => c >= -1e-4 && c <= 1 + 1e-4)) return toHex(rgb);
   }
@@ -93,16 +85,23 @@ export const shadeOrder = (n: number): number[] => {
   return [...steps.filter((i) => i % 2 === 0), ...steps.filter((i) => i % 2 === 1)];
 };
 
-/** `n` shades of hue slot `slot`, in the order they are dealt to a section's categories. */
+/** A section's own colour: the app's chart colour for its place, or grey past the last. */
+export const hueOf = (slot: number) => (colors[slot] ?? OVERFLOW).toLowerCase();
+
+/**
+ * `n` shades of section slot `slot`'s colour, in the order they are dealt to
+ * its categories (`shadeOrder`): steps from a little lighter than the section,
+ * as the donut's categories were, or darker when there's no room above it. A
+ * lone category takes the section's colour: there's nothing to tell apart.
+ */
 export const shadesOf = (slot: number, n: number): string[] => {
-  const base = HUES[slot] ?? OVERFLOW;
+  const base = hueOf(slot);
   if (n <= 1) return n ? [base] : [];
-  const lightnessAt = (step: number) => LIGHTEST - (step * (LIGHTEST - DARKEST)) / (n - 1);
+  const span = Math.min(SPAN_PER_SHADE * n, MAX_SPAN);
+  const darkest = Math.min(hexToOklab(base)[0] + ABOVE_SECTION, LIGHTEST - span);
+  const lightnessAt = (step: number) => darkest + (step * span) / (n - 1);
   return shadeOrder(n).map((step) => withLightness(base, lightnessAt(step)));
 };
-
-/** A section's own colour: its hue at full strength. */
-export const hueOf = (slot: number) => HUES[slot] ?? OVERFLOW;
 
 /**
  * Every section's and category's colour in a draft, by row id. A section's hue
@@ -111,7 +110,8 @@ export const hueOf = (slot: number) => HUES[slot] ?? OVERFLOW;
  * section's shades in stored order too.
  */
 export const colorsOf = (draft: BudgetDraft): Map<string, string> => {
-  const colors = new Map<string, string>();
+  // The budget is a layer of its own only while it has no sections.
+  const colors = new Map<string, string>([[draft.budget.id, hueOf(0)]]);
   draft.sections.forEach((section, slot) => {
     colors.set(section.id, hueOf(slot));
     const categories = draft.categories.filter((c) => c.parentId === section.id);

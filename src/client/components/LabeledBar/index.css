@@ -45,8 +45,11 @@ div.LabeledBar > .statusBarWithText > .infoText > div.over > .currentTotal {
   color: var(--redBright);
 }
 
-div.LabeledBar > .statusBarWithText > .rolled {
-  text-align: right;
+/* Beside the name, pushed right, ahead of the edit button or reorder handle. */
+div.LabeledBar > .title > .rolled {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 div.EditButton {

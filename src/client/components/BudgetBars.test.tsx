@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent } from "@testing-library/react";
-import { Budget, Category, Data, PATH, ScreenType, Section } from "client";
+import { LocalDate } from "client/common";
+import { Budget, Calculations, Capacity, Category, Data, PATH, ScreenType, Section } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
 import { BudgetBar } from "./BudgetBar";
 import { CategoryBar } from "./CategoryBar";
@@ -105,6 +106,36 @@ describe("bars on the budget page", () => {
     const { bar, calls } = renderOnBudgetDetail(<BudgetBar budget={budget} />, ScreenType.Narrow);
     fireEvent.click(bar);
     expect(calls.go).toEqual([]);
+  });
+
+  test("a rolled-over amount sits on the title row, right of the name and amount", () => {
+    const travel = new Budget({
+      budget_id: "T",
+      name: "Travel",
+      roll_over: true,
+      roll_over_start_date: new LocalDate("2025-06-01"),
+      capacities: [new Capacity({ month: 650 })],
+    });
+    const data = new Data();
+    data.budgets.set("T", travel);
+    const calculations = new Calculations();
+    // The test context's view month is January 2026.
+    calculations.budgetData.set("T", new Date(2026, 0, 15), { rolled_over_amount: -875 });
+    const { router } = buildRouter(PATH.BUDGETS, new URLSearchParams());
+    const { container } = renderWithContext(
+      <BudgetBar budget={travel} onSetOrder={() => {}} hideEditButton />,
+      buildContext({ data, router, calculations }),
+    );
+
+    const title = container.querySelector(".LabeledBar > .title")!;
+    // Name and amount, then the rolled-over amount, then the reorder handle.
+    expect([...title.children].map((e) => e.className)).toEqual([
+      "name",
+      "rolled smallText",
+      expect.stringContaining("EditButton"),
+    ]);
+    expect(title.querySelector(".rolled")?.textContent).toBe("+$875\u00a0rolled over");
+    expect(container.querySelector(".statusBarWithText .rolled")).toBeNull();
   });
 
   test("a category always opens its own transactions, even from an old link that named it", () => {

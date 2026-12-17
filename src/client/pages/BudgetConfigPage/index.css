@@ -67,35 +67,18 @@ div.CapacityHistory .axis {
   stroke-width: 1;
 }
 
-/* One category's layer. The surface-coloured outline leaves a gap between
- * neighbouring layers, so two shades of one hue stay apart. */
+/* One category's layer. The surface-coloured outline leaves a hairline gap
+ * between neighbouring layers, which keeps two layers of close colours apart,
+ * as some of the chart colours are for colour-blind readers. */
 div.CapacityHistory .layer {
   stroke: var(--surface);
-  stroke-width: 1.5;
+  stroke-width: 1;
   stroke-linejoin: miter;
-}
-
-/* The budget's total, over the layers. */
-div.CapacityHistory .line {
-  fill: none;
-  stroke: var(--textBrighter);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-
-div.CapacityHistory .periodStart {
-  fill: var(--surface);
-  stroke: var(--textBrighter);
-  stroke-width: 1.5;
 }
 
 div.CapacityHistory .cursor {
   stroke: var(--textBrighter);
   stroke-width: 1;
-}
-
-div.CapacityHistory .cursorDot {
-  fill: var(--textBrighter);
 }
 
 div.CapacityHistory .yLabel,

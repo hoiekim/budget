@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { colors as chartColors } from "client";
 import { BudgetDraft, DraftNode } from "./draft";
 import { colorsOf, hueOf, shadeOrder, shadesOf } from "./colors";
 
@@ -66,14 +67,30 @@ describe("shadesOf", () => {
     expect(shadesOf(0, 0)).toEqual([]);
   });
 
-  it("spreads several categories from light to dark, all different", () => {
+  it("spreads several categories from dark to light, all different", () => {
     const shades = shadesOf(1, 5);
     expect(shades.every((c) => HEX.test(c))).toBe(true);
     expect(new Set(shades).size).toBe(5);
-    // Undo the dealing order: by step, each shade is darker than the last.
+    // Undo the dealing order: by step, each shade is lighter than the last.
     const byStep = shadeOrder(5).map((step, i) => [step, shades[i]] as const);
     const ordered = byStep.sort(([a], [b]) => a - b).map(([, c]) => lightness(c));
-    ordered.slice(1).forEach((l, i) => expect(l).toBeLessThan(ordered[i]));
+    ordered.slice(1).forEach((l, i) => expect(l).toBeGreaterThan(ordered[i]));
+  });
+
+  it("gives every category of a section its own colour, apart from the section's", () => {
+    chartColors.forEach((_, slot) => {
+      for (let n = 2; n <= 6; n++) {
+        const shades = shadesOf(slot, n);
+        expect(new Set(shades).size).toBe(n);
+        expect(shades).not.toContain(hueOf(slot));
+      }
+    });
+  });
+});
+
+describe("hueOf", () => {
+  it("takes the app's chart colours in order, as the budget donut did", () => {
+    chartColors.forEach((color, slot) => expect(hueOf(slot)).toBe(color.toLowerCase()));
   });
 });
 
@@ -87,12 +104,13 @@ describe("colorsOf", () => {
     expect(hueOf(0)).not.toBe(hueOf(1));
   });
 
-  it("falls back to greys past the eighth section instead of repeating a hue", () => {
-    const colors = colorsOf(draftWith([0, 0, 0, 0, 0, 0, 0, 0, 1, 0]));
-    const hues = Array.from({ length: 8 }, (_, s) => colors.get(`S${s}`));
-    expect(new Set(hues).size).toBe(8);
-    expect(colors.get("S8")).toBe(colors.get("S9"));
-    expect(hues).not.toContain(colors.get("S8"));
-    expect(colors.get("S8C0")).toBe(colors.get("S8"));
+  it("falls back to grey past the last chart colour instead of repeating one", () => {
+    const n = chartColors.length;
+    const colors = colorsOf(draftWith([...chartColors.map(() => 0), 1, 0]));
+    const hues = chartColors.map((_, s) => colors.get(`S${s}`));
+    expect(new Set(hues).size).toBe(n);
+    expect(colors.get(`S${n}`)).toBe(colors.get(`S${n + 1}`));
+    expect(hues).not.toContain(colors.get(`S${n}`));
+    expect(colors.get(`S${n}C0`)).toBe(colors.get(`S${n}`));
   });
 });

@@ -99,6 +99,24 @@ const nameField = () => screen.getByLabelText("Budget name") as HTMLInputElement
 const cursorMonth = () => document.querySelector(".CapacityHistory .cursorLabel .month")?.textContent;
 const requests = () => fetchStub?.calls.requests.map((r) => `${r.method} ${r.url}`) ?? [];
 
+/** The chart draws once it knows its width, which the test DOM never lays out. */
+const measureChart = () => {
+  globalThis.ResizeObserver = class {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe() {
+      const entry = { contentRect: { width: 360 } } as ResizeObserverEntry;
+      this.callback([entry], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+};
+
+const layerFills = () =>
+  [...document.querySelectorAll<SVGPathElement>(".CapacityHistory path.layer")].map(
+    (e) => e.style.fill,
+  );
+
 const rollOverToggle = () => screen.getByLabelText("Rolls over to the next month") as HTMLInputElement;
 
 const save = async () => {
@@ -214,24 +232,11 @@ describe("BudgetConfigPage", () => {
   });
 
   it("stacks each category as a layer in its swatch's colour, in the order the rows are arranged", () => {
-    const layerFills = () =>
-      [...document.querySelectorAll<SVGPathElement>(".CapacityHistory path.layer")].map(
-        (e) => e.style.fill,
-      );
     // The swatch beside a row's name field.
     const swatchOf = (name: string) =>
       screen.getByDisplayValue(name).parentElement!.querySelector<HTMLElement>(".swatch")!.style
         .backgroundColor;
-    // The chart draws once it knows its width, which the test DOM never lays out.
-    globalThis.ResizeObserver = class {
-      constructor(private callback: ResizeObserverCallback) {}
-      observe() {
-        const entry = { contentRect: { width: 360 } } as ResizeObserverEntry;
-        this.callback([entry], this as unknown as ResizeObserver);
-      }
-      unobserve() {}
-      disconnect() {}
-    };
+    measureChart();
 
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
     const rent = swatchOf("Rent");
@@ -247,6 +252,32 @@ describe("BudgetConfigPage", () => {
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
     expect(swatchOf("Rent")).toBe(rent);
     expect(layerFills()).toEqual([rent, utilities]);
+  });
+
+  it("draws the plan as areas only, with the cursor as the one line over them", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+
+    const svg = document.querySelector(".CapacityHistory svg")!;
+    expect(svg.querySelectorAll("path.layer").length).toBe(2);
+    // No total line, and no dots on it or on the cursor.
+    expect(svg.querySelectorAll("path:not(.layer), circle").length).toBe(0);
+    expect(svg.querySelectorAll("line.cursor").length).toBe(1);
+  });
+
+  it("fills the chart with the budget itself while it has no sections", () => {
+    const data = new Data();
+    const budget = new Budget({
+      budget_id: BUDGET_ID,
+      name: "Home",
+      capacities: [new Capacity({ capacity_id: "cap-b", month: 900 })],
+    });
+    data.budgets.set(BUDGET_ID, budget);
+    globalData.budgets.set(BUDGET_ID, budget);
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+    expect(layerFills().length).toBe(1);
   });
 
   it("saves every row of the family, keeping each period's capacity id", async () => {
