@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { JSONAverageInflation, JSONSnapshotData, TableName } from "client/common";
+import { JSONAverageInflation, TableName } from "client/common";
 import {
   ApiResponse,
   BudgetsGetResponse,
@@ -26,9 +26,6 @@ import {
   Item,
   SplitTransaction,
   Chart,
-  AccountSnapshot,
-  HoldingSnapshot,
-  SecuritySnapshot,
   useAppContext,
   call,
   BudgetDictionary,
@@ -42,6 +39,8 @@ import {
   SplitTransactionDictionary,
   ChartDictionary,
   AccountSnapshotDictionary,
+  readSnapshots,
+  type ReadSnapshotsResult,
   HoldingSnapshotDictionary,
   SecuritySnapshotDictionary,
   InstitutionDictionary,
@@ -478,13 +477,7 @@ const fetchRecurrings = async (
   return result;
 };
 
-interface FetchSnapshotsResult {
-  accountSnapshots: AccountSnapshotDictionary;
-  holdingSnapshots: HoldingSnapshotDictionary;
-  securitySnapshots: SecuritySnapshotDictionary;
-  tombstoneAccountSnapshotIds: Set<string>;
-  tombstoneHoldingSnapshotIds: Set<string>;
-  tombstoneSecuritySnapshotIds: Set<string>;
+interface FetchSnapshotsResult extends ReadSnapshotsResult {
   networkFailed: boolean;
 }
 
@@ -516,29 +509,7 @@ const fetchSnapshots = async (
   }
   if (!response.body) return result;
 
-  response.body.forEach((snapshot: JSONSnapshotData) => {
-    if (snapshot.snapshot.is_deleted) {
-      const id = snapshot.snapshot.snapshot_id;
-      if ("account" in snapshot) result.tombstoneAccountSnapshotIds.add(id);
-      else if ("holding" in snapshot) result.tombstoneHoldingSnapshotIds.add(id);
-      else if ("security" in snapshot) result.tombstoneSecuritySnapshotIds.add(id);
-      return;
-    }
-    if ("account" in snapshot) {
-      const account = accounts.get(snapshot.account.account_id) || {};
-      snapshot.account = { ...account, ...snapshot.account };
-      const newSnapshot = new AccountSnapshot(snapshot);
-      result.accountSnapshots.set(newSnapshot.snapshot.id, newSnapshot);
-    } else if ("holding" in snapshot) {
-      const newSnapshot = new HoldingSnapshot(snapshot);
-      result.holdingSnapshots.set(newSnapshot.snapshot.id, newSnapshot);
-    } else if ("security" in snapshot) {
-      const newSnapshot = new SecuritySnapshot(snapshot);
-      result.securitySnapshots.set(newSnapshot.snapshot.id, newSnapshot);
-    }
-  });
-
-  return result;
+  return { ...readSnapshots(response.body, accounts), networkFailed: false };
 };
 
 interface FetchChartsResult {

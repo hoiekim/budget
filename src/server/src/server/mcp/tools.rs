@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 
 use super::budget_edits::{self, ItemChange, ItemCreation};
 use super::budget_summary::{self, SummaryQuery};
+use super::portfolio::{self, MonthlyBalancesQuery, HoldingsQuery, PerformanceQuery};
 use super::history::{self, BalancesQuery, TradesQuery};
 use super::recurrings::{self, RecurringAddition, RecurringChange, RecurringCreation, RecurringRemoval, RecurringSplits, RecurringsQuery};
 use super::splits::{self, SplitChange, SplitCreation, SplitsReplacement};
@@ -160,6 +161,7 @@ pub fn definitions() -> Value {
         list.extend(splits::definitions());
         list.extend(budget_edits::definitions());
         list.extend(budget_summary::definitions());
+        list.extend(portfolio::definitions());
         // The reads first, then the writes, each as ORDER lists them.
         let place = |tool: &Value| ORDER.iter().position(|name| tool["name"] == *name).unwrap_or(ORDER.len());
         list.sort_by_key(place);
@@ -168,7 +170,7 @@ pub fn definitions() -> Value {
 }
 
 /// The order `tools/list` lists the tools in.
-const ORDER: [&str; 25] = [
+const ORDER: [&str; 28] = [
     "list_accounts",
     "list_transactions",
     "list_budgets",
@@ -176,6 +178,9 @@ const ORDER: [&str; 25] = [
     "list_holdings",
     "list_investment_transactions",
     "list_balance_history",
+    "get_monthly_balances",
+    "get_holdings_value",
+    "get_investment_performance",
     "list_transfers",
     "list_recurrings",
     "update_transaction",
@@ -227,6 +232,18 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
             Err(message) => Ok(Err(message)),
         },
         "list_holdings" => list_holdings(user).await,
+        "get_monthly_balances" => match MonthlyBalancesQuery::parse(arguments, &portfolio::this_month()) {
+            Ok(query) => portfolio::get_monthly_balances(user, query).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "get_holdings_value" => match HoldingsQuery::parse(arguments, &portfolio::this_month()) {
+            Ok(query) => portfolio::get_holdings_value(user, query).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "get_investment_performance" => match PerformanceQuery::parse(arguments, &portfolio::this_month()) {
+            Ok(query) => portfolio::get_investment_performance(user, query).await,
+            Err(message) => Ok(Err(message)),
+        },
         "update_transaction" => match TransactionChange::parse(arguments) {
             Ok(change) => update_transaction(user, &change).await,
             Err(message) => Ok(Err(message)),
@@ -885,7 +902,7 @@ mod tests {
             names,
             ORDER
         );
-        assert_eq!(WRITE_TOOLS, ORDER[9..]);
+        assert_eq!(WRITE_TOOLS, ORDER[12..]);
         for tool in definitions.as_array().unwrap() {
             let name = tool["name"].as_str().unwrap();
             let writes = WRITE_TOOLS.contains(&name);

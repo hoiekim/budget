@@ -12,3 +12,4 @@ export * from "./Snapshot";
 export * from "./Chart";
 export * from "./Data";
 export * from "./Calculations";
+export * from "./read-snapshots";

@@ -137,6 +137,11 @@ jobs:
         run: |
           cargo build --example budget_calc
           bun test scripts/calculation-conformance.test.ts
+      # The same for the account, holding and performance calculations.
+      - name: Portfolio calculation conformance
+        run: |
+          cargo build --example portfolio_calc
+          bun test scripts/portfolio-conformance.test.ts
       - name: Conformance suite
         run: bun conformance/run.ts --tz "$TZ"
       # The copy from Postgres the cutover runs once, against both databases.

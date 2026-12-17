@@ -815,7 +815,9 @@ export const buildPriceIndex = (
     bySec.set(t.security_id, arr);
   });
 
-  bySec.forEach((arr) => arr.sort((a, b) => (a.date < b.date ? -1 : 1)));
+  // A consistent comparator keeps the sort stable, so a snapshot's close
+  // stays ahead of a trade on the same day, in every engine.
+  bySec.forEach((arr) => arr.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)));
 
   const lastOnOrBefore = (
     arr: Array<{ date: string; price: number }>,
@@ -897,6 +899,24 @@ export interface PriceRow {
   date: string;
   close: number;
 }
+
+/**
+ * Reads the benchmark's daily-close CSV (`date,close,close_adjusted`, with a
+ * header row) into date-sorted rows, keeping each row's unadjusted close.
+ * Rows without a date or a finite close are skipped.
+ */
+export const parsePriceHistory = (text: string): PriceRow[] => {
+  const lines = text.trim().split("\n");
+  const rows: PriceRow[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const parts = lines[i].split(",");
+    const date = parts[0];
+    const close = Number(parts[1]);
+    if (date && Number.isFinite(close)) rows.push({ date, close });
+  }
+  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return rows;
+};
 
 /**
  * Latest row ≤ `date` in a date-sorted (ascending) price series, by binary

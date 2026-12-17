@@ -294,6 +294,28 @@ pub fn to_js_string(value: &Json) -> String {
     }
 }
 
+/// `Math.pow` (and `**`) as JavaScriptCore, which runs the app's tests,
+/// computes it: NaN for a NaN exponent or ±1 to an infinite one, repeated
+/// squaring for a whole exponent from 0 to 2^31 - 1, and the platform's
+/// `pow` otherwise. Repeated squaring can differ from `pow` in the last bits.
+pub fn math_pow(base: f64, exponent: f64) -> f64 {
+    if exponent.is_nan() || (base.abs() == 1.0 && exponent.is_infinite()) {
+        return f64::NAN;
+    }
+    if exponent >= 0.0 && exponent <= i32::MAX as f64 && exponent.fract() == 0.0 {
+        let (mut base, mut exponent, mut result) = (base, exponent as i32, 1.0);
+        while exponent != 0 {
+            if exponent & 1 == 1 {
+                result *= base;
+            }
+            base *= base;
+            exponent >>= 1;
+        }
+        return result;
+    }
+    base.powf(exponent)
+}
+
 /// `Math.round`: halves round toward positive infinity, and a value in
 /// `[-0.5, -0]` rounds to negative zero. Not `floor(value + 0.5)`, whose sum
 /// itself rounds up just under a half (0.49999999999999994) and on odd
