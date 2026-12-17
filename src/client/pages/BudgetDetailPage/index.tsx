@@ -1,9 +1,7 @@
 import { useEffect } from "react";
 import { MAX_FLOAT } from "client/common";
-import { NewSectionGetResponse } from "client/common";
 import {
   useAppContext,
-  call,
   PATH,
   compareByOrder,
   useLocalStorageState,
@@ -11,12 +9,8 @@ import {
   MoneyLabel,
   TransactionsPageParams,
   Budget,
-  Data,
-  Section,
-  SectionDictionary,
-  indexedDb,
 } from "client";
-import { AddButton, BudgetBar, Graph, SectionBar } from "client/components";
+import { BudgetBar, ChevronRightIcon, Graph, SectionBar } from "client/components";
 import "./index.css";
 import { useBudgetGraph } from "./lib";
 
@@ -25,7 +19,7 @@ export type BudgetDetailPageParams = {
 };
 
 export const BudgetDetailPage = () => {
-  const { data, setData, calculations, router, viewDate } = useAppContext();
+  const { data, calculations, router, viewDate } = useAppContext();
   const { budgets, sections } = data;
   const { budgetData } = calculations;
 
@@ -51,35 +45,7 @@ export const BudgetDetailPage = () => {
   const sectionBars = Array.from(sections)
     .filter(([_section_id, section]) => section.budget_id === budget_id)
     .sort(([a], [b]) => compareByOrder(sectionsOrder, a, b))
-    .map(([section_id, section]) => {
-      return <SectionBar key={section_id} section={section} onSetOrder={setSectionsOrder} />;
-    });
-
-  const onClickAddSection = async () => {
-    const queryString = "?" + new URLSearchParams({ parent: budget_id }).toString();
-    const { status, body, message } = await call.get<NewSectionGetResponse>(
-      "/api/new-section" + queryString,
-    );
-    if (status !== "success" || !body) {
-      window.alert(message || "Failed to create section.");
-      return;
-    }
-
-    const { section } = body;
-    const { section_id } = section;
-
-    setData((oldData) => {
-      const newData = new Data(oldData);
-      const newSection = new Section(section);
-      indexedDb.save(newSection).catch(console.error);
-      const newSections = new SectionDictionary(newData.sections);
-      newSections.set(section_id, newSection);
-      newData.sections = newSections;
-      return newData;
-    });
-
-    router.go(PATH.BUDGET_CONFIG, { params: new URLSearchParams({ section_id }) });
-  };
+    .map(([section_id, section]) => <SectionBar key={section_id} section={section} />);
 
   const onClickUnsorted = () => {
     const paramObj: TransactionsPageParams = { transactions_type: "unsorted", budget_id };
@@ -107,19 +73,31 @@ export const BudgetDetailPage = () => {
     <div className="BudgetDetailPage">
       {budget ? (
         <div className="BudgetDetail">
-          <BudgetBar budget={budget} />
-          <div className="unsortedButton sidePadding">
-            <button onClick={onClickUnsorted} disabled={!number_of_unsorted_items}>
-              {number_of_unsorted_items ? (
-                <>See {number_of_unsorted_items} Unsorted Transactions &gt;&gt;</>
-              ) : (
-                <>There is no unsorted transactions</>
-              )}
-            </button>
+          <div className="summary">
+            <BudgetBar budget={budget} className="hero" />
+            {/* An action only when there is something to sort; otherwise a
+                plain status line, not a disabled button. */}
+            {number_of_unsorted_items ? (
+              <button className="unsortedRow" onClick={onClickUnsorted}>
+                <span>
+                  <span className="unsortedDot" aria-hidden="true" />
+                  {number_of_unsorted_items} unsorted transaction
+                  {number_of_unsorted_items === 1 ? "" : "s"}
+                </span>
+                <ChevronRightIcon size={12} />
+              </button>
+            ) : (
+              <div className="unsortedRow sorted">All transactions are sorted</div>
+            )}
           </div>
 
           {!!(graphData.lines || graphData.areas) && !isInfinite && (
-            <div className="sidePadding">
+            <div className="history">
+              <div className="legend smallText" aria-hidden="true">
+                <span className="spent">Spent</span>
+                <span className="capacity">Capacity</span>
+                {graphData.areas && <span className="rolled">Rolled over</span>}
+              </div>
               <Graph
                 input={graphData}
                 labelX={new DateLabel(graphViewDate)}
@@ -128,11 +106,14 @@ export const BudgetDetailPage = () => {
               />
             </div>
           )}
-          <div className="children">
-            <div>
-              {sectionBars}
-              <AddButton onClick={onClickAddSection}>Add&nbsp;Section</AddButton>
-            </div>
+          <div className="sections">
+            {sectionBars.length ? (
+              sectionBars
+            ) : (
+              <div className="noSections smallText">
+                This budget has no sections yet. Edit the budget to add sections and categories.
+              </div>
+            )}
           </div>
         </div>
       ) : (

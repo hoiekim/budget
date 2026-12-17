@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent } from "@testing-library/react";
-import { Budget, Category, Data, PATH, ScreenType, Section } from "client";
+import { LocalDate } from "client/common";
+import { Budget, Calculations, Capacity, Category, Data, PATH, ScreenType, Section } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
 import { BudgetBar } from "./BudgetBar";
 import { CategoryBar } from "./CategoryBar";
@@ -12,92 +13,87 @@ afterEach(() => {
 });
 
 const budget = new Budget({ budget_id: "B", name: "Home" });
-// Each test uses its own section: whether a section is open is kept in
-// memory across renders, by section id.
 const sectionFor = (section_id: string) => new Section({ section_id, budget_id: "B", name: "Bills" });
 
 const renderOnBudgetDetail = (
   ui: JSX.Element,
   screenType: ScreenType,
   stack?: Parameters<typeof buildRouter>[2],
+  data = new Data(),
 ) => {
-  const data = new Data();
   data.budgets.set("B", budget);
   const params = new URLSearchParams("budget_id=B");
   const { router, calls } = buildRouter(PATH.BUDGET_DETAIL, params, stack);
   const result = renderWithContext(ui, buildContext({ data, router, screenType }));
   const bar = result.container.querySelector<HTMLElement>(".LabeledBar")!;
-  const openLabel = () => result.container.querySelector<HTMLElement>(".openLabel")!;
-  return { bar, calls, openLabel };
+  const title = result.container.querySelector<HTMLElement>(".sectionTitle")!;
+  return { bar, title, calls, container: result.container };
 };
 
 const opened = (calls: ReturnType<typeof buildRouter>["calls"]) =>
   calls.go.map((call) => `${call.path}?${call.params?.toString() ?? ""}`);
 
 describe("bars on the budget page", () => {
-  test("side by side, opening a section opens its transactions and nothing else", () => {
-    const section = sectionFor("S1");
-    const { bar, calls } = renderOnBudgetDetail(<SectionBar section={section} />, ScreenType.Wide);
-    fireEvent.click(bar);
-    expect(opened(calls)).toEqual(["transactions?budget_id=B&section_id=S1"]);
+  test("a section shows its categories without being opened", () => {
+    const data = new Data();
+    data.sections.set("S1", sectionFor("S1"));
+    data.categories.set("C1", new Category({ category_id: "C1", section_id: "S1", name: "Rent" }));
+    data.categories.set("C2", new Category({ category_id: "C2", section_id: "S1", name: "Power" }));
+    data.categories.set("C3", new Category({ category_id: "C3", section_id: "OTHER", name: "Gas" }));
+    const { container } = renderOnBudgetDetail(
+      <SectionBar section={data.sections.get("S1")!} />,
+      ScreenType.Narrow,
+      undefined,
+      data,
+    );
+    expect(container.querySelector(".sectionTitle")?.textContent).toBe("Bills");
+    const names = Array.from(container.querySelectorAll(".LabeledBar .label")).map(
+      (e) => e.textContent,
+    );
+    expect(names).toEqual(["Rent", "Power"]);
   });
 
-  test("side by side, closing a section puts the budget's list back where it showed", () => {
-    const section = sectionFor("S3");
-    const stack = [
-      { id: "budget", path: PATH.BUDGET_DETAIL, search: "budget_id=B" },
-      { id: "list", path: PATH.TRANSACTIONS, search: "budget_id=B&section_id=S3" },
-    ];
-    const { bar, calls, openLabel } = renderOnBudgetDetail(
-      <SectionBar section={section} />,
-      ScreenType.Wide,
-      stack,
+  test("a section without categories says so", () => {
+    const { container } = renderOnBudgetDetail(
+      <SectionBar section={sectionFor("S2")} />,
+      ScreenType.Narrow,
     );
-    fireEvent.click(bar);
-    fireEvent.click(openLabel());
+    expect(container.querySelector(".noCategories")?.textContent).toBe(
+      "No categories in this section yet.",
+    );
+  });
+
+  test("a section shows its name only: no totals, and no edit or reorder buttons", () => {
+    const { container } = renderOnBudgetDetail(
+      <SectionBar section={sectionFor("S3")} />,
+      ScreenType.Wide,
+    );
+    // No category either, so no bar at all: the section has none of its own.
+    expect(container.querySelector(".LabeledBar")).toBeNull();
+    expect(container.querySelector(".EditButton")).toBeNull();
+  });
+
+  test("side by side, a section's name opens its transactions beside the page", () => {
+    const { title, calls } = renderOnBudgetDetail(
+      <SectionBar section={sectionFor("S4")} />,
+      ScreenType.Wide,
+    );
+    fireEvent.click(title);
+    fireEvent.click(title);
+    // Each click opens the same list: there is nothing to fold.
     expect(opened(calls)).toEqual([
-      "transactions?budget_id=B&section_id=S3",
-      "transactions?budget_id=B",
+      "transactions?budget_id=B&section_id=S4",
+      "transactions?budget_id=B&section_id=S4",
     ]);
   });
 
-  test("side by side, closing a section leaves panes it no longer shows", () => {
-    const section = sectionFor("S4");
-    const stack = [
-      { id: "budget", path: PATH.BUDGET_DETAIL, search: "budget_id=B" },
-      { id: "list", path: PATH.TRANSACTIONS, search: "budget_id=B&section_id=OTHER" },
-    ];
-    const { bar, calls, openLabel } = renderOnBudgetDetail(
-      <SectionBar section={section} />,
-      ScreenType.Wide,
-      stack,
+  test("on a phone, a section's name opens its transactions too", () => {
+    const { title, calls } = renderOnBudgetDetail(
+      <SectionBar section={sectionFor("S5")} />,
+      ScreenType.Narrow,
     );
-    fireEvent.click(bar);
-    fireEvent.click(openLabel());
-    expect(opened(calls)).toEqual(["transactions?budget_id=B&section_id=S4"]);
-  });
-
-  test("side by side, closing a section leaves a settings page open beside it", () => {
-    const section = sectionFor("S5");
-    const stack = [
-      { id: "budget", path: PATH.BUDGET_DETAIL, search: "budget_id=B" },
-      { id: "cfg", path: PATH.BUDGET_CONFIG, search: "section_id=S5" },
-    ];
-    const { bar, calls, openLabel } = renderOnBudgetDetail(
-      <SectionBar section={section} />,
-      ScreenType.Wide,
-      stack,
-    );
-    fireEvent.click(bar);
-    fireEvent.click(openLabel());
+    fireEvent.click(title);
     expect(opened(calls)).toEqual(["transactions?budget_id=B&section_id=S5"]);
-  });
-
-  test("on a phone, opening a section only opens it", () => {
-    const section = sectionFor("S2");
-    const { bar, calls } = renderOnBudgetDetail(<SectionBar section={section} />, ScreenType.Narrow);
-    fireEvent.click(bar);
-    expect(opened(calls)).toEqual(["budget-detail?budget_id=B&section_id=S2"]);
   });
 
   test("side by side, the budget's own bar opens the budget's transactions", () => {
@@ -110,6 +106,60 @@ describe("bars on the budget page", () => {
     const { bar, calls } = renderOnBudgetDetail(<BudgetBar budget={budget} />, ScreenType.Narrow);
     fireEvent.click(bar);
     expect(calls.go).toEqual([]);
+    // Nor does it look clickable.
+    expect(bar.classList.contains("clickable")).toBe(false);
+  });
+
+  test("on its own page, the budget's bar has the edit button, which opens its settings", () => {
+    const { bar, calls } = renderOnBudgetDetail(<BudgetBar budget={budget} />, ScreenType.Narrow);
+    fireEvent.click(bar.querySelector<HTMLButtonElement>('button[aria-label="Edit Home"]')!);
+    expect(opened(calls)).toEqual(["budget-config?budget_id=B"]);
+  });
+
+  test("a rolled-over amount sits on the title row, right of the name and amount", () => {
+    const travel = new Budget({
+      budget_id: "T",
+      name: "Travel",
+      roll_over: true,
+      roll_over_start_date: new LocalDate("2025-06-01"),
+      capacities: [new Capacity({ month: 650 })],
+    });
+    const data = new Data();
+    data.budgets.set("T", travel);
+    const calculations = new Calculations();
+    // The test context's view month is January 2026.
+    calculations.budgetData.set("T", new Date(2026, 0, 15), { rolled_over_amount: -875 });
+    const { router } = buildRouter(PATH.BUDGETS, new URLSearchParams());
+    const { container } = renderWithContext(
+      <BudgetBar budget={travel} onSetOrder={() => {}} />,
+      buildContext({ data, router, calculations }),
+    );
+
+    const title = container.querySelector(".LabeledBar > .title")!;
+    // Name and amount, then the rolled-over amount: the list's rows have no
+    // reorder handle or edit button beside it.
+    expect([...title.children].map((e) => e.className)).toEqual(["name", "rolled smallText"]);
+    expect(title.querySelector(".rolled")?.textContent).toBe("+$875\u00a0rolled over");
+    expect(container.querySelector(".statusBarWithText .rolled")).toBeNull();
+  });
+
+  test("spending past a limit is in red, earning past an income target is not", () => {
+    const { router } = buildRouter(PATH.BUDGETS, new URLSearchParams());
+    const overOf = (budget_id: string, month: number, sorted_amount: number) => {
+      const budget = new Budget({ budget_id, name: budget_id, capacities: [new Capacity({ month })] });
+      const data = new Data();
+      data.budgets.set(budget_id, budget);
+      const calculations = new Calculations();
+      calculations.budgetData.set(budget_id, new Date(2026, 0, 15), { sorted_amount });
+      const { container } = renderWithContext(
+        <BudgetBar budget={budget} />,
+        buildContext({ data, router, calculations }),
+      );
+      const left = container.querySelector(".infoText > div:last-child")!;
+      return { text: left.textContent, isRed: left.classList.contains("over") };
+    };
+    expect(overOf("Spent", 500, 600)).toEqual({ text: "$100\u00a0over", isRed: true });
+    expect(overOf("Earned", -5000, -6000)).toEqual({ text: "$1,000\u00a0over", isRed: false });
   });
 
   test("a category always opens its own transactions, even from an old link that named it", () => {

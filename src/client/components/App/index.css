@@ -40,14 +40,11 @@ body {
   color: var(--textBright);
   overflow-y: scroll;
   overflow-x: hidden;
-  /* Disable browser scroll-anchoring at the document root. On a
-     SectionBar unfold, replacing `.LabeledBar` (~48px) with the shorter
-     `.openLabel` (~39px) shrinks the header; scroll-anchoring
-     otherwise nudges scrollTop UP by the delta to keep the content
-     below visually stable, which reads to the user as "page scrolls
-     up a little" right before our JS-driven scroll animation. Same
-     rationale for the app in general — our routed page transitions
-     do their own scroll restore. */
+  /* Disable browser scroll-anchoring at the document root. When content
+     above the viewport changes height, scroll-anchoring nudges scrollTop
+     by the delta to keep the content below visually stable, which reads
+     to the user as the page scrolling on its own; our routed page
+     transitions do their own scroll restore. */
   overflow-anchor: none;
 }
 
@@ -532,6 +529,14 @@ div.Router:not(.transitioning.backward) > div.currentPage {
 .sidePadding {
   padding-right: 10px;
   padding-left: 10px;
+}
+
+/* Secondary text beside or under a primary value: units, captions, the
+ * "of $3,000" next to a budget's name. Components that need it at a
+ * different size override it locally. */
+.smallText {
+  font-size: 12px;
+  color: var(--textMuted);
 }
 
 div.reorderIcon {

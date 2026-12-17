@@ -1,9 +1,9 @@
+import { NewCategoryGetResponse, NewSectionGetResponse } from "client/common";
 import { BudgetFamily } from "client/lib/models/BudgetFamily";
 import {
   call,
   useAppContext,
   Data,
-  getBudgetClass,
   Budget,
   BudgetDictionary,
   Capacity,
@@ -11,335 +11,245 @@ import {
   CategoryDictionary,
   Section,
   SectionDictionary,
-  CapacityData,
   indexedDb,
   StoreName,
 } from "client";
-import { LocalDate } from "client/common";
+import {
+  BudgetDraft,
+  DraftNode,
+  capacitiesOf,
+  isRollOverKept,
+  periodKeyOf,
+  wasStored,
+} from "./draft";
 
-export const useEventHandlers = (isSynced: boolean, isIncome: boolean, isInfinite: boolean) => {
-  return {
-    save: useSave(isSynced, isIncome, isInfinite),
-    remove: useRemove(),
-  };
+type Entity = Budget | Section | Category;
+
+const timeOf = (date?: Date) => date?.getTime() ?? -Infinity;
+
+const activeAt = (capacities: Capacity[], time: number) => {
+  let active: Capacity | undefined;
+  for (const c of capacities) {
+    const from = timeOf(c.active_from);
+    if (from <= time && (!active || from >= timeOf(active.active_from))) active = c;
+  }
+  return active;
 };
 
-interface UpdatedBudgetFamily {
-  name?: string;
-  capacities: Capacity[];
-  roll_over: boolean;
-  roll_over_start_date: Date;
-}
+/**
+ * Whether two capacity lists read the same in every month: the page gives
+ * every row a capacity for each of the family's periods, which changes
+ * nothing for a row whose amount carries on through them.
+ */
+const readsTheSame = (a: Capacity[], b: Capacity[]) =>
+  [...new Set([...a, ...b].map((c) => timeOf(c.active_from)))].every((time) => {
+    const x = activeAt(a, time);
+    const y = activeAt(b, time);
+    return x?.month === y?.month && !!x?.is_synced === !!y?.is_synced;
+  });
 
-export const useSave = (isSynced: boolean, isIncome: boolean, isInfinite: boolean) => {
-  const { setData, calculations } = useAppContext();
-  const { capacityData } = calculations;
+const startsOf = (capacities: Capacity[]) =>
+  new Set(capacities.map((c) => periodKeyOf(c.active_from)));
 
-  const save = async <T extends BudgetFamily>(original: T, updated: UpdatedBudgetFamily) => {
-    const toUpdateList = isSynced
-      ? isInfinite
-        ? getInfiniteBudgetsToSync(original, updated, isIncome)
-        : getLimitedBudgetsToSync(original, updated, capacityData)
-      : getNonSyncedBudgetsToUpdate(original, updated, isIncome, isInfinite);
+/**
+ * Whether two capacity lists start their periods on the same days. A start
+ * `b` only gains because another row of the family has it (one of
+ * `familyPeriods`) is no change; one the page added or removed is, even
+ * where the amount carries on across it.
+ */
+const startsTheSame = (a: Capacity[], b: Capacity[], familyPeriods: string[]) => {
+  const fromA = startsOf(a);
+  const fromB = startsOf(b);
+  return (
+    [...fromA].every((key) => fromB.has(key)) &&
+    [...fromB].every((key) => fromA.has(key) || familyPeriods.includes(key))
+  );
+};
 
-    // Aggregate the entities whose POSTs succeeded, then write them to the
-    // store in ONE setData call: each setData re-renders the data consumers
-    // and schedules the debounced full recalculation (Utility), so one
-    // call per entity in the loop repeats that work for every entity in
-    // the family. The single write still happens even when a later POST
-    // fails — the entities that already committed stay visible instead of
-    // vanishing until the next full /api/budgets sync (fixes #810) — and
-    // the throw still surfaces the failure for the remainder.
-    const committed: BudgetFamily[] = [];
+/** Whether saving `edited` would change nothing `stored` already reads as. */
+const isUnchanged = (stored: Entity, edited: Entity, familyPeriods: string[]) =>
+  stored.name === edited.name &&
+  stored.roll_over === edited.roll_over &&
+  timeOf(stored.roll_over_start_date) === timeOf(edited.roll_over_start_date) &&
+  startsTheSame(stored.capacities, edited.capacities, familyPeriods) &&
+  readsTheSame(stored.capacities, edited.capacities);
+
+/**
+ * Writes a draft: makes the rows added on the page, saves the rows of the
+ * family that changed, then deletes the rows removed on the page. New rows
+ * are made only now, so a page cancelled before Save leaves nothing behind.
+ *
+ * Everything that reached the server goes into the store in one `setData`,
+ * also when a later request fails — the rows already written stay visible
+ * instead of waiting for the next full sync — and the failure is thrown.
+ * `onMade` hears each row made, so the page can keep its id and a retry
+ * saves that row instead of making it again.
+ */
+export const useSaveDraft = () => {
+  const { data, setData } = useAppContext();
+
+  return async (draft: BudgetDraft, onMade: (draftId: string, storedId: string) => void) => {
+    const { budgets, sections, categories } = data;
+    const storedBudget = budgets.get(draft.budget.id);
+    if (!storedBudget) throw new Error("This budget no longer exists.");
+
+    const madeIds = new Map<string, string>();
+    const made: Entity[] = [];
+    const saved: Entity[] = [];
+    const deletedSectionIds: string[] = [];
+    const deletedCategoryIds: string[] = [];
     let failure: Error | undefined;
-    const iterator = toUpdateList.values();
-    let current = iterator.next();
-    while (!current.done) {
-      const budgetLike = current.value;
-      const { id, type } = budgetLike;
-      const { status, message } = await call.post(`/api/${type}`, budgetLike);
-      if (status !== "success") {
-        failure = new Error(message || `Failed to update ${type}: ${id}`);
-        break;
+
+    const keepsRollOver = isRollOverKept(draft);
+    const rollOverOf = (stored: BudgetFamily | undefined) =>
+      !keepsRollOver || !stored
+        ? { roll_over: draft.rollOver, roll_over_start_date: draft.rollOverStartDate }
+        : { roll_over: stored.roll_over, roll_over_start_date: stored.roll_over_start_date };
+
+    const edited = <T extends Entity>(stored: T, node: DraftNode, original?: T): T =>
+      stored.clone({
+        name: node.name.trim(),
+        ...rollOverOf(original),
+        capacities: capacitiesOf(draft, node, original?.capacities),
+      }) as T;
+
+    try {
+      for (const node of draft.sections.filter((n) => n.isNew)) {
+        const params = new URLSearchParams({ parent: draft.budget.id });
+        const { status, body, message } = await call.get<NewSectionGetResponse>(
+          `/api/new-section?${params}`,
+        );
+        if (status !== "success" || !body) throw new Error(message || "Failed to create section.");
+        const section = new Section(body.section);
+        madeIds.set(node.id, section.id);
+        made.push(section);
+        onMade(node.id, section.id);
       }
-      committed.push(budgetLike);
-      current = iterator.next();
+
+      for (const node of draft.categories.filter((n) => n.isNew)) {
+        const parent = madeIds.get(node.parentId) ?? node.parentId;
+        const params = new URLSearchParams({ parent });
+        const { status, body, message } = await call.get<NewCategoryGetResponse>(
+          `/api/new-category?${params}`,
+        );
+        if (status !== "success" || !body) {
+          throw new Error(message || "Failed to create category.");
+        }
+        const category = new Category(body.category);
+        madeIds.set(node.id, category.id);
+        made.push(category);
+        onMade(node.id, category.id);
+      }
+
+      const madeOf = (node: DraftNode) => made.find((e) => e.id === madeIds.get(node.id));
+
+      const toSave: Entity[] = [];
+      const save = (stored: Entity | undefined, node: DraftNode, original?: Entity) => {
+        if (!stored) return;
+        const entity = edited(stored, node, original);
+        if (!original || !isUnchanged(original, entity, draft.initial.periods)) {
+          toSave.push(entity);
+        }
+      };
+      // A row made by an earlier, failed Save is in the store by now, with
+      // the defaults it was made with: it saves as a new row, not as one
+      // whose options to keep.
+      save(storedBudget, draft.budget, storedBudget);
+      for (const node of draft.sections) {
+        const stored = sections.get(node.id) ?? madeOf(node);
+        save(stored, node, wasStored(node) ? stored : undefined);
+      }
+      for (const node of draft.categories) {
+        const stored = categories.get(node.id) ?? madeOf(node);
+        save(stored, node, wasStored(node) ? stored : undefined);
+      }
+
+      for (const entity of toSave) {
+        const { status, message } = await call.post(`/api/${entity.type}`, entity);
+        if (status !== "success") {
+          throw new Error(message || `Failed to update ${entity.type}: ${entity.name}`);
+        }
+        saved.push(entity);
+      }
+
+      // A deleted section takes its categories with it on the server, so
+      // only categories whose section stays are deleted one by one.
+      for (const id of draft.removedCategoryIds) {
+        const { status, message } = await call.delete(`/api/category?${new URLSearchParams({ id })}`);
+        if (status !== "success") throw new Error(message || `Failed to delete category: ${id}`);
+        deletedCategoryIds.push(id);
+      }
+      for (const id of draft.removedSectionIds) {
+        const { status, message } = await call.delete(`/api/section?${new URLSearchParams({ id })}`);
+        if (status !== "success") throw new Error(message || `Failed to delete section: ${id}`);
+        deletedSectionIds.push(id);
+      }
+    } catch (error: unknown) {
+      failure = error instanceof Error ? error : new Error(String(error));
     }
 
-    if (committed.length > 0) {
+    if (made.length || saved.length || deletedSectionIds.length || deletedCategoryIds.length) {
       setData((oldData) => {
         const newData = new Data(oldData);
-        for (const budgetLike of committed) {
-          const { id, type, dictionaryKey } = budgetLike;
-          if (!oldData[dictionaryKey].has(id)) continue;
-          const DynamicBudgetFamily = getBudgetClass(type);
-          const newBudgetLike = new DynamicBudgetFamily(budgetLike);
-          indexedDb.save(newBudgetLike as Budget | Section | Category).catch(console.error);
-          newData[dictionaryKey].set(id, newBudgetLike as Budget & Section & Category);
-        }
+        const newBudgets = new BudgetDictionary(newData.budgets);
+        const newSections = new SectionDictionary(newData.sections);
+        const newCategories = new CategoryDictionary(newData.categories);
+
+        // What was saved supersedes what was only made.
+        const written = new Map<string, Entity>();
+        for (const entity of [...made, ...saved]) written.set(entity.id, entity);
+        written.forEach((entity) => {
+          indexedDb.save(entity).catch(console.error);
+          if (entity instanceof Budget) newBudgets.set(entity.id, entity);
+          else if (entity instanceof Section) newSections.set(entity.id, entity);
+          else newCategories.set(entity.id, entity);
+        });
+
+        const goneSections = new Set(deletedSectionIds);
+        const goneCategories = new Set(deletedCategoryIds);
+        newCategories.forEach((category, id) => {
+          if (goneSections.has(category.section_id)) goneCategories.add(id);
+        });
+        goneSections.forEach((id) => {
+          newSections.delete(id);
+          indexedDb.remove(StoreName.sections, id).catch(console.error);
+        });
+        goneCategories.forEach((id) => {
+          newCategories.delete(id);
+          indexedDb.remove(StoreName.categories, id).catch(console.error);
+        });
+
+        newData.budgets = newBudgets;
+        newData.sections = newSections;
+        newData.categories = newCategories;
         return newData;
       });
     }
+
     if (failure) throw failure;
   };
-
-  return save;
 };
 
-const getInfiniteBudgetsToSync = <T extends BudgetFamily>(
-  original: T,
-  updated: UpdatedBudgetFamily,
-  isIncome: boolean,
-) => {
-  const toUpdateList = new Set<BudgetFamily>();
+/** Deletes the budget, after asking. Resolves whether it was deleted. */
+export const useRemoveBudget = () => {
+  const { setData } = useAppContext();
 
-  const overrideCpacity = Capacity.fromInputs(new Capacity(), isIncome, true);
-  if (original.type !== "category") overrideCpacity.is_synced = true;
-  const updatedOriginal = original.clone({ ...updated, capacities: [overrideCpacity] });
-  toUpdateList.add(updatedOriginal);
-  if (original.type !== "category") {
-    const { sections, categories } = getBudgetsToUpdatePeriod(original, updated);
-    const isBudget = original.type === "budget";
-    const children = isBudget ? sections : [];
-    const grandChildren = isBudget
-      ? categories
-      : categories.filter((c) => c.section_id === original.id);
-    // The previous skip-check `every(c => c.isInfinite && c.isIncome === isIncome)`
-    // read the `isInfinite`/`isIncome` getters which look at the stored
-    // `.month` — that's the stale advisory cache for is_synced rows.
-    // Replaced with an `is_synced`-aware skip: a section that's already
-    // flagged synced AND has every capacity stored as `±MAX_FLOAT` with
-    // the right sign is considered up-to-date. Categories (leaves) still
-    // use the simpler stored-month check since they never carry the flag.
-    children.forEach((c) => {
-      const isAlreadyInfiniteSynced = c.capacities.every(
-        (cap) => cap.is_synced && cap.isInfinite && cap.isIncome === isIncome,
-      );
-      if (!isAlreadyInfiniteSynced) {
-        const newCap = Capacity.fromInputs(new Capacity(), isIncome, true);
-        newCap.is_synced = true;
-        c.capacities = [newCap];
-        toUpdateList.add(c);
-      }
-    });
-    grandChildren.forEach((c) => {
-      // Categories are leaves — is_synced never applies. The skip check
-      // is the pre-flag semantic verbatim.
-      const isAlreadyInfinite = c.capacities.every(
-        (cap) => cap.isInfinite && cap.isIncome === isIncome,
-      );
-      if (!isAlreadyInfinite) {
-        c.capacities = [Capacity.fromInputs(new Capacity(), isIncome, true)];
-        toUpdateList.add(c);
-      }
-    });
-  }
+  return async (budget: Budget) => {
+    const name = budget.name || "Unnamed";
+    if (!window.confirm(`Do you want to delete budget: ${name}?`)) return false;
 
-  return toUpdateList;
-};
+    const { id } = budget;
+    const { status, message } = await call.delete(`/api/budget?${new URLSearchParams({ id })}`);
+    if (status !== "success") throw new Error(message || `Failed to delete budget: ${id}`);
 
-const getLimitedBudgetsToSync = <T extends BudgetFamily>(
-  original: T,
-  updated: UpdatedBudgetFamily,
-  _capacityData: CapacityData,
-) => {
-  const toUpdateList = new Set<BudgetFamily>();
-
-  const { budget, sections, categories } = getBudgetsToUpdatePeriod(original, updated);
-  toUpdateList.add(budget);
-  sections.forEach((c) => toUpdateList.add(c));
-  categories.forEach((c) => toUpdateList.add(c));
-
-  // Mark the toggled entity — and, for a budget, its sections — as "synced
-  // with children". The stored `month` is left as-is (advisory cache);
-  // readers must derive the displayed amount via Capacity.getActiveAmount,
-  // which sums the same period's amounts from the entity's children. This
-  // replaces the previous design where the FE summed children via
-  // `capacityData` and persisted the result into `month` — a frontend math
-  // bug could then corrupt the saved sum. Mark-only-and-derive eliminates
-  // that class.
-  //
-  // A budget toggle cascades: the budget derives from its sections, so the
-  // sections must derive from their categories too, or the budget would
-  // sum the sections' stored amounts instead of their live ones. A section
-  // toggle marks only that section — its children are categories, which
-  // never carry the flag.
-  if (original.type === "budget") {
-    for (const capacity of budget.capacities) {
-      capacity.is_synced = true;
-    }
-    for (const section of sections) {
-      for (const capacity of section.capacities) {
-        capacity.is_synced = true;
-      }
-    }
-  } else if (original.type === "section") {
-    const section = sections.find((s) => s.id === original.id);
-    if (section) {
-      for (const capacity of section.capacities) {
-        capacity.is_synced = true;
-      }
-    }
-  }
-
-  return toUpdateList;
-};
-
-const getNonSyncedBudgetsToUpdate = <T extends BudgetFamily>(
-  original: T,
-  updated: UpdatedBudgetFamily,
-  isIncome: boolean,
-  isInfinite: boolean,
-) => {
-  const purgedCapacities = isInfinite ? [new Capacity()] : updated.capacities;
-  const updatedCapacities = purgedCapacities.map((c) => {
-    const capacity = Capacity.fromInputs(c, isIncome, isInfinite);
-    // User is committing concrete amounts on this entity; no derivation
-    // from children. Clear is_synced explicitly so a previously-synced
-    // capacity row flips back to authoritative-amount mode.
-    capacity.is_synced = false;
-    return capacity;
-  });
-  const updatedUpdated = { ...updated, capacities: updatedCapacities };
-  const { budget, sections, categories } = getBudgetsToUpdatePeriod(original, updatedUpdated);
-  return new Set([budget, ...sections, ...categories]);
-};
-
-const getBudgetsToUpdatePeriod = <T extends BudgetFamily>(
-  original: T,
-  updated: UpdatedBudgetFamily,
-) => {
-  const sections: Section[] = [];
-  const categories: Category[] = [];
-
-  const updatedOriginal = original.clone(updated);
-
-  const budget =
-    updatedOriginal?.type === "budget"
-      ? (updatedOriginal as unknown as Budget)
-      : updatedOriginal.type === "section"
-        ? (updatedOriginal.getParent()! as Budget)
-        : (updatedOriginal.getParent()?.getParent()! as Budget);
-
-  // The period list belongs to the family, not to the entity being edited.
-  // Editing the budget itself redefines the periods, so the edited list
-  // rules; saving a child re-derives against the family's existing
-  // boundaries instead. Deriving from the edited child collapsed the
-  // whole family to the child's periods — a newly added section or
-  // category always has exactly one capacity — deleting every other
-  // period on the budget and every sibling with it.
-  const periodDates =
-    updatedOriginal.type === "budget"
-      ? updatedOriginal.capacities.map((c) => c.active_from)
-      : budget.capacities.map((c) => c.active_from);
-
-  const updateCapacities = (budgetLike: BudgetFamily) => {
-    return periodDates.map((active_from) => {
-      const date = active_from && new LocalDate(active_from);
-      const activeCapacity = budgetLike.getActiveCapacity(new LocalDate(date || 0));
-      const clonedCapacity: Partial<Capacity> = new Capacity(activeCapacity);
-      // Keep the stored row's id when this period already has a row for
-      // this entity: a child save must not churn the family's capacity
-      // ids. A period the entity doesn't have yet mints a fresh id — the
-      // stored row only covers it by roll-forward, so the period's row is
-      // new.
-      const samePeriod =
-        new LocalDate(activeCapacity.active_from || 0).getTime() ===
-        new LocalDate(date || 0).getTime();
-      if (!samePeriod) delete clonedCapacity.capacity_id;
-      const newCapacity = new Capacity(clonedCapacity);
-      newCapacity.active_from = date;
-      return newCapacity;
-    });
-  };
-
-  budget.capacities = updateCapacities(budget);
-  budget.getChildren().forEach((c) => {
-    let clonedChild = c.clone() as Section;
-    if (c.id === updatedOriginal.id) clonedChild = updatedOriginal as unknown as Section;
-    clonedChild.capacities = updateCapacities(clonedChild);
-    sections.push(clonedChild);
-    clonedChild.getChildren().forEach((gc) => {
-      let clonedGrandChild = gc.clone() as Category;
-      if (gc.id === updatedOriginal.id) clonedGrandChild = updatedOriginal as unknown as Category;
-      clonedGrandChild.capacities = updateCapacities(clonedGrandChild);
-      categories.push(clonedGrandChild);
-    });
-  });
-
-  return { budget, sections, categories };
-};
-
-export const useRemove = () => {
-  const { data, setData } = useAppContext();
-  const { transactions, categories } = data;
-
-  const remove = async (deleted?: BudgetFamily) => {
-    if (!deleted) return false;
-
-    const name = deleted.name || "Unnamed";
-    const { id, type } = deleted;
-
-    const queryString = "?" + new URLSearchParams({ id }).toString();
-
-    let shouldConfirm = false;
-
-    if (type === "category") {
-      const iterator = transactions.values();
-      let current = iterator.next();
-      while (!current.done) {
-        const transaction = current.value;
-        if (transaction.label.category_id === id) {
-          shouldConfirm = true;
-          break;
-        }
-        current = iterator.next();
-      }
-    } else if (type === "section") {
-      const iterator = categories.values();
-      let current = iterator.next();
-      while (!current.done) {
-        const category = current.value;
-        if (category.section_id === id) {
-          shouldConfirm = true;
-          break;
-        }
-        current = iterator.next();
-      }
-    } else {
-      shouldConfirm = true;
-    }
-
-    if (shouldConfirm) {
-      const confirm = window.confirm(`Do you want to delete ${type}: ${name}?`);
-      if (!confirm) return false;
-    }
-
-    const { status, message } = await call.delete(`/api/${type}` + queryString);
-    if (status !== "success") {
-      throw new Error(message || `Failed to delete ${type}: ${id}`);
-    }
     setData((oldData) => {
       const newData = new Data(oldData);
-      const storeName = type === "budget" ? StoreName.budgets : type === "section" ? StoreName.sections : StoreName.categories;
-      indexedDb.remove(storeName, id).catch(console.error);
-      if (type === "budget") {
-        const newDictionary = new BudgetDictionary(newData.budgets);
-        newDictionary.delete(id);
-        newData.budgets = newDictionary;
-      } else if (type === "section") {
-        const newDictionary = new SectionDictionary(newData.sections);
-        newDictionary.delete(id);
-        newData.sections = newDictionary;
-      } else {
-        const newDictionary = new CategoryDictionary(newData.categories);
-        newDictionary.delete(id);
-        newData.categories = newDictionary;
-      }
+      indexedDb.remove(StoreName.budgets, id).catch(console.error);
+      const newBudgets = new BudgetDictionary(newData.budgets);
+      newBudgets.delete(id);
+      newData.budgets = newBudgets;
       return newData;
     });
     return true;
   };
-
-  return remove;
 };

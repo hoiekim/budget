@@ -417,13 +417,3 @@ export const mergePaneKeys = (
   result.splice(at, 0, ...pending);
   return result;
 };
-
-/**
- * Whether a transactions pane on the stack lists one budget section, so a
- * section that collapses only resets the list it opened.
- */
-export const isShowingSection = (stack: PaneStack, sectionId: string) =>
-  stack.some(
-    (route) =>
-      route.path === PATH.TRANSACTIONS && getPaneParams(route).get("section_id") === sectionId,
-  );

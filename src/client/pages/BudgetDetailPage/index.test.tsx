@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
-import { Budget, Capacity, Data, PATH } from "client";
+import { Budget, Calculations, Capacity, Data, PATH } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
 import { BudgetDetailPage } from ".";
 
@@ -52,5 +52,47 @@ describe("BudgetDetailPage — missing budget", () => {
 
     expect(screen.queryByText("This budget no longer exists.")).toBeNull();
     expect(document.querySelector(".BudgetDetail")).toBeTruthy();
+  });
+});
+
+describe("BudgetDetailPage — unsorted transactions", () => {
+  const groceries = () =>
+    new Budget({
+      budget_id: "budget-under-view",
+      name: "Groceries",
+      capacities: [new Capacity({ month: 500 })],
+    });
+
+  it("says everything is sorted as plain text, not as a disabled button", () => {
+    const data = new Data();
+    data.budgets.set("budget-under-view", groceries());
+    renderDetailPage(data, "budget-under-view");
+
+    const row = screen.getByText("All transactions are sorted");
+    expect(row.tagName).toBe("DIV");
+    expect(screen.queryByRole("button", { name: /unsorted/ })).toBeNull();
+  });
+
+  it("opens the budget's unsorted transactions from the row that counts them", async () => {
+    const data = new Data();
+    data.budgets.set("budget-under-view", groceries());
+    const calculations = new Calculations();
+    // The test context's view month is January 2026.
+    calculations.budgetData.set("budget-under-view", new Date(2026, 0, 15), {
+      number_of_unsorted_items: 3,
+    });
+    const { router, calls } = buildRouter(
+      PATH.BUDGET_DETAIL,
+      new URLSearchParams({ budget_id: "budget-under-view" }),
+    );
+    renderWithContext(<BudgetDetailPage />, buildContext({ data, router, calculations }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "3 unsorted transactions" }));
+    });
+    expect(calls.go[0].path).toBe(PATH.TRANSACTIONS);
+    expect(calls.go[0].params?.toString()).toBe(
+      "transactions_type=unsorted&budget_id=budget-under-view",
+    );
   });
 });

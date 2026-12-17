@@ -2,15 +2,313 @@ div.BudgetConfigPage > div {
   padding: 0 10px;
 }
 
-div.BudgetConfigPage > div.title {
-  margin-top: 10px;
-  display: flex;
-  justify-content: space-between;
+div.BudgetConfigPage > div.ActionButtons {
+  margin-top: 20px;
+  margin-bottom: 20px;
 }
 
-div.BudgetConfigPage > div.title > input {
-  transition-duration: 0ms;
+/* ---------- capacity ---------- */
+
+div.CapacityProperties > .propertyLabel > .smallText {
+  margin-left: auto;
+}
+
+div.CapacityProperties > div.property div.row.chartRow {
+  display: block;
+  padding: 12px 0 0;
+  border-bottom: none;
+}
+
+div.CapacityHistory > .chart {
+  position: relative;
   width: 100%;
-  font-size: 20px;
-  height: 30px;
+  cursor: ew-resize;
+  /* Horizontal drags move the cursor; vertical ones still scroll the page. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+div.CapacityHistory > .chart:focus-visible {
+  outline: 1px solid var(--textMuted);
+  outline-offset: -1px;
+}
+
+div.CapacityHistory > .chart svg {
+  display: block;
+}
+
+/* Months outside the cursor's period: the layers show through, faded. */
+div.CapacityHistory .dim {
+  fill: var(--surface);
+  opacity: 0.55;
+}
+
+div.CapacityHistory .grid {
+  stroke: var(--divider);
+  stroke-width: 0.5;
+}
+
+div.CapacityHistory .axis {
+  stroke: var(--dividerStrong);
+  stroke-width: 1;
+}
+
+/* One category's area: filled only, meeting its neighbours without a gap. */
+div.CapacityHistory .layer {
+  stroke: none;
+}
+
+div.CapacityHistory .underlay {
+  stroke: none;
+  fill: var(--surface);
+}
+
+div.CapacityHistory .layer.rest {
+  fill-opacity: 0.5;
+}
+
+div.CapacityHistory .cursor {
+  stroke: var(--textBrighter);
+  stroke-width: 1;
+}
+
+div.CapacityHistory .yLabel,
+div.CapacityHistory .xLabel {
+  font-size: 10px;
+  fill: var(--textMuted);
+}
+
+/* Over the layers: a halo in the surface colour keeps the figures legible. */
+div.CapacityHistory .yLabel {
+  fill: var(--textSoft);
+  stroke: var(--surface);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+div.CapacityHistory .xLabel {
+  text-anchor: middle;
+}
+
+div.CapacityHistory > .cursorNav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 4px 10px;
+}
+
+div.CapacityHistory > .cursorNav > button {
+  width: 44px;
+  height: 36px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: var(--surfaceRaised);
+  border-radius: 18px;
+}
+
+div.CapacityHistory > .cursorNav > .cursorLabel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+div.CapacityHistory > .cursorNav > .cursorLabel > .month {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--textBrighter);
+}
+
+div.CapacityProperties div.row.periodRow,
+div.CapacityProperties div.row.totalRow,
+div.CapacityProperties div.row.syncRow {
+  gap: 10px;
+}
+
+/* The action goes under the period's text when both don't fit beside. */
+div.CapacityProperties div.row.periodRow {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--divider);
+}
+
+div.CapacityProperties div.row.periodRow > .periodInfo {
+  flex: 1 1 140px;
+}
+
+div.CapacityProperties .periodInfo,
+div.CapacityProperties .totalInfo,
+div.CapacityProperties .syncInfo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+div.CapacityProperties > div.property div.row.periodRow > button.periodAction {
+  flex-shrink: 0;
+  width: auto;
+  margin-left: auto;
+  white-space: nowrap;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 16px;
+  text-align: center;
+  background-color: var(--surfaceRaised);
+  color: var(--textBrighter);
+}
+
+/* A monthly amount: a field, or a sum that isn't edited. */
+div.BudgetConfigPage .amount {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px;
+  font-size: 16px;
+}
+
+div.BudgetConfigPage .amount > input,
+div.BudgetConfigPage div.Properties .amount > input {
+  width: 9ch;
+  height: 28px;
+  font-size: 16px;
+  text-align: right;
+  background-color: var(--bg);
+  border-radius: 3px;
+}
+
+div.BudgetConfigPage .amount.derived {
+  color: var(--textSoft);
+  padding-right: 4px;
+}
+
+/* ---------- sections and categories ---------- */
+
+div.FamilyEditor {
+  margin-top: 20px;
+}
+
+div.FamilyEditor > .label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+  padding: 5px;
+}
+
+div.FamilyEditor > .empty {
+  padding: 5px 5px 10px;
+}
+
+div.FamilyEditor > button.addSection {
+  width: 100%;
+  margin: 4px 0 0;
+}
+
+div.SectionCard {
+  background-color: var(--surface);
+  border-radius: 5px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+div.SectionCard > .sectionRow,
+div.SectionCard > .CategoryEditor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px 8px 2px;
+}
+
+div.SectionCard > .sectionRow {
+  background-color: var(--surfaceRaised);
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+div.SectionCard > .CategoryEditor {
+  padding-left: 18px;
+  border-top: 1px solid var(--divider);
+}
+
+div.SectionCard input.name {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  height: 28px;
+  font-size: 14px;
+  background-color: transparent;
+  border-radius: 3px;
+}
+
+div.SectionCard input.name:focus {
+  background-color: var(--bg);
+}
+
+div.SectionCard > .sectionRow > input.name {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* Text lines up with the section's name, or a category's, above it. */
+div.SectionCard > .allocation {
+  padding: 0 10px 8px 61px;
+  background-color: var(--surfaceRaised);
+}
+
+/* The row's full height to tap, without making the row taller. */
+div.SectionCard button.remove {
+  flex-shrink: 0;
+  width: 36px;
+  height: 44px;
+  margin: -8px 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: transparent;
+  color: var(--textMuted);
+}
+
+div.SectionCard button.remove:hover {
+  color: var(--redBright);
+}
+
+div.SectionCard .reorderHandle {
+  flex-shrink: 0;
+  width: 32px;
+  height: 44px;
+  margin: -8px 0;
+  padding: 0;
+  background-color: transparent;
+  color: var(--textMuted);
+  cursor: grab;
+}
+
+div.SectionCard .reorderHandle.placeholder {
+  display: inline-block;
+  cursor: default;
+}
+
+div.SectionCard > button.addCategory {
+  width: 100%;
+  height: 44px;
+  padding-left: 77px;
+  text-align: left;
+  font-size: 14px;
+  border-top: 1px solid var(--divider);
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--textDim);
+}
+
+/* A row's colour in the chart above. */
+div.SectionCard .swatch {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
 }

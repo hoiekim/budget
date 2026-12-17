@@ -1,126 +1,102 @@
 import { ChangeEventHandler, Dispatch, SetStateAction } from "react";
 import { LocalDate, ViewDate, getDateString } from "client/common";
-import { Capacity, useAppContext } from "client";
-import { BudgetFamily } from "client/lib/models/BudgetFamily";
-import { Properties, Property, Row, ToggleInput } from "client/components";
+import { KeyValue, Properties, Property, PropertyLabel, Row, ToggleInput } from "client/components";
 import RadioInputs from "./RadioInputs";
-import CapacitiesInput from "./CapacitiesInput";
 import "./index.css";
 
-interface Props {
-  budgetLike: BudgetFamily;
-  isIncomeInput: boolean;
-  setIsIncomeInput: Dispatch<SetStateAction<boolean>>;
-  isInfiniteInput: boolean;
-  setIsInfiniteInput: Dispatch<SetStateAction<boolean>>;
-  isRollOverInput: boolean;
-  setIsRollOverInput: Dispatch<SetStateAction<boolean>>;
-  rollOverStartDateInput: Date;
-  setRollOverStartDateInput: Dispatch<SetStateAction<Date>>;
-  capacitiesInput: Capacity[];
-  setCapacitiesInput: Dispatch<SetStateAction<Capacity[]>>;
-  isSyncedInput: boolean;
-  setIsSyncedInput: Dispatch<SetStateAction<boolean>>;
+/** The options that hold for a whole budget: its sections and categories follow it. */
+export interface BudgetOptions {
+  isIncome: boolean;
+  isInfinite: boolean;
+  rollOver: boolean;
+  rollOverStartDate: Date;
 }
 
-export const BudgetProperties = ({
-  budgetLike,
-  isIncomeInput,
-  setIsIncomeInput,
-  isInfiniteInput,
-  setIsInfiniteInput,
-  isRollOverInput,
-  setIsRollOverInput,
-  rollOverStartDateInput,
-  setRollOverStartDateInput,
-  capacitiesInput,
-  setCapacitiesInput,
-  isSyncedInput,
-  setIsSyncedInput,
-}: Props) => {
-  const { viewDate } = useAppContext();
+interface Props {
+  name: string;
+  setName: (name: string) => void;
+  options: BudgetOptions;
+  setOptions: Dispatch<SetStateAction<BudgetOptions>>;
+}
+
+export const BudgetProperties = ({ name, setName, options, setOptions }: Props) => {
+  const { isIncome, isInfinite, rollOver, rollOverStartDate } = options;
 
   const onChangeRollDate: ChangeEventHandler<HTMLInputElement> = (e) => {
+    if (!e.target.value) return;
     const inputDate = new LocalDate(e.target.value);
-    const dateHelper = new ViewDate(viewDate.getInterval(), inputDate);
-    const newRollDate = dateHelper.getStartDate();
-    setRollOverStartDateInput(newRollDate);
+    // Roll over counts from the start of a month, as capacities do.
+    const rollOverStartDate = new ViewDate("month", inputDate).getStartDate();
+    setOptions((o) => ({ ...o, rollOverStartDate }));
   };
-
-  const onChangeSync: ChangeEventHandler<HTMLInputElement> = (e) => {
-    setIsSyncedInput(e.target.checked);
-  };
-
-  const isCategory = budgetLike.type === "category";
 
   return (
     <Properties className="BudgetProperties">
+      <PropertyLabel>Budget&nbsp;Details</PropertyLabel>
+      <Property>
+        <KeyValue name="Name">
+          <input
+            type="text"
+            aria-label="Budget name"
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </KeyValue>
+      </Property>
+      <PropertyLabel>Budget type</PropertyLabel>
       <Property>
         <RadioInputs
-          disabled={isSyncedInput}
-          checkedOptionId={isIncomeInput ? "income" : "expense"}
+          checkedOptionId={isIncome ? "income" : "expense"}
           name="incomeOrExpense"
           options={[
             { id: "expense", label: "Expense" },
             { id: "income", label: "Income" },
           ]}
-          onChange={(e) => setIsIncomeInput(e.target.id === "income")}
+          onChange={(e) => {
+            const isIncome = e.target.id === "income";
+            setOptions((o) => ({ ...o, isIncome }));
+          }}
         />
       </Property>
+      <PropertyLabel>Limit</PropertyLabel>
       <Property>
         <Row>
           <span>Limited budget</span>
           <ToggleInput
-            disabled={isSyncedInput}
-            checked={!isInfiniteInput}
-            onChange={(e) => setIsInfiniteInput(!e.target.checked)}
+            aria-label="Limited budget"
+            checked={!isInfinite}
+            onChange={(e) => {
+              const isInfinite = !e.target.checked;
+              setOptions((o) => ({ ...o, isInfinite }));
+            }}
           />
         </Row>
-      </Property>
-      {!isInfiniteInput && (
-        <Property>
+        {!isInfinite && (
           <Row>
-            <span>Rolls over to the next period</span>
+            <span>Rolls over to the next month</span>
             <ToggleInput
-              disabled={isSyncedInput}
-              checked={isRollOverInput}
-              onChange={(e) => setIsRollOverInput(e.target.checked)}
+              aria-label="Rolls over to the next month"
+              checked={rollOver}
+              onChange={(e) => {
+                const rollOver = e.target.checked;
+                setOptions((o) => ({ ...o, rollOver }));
+              }}
             />
           </Row>
-          {isRollOverInput && (
-            <Row>
-              <span>Rolls over from&nbsp;</span>
-              <div>
-                <input
-                  disabled={isSyncedInput}
-                  type="date"
-                  value={getDateString(rollOverStartDateInput)}
-                  onChange={onChangeRollDate}
-                  aria-label="Roll over start date"
-                />
-              </div>
-            </Row>
-          )}
-        </Property>
-      )}
-      <Property>
-        <Row>
-          <span className={isCategory ? "disabled lineThrough" : undefined}>
-            Sync with children
-          </span>
-          <ToggleInput
-            disabled={isCategory}
-            checked={isCategory ? false : isSyncedInput}
-            onChange={onChangeSync}
-          />
-        </Row>
-        {!isInfiniteInput && (
-          <CapacitiesInput
-            budgetLike={budgetLike}
-            capacitiesInput={capacitiesInput}
-            setCapacitiesInput={setCapacitiesInput}
-            isSyncedInput={isSyncedInput}
-          />
+        )}
+        {!isInfinite && rollOver && (
+          <Row>
+            <span>Rolls over from&nbsp;</span>
+            <div>
+              <input
+                type="date"
+                value={getDateString(rollOverStartDate)}
+                onChange={onChangeRollDate}
+                aria-label="Roll over start date"
+              />
+            </div>
+          </Row>
         )}
       </Property>
     </Properties>

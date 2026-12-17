@@ -49,7 +49,10 @@ data.investmentTransactions.set(
 );
 data.budgets.set("X", new Budget({ budget_id: "X", name: "Household" } as never));
 data.sections.set("Y", new Section({ section_id: "Y", budget_id: "X", name: "Food" } as never));
-data.categories.set("C", new Category({ category_id: "C", name: "Groceries" } as never));
+data.categories.set(
+  "C",
+  new Category({ category_id: "C", section_id: "Y", name: "Groceries" } as never),
+);
 data.securities.set("sec_Abc", new Security({ security_id: "sec_Abc", name: "Private Fund" }));
 data.items.set("M", new Item({ item_id: "M", provider: ItemProvider.MANUAL }));
 data.items.set("P", new Item({ item_id: "P", provider: ItemProvider.PLAID, institution_id: "ins_3" }));
@@ -78,13 +81,14 @@ describe("getPaneSubject", () => {
     expect(subject(PATH.TRANSACTION_DETAIL, "investment_transaction_id=gone")).toBeUndefined();
   });
 
-  test("names the narrowest of the budget, section and category a page is about", () => {
+  test("names the budget of a budget's pages, even when a link names a section or category", () => {
     expect(subject(PATH.BUDGET_DETAIL, "budget_id=X")).toBe("Household");
-    expect(subject(PATH.BUDGET_CONFIG, "budget_id=X&section_id=Y&category_id=C")).toBe(
-      "Groceries",
-    );
-    expect(subject(PATH.BUDGET_CONFIG, "budget_id=X&section_id=Y")).toBe("Food");
     expect(subject(PATH.BUDGET_CONFIG, "budget_id=X")).toBe("Household");
+    // Settings links from before sections and categories were set up on
+    // their budget's page.
+    expect(subject(PATH.BUDGET_CONFIG, "section_id=Y")).toBe("Household");
+    expect(subject(PATH.BUDGET_CONFIG, "category_id=C")).toBe("Household");
+    expect(subject(PATH.BUDGET_CONFIG, "category_id=gone")).toBeUndefined();
   });
 
   test("names a holding as its page does", () => {

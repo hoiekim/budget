@@ -1,6 +1,6 @@
 import { Dispatch, SetStateAction } from "react";
 import { currencyCodeToSymbol, numberToCommaString } from "client/common";
-import { Budget, Category, Section, getBarFigures, useReorder, useAppContext } from "client";
+import { Budget, Category, Section, getBarFigures, useLongPressReorder, useAppContext } from "client";
 import { Bar } from "client/components";
 import EditButton from "./EditButton";
 import "./index.css";
@@ -13,10 +13,14 @@ interface Props {
   dataId: string;
   barData: BarData;
   iso_currency_code: string;
-  onClickInfo: () => void;
+  /** Opens what the row stands for. Without it the row is not clickable. */
+  onClickInfo?: () => void;
+  /** Shows the edit button, which calls it. */
   onClickEdit?: () => void;
+  /** Lets the row be reordered: press and hold it, then move it. */
   onSetOrder?: Dispatch<SetStateAction<string[]>>;
-  hideEditButton?: boolean;
+  /** Extra classes after `LabeledBar`, for a page's own variant of the row. */
+  className?: string;
 }
 
 export const LabeledBar = ({
@@ -26,7 +30,7 @@ export const LabeledBar = ({
   onClickInfo,
   onClickEdit,
   onSetOrder,
-  hideEditButton,
+  className,
 }: Props) => {
   const { calculations, viewDate } = useAppContext();
   const { budgetData } = calculations;
@@ -48,22 +52,7 @@ export const LabeledBar = ({
     rolled,
   } = getBarFigures(barData, viewDate, summary);
 
-  const {
-    onDragStart,
-    onDragEnd,
-    onDragEnter,
-    onGotPointerCapture,
-    onTouchHandleStart,
-    onTouchHandleEnd,
-    onPointerEnter,
-    isDragging,
-    isClickAllowed,
-  } = useReorder(dataId, onSetOrder);
-
-  const startEditing = () => {
-    if (isDragging || !isClickAllowed) return;
-    if (onClickEdit) onClickEdit();
-  };
+  const { ref, rowProps, isDragging } = useLongPressReorder(dataId, onSetOrder);
 
   // Guard against `/0` only for synced rows: a synced row with zero/no
   // children derives capacityValue=0, and dividing would collapse the bar
@@ -77,30 +66,30 @@ export const LabeledBar = ({
   const unlabledRatio = hasFiniteCapacity ? unsorted_amount / capacityValue : undefined;
 
   const classes = ["LabeledBar"];
-  if (isDragging) classes.push("dragging");
+  if (className) classes.push(className);
+  if (onClickInfo) classes.push("clickable");
+  // Not the app's `dragging`, which greys a row out: a lifted row stays readable.
+  if (isDragging) classes.push("lifted");
 
-  const CurrencySymbolSpan = <span>{currencyCodeToSymbol(iso_currency_code)}</span>;
+  const symbol = currencyCodeToSymbol(iso_currency_code);
+  const formatMoney = (n: number) => `${symbol}${numberToCommaString(Math.abs(n), 0)}`;
 
   return (
-    <div
-      className={classes.join(" ")}
-      onClick={onClickInfo}
-      draggable={true}
-      onDragStart={onDragStart}
-      onDragEnter={onDragEnter}
-      onPointerEnter={onPointerEnter}
-      onDragEnd={onDragEnd}
-    >
+    <div ref={ref} className={classes.join(" ")} onClick={onClickInfo} {...rowProps}>
       <div className="title">
-        <span>{name}</span>
-        <EditButton
-          isCompact={!!hideEditButton}
-          onEdit={startEditing}
-          onTouchStart={onTouchHandleStart}
-          onTouchEnd={onTouchHandleEnd}
-          onGotPointerCapture={onGotPointerCapture}
-          style={{ touchAction: "none" }}
-        />
+        <div className="name">
+          <span className="label">{name}</span>
+          {!isInfinite && (
+            <span className="capacity smallText">{formatMoney(capacityValue)}</span>
+          )}
+        </div>
+        {rolled !== undefined && (
+          <span className="rolled smallText">
+            {rolled <= 0 ? "+" : "-"}
+            {formatMoney(rolled)}&nbsp;rolled over
+          </span>
+        )}
+        {onClickEdit && <EditButton onEdit={onClickEdit} aria-label={`Edit ${name}`} />}
       </div>
       <div className="statusBarWithText">
         <Bar
@@ -110,65 +99,15 @@ export const LabeledBar = ({
           noAlert={isIncome}
         />
         <div className="infoText">
-          <div className={isInfinite ? "fullLength" : undefined}>
-            <table>
-              <tbody>
-                <tr>
-                  <td>{CurrencySymbolSpan}</td>
-                  <td>
-                    <span className="currentTotal">{numberToCommaString(Math.abs(total), 0)}</span>
-                  </td>
-                  <td>
-                    <span>{total >= 0 ? "spent" : "gained"}</span>
-                  </td>
-                </tr>
-                {!isInfinite && (
-                  <tr>
-                    <td colSpan={3}>
-                      <span>of&nbsp;</span>
-                      {CurrencySymbolSpan}&nbsp;
-                      <span className="capacity">
-                        {numberToCommaString(Math.abs(capacityValue), 0)}
-                      </span>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div>
+            <span className="currentTotal">{formatMoney(total)}</span>
+            <span className="smallText">&nbsp;{total >= 0 ? "spent" : "gained"}</span>
           </div>
           {!isInfinite && (
-            <div>
-              <table>
-                <tbody>
-                  <tr>
-                    <td>{CurrencySymbolSpan}</td>
-                    <td>
-                      <span className="currentTotal">
-                        {numberToCommaString(Math.abs(leftover), 0)}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: "left" }}>
-                      <span>{isOver ? "over" : "left"}</span>
-                    </td>
-                  </tr>
-                  {rolled !== undefined && (
-                    <tr>
-                      <td>
-                        <span>{rolled <= 0 ? "+" : "-"}</span>
-                        {CurrencySymbolSpan}
-                      </td>
-                      <td>
-                        <span className="currentTotal">
-                          {numberToCommaString(Math.abs(rolled), 0)}
-                        </span>
-                      </td>
-                      <td>
-                        <span>rolled</span>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+            // Earning past an income target is good news: not in red.
+            <div className={isOver && !isIncome ? "over" : undefined}>
+              <span className="currentTotal">{formatMoney(leftover)}</span>
+              <span className="smallText">&nbsp;{isOver ? "over" : "left"}</span>
             </div>
           )}
         </div>
