@@ -192,6 +192,7 @@ export const ProjectionChartProperties = ({ chart, children }: ProjectionChartPr
                 setPartialConfigInput({ initial_saving: { ...initial_saving, amount: v } })
               }
               onBlur={onBlurConfigInput}
+              aria-label="Initial saving"
             />
             <span className="small">&nbsp;$</span>
           </div>
@@ -224,6 +225,7 @@ export const ProjectionChartProperties = ({ chart, children }: ProjectionChartPr
               }
               setValue={(v) => setPartialConfigInput({ contribution: v })}
               onBlur={onBlurConfigInput}
+              aria-label="Monthly contribution"
             />
             <span className="small">&nbsp;$</span>
           </div>
