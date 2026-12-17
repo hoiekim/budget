@@ -47,6 +47,10 @@ export const BudgetDetailPage = () => {
     .sort(([a], [b]) => compareByOrder(sectionsOrder, a, b))
     .map(([section_id, section]) => <SectionBar key={section_id} section={section} />);
 
+  const onClickEdit = () => {
+    router.go(PATH.BUDGET_CONFIG, { params: new URLSearchParams({ budget_id }) });
+  };
+
   const onClickUnsorted = () => {
     const paramObj: TransactionsPageParams = { transactions_type: "unsorted", budget_id };
     const params = new URLSearchParams(paramObj);
@@ -78,7 +82,7 @@ export const BudgetDetailPage = () => {
             {/* An action only when there is something to sort; otherwise a
                 plain status line, not a disabled button. */}
             {number_of_unsorted_items ? (
-              <button className="unsortedRow" onClick={onClickUnsorted}>
+              <button className="summaryRow unsortedRow" onClick={onClickUnsorted}>
                 <span>
                   <span className="unsortedDot" aria-hidden="true" />
                   {number_of_unsorted_items} unsorted transaction
@@ -87,8 +91,12 @@ export const BudgetDetailPage = () => {
                 <ChevronRightIcon size={12} />
               </button>
             ) : (
-              <div className="unsortedRow sorted">All transactions are sorted</div>
+              <div className="summaryRow unsortedRow sorted">All transactions are sorted</div>
             )}
+            <button className="summaryRow editRow" onClick={onClickEdit}>
+              <span>Edit Budget</span>
+              <ChevronRightIcon size={12} />
+            </button>
           </div>
 
           {!!(graphData.lines || graphData.areas) && !isInfinite && (

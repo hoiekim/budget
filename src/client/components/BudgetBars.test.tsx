@@ -70,7 +70,7 @@ describe("bars on the budget page", () => {
     );
     // No category either, so no bar at all: the section has none of its own.
     expect(container.querySelector(".LabeledBar")).toBeNull();
-    expect(container.querySelector(".EditButton")).toBeNull();
+    expect(container.querySelector('button[aria-label^="Edit"]')).toBeNull();
   });
 
   test("side by side, a section's name opens its transactions beside the page", () => {
@@ -110,10 +110,9 @@ describe("bars on the budget page", () => {
     expect(bar.classList.contains("clickable")).toBe(false);
   });
 
-  test("on its own page, the budget's bar has the edit button, which opens its settings", () => {
-    const { bar, calls } = renderOnBudgetDetail(<BudgetBar budget={budget} />, ScreenType.Narrow);
-    fireEvent.click(bar.querySelector<HTMLButtonElement>('button[aria-label="Edit Home"]')!);
-    expect(opened(calls)).toEqual(["budget-config?budget_id=B"]);
+  test("on its own page, the budget's bar has no edit button: the page has a row for it", () => {
+    const { bar } = renderOnBudgetDetail(<BudgetBar budget={budget} />, ScreenType.Narrow);
+    expect(bar.querySelector("button")).toBeNull();
   });
 
   test("a rolled-over amount sits on the title row, right of the name and amount", () => {
@@ -138,8 +137,11 @@ describe("bars on the budget page", () => {
     const title = container.querySelector(".LabeledBar > .title")!;
     // Name and amount, then the rolled-over amount: the list's rows have no
     // reorder handle or edit button beside it.
-    expect([...title.children].map((e) => e.className)).toEqual(["name", "rolled smallText"]);
+    expect([...title.children].map((e) => e.className)).toEqual(["name", "rolled"]);
     expect(title.querySelector(".rolled")?.textContent).toBe("+$875\u00a0rolled over");
+    // The words after the amount are set apart from it, to be smaller.
+    expect(title.querySelector(".rolled > .smallText")?.textContent).toBe("\u00a0rolled over");
+    expect(title.querySelector(".capacity")?.classList.contains("smallText")).toBe(false);
     expect(container.querySelector(".statusBarWithText .rolled")).toBeNull();
   });
 

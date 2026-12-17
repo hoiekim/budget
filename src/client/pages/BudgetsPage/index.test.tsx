@@ -121,7 +121,7 @@ describe("BudgetsPage — reordering", () => {
   it("shows no handles or edit buttons on the rows", () => {
     const { rows } = renderList();
     expect(rows()).toHaveLength(3);
-    expect(document.querySelector(".EditButton")).toBeNull();
+    expect(rows().some((row) => row.querySelector("button"))).toBe(false);
     expect(rows().every((row) => row.classList.contains("clickable"))).toBe(true);
   });
 

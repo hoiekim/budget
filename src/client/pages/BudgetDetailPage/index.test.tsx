@@ -95,4 +95,24 @@ describe("BudgetDetailPage — unsorted transactions", () => {
       "transactions_type=unsorted&budget_id=budget-under-view",
     );
   });
+
+  it("opens the budget's settings from the card's row under the unsorted one", () => {
+    const data = new Data();
+    data.budgets.set("budget-under-view", groceries());
+    const { calls } = renderDetailPage(data, "budget-under-view");
+
+    const edit = screen.getByRole("button", { name: "Edit Budget" });
+    // The card's last row, after the unsorted one; the bar itself has no button.
+    const rows = [...document.querySelectorAll(".summary > .summaryRow")];
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "All transactions are sorted",
+      "Edit Budget",
+    ]);
+    expect(rows[1]).toBe(edit);
+    expect(document.querySelector(".summary > .LabeledBar button")).toBeNull();
+
+    fireEvent.click(edit);
+    expect(calls.go[0].path).toBe(PATH.BUDGET_CONFIG);
+    expect(calls.go[0].params?.toString()).toBe("budget_id=budget-under-view");
+  });
 });
