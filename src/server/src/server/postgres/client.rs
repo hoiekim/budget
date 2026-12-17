@@ -29,7 +29,8 @@ use hoie::{Config, Db, Delete, ErrorCode, Insert, Query, Rows, Type, Update, Val
 use hoie_database_client as hoie;
 
 use crate::js::{self, JsDate, Json, Obj};
-use crate::server::logger;
+use crate::server::{calculation_inputs, logger};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -614,7 +615,23 @@ pub fn pool() -> &'static Pool {
 #[async_trait]
 impl Executor for Pool {
     async fn run(&self, statement: Statement) -> anyhow::Result<QueryResult> {
-        run_on(client()?, statement).await
+        let written = written_table(&statement).map(str::to_string);
+        let result = run_on(client()?, statement).await;
+        // Outside a transaction a write shows as soon as it returns.
+        if let Some(table) = written {
+            calculation_inputs::note_write(&table);
+        }
+        result
+    }
+}
+
+/// The table a statement writes to, if it writes.
+pub fn written_table(statement: &Statement) -> Option<&str> {
+    match statement {
+        Statement::Query(_) => None,
+        Statement::Insert(insert) => Some(&insert.table),
+        Statement::Update(update) => Some(&update.rows.table),
+        Statement::Delete(delete) => Some(&delete.rows.table),
     }
 }
 
@@ -623,7 +640,7 @@ impl Pool {
     /// commits or rolls back. Dropping it unfinished rolls it back.
     pub async fn begin(&self) -> anyhow::Result<Tx> {
         let transaction = client()?.begin().await.map_err(failed)?;
-        Ok(Tx { transaction })
+        Ok(Tx { transaction, wrote_inputs: AtomicBool::new(false) })
     }
 
     /// Whether the database answers.
@@ -659,18 +676,30 @@ impl Pool {
 /// An exclusive transaction. See [`Pool::begin`] and [`with_transaction`].
 pub struct Tx {
     transaction: hoie::Transaction,
+    /// Whether a write went to a table the budget calculations read, so the
+    /// commit makes their cached inputs stale.
+    wrote_inputs: AtomicBool,
 }
 
 #[async_trait]
 impl Executor for Tx {
     async fn run(&self, statement: Statement) -> anyhow::Result<QueryResult> {
+        if written_table(&statement).is_some_and(calculation_inputs::is_input_table) {
+            self.wrote_inputs.store(true, Ordering::SeqCst);
+        }
         run_on(&self.transaction, statement).await
     }
 }
 
 impl Tx {
     pub async fn commit(self) -> anyhow::Result<()> {
-        self.transaction.commit().await.map_err(failed)
+        let result = self.transaction.commit().await.map_err(failed);
+        // Its writes show once it commits, so the cached inputs go stale
+        // then (and a reader that loaded them meanwhile loads them again).
+        if self.wrote_inputs.load(Ordering::SeqCst) {
+            calculation_inputs::note_input_write();
+        }
+        result
     }
 
     pub async fn rollback(self) -> anyhow::Result<()> {

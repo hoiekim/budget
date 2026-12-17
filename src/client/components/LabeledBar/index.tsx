@@ -1,6 +1,6 @@
 import { Dispatch, SetStateAction } from "react";
-import { MAX_FLOAT, currencyCodeToSymbol, numberToCommaString } from "client/common";
-import { Budget, Category, Section, useLongPressReorder, useAppContext } from "client";
+import { currencyCodeToSymbol, numberToCommaString } from "client/common";
+import { Budget, Category, Section, getBarFigures, useLongPressReorder, useAppContext } from "client";
 import { Bar } from "client/components";
 import EditButton from "./EditButton";
 import "./index.css";
@@ -35,26 +35,24 @@ export const LabeledBar = ({
   const { calculations, viewDate } = useAppContext();
   const { budgetData } = calculations;
   const date = viewDate.getEndDate();
-  const interval = viewDate.getInterval();
 
-  const { name, roll_over, roll_over_start_date } = barData;
+  const { name } = barData;
   // All three figures from one call — rollover no longer flows separately
   // from sorted/unsorted; getSummary projects the carry forward for future
   // views and reads January for a year view internally.
-  const { sorted_amount, unsorted_amount, rolled_over_amount } =
-    budgetData.getSummary(barData, viewDate);
-
-  // For synced capacities the stored `capacity[interval]` is just the
-  // advisory cache, not the live sum — go through getActiveAmount so the
-  // bar reflects the children-derived value when this row is synced.
-  const capacityValue = barData.getActiveAmount(date, interval);
-  const isInfinite = capacityValue === MAX_FLOAT || capacityValue === -MAX_FLOAT;
-  const isIncome = capacityValue < 0;
+  const summary = budgetData.getSummary(barData, viewDate);
+  const { sorted_amount, unsorted_amount } = summary;
+  const {
+    capacity: capacityValue,
+    isInfinite,
+    isIncome,
+    total,
+    leftover,
+    isOver,
+    rolled,
+  } = getBarFigures(barData, viewDate, summary);
 
   const { ref, rowProps, isDragging } = useLongPressReorder(dataId, onSetOrder);
-
-  const total = sorted_amount + unsorted_amount;
-  const leftover = capacityValue - total;
 
   // Guard against `/0` only for synced rows: a synced row with zero/no
   // children derives capacityValue=0, and dividing would collapse the bar
@@ -76,14 +74,6 @@ export const LabeledBar = ({
   const symbol = currencyCodeToSymbol(iso_currency_code);
   const formatMoney = (n: number) => `${symbol}${numberToCommaString(Math.abs(n), 0)}`;
 
-  const shouldShowRolledAmount =
-    roll_over &&
-    rolled_over_amount !== undefined &&
-    roll_over_start_date &&
-    roll_over_start_date < viewDate.getEndDate();
-
-  const isOver = (isIncome ? -leftover : leftover) < 0;
-
   return (
     <div ref={ref} className={classes.join(" ")} onClick={onClickInfo} {...rowProps}>
       <div className="title">
@@ -93,10 +83,10 @@ export const LabeledBar = ({
             <span className="capacity smallText">{formatMoney(capacityValue)}</span>
           )}
         </div>
-        {!isInfinite && shouldShowRolledAmount && (
+        {rolled !== undefined && (
           <span className="rolled smallText">
-            {rolled_over_amount <= 0 ? "+" : "-"}
-            {formatMoney(rolled_over_amount)}&nbsp;rolled over
+            {rolled <= 0 ? "+" : "-"}
+            {formatMoney(rolled)}&nbsp;rolled over
           </span>
         )}
         {onClickEdit && <EditButton onEdit={onClickEdit} aria-label={`Edit ${name}`} />}

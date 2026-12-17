@@ -7,7 +7,8 @@
 use serde_json::{json, Map, Value};
 
 use super::tools::{
-    check_label_ids, clearable_argument, label_categories, only_arguments, overwrites, required_id, str_field, ToolResult,
+    check_label_id_lists, check_label_ids, clearable_argument, label_categories, only_arguments, overwrites, required_id, str_field,
+    ToolResult,
 };
 use crate::js::{math_round, num, Json};
 use crate::server::infer_label_confidence::infer_label_confidence;
@@ -15,8 +16,8 @@ use crate::server::logger;
 use crate::server::postgres::models::{transaction, MaskedUser};
 use crate::server::postgres::repositories::sharing::get_row_owner;
 use crate::server::postgres::repositories::split_transactions::{
-    create_split_transaction, delete_split_transactions, get_split_transaction, search_split_transactions_by_transaction_ids,
-    update_split_transactions, CreateSplitTransactionInput,
+    create_split_transaction, delete_split_transactions, get_split_transaction, replace_split_transactions,
+    search_split_transactions_by_transaction_ids, update_split_transactions, CreateSplitTransactionInput, ReplacedSplits,
 };
 use crate::server::postgres::repositories::transactions::get_transaction;
 use crate::server::realtime::spawn_emit_to_sharing_group;
@@ -24,6 +25,8 @@ use crate::server::validation::{is_uuid_str, DECIMAL_15_2_MAX};
 
 /// The domain the app's open tabs re-sync on a change to a split.
 const DOMAIN: &str = "split_transactions";
+/// The most splits `replace_splits` writes to one transaction.
+const MAX_SPLITS: usize = 20;
 
 fn creates() -> Value {
     json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false })
@@ -66,6 +69,9 @@ pub fn definitions() -> Vec<Value> {
     update.insert("split_transaction_id".into(), json!({ "type": "string", "description": "The split, as list_transactions gives it under the transaction's splits." }));
     update.insert("amount".into(), amount_property());
     update.extend(label_properties());
+    let mut split = Map::new();
+    split.insert("amount".into(), amount_property());
+    split.extend(label_properties());
     vec![
         json!({
             "name": "create_split",
@@ -99,6 +105,31 @@ pub fn definitions() -> Vec<Value> {
                 "additionalProperties": false,
             },
             "annotations": deletes(),
+        }),
+        json!({
+            "name": "replace_splits",
+            "title": "Replace a transaction's splits",
+            "description": "Replaces all of a transaction's splits with the ones given, in one step: either every \
+                split is written and the old ones are removed, or nothing changes. Make only splits the user asked for. \
+                Each split takes amount, category_id and budget_id as create_split does, and starts with the \
+                transaction's label when it gives neither. Together they can take at most the transaction's whole \
+                amount. An empty list removes every split. It answers with the splits written and what is left of \
+                the transaction.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "transaction_id": { "type": "string", "description": "The transaction, as list_transactions gives it." },
+                    "splits": {
+                        "type": "array",
+                        "maxItems": MAX_SPLITS,
+                        "description": "The splits it is to have, at most 20; [] for none.",
+                        "items": { "type": "object", "properties": split, "required": ["amount"], "additionalProperties": false },
+                    },
+                },
+                "required": ["transaction_id", "splits"],
+                "additionalProperties": false,
+            },
+            "annotations": overwrites(),
         }),
     ]
 }
@@ -174,6 +205,44 @@ pub fn parse_deletion(arguments: &Map<String, Value>) -> Result<String, String> 
     required_id(arguments, "split_transaction_id")
 }
 
+/// One split `replace_splits` writes, checked.
+#[derive(Debug, Clone, PartialEq)]
+struct NewSplit {
+    amount: f64,
+    category_id: Option<Option<String>>,
+    budget_id: Option<Option<String>>,
+}
+
+/// `replace_splits`' arguments, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SplitsReplacement {
+    transaction_id: String,
+    splits: Vec<NewSplit>,
+}
+
+impl SplitsReplacement {
+    pub fn parse(arguments: &Map<String, Value>) -> Result<SplitsReplacement, String> {
+        only_arguments(arguments, "replace_splits", &["transaction_id", "splits"])?;
+        let transaction_id = required_id(arguments, "transaction_id")?;
+        let Some(Value::Array(list)) = arguments.get("splits") else { return Err("splits must be a list: give [] for none.".into()) };
+        if list.len() > MAX_SPLITS {
+            return Err(format!("splits can hold at most {MAX_SPLITS}."));
+        }
+        let splits = list
+            .iter()
+            .map(|item| {
+                let Value::Object(split) = item else { return Err("Each split must be an object.".to_string()) };
+                if let Some(unknown) = split.keys().find(|key| !["amount", "category_id", "budget_id"].contains(&key.as_str())) {
+                    return Err(format!("Unknown split field: {unknown}. A split takes amount, category_id and budget_id."));
+                }
+                let Some(amount) = amount_argument(split)? else { return Err("Each split needs an amount.".into()) };
+                Ok(NewSplit { amount, category_id: clearable_argument(split, "category_id")?, budget_id: clearable_argument(split, "budget_id")? })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(SplitsReplacement { transaction_id, splits })
+    }
+}
+
 const NO_SPLIT: &str = "No split has that id: use a split_transaction_id from list_transactions.";
 const NO_TRANSACTION: &str = "No transaction has that id: use a transaction_id from list_transactions.";
 
@@ -230,6 +299,24 @@ async fn write(user: &MaskedUser, body: Map<String, Value>) -> anyhow::Result<bo
     }
 }
 
+/// The label a new split of `parent` is written with. Like the app, a split
+/// starts with its transaction's label unless the user gave one: its
+/// confirmed category and its budget. What the transaction lacks is left
+/// unset rather than cleared, so the split's category stays open to
+/// suggestions.
+fn starting_label(
+    parent: &Json,
+    category_id: &Option<Option<String>>,
+    budget_id: &Option<Option<String>>,
+) -> (Option<Option<String>>, Option<Option<String>>) {
+    if category_id.is_some() || budget_id.is_some() {
+        return (category_id.clone(), budget_id.clone());
+    }
+    let parent_label = parent.get("label").cloned().unwrap_or(Json::Null);
+    let budget = str_field(&parent_label, "budget_id").filter(|id| !id.is_empty()).map(|id| Some(id.to_string()));
+    (label_categories(&parent_label).0.map(|id| Some(id.to_string())), budget)
+}
+
 fn too_much(left: f64) -> String {
     format!("That is more than is left of the transaction to split: {left:.2}.")
 }
@@ -253,17 +340,7 @@ pub async fn create_split(user: &MaskedUser, creation: &SplitCreation) -> ToolRe
         anyhow::bail!("A new split has no id.");
     };
 
-    // Like the app, a split starts with its transaction's label, unless the
-    // user gave one: its confirmed category and its budget. What the
-    // transaction lacks is left unset rather than cleared, so the split's
-    // category stays open to suggestions.
-    let (category_id, budget_id) = if creation.category_id.is_none() && creation.budget_id.is_none() {
-        let parent_label = parent.get("label").cloned().unwrap_or(Json::Null);
-        let budget = str_field(&parent_label, "budget_id").filter(|id| !id.is_empty()).map(|id| Some(id.to_string()));
-        (label_categories(&parent_label).0.map(|id| Some(id.to_string())), budget)
-    } else {
-        (creation.category_id.clone(), creation.budget_id.clone())
-    };
+    let (category_id, budget_id) = starting_label(&parent, &creation.category_id, &creation.budget_id);
     let amount = creation.amount * sign_of(&parent);
     let mut body = Map::new();
     body.insert("split_transaction_id".into(), json!(split_transaction_id));
@@ -352,6 +429,60 @@ pub async fn delete_split(user: &MaskedUser, split_transaction_id: &str) -> Tool
     Ok(Ok(json!({ "split_transaction_id": split_transaction_id, "deleted": true })))
 }
 
+pub async fn replace_splits(user: &MaskedUser, replacement: &SplitsReplacement) -> ToolResult {
+    let transaction_id = replacement.transaction_id.as_str();
+    let Some(parent) = get_transaction(user, transaction_id).await? else { return Ok(Err(NO_TRANSACTION.into())) };
+    let named = |pick: fn(&NewSplit) -> &Option<Option<String>>| -> Vec<String> {
+        replacement.splits.iter().filter_map(|split| pick(split).clone().flatten()).collect()
+    };
+    if let Err(message) = check_label_id_lists(user, &named(|split| &split.category_id), &named(|split| &split.budget_id)).await? {
+        return Ok(Err(message));
+    }
+    // The splits belong to whoever owns the transaction, as the app mints them.
+    let Some(owner) = get_row_owner(user, &transaction::TABLE, transaction_id).await? else { return Ok(Err(NO_TRANSACTION.into())) };
+    let bodies = replacement
+        .splits
+        .iter()
+        .map(|split| {
+            let (category_id, budget_id) = starting_label(&parent, &split.category_id, &split.budget_id);
+            let mut body = Map::new();
+            body.insert("amount".into(), num(split.amount));
+            body.insert("label".into(), Value::Object(label(&category_id, &budget_id)));
+            infer_label_confidence(&body)
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let written = match replace_split_transactions(&owner, transaction_id, &bodies).await? {
+        ReplacedSplits::Replaced(written) => written,
+        ReplacedSplits::NotFound => return Ok(Err(NO_TRANSACTION.into())),
+        ReplacedSplits::Exceeds { amount } => {
+            return Ok(Err(format!("The splits add up to more than the transaction's amount: {:.2}.", amount.abs())))
+        }
+    };
+    spawn_emit_to_sharing_group(&user.user_id, DOMAIN, None);
+    logger::info(
+        "Connector replaced a transaction's splits",
+        Some(&crate::ctx! { "userId": user.user_id, "transactionId": transaction_id, "splits": written.len() }),
+    );
+    let taken: f64 = written.iter().map(|split| amount_of(split).abs()).sum();
+    let splits: Vec<Value> = written
+        .iter()
+        .map(|split| {
+            let split_label = split.get("label").cloned().unwrap_or(Json::Null);
+            json!({
+                "split_transaction_id": split.get("split_transaction_id"),
+                "amount": split.get("amount"),
+                "category_id": split_label.get("category_id"),
+                "budget_id": split_label.get("budget_id"),
+            })
+        })
+        .collect();
+    Ok(Ok(json!({
+        "transaction_id": transaction_id,
+        "splits": splits,
+        "left_unsplit": num(cents(amount_of(&parent).abs() - taken)),
+    })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -391,6 +522,59 @@ mod tests {
         );
         assert_eq!(parse_deletion(&args(json!({}))).unwrap_err(), "split_transaction_id is required.");
         assert_eq!(parse_deletion(&args(json!({ "split_transaction_id": "s-1" }))), Ok("s-1".to_string()));
+    }
+
+    #[test]
+    fn a_replacement_takes_a_list_of_splits_each_checked_as_create_split_checks_one() {
+        let replacement = SplitsReplacement::parse(&args(json!({
+            "transaction_id": "t-1",
+            "splits": [{ "amount": 12.345, "category_id": "c-1" }, { "amount": 3, "budget_id": null }, { "amount": 1 }],
+        })))
+        .unwrap();
+        assert_eq!(
+            replacement,
+            SplitsReplacement {
+                transaction_id: "t-1".into(),
+                splits: vec![
+                    NewSplit { amount: 12.35, category_id: Some(Some("c-1".into())), budget_id: None },
+                    NewSplit { amount: 3.0, category_id: None, budget_id: Some(None) },
+                    NewSplit { amount: 1.0, category_id: None, budget_id: None },
+                ],
+            }
+        );
+        assert_eq!(SplitsReplacement::parse(&args(json!({ "transaction_id": "t-1", "splits": [] }))).unwrap().splits, []);
+        let refused = |value: Value| SplitsReplacement::parse(&args(value)).unwrap_err();
+        let invalid = "amount must be a positive number of at most 13 digits before the point.";
+        assert_eq!(refused(json!({ "splits": [] })), "transaction_id is required.");
+        assert_eq!(refused(json!({ "transaction_id": "t-1" })), "splits must be a list: give [] for none.");
+        assert_eq!(refused(json!({ "transaction_id": "t-1", "splits": { "amount": 1 } })), "splits must be a list: give [] for none.");
+        assert_eq!(refused(json!({ "transaction_id": "t-1", "splits": [5] })), "Each split must be an object.");
+        assert_eq!(refused(json!({ "transaction_id": "t-1", "splits": [{}] })), "Each split needs an amount.");
+        assert_eq!(refused(json!({ "transaction_id": "t-1", "splits": [{ "amount": 0 }] })), invalid);
+        assert_eq!(refused(json!({ "transaction_id": "t-1", "splits": [{ "amount": 1, "category_id": 5 }] })), "category_id must be a string or null.");
+        assert_eq!(
+            refused(json!({ "transaction_id": "t-1", "splits": [{ "amount": 1, "memo": "x" }] })),
+            "Unknown split field: memo. A split takes amount, category_id and budget_id."
+        );
+        assert_eq!(
+            refused(json!({ "transaction_id": "t-1", "splits": [], "amount": 1 })),
+            "Unknown argument: amount. replace_splits takes transaction_id and splits."
+        );
+        let many: Vec<Value> = (0..=MAX_SPLITS).map(|_| json!({ "amount": 1 })).collect();
+        assert_eq!(refused(json!({ "transaction_id": "t-1", "splits": many })), "splits can hold at most 20.");
+    }
+
+    #[test]
+    fn a_new_split_starts_with_its_transactions_label_unless_given_one() {
+        let parent = json!({ "label": { "category_id": "c-1", "category_confidence": 1, "budget_id": "b-1" } });
+        let given = (Some(Some("c-2".to_string())), None);
+        assert_eq!(starting_label(&parent, &given.0, &given.1), given);
+        assert_eq!(starting_label(&parent, &None, &Some(None)), (None, Some(None)));
+        assert_eq!(starting_label(&parent, &None, &None), (Some(Some("c-1".into())), Some(Some("b-1".into()))));
+        // A category the app only suggested is no label to start with, and nothing given is left unset.
+        let suggested = json!({ "label": { "category_id": "c-1", "category_confidence": 0.5 } });
+        assert_eq!(starting_label(&suggested, &None, &None), (None, None));
+        assert_eq!(Value::Object(label(&None, &None)), json!({}));
     }
 
     #[test]

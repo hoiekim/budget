@@ -4,14 +4,14 @@ use serde_json::json;
 use super::transactions::{date_range, id_context, id_of, utc_today, Deleted};
 use crate::filters;
 use crate::server::postgres::database::shared_with;
-use crate::js::{Json, Obj};
+use crate::js::{math_round, num, Json, Obj};
 use crate::server::logger;
-use crate::server::postgres::client::{pool, Executor};
+use crate::server::postgres::client::{pool, with_transaction, Executor};
 use crate::server::postgres::database::{
     error_result, live, no_change_result, success_result, Filters, QueryData, SearchFilters,
     UpsertResult,
 };
-use crate::server::postgres::models::{split_transaction, MaskedUser, UpdateArgs};
+use crate::server::postgres::models::{split_transaction, transaction, MaskedUser, UpdateArgs};
 
 #[derive(Clone, Debug, Default)]
 pub struct SearchSplitTransactionsOptions {
@@ -280,12 +280,97 @@ pub async fn create_split_transaction(user: &MaskedUser, input: &CreateSplitTran
     Ok(split_transaction::to_json(&model))
 }
 
+/// What [`replace_split_transactions`] did.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ReplacedSplits {
+    /// The new splits, as `JSONSplitTransaction`s.
+    Replaced(Vec<Json>),
+    /// `user` has no live transaction with that id.
+    NotFound,
+    /// The splits add up to more than the transaction's amount, in cents.
+    Exceeds { amount: f64 },
+}
+
+/// Replaces the live splits of `user`'s transaction `transaction_id`
+/// with `splits`, partial `JSONSplitTransaction`s holding `amount` and
+/// `label`. Each amount is a size: the split takes its parent's sign, as
+/// the app's split rows do, and its parent's account and date. In one
+/// exclusive transaction, so the old splits go only when the new ones are
+/// written; a refusal writes nothing. An empty `splits` leaves the
+/// transaction whole.
+pub async fn replace_split_transactions(
+    user: &MaskedUser,
+    transaction_id: &str,
+    splits: &[PartialSplitTransaction],
+) -> anyhow::Result<ReplacedSplits> {
+    let (user, transaction_id, splits) = (user.clone(), transaction_id.to_string(), splits.to_vec());
+    with_transaction(|client| {
+        Box::pin(async move { replace_split_transactions_on(client, &user, &transaction_id, &splits).await })
+    })
+    .await
+}
+
+/// Amounts in whole cents, so a sum of them compares exactly.
+fn cents(amount: f64) -> i64 {
+    math_round(amount * 100.0) as i64
+}
+
+async fn replace_split_transactions_on(
+    client: &dyn Executor,
+    user: &MaskedUser,
+    transaction_id: &str,
+    splits: &[PartialSplitTransaction],
+) -> anyhow::Result<ReplacedSplits> {
+    let parents = transaction::TABLE
+        .query(
+            filters! { "transaction_id" => transaction_id, "user_id" => user.user_id.as_str() },
+            SearchFilters::default(),
+            Some(client),
+        )
+        .await?;
+    let Some(parent) = parents.first() else { return Ok(ReplacedSplits::NotFound) };
+    let amount = parent.get("amount").and_then(Json::as_f64).unwrap_or(0.0);
+    let total: i64 = splits.iter().map(|split| cents(split.get("amount").and_then(Json::as_f64).unwrap_or(0.0).abs())).sum();
+    if total > cents(amount.abs()) {
+        return Ok(ReplacedSplits::Exceeds { amount });
+    }
+
+    let existing = split_transaction::TABLE
+        .query(
+            filters! { "user_id" => shared_with(user), "transaction_id" => transaction_id },
+            SearchFilters::default(),
+            Some(client),
+        )
+        .await?;
+    let existing: Vec<String> = existing.iter().map(|split| id_of(split, "split_transaction_id")).collect();
+    delete_split_transactions(user, &existing, Some(client)).await?;
+
+    let sign = if amount < 0.0 { -1.0 } else { 1.0 };
+    let rows: Vec<QueryData> = splits
+        .iter()
+        .map(|split| {
+            let mut row = split.clone();
+            let size = split.get("amount").and_then(Json::as_f64).unwrap_or(0.0).abs();
+            row.insert("split_transaction_id".into(), json!(uuid::Uuid::new_v4().to_string()));
+            row.insert("transaction_id".into(), json!(transaction_id));
+            row.insert("account_id".into(), parent.get("account_id").cloned().unwrap_or(Json::Null));
+            row.insert("amount".into(), num(sign * size));
+            row.insert("date".into(), parent.get("date").cloned().unwrap_or(Json::Null));
+            row.insert("custom_name".into(), json!(""));
+            split_transaction::from_json(&row, &user.user_id)
+        })
+        .collect();
+    let written = split_transaction::TABLE.upsert_many(&rows, None, Some(client)).await?;
+    let written = written.into_iter().map(|row| split_transaction::TABLE.validate(row)).collect::<anyhow::Result<Vec<_>>>()?;
+    Ok(ReplacedSplits::Replaced(written.iter().map(split_transaction::to_json).collect()))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::super::transactions::testing::{
-        is_deleted, new_split, new_user, obj, row_of, share, unique_id, user, uuid_user,
+        is_deleted, new_split, new_transaction, new_user, obj, row_of, share, unique_id, user, uuid_user,
         FakeExecutor,
     };
     use super::*;
@@ -296,6 +381,94 @@ mod tests {
         rows.iter()
             .map(|row| row["split_transaction_id"].as_str().unwrap().to_string())
             .collect()
+    }
+
+    // "replaceSplitTransactions"
+
+    /// The live splits of `transaction_id`, as (owner, amount, category) by amount.
+    async fn live_splits(transaction_id: &str) -> Vec<(String, f64, Json)> {
+        let rows = split_transaction::TABLE
+            .query(filters! { "transaction_id" => transaction_id }, SearchFilters::default(), None)
+            .await
+            .unwrap();
+        let mut splits: Vec<(String, f64, Json)> = rows
+            .iter()
+            .map(|row| (row["user_id"].as_str().unwrap().to_string(), row["amount"].as_f64().unwrap(), row["label_category_id"].clone()))
+            .collect();
+        splits.sort_by(|a, b| a.1.total_cmp(&b.1));
+        splits
+    }
+
+    fn split(amount: f64, category_id: Option<&str>) -> PartialSplitTransaction {
+        obj(json!({ "amount": amount, "label": { "budget_id": null, "category_id": category_id, "category_confidence": if category_id.is_some() { 1 } else { 0 } } }))
+    }
+
+    #[test]
+    fn replacing_splits_writes_them_with_the_transaction_s_sign_account_and_date_and_drops_the_group_s_old_ones() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner, stranger) = (new_user().await, new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let category = uuid::Uuid::new_v4().to_string();
+            let refund = new_transaction(&me, "acc-9", json!({ "amount": -40, "date": "2026-03-05" })).await;
+            let mine = new_split(&me, &refund, json!({ "amount": -10 })).await;
+            let partners = new_split(&partner, &refund, json!({ "amount": -5 })).await;
+            let strangers = new_split(&stranger, &refund, json!({ "amount": -5 })).await;
+
+            let replaced = replace_split_transactions(&me, &refund, &[split(25.0, Some(&category)), split(15.0, None)]).await.unwrap();
+            let ReplacedSplits::Replaced(written) = replaced else { panic!("{replaced:?}") };
+            let mut written: Vec<(f64, Json, Json, Json, Json)> = written
+                .iter()
+                .map(|split| (split["amount"].as_f64().unwrap(), split["account_id"].clone(), split["date"].clone(), split["label"]["category_id"].clone(), split["label"]["category_confidence"].clone()))
+                .collect();
+            written.sort_by(|a, b| a.0.total_cmp(&b.0));
+            assert_eq!(
+                written,
+                [
+                    (-25.0, json!("acc-9"), json!("2026-03-05"), json!(category), json!(1)),
+                    (-15.0, json!("acc-9"), json!("2026-03-05"), Json::Null, json!(0)),
+                ]
+            );
+            assert!(is_deleted(&split_transaction::TABLE, &mine).await);
+            assert!(is_deleted(&split_transaction::TABLE, &partners).await);
+            assert!(!is_deleted(&split_transaction::TABLE, &strangers).await);
+            let me_id = me.user_id.clone();
+            assert_eq!(
+                live_splits(&refund).await,
+                [(me_id.clone(), -25.0, json!(category)), (me_id, -15.0, Json::Null), (stranger.user_id.clone(), -5.0, Json::Null)]
+            );
+        })
+    }
+
+    #[test]
+    fn replacing_splits_refuses_more_than_the_transaction_and_a_transaction_that_is_not_the_owner_s_writing_nothing() {
+        test_database::run(async {
+            if !test_database::ready().await {
+                return;
+            }
+            let (me, partner) = (new_user().await, new_user().await);
+            share(&[&me, &partner]).await;
+            let rent = new_transaction(&me, "acc-9", json!({ "amount": 40 })).await;
+            let kept = new_split(&me, &rent, json!({ "amount": 10 })).await;
+            assert_eq!(
+                replace_split_transactions(&me, &rent, &[split(30.0, None), split(10.01, None)]).await.unwrap(),
+                ReplacedSplits::Exceeds { amount: 40.0 }
+            );
+            // The splits are the transaction's owner's: someone sharing data with them is no owner.
+            assert_eq!(replace_split_transactions(&partner, &rent, &[split(1.0, None)]).await.unwrap(), ReplacedSplits::NotFound);
+            let gone = new_transaction(&me, "acc-9", json!({ "is_deleted": true })).await;
+            assert_eq!(replace_split_transactions(&me, &gone, &[split(1.0, None)]).await.unwrap(), ReplacedSplits::NotFound);
+            assert_eq!(replace_split_transactions(&me, &unique_id("tx"), &[]).await.unwrap(), ReplacedSplits::NotFound);
+            assert!(!is_deleted(&split_transaction::TABLE, &kept).await);
+
+            // The whole amount can be split, and no splits leave the transaction whole.
+            let whole = replace_split_transactions(&me, &rent, &[split(30.0, None), split(10.0, None)]).await.unwrap();
+            assert!(matches!(&whole, ReplacedSplits::Replaced(written) if written.len() == 2), "{whole:?}");
+            assert_eq!(replace_split_transactions(&me, &rent, &[]).await.unwrap(), ReplacedSplits::Replaced(vec![]));
+            assert!(live_splits(&rent).await.is_empty());
+        })
     }
 
     // "searchSplitTransactions"

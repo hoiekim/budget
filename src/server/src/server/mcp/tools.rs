@@ -10,9 +10,10 @@ use chrono::{Datelike, Duration, NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 
 use super::budget_edits::{self, ItemChange, ItemCreation};
+use super::budget_summary::{self, SummaryQuery};
 use super::history::{self, BalancesQuery, TradesQuery};
 use super::recurrings::{self, RecurringAddition, RecurringChange, RecurringCreation, RecurringRemoval, RecurringSplits, RecurringsQuery};
-use super::splits::{self, SplitChange, SplitCreation};
+use super::splits::{self, SplitChange, SplitCreation, SplitsReplacement};
 use super::transfers::{self, TransferConfirmation, TransfersQuery};
 use crate::js::Json;
 use crate::server::postgres::models::MaskedUser;
@@ -41,11 +42,12 @@ const YEARS: std::ops::RangeInclusive<i32> = 1900..=9999;
 const MAX_MEMO_CHARS: usize = 1000;
 
 /// The tools that change something.
-pub const WRITE_TOOLS: [&str; 15] = [
+pub const WRITE_TOOLS: [&str; 16] = [
     "update_transaction",
     "create_split",
     "update_split",
     "delete_split",
+    "replace_splits",
     "confirm_transfer",
     "reject_transfer",
     "create_recurring",
@@ -157,6 +159,7 @@ pub fn definitions() -> Value {
         list.extend(recurrings::definitions());
         list.extend(splits::definitions());
         list.extend(budget_edits::definitions());
+        list.extend(budget_summary::definitions());
         // The reads first, then the writes, each as ORDER lists them.
         let place = |tool: &Value| ORDER.iter().position(|name| tool["name"] == *name).unwrap_or(ORDER.len());
         list.sort_by_key(place);
@@ -165,10 +168,11 @@ pub fn definitions() -> Value {
 }
 
 /// The order `tools/list` lists the tools in.
-const ORDER: [&str; 23] = [
+const ORDER: [&str; 25] = [
     "list_accounts",
     "list_transactions",
     "list_budgets",
+    "get_budget_summary",
     "list_holdings",
     "list_investment_transactions",
     "list_balance_history",
@@ -178,6 +182,7 @@ const ORDER: [&str; 23] = [
     "create_split",
     "update_split",
     "delete_split",
+    "replace_splits",
     "confirm_transfer",
     "reject_transfer",
     "create_recurring",
@@ -217,6 +222,10 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
             Err(message) => Ok(Err(message)),
         },
         "list_budgets" => list_budgets(user).await,
+        "get_budget_summary" => match SummaryQuery::parse(arguments, &budget_summary::local_today()) {
+            Ok(query) => budget_summary::get_budget_summary(user, &query).await,
+            Err(message) => Ok(Err(message)),
+        },
         "list_holdings" => list_holdings(user).await,
         "update_transaction" => match TransactionChange::parse(arguments) {
             Ok(change) => update_transaction(user, &change).await,
@@ -248,6 +257,10 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
         },
         "delete_split" => match splits::parse_deletion(arguments) {
             Ok(split_transaction_id) => splits::delete_split(user, &split_transaction_id).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "replace_splits" => match SplitsReplacement::parse(arguments) {
+            Ok(replacement) => splits::replace_splits(user, &replacement).await,
             Err(message) => Ok(Err(message)),
         },
         "confirm_transfer" => match TransferConfirmation::parse(arguments) {
@@ -872,7 +885,7 @@ mod tests {
             names,
             ORDER
         );
-        assert_eq!(WRITE_TOOLS, ORDER[8..]);
+        assert_eq!(WRITE_TOOLS, ORDER[9..]);
         for tool in definitions.as_array().unwrap() {
             let name = tool["name"].as_str().unwrap();
             let writes = WRITE_TOOLS.contains(&name);
