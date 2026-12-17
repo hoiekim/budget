@@ -93,8 +93,12 @@ test("the cases reach the branches they are made for", () => {
         c.rows.categories.some((category) => category.section_id === section.section_id && limitless(category)),
     ),
   ).length;
-  const orphanedSplits = cases.filter((c) =>
-    c.rows.split_transactions.some((s) => !c.rows.transactions.some((t) => t.transaction_id === s.transaction_id)),
+  const hasOrphanedSplit = (c: (typeof cases)[number]) =>
+    c.rows.split_transactions.some((s) => !c.rows.transactions.some((t) => t.transaction_id === s.transaction_id));
+  const orphanedSplits = cases.filter(hasOrphanedSplit).length;
+  // An orphaned split takes the default account, "Unknown", and today's date.
+  const orphansOnDefaultAccount = cases.filter(
+    (c) => hasOrphanedSplit(c) && c.rows.accounts.some((a) => a.account_id === "Unknown"),
   ).length;
   const storedDates = cases.filter((c) =>
     [...c.rows.budgets, ...c.rows.sections, ...c.rows.categories].some((row) =>
@@ -103,5 +107,6 @@ test("the cases reach the branches they are made for", () => {
   ).length;
   expect(limitlessSyncedChild).toBeGreaterThan(CASES / 20);
   expect(orphanedSplits).toBeGreaterThan(CASES / 10);
+  expect(orphansOnDefaultAccount).toBeGreaterThan(CASES / 20);
   expect(storedDates).toBeGreaterThan(CASES / 2);
 });
