@@ -301,7 +301,9 @@ fn holdings(inputs: &PortfolioInputs, data: &HoldingsValueData, query: &Holdings
             item.insert("security_id".to_string(), json!(line.security_id));
             item.insert("ticker".to_string(), json!(security.and_then(|security| security.ticker_symbol.clone())));
             item.insert("security_name".to_string(), json!(security.and_then(|security| security.name.clone())));
-            item.insert("is_cash".to_string(), json!(now.is_some_and(|value| value.is_cash)));
+            // A holding gone by `month` is still cash if it was at `since`.
+            let is_cash = now.or_else(|| data.get(&line.holding_id, start)).is_some_and(|value| value.is_cash);
+            item.insert("is_cash".to_string(), json!(is_cash));
             item.insert("quantity".to_string(), shares(now.and_then(|value| value.quantity)));
             item.insert("price".to_string(), now.map_or(Value::Null, |value| number(value.price)));
             item.insert("value".to_string(), amount(line.end_value));
@@ -528,6 +530,27 @@ mod tests {
         let answer = holdings(&cached.inputs, &figures.holdings, &other);
         assert_eq!(answer["holdings"], json!([]));
         assert!(answer.get("since").is_none() && answer["totals"].get("change").is_none());
+    }
+
+    #[test]
+    fn cash_sold_off_before_the_month_is_still_cash() {
+        let rows = PortfolioRows {
+            accounts: vec![json!({ "account_id": "a", "name": "Brokerage", "balances": { "current": 0 } })],
+            snapshots: vec![json!({ "snapshot": { "snapshot_id": "g", "date": "2025-12-20" },
+                "holding": { "account_id": "a", "security_id": "c", "quantity": 500, "institution_price": 1 } })],
+            securities: vec![json!({ "security_id": "c", "name": "Cash", "ticker_symbol": "CUR:USD", "type": "cash" })],
+            ..Default::default()
+        };
+        let cached = CachedPortfolio::new(PortfolioInputs::from_rows(&rows));
+        let figures = cached.figures(now()).unwrap();
+        let query = HoldingsQuery::parse(&args(json!({ "month": "2026-01", "since": "2025-12" })), "2026-02").unwrap();
+        let answer = holdings(&cached.inputs, &figures.holdings, &query);
+        assert_eq!(
+            answer["holdings"],
+            json!([{ "account_id": "a", "account_name": "Brokerage", "security_id": "c", "ticker": "CUR:USD", "security_name": "Cash",
+                "is_cash": true, "quantity": null, "price": null, "value": 0, "cost_basis": 500, "cost_basis_estimated": false,
+                "unrealized_gain": -500, "value_at_since": 500, "change": -500 }])
+        );
     }
 
     #[test]

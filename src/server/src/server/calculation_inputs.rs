@@ -315,9 +315,24 @@ async fn shared_security_snapshots() -> anyhow::Result<(SecuritySnapshots, Insta
     };
     let snapshots = Arc::new(PortfolioInputs::read_security_snapshots(&rows));
     if PORTFOLIO_GENERATION.load(Ordering::SeqCst) == loaded_under {
-        *SHARED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((loaded_under, started, snapshots.clone()));
+        keep_shared(&mut SHARED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()), loaded_under, started, &snapshots);
     }
     Ok((snapshots, started))
+}
+
+/// Keeps `snapshots`, loaded under `generation`, as the shared copy, unless
+/// one loaded under a later generation is already kept: a slow load must
+/// not replace a newer one, as in [`Cache::store`].
+fn keep_shared(
+    slot: &mut Option<(u64, Instant, SecuritySnapshots)>,
+    generation: u64,
+    loaded_at: Instant,
+    snapshots: &SecuritySnapshots,
+) {
+    if slot.as_ref().is_some_and(|(kept, _, _)| *kept > generation) {
+        return;
+    }
+    *slot = Some((generation, loaded_at, snapshots.clone()));
 }
 
 async fn collect_rows(batches: SnapshotBatches) -> anyhow::Result<Vec<serde_json::Value>> {
@@ -461,6 +476,17 @@ mod tests {
         let Some(read_at) = Instant::now().checked_sub(MAX_AGE) else { return };
         cache.store("someone", 7, read_at, inputs());
         assert!(cache.get("someone", 7).is_none());
+    }
+
+    #[test]
+    fn a_slow_load_does_not_replace_newer_shared_snapshots() {
+        let mut slot = None;
+        let (older, newer) = (SecuritySnapshots::default(), SecuritySnapshots::default());
+        keep_shared(&mut slot, 8, Instant::now(), &newer);
+        keep_shared(&mut slot, 7, Instant::now(), &older);
+        assert!(slot.as_ref().is_some_and(|(generation, _, kept)| *generation == 8 && Arc::ptr_eq(kept, &newer)));
+        keep_shared(&mut slot, 9, Instant::now(), &older);
+        assert!(slot.as_ref().is_some_and(|(generation, _, kept)| *generation == 9 && Arc::ptr_eq(kept, &older)));
     }
 
     #[test]
