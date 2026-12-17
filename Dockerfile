@@ -25,6 +25,8 @@ WORKDIR /app
 # rust-toolchain.toml names the image's Rust version, and adds Clippy to it.
 COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
 COPY src/server src/server
+# The benchmark's price history, which the server's calculations build in.
+COPY src/client/public/static-data/voo_price_history.csv src/client/public/static-data/voo_price_history.csv
 
 # The checks CI runs on the server, but for the conformance suite, which
 # needs a database. Tested in release, which builds the dependencies once.

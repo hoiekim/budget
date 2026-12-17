@@ -30,7 +30,6 @@ use hoie_database_client as hoie;
 
 use crate::js::{self, JsDate, Json, Obj};
 use crate::server::{calculation_inputs, logger};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -640,7 +639,7 @@ impl Pool {
     /// commits or rolls back. Dropping it unfinished rolls it back.
     pub async fn begin(&self) -> anyhow::Result<Tx> {
         let transaction = client()?.begin().await.map_err(failed)?;
-        Ok(Tx { transaction, wrote_inputs: AtomicBool::new(false) })
+        Ok(Tx { transaction, written: std::sync::Mutex::new(Vec::new()) })
     }
 
     /// Whether the database answers.
@@ -676,16 +675,19 @@ impl Pool {
 /// An exclusive transaction. See [`Pool::begin`] and [`with_transaction`].
 pub struct Tx {
     transaction: hoie::Transaction,
-    /// Whether a write went to a table the budget calculations read, so the
-    /// commit makes their cached inputs stale.
-    wrote_inputs: AtomicBool,
+    /// The tables written to that the calculations' cached inputs are read
+    /// from, so the commit makes those inputs stale.
+    written: std::sync::Mutex<Vec<String>>,
 }
 
 #[async_trait]
 impl Executor for Tx {
     async fn run(&self, statement: Statement) -> anyhow::Result<QueryResult> {
-        if written_table(&statement).is_some_and(calculation_inputs::is_input_table) {
-            self.wrote_inputs.store(true, Ordering::SeqCst);
+        if let Some(table) = written_table(&statement).filter(|table| calculation_inputs::is_input_table(table)) {
+            let mut written = self.written.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if !written.iter().any(|known| known == table) {
+                written.push(table.to_string());
+            }
         }
         run_on(&self.transaction, statement).await
     }
@@ -696,8 +698,9 @@ impl Tx {
         let result = self.transaction.commit().await.map_err(failed);
         // Its writes show once it commits, so the cached inputs go stale
         // then (and a reader that loaded them meanwhile loads them again).
-        if self.wrote_inputs.load(Ordering::SeqCst) {
-            calculation_inputs::note_input_write();
+        let written = self.written.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner());
+        for table in written {
+            calculation_inputs::note_write(&table);
         }
         result
     }

@@ -124,6 +124,9 @@ describe("a key the provider issued, at the MCP connector", () => {
       "list_holdings",
       "list_investment_transactions",
       "list_balance_history",
+      "get_monthly_balances",
+      "get_holdings_value",
+      "get_investment_performance",
       "list_transfers",
       "list_recurrings",
     ];

@@ -19,6 +19,7 @@ pub mod config;
 mod history;
 pub mod oauth;
 mod page;
+mod portfolio;
 mod recurrings;
 pub mod scopes;
 pub mod server;

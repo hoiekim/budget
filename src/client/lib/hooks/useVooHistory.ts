@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { PriceRow } from "client/lib/hooks/calculation/benchmark";
+import { PriceRow, parsePriceHistory } from "client/lib/hooks/calculation/benchmark";
 
 /**
  * Static daily-close history for VOO (the S&P 500 ETF proxy), fetched once
@@ -21,19 +21,7 @@ export const loadVooHistory = (): Promise<PriceRow[]> => {
   if (!vooHistoryPromise) {
     vooHistoryPromise = fetch(VOO_HISTORY_URL)
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`${r.status}`))))
-      .then((text) => {
-        const lines = text.trim().split("\n");
-        const rows: PriceRow[] = [];
-        // Skip header. Each row: date,close,close_adjusted
-        for (let i = 1; i < lines.length; i++) {
-          const parts = lines[i].split(",");
-          const date = parts[0];
-          const close = Number(parts[1]);
-          if (date && Number.isFinite(close)) rows.push({ date, close });
-        }
-        rows.sort((a, b) => (a.date < b.date ? -1 : 1));
-        return rows;
-      })
+      .then(parsePriceHistory)
       .catch((err) => {
         // Reset so future mounts can retry (e.g. after a transient network
         // blip). The catch keeps consumers from crashing — the benchmark

@@ -5,3 +5,4 @@ export * from "./budgets";
 export * from "./bar";
 export * from "./holdings";
 export * from "./derived-holdings";
+export * from "./performance";
