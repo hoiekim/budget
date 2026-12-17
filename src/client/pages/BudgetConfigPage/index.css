@@ -79,12 +79,10 @@ div.CapacityHistory .xLabel {
   fill: var(--textMuted);
 }
 
-/* Over the layers: a halo in the surface colour keeps the figures legible. */
+/* Left of the layers, level with its line. */
 div.CapacityHistory .yLabel {
-  fill: var(--textSoft);
-  stroke: var(--surface);
-  stroke-width: 3px;
-  paint-order: stroke;
+  text-anchor: end;
+  dominant-baseline: middle;
 }
 
 div.CapacityHistory .xLabel {

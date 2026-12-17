@@ -37,6 +37,12 @@ const PAD_BOTTOM = 18;
 const MIN_MONTHS = 18;
 /** How far, in pixels, a finger moves before it counts as dragging. */
 const SCRUB_SLOP = 6;
+/** Between the card's edge and the amounts, and between them and the chart. */
+const LABEL_INSET = 8;
+const LABEL_GAP = 4;
+
+/** About how wide `text` sets at the labels' 10px: narrow for "," and ".". */
+const labelWidth = (text: string) => [...text].reduce((w, c) => w + (",.".includes(c) ? 3 : 6), 0);
 
 const monthLabel = (key: string, withYear = true) =>
   new LocalDate(key).toLocaleString("en-US", withYear ? { month: "short", year: "numeric" } : { month: "short" });
@@ -166,9 +172,17 @@ export const CapacityHistory = ({
   });
 
   const yMax = niceMax(Math.max(...stackTop, 0));
+  const symbol = currencyCodeToSymbol(iso_currency_code);
+  const ticks = [0.5, 1].map((r) => ({
+    value: yMax * r,
+    text: symbol + numberToCommaString(yMax * r, 0),
+  }));
 
-  const columnWidth = months.length ? width / months.length : 0;
-  const xOf = (i: number) => i * columnWidth;
+  // The amounts take a column of their own on the left, so no layer runs
+  // under them; the months share the rest.
+  const left = LABEL_INSET + Math.max(...ticks.map(({ text }) => labelWidth(text))) + LABEL_GAP;
+  const columnWidth = months.length ? Math.max(width - left, 0) / months.length : 0;
+  const xOf = (i: number) => left + i * columnWidth;
   const yOf = (v: number) => PAD_TOP + (1 - v / yMax) * (HEIGHT - PAD_TOP - PAD_BOTTOM);
 
   const cursorIndex = Math.max(months.indexOf(cursor), 0);
@@ -185,7 +199,10 @@ export const CapacityHistory = ({
   const monthAt = (clientX: number) => {
     const rect = divRef.current?.getBoundingClientRect();
     if (!rect || !columnWidth) return cursor;
-    const i = Math.min(Math.max(Math.floor((clientX - rect.left) / columnWidth), 0), months.length - 1);
+    const i = Math.min(
+      Math.max(Math.floor((clientX - rect.left - left) / columnWidth), 0),
+      months.length - 1,
+    );
     return months[i];
   };
 
@@ -237,7 +254,6 @@ export const CapacityHistory = ({
     e.preventDefault();
   };
 
-  const symbol = currencyCodeToSymbol(iso_currency_code);
   const cursorValue = values[cursorIndex] ?? 0;
   const cursorX = xOf(cursorIndex) + columnWidth / 2;
   const tickEvery = months.length > 24 ? 6 : 3;
@@ -263,18 +279,18 @@ export const CapacityHistory = ({
       >
         {!!width && (
           <svg width={width} height={HEIGHT} aria-hidden="true">
-            {[0.5, 1].map((r) => (
+            {ticks.map(({ value }) => (
               <line
-                key={r}
+                key={value}
                 className="grid"
-                x1={0}
+                x1={left}
                 x2={width}
-                y1={yOf(yMax * r)}
-                y2={yOf(yMax * r)}
+                y1={yOf(value)}
+                y2={yOf(value)}
               />
             ))}
             {layers.map(({ node, isRest, upper }) => {
-              const d = `${stepsOf(upper)} L${xOf(months.length)},${baseline} L0,${baseline} Z`;
+              const d = `${stepsOf(upper)} L${xOf(months.length)},${baseline} L${left},${baseline} Z`;
               const fill = colors.get(node.id);
               // A rest is its row's colour, lighter: half of it over the
               // chart's own background, which hides the layers above it.
@@ -289,9 +305,9 @@ export const CapacityHistory = ({
             })}
             <rect
               className="dim"
-              x={0}
+              x={left}
               y={0}
-              width={xOf(bandStart)}
+              width={xOf(bandStart) - left}
               height={HEIGHT - PAD_BOTTOM}
             />
             <rect
@@ -301,11 +317,10 @@ export const CapacityHistory = ({
               width={Math.max(width - xOf(bandEnd), 0)}
               height={HEIGHT - PAD_BOTTOM}
             />
-            <line className="axis" x1={0} x2={width} y1={baseline} y2={baseline} />
-            {[0.5, 1].map((r) => (
-              <text key={r} className="yLabel" x={2} y={yOf(yMax * r) - 3}>
-                {symbol}
-                {numberToCommaString(yMax * r, 0)}
+            <line className="axis" x1={left} x2={width} y1={baseline} y2={baseline} />
+            {ticks.map(({ value, text }) => (
+              <text key={value} className="yLabel" x={left - LABEL_GAP} y={yOf(value)}>
+                {text}
               </text>
             ))}
             {months.map((m, i) =>

@@ -169,6 +169,9 @@ const measureChart = () => {
   };
 };
 
+/** Where the months start: the amounts take a column left of them. */
+const plotLeft = () => Number(document.querySelector(".CapacityHistory .axis")!.getAttribute("x1"));
+
 const layerFills = () =>
   [...document.querySelectorAll<SVGPathElement>(".CapacityHistory path.layer")].map(
     (e) => e.style.fill,
@@ -315,7 +318,7 @@ describe("BudgetConfigPage", () => {
     const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
     chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
     const months = Number(chart.getAttribute("aria-valuemax")) + 1;
-    const xOf = (month: number) => (month + 0.5) * (360 / months);
+    const xOf = (month: number) => plotLeft() + (month + 0.5) * ((360 - plotLeft()) / months);
     const touch = { pointerId: 1, pointerType: "touch", isPrimary: true };
     const before = cursorMonth();
 
@@ -378,7 +381,7 @@ describe("BudgetConfigPage", () => {
     // Each area reaches down to the axis, so the one painted over it leaves
     // no gap of background between them.
     const baseline = svg.querySelector("line.axis")!.getAttribute("y1");
-    areas.forEach((d) => expect(d).toMatch(new RegExp(`L0,${baseline} Z$`)));
+    areas.forEach((d) => expect(d).toMatch(new RegExp(`L${plotLeft()},${baseline} Z$`)));
     // No total line, and no dots on it or on the cursor.
     expect(svg.querySelectorAll("path:not(.layer), circle").length).toBe(0);
     expect(svg.querySelectorAll("line.cursor").length).toBe(1);
@@ -446,6 +449,55 @@ describe("BudgetConfigPage", () => {
       (e) => e.textContent,
     );
     expect(labels).toEqual(["$500", "$1,000"]);
+  });
+
+  it("sets the amounts left of the layers, level with their lines", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const left = plotLeft();
+    expect(left).toBeGreaterThan(0);
+
+    // Every layer starts where the months do, right of the amounts.
+    const layers = [...document.querySelectorAll<SVGPathElement>(".CapacityHistory path.layer")];
+    expect(layers.length).toBeGreaterThan(0);
+    for (const layer of layers) {
+      expect(Number(layer.getAttribute("d")!.match(/^M([\d.]+),/)![1])).toBe(left);
+    }
+    const lines = [...document.querySelectorAll(".CapacityHistory line.grid")];
+    expect(lines.map((line) => Number(line.getAttribute("x1")))).toEqual(lines.map(() => left));
+
+    // Each amount ends short of the months, at its line's height.
+    const labels = [...document.querySelectorAll(".CapacityHistory .yLabel")];
+    expect(labels).toHaveLength(2);
+    for (const label of labels) expect(Number(label.getAttribute("x"))).toBeLessThan(left);
+    expect(labels.map((label) => label.getAttribute("y"))).toEqual(
+      lines.map((line) => line.getAttribute("y1")),
+    );
+  });
+
+  it("picks the month under the pointer, and the first one from beside the amounts", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
+    const months = Number(chart.getAttribute("aria-valuemax")) + 1;
+    const xOf = (month: number) => plotLeft() + (month + 0.5) * ((360 - plotLeft()) / months);
+    const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientY: 50 };
+    const click = (clientX: number) => {
+      act(() => {
+        fireEvent.pointerDown(chart, { ...mouse, clientX });
+        fireEvent.pointerUp(chart, { ...mouse, clientX });
+      });
+      return Number(chart.getAttribute("aria-valuenow"));
+    };
+
+    // Up to the month it starts on: later ones widen the chart.
+    const start = Number(chart.getAttribute("aria-valuenow"));
+    expect(start).toBeGreaterThan(2);
+    expect(click(xOf(1))).toBe(1);
+    expect(click(xOf(start))).toBe(start);
+    expect(click(xOf(start - 1))).toBe(start - 1);
+    expect(click(1)).toBe(0);
   });
 
   it("moves the month with the mouse's main button only", () => {

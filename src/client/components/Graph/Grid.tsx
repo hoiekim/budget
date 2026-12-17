@@ -1,20 +1,29 @@
 import { ReactNode } from "react";
 import { GraphLabel, Range } from ".";
 
+/** How many bands the horizontal lines divide the graph into. */
+export const GRID_ROWS = 4;
+
 interface Props {
   range: Range;
   labelX: GraphLabel;
   labelY: GraphLabel;
 }
 
+/** The amounts of the horizontal lines, top first, as `labelY` names them. */
+export const getLabelsY = (labelY: GraphLabel, range: Range) => {
+  const labels: (string | undefined)[] = [];
+  for (let i = GRID_ROWS - 1; 0 <= i; i--) labels.push(labelY.get(i, GRID_ROWS, range.y));
+  return labels;
+};
+
+/**
+ * The lines behind the data, with the dates along them. The amounts sit
+ * beside the plot instead (`getLabelsY`), where the data can't run under them.
+ */
 const Grid = ({ range, labelX, labelY }: Props) => {
   const horizontalLineDivs: ReactNode[] = [];
-
-  const M = 4;
-  for (let i = M - 1; 0 <= i; i--) {
-    const lineDiv = <div key={i}>{labelY.get(i, M, range.y)}</div>;
-    horizontalLineDivs.push(lineDiv);
-  }
+  for (let i = GRID_ROWS - 1; 0 <= i; i--) horizontalLineDivs.push(<div key={i} />);
 
   const bottomLabels: ReactNode[] = [];
 
@@ -24,12 +33,11 @@ const Grid = ({ range, labelX, labelY }: Props) => {
     bottomLabels.push(labelDiv);
   }
 
-  const horizontalDirection = labelX.direction === "right" ? "right" : "left";
   const verticalDirection = labelY.direction === "bottom" ? "bottom" : "top";
 
   return (
     <div className="Grid">
-      <div className={`horizontal ${horizontalDirection}`}>{horizontalLineDivs}</div>
+      <div className="horizontal">{horizontalLineDivs}</div>
       <div className={`vertical ${verticalDirection}`}>{bottomLabels}</div>
     </div>
   );
