@@ -2547,12 +2547,15 @@ mod tests {
                 new_transaction(&ann, followed.clone()).await,
                 new_transaction(&ann, followed.clone()).await,
             ];
+            // Stored as updated long ago, so the removal's own timestamp can't
+            // land in the same millisecond as the insert's.
             let recurring = new_recurring(
                 &ann,
-                json!({ "transaction_ids": [a, b, c], "excluded_transaction_ids": ["earlier"], "label_budget_id": budget, "label_category_id": category }),
+                json!({ "transaction_ids": [a, b, c], "excluded_transaction_ids": ["earlier"], "label_budget_id": budget, "label_category_id": category, "updated": "2001-01-01T00:00:00.000Z" }),
             )
             .await;
             let before = stored(&recurring).await[UPDATED].clone();
+            assert_eq!(before, json!("2001-01-01T00:00:00.000Z"));
 
             assert_eq!(remove_from_recurring(&ann, &recurring, &b).await.unwrap(), RecurringConfirmResult::Ok);
             assert_eq!(membership(&recurring).await, (json!("confirmed"), json!([a, c]), json!(["earlier", b])));
