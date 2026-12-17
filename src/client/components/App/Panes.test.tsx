@@ -137,17 +137,69 @@ describe("Panes", () => {
       expect(third.classList.contains("anchorEnd")).toBe(false);
     });
 
-    test("replaces the page opened before it the same way", () => {
+    test("pushes a page of another kind in its place off to the right", () => {
+      const { context } = contextWith([budgets, accounts]);
+      const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+      rerenderWithContext(contextWith([budgets, config]).context);
+      expect(sections(container).map((s) => s.dataset.pane)).toEqual(["g", "c", "a"]);
+      const [, opened, pushed] = sections(container);
+      expect(opened.classList.contains("anchorEnd")).toBe(true);
+      expect(pushed.classList.contains("leaving")).toBe(true);
+      expect(pushed.classList.contains("blank")).toBe(false);
+      expect(pushed.classList.contains("anchorEnd")).toBe(false);
+    });
+
+    test("empties a page of its own kind in its place at once, and still slides in", async () => {
       const first = route("x", PATH.ACCOUNT_DETAIL, "account_id=A");
       const second = route("y", PATH.ACCOUNT_DETAIL, "account_id=B");
       const { context } = contextWith([accounts, first]);
       const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
       rerenderWithContext(contextWith([accounts, second]).context);
       expect(sections(container).map((s) => s.dataset.pane)).toEqual(["a", "y", "x"]);
-      const [, opened, pushed] = sections(container);
+      const [, opened, replaced] = sections(container);
       expect(opened.classList.contains("anchorEnd")).toBe(true);
-      expect(pushed.classList.contains("anchorEnd")).toBe(false);
+      // Its place closes as the new page grows in, but shows nothing.
+      expect(replaced.classList.contains("blank")).toBe(true);
+      expect(replaced.classList.contains("leaving")).toBe(true);
+      expect(replaced.textContent).toBe("");
+
+      await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+      expect(sections(container).map((s) => s.dataset.pane)).toEqual(["a", "y"]);
+      expect(opened.classList.contains("anchorEnd")).toBe(false);
     });
+
+    test("pushes off the pages of its kind further right", () => {
+      setWidth(1700); // four panes
+      const first = route("x", PATH.ACCOUNT_DETAIL, "account_id=A");
+      const further = route("z", PATH.ACCOUNT_DETAIL, "account_id=Z");
+      const second = route("y", PATH.ACCOUNT_DETAIL, "account_id=B");
+      const { context } = contextWith([accounts, first, config, further]);
+      const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+      rerenderWithContext(contextWith([accounts, second]).context);
+      expect(sections(container).map((s) => s.dataset.pane)).toEqual(["a", "y", "x", "c", "z"]);
+      const [, , replaced, list, other] = sections(container);
+      expect(replaced.classList.contains("blank")).toBe(true);
+      for (const pushed of [list, other]) {
+        expect(pushed.classList.contains("leaving")).toBe(true);
+        expect(pushed.classList.contains("blank")).toBe(false);
+        expect(pushed.classList.contains("anchorEnd")).toBe(false);
+      }
+    });
+  });
+
+  test("a page closed slides away though one of its kind comes into view in its place", () => {
+    setWidth(900); // two panes
+    const first = route("w", PATH.ACCOUNT_DETAIL, "account_id=C");
+    const closing = route("x", PATH.ACCOUNT_DETAIL, "account_id=A");
+    const hidden = route("y", PATH.ACCOUNT_DETAIL, "account_id=B");
+    const { context } = contextWith([first, closing, hidden], 1);
+    const { container, rerenderWithContext } = renderWithContext(<Panes />, context);
+    expect(sections(container).map((s) => s.dataset.pane)).toEqual(["w", "x"]);
+    rerenderWithContext(contextWith([first, hidden], 0).context);
+    const closed = sections(container).find((s) => s.dataset.pane === "x")!;
+    expect(closed.classList.contains("leaving")).toBe(true);
+    expect(closed.classList.contains("blank")).toBe(false);
+    expect(closed.classList.contains("anchorEnd")).toBe(true);
   });
 
   test("a page closed slides back under the pane on its left", () => {

@@ -47,6 +47,9 @@ interface LeavingPane {
    *  slides out to the left, or closed, so it slides back under the pane
    *  on its left. */
   anchorEnd: boolean;
+  /** A page of its own kind opened in its place: it shows nothing while
+   *  its place closes, so only the new page is seen sliding. */
+  replaced: boolean;
 }
 
 interface Shown {
@@ -76,7 +79,10 @@ const keyOf = (pane: VisiblePane) => pane.route.id;
  * that stay is anchored to its right edge, so it slides out (or back in)
  * at the left. A page just opened is anchored to its right edge too, and
  * comes in before the panes leaving on its right: it slides out from
- * under the pane that opened it, pushing them off to the right. A page
+ * under the pane that opened it, pushing them off to the right. A page of
+ * its own kind in its place (another account opened from the accounts
+ * list) goes blank at once instead: its place still closes as the new page
+ * comes in, so the new page slides the same way, alone. A page
  * closed slides back under the pane on its left the same way. Any other
  * pane — one coming back into view on the right, or going out of view
  * there — is anchored to its left edge, so it slides in or out at the
@@ -166,6 +172,11 @@ export const Panes = () => {
         visible.some((pane) => keyOf(pane) === key && !pane.isCompanion && !pane.isBlank),
     ),
   );
+  const isReplaced = (pane: VisiblePane) =>
+    visible.some(
+      (next) =>
+        opened.has(keyOf(next)) && next.index === pane.index && next.route.path === pane.route.path,
+    );
   const leaving = new Map(animate ? shown.leaving : []);
   if (animate) {
     const firstKept = shownKeys.indexOf(keptKeys[0]);
@@ -178,6 +189,7 @@ export const Panes = () => {
         pane,
         count: shown.panes.length,
         anchorEnd: i < firstKept || closed,
+        replaced: isReplaced(pane),
       });
     });
   }
@@ -318,7 +330,9 @@ export const Panes = () => {
         const pane = current ?? gone?.pane;
         if (!pane) return null;
         const anchorEnd = current ? enteringEnd.has(key) : !!gone?.anchorEnd;
-        if (pane.isBlank) return <BlankPane key={key} paneKey={key} isLeaving={!current} />;
+        if (pane.isBlank || gone?.replaced) {
+          return <BlankPane key={key} paneKey={key} isLeaving={!current} />;
+        }
         const isStackPane = !!current && !current.isCompanion;
         return (
           <Pane
@@ -347,7 +361,8 @@ interface PaneProps {
   forward?: PaneStep;
 }
 
-/** The empty place beside a lone settings page (`VisiblePane.isBlank`). */
+/** The empty place beside a lone settings page (`VisiblePane.isBlank`), or
+ *  the place of a page replaced by one of its own kind while it closes. */
 const BlankPane = ({ paneKey, isLeaving }: { paneKey: string; isLeaving: boolean }) => (
   <section
     className={isLeaving ? "Pane blank leaving" : "Pane blank"}
