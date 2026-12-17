@@ -1,4 +1,4 @@
-import Grid from "./Grid";
+import Grid, { GridRows, getLabelsY } from "./Grid";
 import Line from "./Line";
 import Area from "./Area";
 import Dot from "./Dot";
@@ -68,12 +68,30 @@ export const Graph = ({
     );
   });
 
+  // The amounts get a column of their own beside the plot, on the side
+  // `labelX` names. The horizontal lines run under them too; the lines,
+  // areas and dots stay in the plot, so none of them runs under an amount.
+  const labelsY = getLabelsY(labelY, range);
+  const side = labelX.direction === "right" ? "right" : "left";
+
   return (
-    <div className="Graph" style={{ height }}>
-      <Grid range={range} labelX={labelX} labelY={labelY} />
-      {areaElements}
-      {lineElements}
-      {pointElements}
+    <div className={`Graph ${side}`} style={{ height }}>
+      <GridRows />
+      {labelsY.some((label) => !!label) && (
+        <div className="labelsY">
+          {labelsY.map((label, i) => (
+            <div key={i}>
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="plot">
+        <Grid range={range} labelX={labelX} labelY={labelY} />
+        {areaElements}
+        {lineElements}
+        {pointElements}
+      </div>
     </div>
   );
 };

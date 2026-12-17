@@ -169,6 +169,10 @@ const measureChart = () => {
   };
 };
 
+/** Where the months start: the amounts take a column left of them. */
+const plotLeft = () =>
+  Number(document.querySelector(".CapacityHistory rect.dim")!.getAttribute("x"));
+
 const layerFills = () =>
   [...document.querySelectorAll<SVGPathElement>(".CapacityHistory path.layer")].map(
     (e) => e.style.fill,
@@ -315,7 +319,7 @@ describe("BudgetConfigPage", () => {
     const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
     chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
     const months = Number(chart.getAttribute("aria-valuemax")) + 1;
-    const xOf = (month: number) => (month + 0.5) * (360 / months);
+    const xOf = (month: number) => plotLeft() + (month + 0.5) * ((360 - plotLeft()) / months);
     const touch = { pointerId: 1, pointerType: "touch", isPrimary: true };
     const before = cursorMonth();
 
@@ -378,7 +382,7 @@ describe("BudgetConfigPage", () => {
     // Each area reaches down to the axis, so the one painted over it leaves
     // no gap of background between them.
     const baseline = svg.querySelector("line.axis")!.getAttribute("y1");
-    areas.forEach((d) => expect(d).toMatch(new RegExp(`L0,${baseline} Z$`)));
+    areas.forEach((d) => expect(d).toMatch(new RegExp(`L${plotLeft()},${baseline} Z$`)));
     // No total line, and no dots on it or on the cursor.
     expect(svg.querySelectorAll("path:not(.layer), circle").length).toBe(0);
     expect(svg.querySelectorAll("line.cursor").length).toBe(1);
@@ -446,6 +450,94 @@ describe("BudgetConfigPage", () => {
       (e) => e.textContent,
     );
     expect(labels).toEqual(["$500", "$1,000"]);
+  });
+
+  it("sets the amounts left of the layers, under their lines, which run under both", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const left = plotLeft();
+    expect(left).toBeGreaterThan(0);
+
+    // Every layer starts where the months do, right of the amounts.
+    const layers = [...document.querySelectorAll<SVGPathElement>(".CapacityHistory path.layer")];
+    expect(layers.length).toBeGreaterThan(0);
+    for (const layer of layers) {
+      expect(Number(layer.getAttribute("d")!.match(/^M([\d.]+),/)![1])).toBe(left);
+    }
+    // The lines and the axis start at the amounts, not at the months.
+    const lines = [...document.querySelectorAll(".CapacityHistory line.grid")];
+    const axis = document.querySelector(".CapacityHistory line.axis")!;
+    const lineStart = Number(axis.getAttribute("x1"));
+    expect(lineStart).toBeGreaterThan(0);
+    expect(lineStart).toBeLessThan(left);
+    expect(lines.map((line) => Number(line.getAttribute("x1")))).toEqual(
+      lines.map(() => lineStart),
+    );
+
+    // Each amount starts with its line, just under it, short of the months.
+    const labels = [...document.querySelectorAll(".CapacityHistory .yLabel")];
+    expect(labels).toHaveLength(2);
+    labels.forEach((label, i) => {
+      expect(Number(label.getAttribute("x"))).toBe(lineStart);
+      const drop = Number(label.getAttribute("y")) - Number(lines[i].getAttribute("y1"));
+      expect(drop).toBeGreaterThan(0);
+      expect(drop).toBeLessThan(5);
+    });
+  });
+
+  it("fits the months between the amounts and the chart's right edge, dimming none of them", () => {
+    // One period, from before the chart starts and with no end: every
+    // month is in the cursor's period.
+    const data = new Data();
+    const budget = new Budget({
+      budget_id: BUDGET_ID,
+      name: "Home",
+      capacities: [new Capacity({ capacity_id: "cap-b", month: 900 })],
+    });
+    data.budgets.set(BUDGET_ID, budget);
+    globalData.budgets.set(BUDGET_ID, budget);
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+    const svg = document.querySelector(".CapacityHistory svg")!;
+    const left = plotLeft();
+    expect(left).toBeGreaterThan(0);
+    const baseline = svg.querySelector("line.axis")!.getAttribute("y1");
+
+    // The layer runs from the amounts to the chart's right edge, no further.
+    const layers = [...svg.querySelectorAll("path.layer")].map((e) => e.getAttribute("d")!);
+    expect(layers).toHaveLength(1);
+    expect(layers[0]).toMatch(new RegExp(`L360,${baseline} L${left},${baseline} Z$`));
+
+    // Neither dimmed stretch takes any of the months.
+    const dims = [...svg.querySelectorAll("rect.dim")];
+    expect(dims.map((rect) => Number(rect.getAttribute("x")))).toEqual([left, 360]);
+    expect(dims.map((rect) => Number(rect.getAttribute("width")))).toEqual([0, 0]);
+  });
+
+  it("picks the month under the pointer, and the first one from beside the amounts", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
+    const months = Number(chart.getAttribute("aria-valuemax")) + 1;
+    const xOf = (month: number) => plotLeft() + (month + 0.5) * ((360 - plotLeft()) / months);
+    const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientY: 50 };
+    const click = (clientX: number) => {
+      act(() => {
+        fireEvent.pointerDown(chart, { ...mouse, clientX });
+        fireEvent.pointerUp(chart, { ...mouse, clientX });
+      });
+      return Number(chart.getAttribute("aria-valuenow"));
+    };
+
+    // Up to the month it starts on: later ones widen the chart.
+    const start = Number(chart.getAttribute("aria-valuenow"));
+    expect(start).toBeGreaterThan(2);
+    expect(click(xOf(1))).toBe(1);
+    expect(click(xOf(start))).toBe(start);
+    expect(click(xOf(start - 1))).toBe(start - 1);
+    expect(click(1)).toBe(0);
   });
 
   it("moves the month with the mouse's main button only", () => {

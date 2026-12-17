@@ -79,12 +79,9 @@ div.CapacityHistory .xLabel {
   fill: var(--textMuted);
 }
 
-/* Over the layers: a halo in the surface colour keeps the figures legible. */
+/* Left of the layers, just under its line, which runs on under the layers. */
 div.CapacityHistory .yLabel {
-  fill: var(--textSoft);
-  stroke: var(--surface);
-  stroke-width: 3px;
-  paint-order: stroke;
+  dominant-baseline: hanging;
 }
 
 div.CapacityHistory .xLabel {
