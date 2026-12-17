@@ -13,7 +13,7 @@ use super::budget_edits::{self, ItemChange, ItemCreation};
 use super::budget_summary::{self, SummaryQuery};
 use super::history::{self, BalancesQuery, TradesQuery};
 use super::recurrings::{self, RecurringAddition, RecurringChange, RecurringCreation, RecurringRemoval, RecurringSplits, RecurringsQuery};
-use super::splits::{self, SplitChange, SplitCreation};
+use super::splits::{self, SplitChange, SplitCreation, SplitsReplacement};
 use super::transfers::{self, TransferConfirmation, TransfersQuery};
 use crate::js::Json;
 use crate::server::postgres::models::MaskedUser;
@@ -42,11 +42,12 @@ const YEARS: std::ops::RangeInclusive<i32> = 1900..=9999;
 const MAX_MEMO_CHARS: usize = 1000;
 
 /// The tools that change something.
-pub const WRITE_TOOLS: [&str; 15] = [
+pub const WRITE_TOOLS: [&str; 16] = [
     "update_transaction",
     "create_split",
     "update_split",
     "delete_split",
+    "replace_splits",
     "confirm_transfer",
     "reject_transfer",
     "create_recurring",
@@ -167,7 +168,7 @@ pub fn definitions() -> Value {
 }
 
 /// The order `tools/list` lists the tools in.
-const ORDER: [&str; 24] = [
+const ORDER: [&str; 25] = [
     "list_accounts",
     "list_transactions",
     "list_budgets",
@@ -181,6 +182,7 @@ const ORDER: [&str; 24] = [
     "create_split",
     "update_split",
     "delete_split",
+    "replace_splits",
     "confirm_transfer",
     "reject_transfer",
     "create_recurring",
@@ -255,6 +257,10 @@ pub async fn call(user: &MaskedUser, name: &str, arguments: &Value) -> anyhow::R
         },
         "delete_split" => match splits::parse_deletion(arguments) {
             Ok(split_transaction_id) => splits::delete_split(user, &split_transaction_id).await,
+            Err(message) => Ok(Err(message)),
+        },
+        "replace_splits" => match SplitsReplacement::parse(arguments) {
+            Ok(replacement) => splits::replace_splits(user, &replacement).await,
             Err(message) => Ok(Err(message)),
         },
         "confirm_transfer" => match TransferConfirmation::parse(arguments) {

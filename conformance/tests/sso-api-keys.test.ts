@@ -132,6 +132,7 @@ describe("a key the provider issued, at the MCP connector", () => {
       "create_split",
       "update_split",
       "delete_split",
+      "replace_splits",
       "confirm_transfer",
       "reject_transfer",
       "create_recurring",
