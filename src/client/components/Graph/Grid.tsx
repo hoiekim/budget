@@ -18,13 +18,17 @@ export const getLabelsY = (labelY: GraphLabel, range: Range) => {
 };
 
 /**
- * The lines behind the data, with the dates along them. The amounts sit
- * beside the plot instead (`getLabelsY`), where the data can't run under them.
+ * The horizontal lines, across the whole graph: under the amounts as well as
+ * the plot, so each amount sits on its line while the data stay in the plot.
  */
-const Grid = ({ range, labelX, labelY }: Props) => {
-  const horizontalLineDivs: ReactNode[] = [];
-  for (let i = GRID_ROWS - 1; 0 <= i; i--) horizontalLineDivs.push(<div key={i} />);
+export const GridRows = () => {
+  const rows: ReactNode[] = [];
+  for (let i = GRID_ROWS - 1; 0 <= i; i--) rows.push(<div key={i} />);
+  return <div className="horizontal">{rows}</div>;
+};
 
+/** The vertical lines behind the data, with the dates along them. */
+const Grid = ({ range, labelX, labelY }: Props) => {
   const bottomLabels: ReactNode[] = [];
 
   const N = 6;
@@ -37,7 +41,6 @@ const Grid = ({ range, labelX, labelY }: Props) => {
 
   return (
     <div className="Grid">
-      <div className="horizontal">{horizontalLineDivs}</div>
       <div className={`vertical ${verticalDirection}`}>{bottomLabels}</div>
     </div>
   );

@@ -79,10 +79,9 @@ div.CapacityHistory .xLabel {
   fill: var(--textMuted);
 }
 
-/* Left of the layers, level with its line. */
+/* Left of the layers, just under its line, which runs on under the layers. */
 div.CapacityHistory .yLabel {
-  text-anchor: end;
-  dominant-baseline: middle;
+  dominant-baseline: hanging;
 }
 
 div.CapacityHistory .xLabel {

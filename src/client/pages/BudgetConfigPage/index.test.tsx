@@ -170,7 +170,8 @@ const measureChart = () => {
 };
 
 /** Where the months start: the amounts take a column left of them. */
-const plotLeft = () => Number(document.querySelector(".CapacityHistory .axis")!.getAttribute("x1"));
+const plotLeft = () =>
+  Number(document.querySelector(".CapacityHistory rect.dim")!.getAttribute("x"));
 
 const layerFills = () =>
   [...document.querySelectorAll<SVGPathElement>(".CapacityHistory path.layer")].map(
@@ -451,7 +452,7 @@ describe("BudgetConfigPage", () => {
     expect(labels).toEqual(["$500", "$1,000"]);
   });
 
-  it("sets the amounts left of the layers, level with their lines", () => {
+  it("sets the amounts left of the layers, under their lines, which run under both", () => {
     measureChart();
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
     const left = plotLeft();
@@ -463,16 +464,25 @@ describe("BudgetConfigPage", () => {
     for (const layer of layers) {
       expect(Number(layer.getAttribute("d")!.match(/^M([\d.]+),/)![1])).toBe(left);
     }
+    // The lines and the axis start at the amounts, not at the months.
     const lines = [...document.querySelectorAll(".CapacityHistory line.grid")];
-    expect(lines.map((line) => Number(line.getAttribute("x1")))).toEqual(lines.map(() => left));
+    const axis = document.querySelector(".CapacityHistory line.axis")!;
+    const lineStart = Number(axis.getAttribute("x1"));
+    expect(lineStart).toBeGreaterThan(0);
+    expect(lineStart).toBeLessThan(left);
+    expect(lines.map((line) => Number(line.getAttribute("x1")))).toEqual(
+      lines.map(() => lineStart),
+    );
 
-    // Each amount ends short of the months, at its line's height.
+    // Each amount starts with its line, just under it, short of the months.
     const labels = [...document.querySelectorAll(".CapacityHistory .yLabel")];
     expect(labels).toHaveLength(2);
-    for (const label of labels) expect(Number(label.getAttribute("x"))).toBeLessThan(left);
-    expect(labels.map((label) => label.getAttribute("y"))).toEqual(
-      lines.map((line) => line.getAttribute("y1")),
-    );
+    labels.forEach((label, i) => {
+      expect(Number(label.getAttribute("x"))).toBe(lineStart);
+      const drop = Number(label.getAttribute("y")) - Number(lines[i].getAttribute("y1"));
+      expect(drop).toBeGreaterThan(0);
+      expect(drop).toBeLessThan(5);
+    });
   });
 
   it("picks the month under the pointer, and the first one from beside the amounts", () => {

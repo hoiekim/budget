@@ -1,5 +1,6 @@
-/* The amounts in a column of their own, then the plot: the lines, areas and
- * dots never run under a label. */
+/* The amounts in a column of their own, then the plot. The horizontal lines
+ * run under both; the lines, areas and dots stay in the plot, so they never
+ * run under an amount. */
 div.Graph {
   width: 100%;
   position: relative;
@@ -10,37 +11,59 @@ div.Graph.right {
   flex-direction: row-reverse;
 }
 
-/* Bands like the plot's, so each amount sits level with its line. */
+/* Across the whole graph, under the amounts and the plot alike. */
+div.Graph > .horizontal {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  pointer-events: none;
+}
+
+div.Graph > .horizontal > div {
+  flex: 1;
+  border-top: 0.5px solid var(--divider);
+}
+
+div.Graph > .horizontal > div:first-child {
+  border-top: none;
+}
+
+/* Bands like the lines', so each amount sits on its own. */
 div.Graph > .labelsY {
+  position: relative;
   flex: none;
   display: flex;
   flex-direction: column;
-  padding: 5px 0;
+  padding: 5px 0 5px 5px;
   font-size: 10px;
   line-height: 12px;
   color: var(--textMuted);
-  text-align: right;
   white-space: nowrap;
 }
 
 div.Graph > .labelsY > div {
   flex: 1;
+  min-height: 0;
 }
 
-/* Centred on the line at the top of its band. */
+/* Just under the line at the top of its band, clear of the line itself. */
 div.Graph > .labelsY > div > span {
   display: block;
-  padding-right: 4px;
-  transform: translateY(-6px);
+  padding: 1px 4px 0 0;
 }
 
 div.Graph.right > .labelsY {
-  text-align: left;
+  padding: 5px 5px 5px 0;
+  text-align: right;
 }
 
 div.Graph.right > .labelsY > div > span {
-  padding-right: 0;
-  padding-left: 4px;
+  padding: 1px 0 0 4px;
 }
 
 div.Graph > .plot {
@@ -62,50 +85,35 @@ div.Graph > .plot > .Grid {
   height: 100%;
 }
 
-div.Graph > .plot > .Grid > div {
+div.Graph > .plot > .Grid > .vertical {
   position: absolute;
   width: 100%;
   height: 100%;
   top: 0;
   left: 0;
   display: flex;
-  padding: 5px;
-}
-
-div.Graph > .plot > .Grid > .horizontal {
-  flex-direction: column;
-}
-
-div.Graph > .plot > .Grid > .horizontal > div {
-  border-top: 0.5px solid var(--divider);
-}
-
-div.Graph > .plot > .Grid > .vertical {
   flex-direction: row;
+  padding: 5px;
 }
 
 /* Each date ends just short of its line, not against it. */
 div.Graph > .plot > .Grid > .vertical > div {
+  width: 100%;
+  height: 100%;
   border-left: 0.5px solid var(--divider);
   display: flex;
   justify-content: right;
   align-items: flex-start;
   text-align: right;
   padding-right: 3px;
+  font-size: 10px;
+  color: var(--textMuted);
 }
 
 div.Graph > .plot > .Grid > .vertical.bottom > div {
   align-items: flex-end;
 }
 
-div.Graph > .plot > .Grid > div > div {
-  width: 100%;
-  height: 100%;
-  font-size: 10px;
-  color: var(--textMuted);
-}
-
-div.Graph > .plot > .Grid > div > div:first-child {
-  border-top: none;
+div.Graph > .plot > .Grid > .vertical > div:first-child {
   border-left: none;
 }

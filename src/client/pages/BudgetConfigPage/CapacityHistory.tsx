@@ -40,6 +40,8 @@ const SCRUB_SLOP = 6;
 /** Between the card's edge and the amounts, and between them and the chart. */
 const LABEL_INSET = 8;
 const LABEL_GAP = 4;
+/** How far under its line an amount starts. */
+const LABEL_DROP = 2;
 
 /** About how wide `text` sets at the labels' 10px: narrow for "," and ".". */
 const labelWidth = (text: string) => [...text].reduce((w, c) => w + (",.".includes(c) ? 3 : 6), 0);
@@ -179,7 +181,7 @@ export const CapacityHistory = ({
   }));
 
   // The amounts take a column of their own on the left, so no layer runs
-  // under them; the months share the rest.
+  // under them; the months share the rest. The lines run under both.
   const left = LABEL_INSET + Math.max(...ticks.map(({ text }) => labelWidth(text))) + LABEL_GAP;
   const columnWidth = months.length ? Math.max(width - left, 0) / months.length : 0;
   const xOf = (i: number) => left + i * columnWidth;
@@ -283,7 +285,7 @@ export const CapacityHistory = ({
               <line
                 key={value}
                 className="grid"
-                x1={left}
+                x1={LABEL_INSET}
                 x2={width}
                 y1={yOf(value)}
                 y2={yOf(value)}
@@ -317,9 +319,9 @@ export const CapacityHistory = ({
               width={Math.max(width - xOf(bandEnd), 0)}
               height={HEIGHT - PAD_BOTTOM}
             />
-            <line className="axis" x1={left} x2={width} y1={baseline} y2={baseline} />
+            <line className="axis" x1={LABEL_INSET} x2={width} y1={baseline} y2={baseline} />
             {ticks.map(({ value, text }) => (
-              <text key={value} className="yLabel" x={left - LABEL_GAP} y={yOf(value)}>
+              <text key={value} className="yLabel" x={LABEL_INSET} y={yOf(value) + LABEL_DROP}>
                 {text}
               </text>
             ))}

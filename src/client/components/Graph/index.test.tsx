@@ -24,22 +24,27 @@ const viewDate = new ViewDate("month", new LocalDate("2026-12-15"));
 const render = (ui: JSX.Element) => renderWithContext(ui, buildContext()).container;
 
 describe("Graph", () => {
-  test("sets the amounts in a column beside the plot, so the data never runs under them", () => {
+  test("sets the amounts beside the plot, with the lines running under both", () => {
     const container = render(
       <Graph input={input} labelX={new DateLabel(viewDate)} labelY={new MoneyLabel("USD")} />,
     );
     const graph = container.querySelector(".Graph")!;
 
-    // The amounts, top first, and nothing else, in a column of their own.
-    expect([...graph.children].map((e) => e.className)).toEqual(["labelsY", "plot"]);
+    // The horizontal lines across the whole graph, then the amounts, top
+    // first and nothing else, in a column of their own, then the plot.
+    expect([...graph.children].map((e) => e.className)).toEqual(["horizontal", "labelsY", "plot"]);
+    const rows = graph.querySelector(":scope > .horizontal")!;
+    expect(rows.children).toHaveLength(4);
+    expect(rows.textContent).toBe("");
     const amounts = [...graph.querySelectorAll(".labelsY > div")].map((e) => e.textContent);
     expect(amounts).toHaveLength(4);
     expect(amounts.every((amount) => amount?.startsWith("$"))).toBe(true);
 
-    // The plot holds the lines behind the data, the dates, and the data.
+    // The plot holds the dates on their lines, and the data: none of it
+    // reaches the amounts' column.
     const plot = graph.querySelector(".plot")!;
     expect([...plot.children].map((e) => e.className)).toEqual(["Grid", "Area", "Line"]);
-    expect(plot.querySelector(".horizontal")!.textContent).toBe("");
+    expect(plot.querySelector(".horizontal")).toBeNull();
     expect(plot.querySelector(".vertical")!.textContent).not.toBe("");
   });
 
@@ -57,6 +62,6 @@ describe("Graph", () => {
     const container = render(<Graph input={input} labelX={noLabel} labelY={noLabel} />);
     const graph = container.querySelector(".Graph")!;
     expect(graph.querySelector(".labelsY")).toBeNull();
-    expect([...graph.children].map((e) => e.className)).toEqual(["plot"]);
+    expect([...graph.children].map((e) => e.className)).toEqual(["horizontal", "plot"]);
   });
 });
