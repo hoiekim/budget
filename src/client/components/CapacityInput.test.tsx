@@ -135,6 +135,30 @@ describe("CapacityNumberInput with normalize", () => {
     expect(blurValues).toEqual([1234]);
   });
 
+  it("without a value of its own, blurs to what was typed, tidied", () => {
+    const blurValues: number[] = [];
+    renderWithContext(
+      <CapacityNumberInput
+        aria-label="Amount"
+        normalize={(n) => Math.floor(Math.abs(n))}
+        onBlur={(e) => blurValues.push(e.target.value)}
+      />,
+      buildContext(),
+    );
+    const input = screen.getByLabelText("Amount") as HTMLInputElement;
+    act(() => {
+      fireEvent.focus(input);
+    });
+    act(() => {
+      fireEvent.change(input, { target: { value: "1234.56" } });
+    });
+    act(() => {
+      fireEvent.blur(input);
+    });
+    expect(input.value).toBe("1,234");
+    expect(blurValues).toEqual([1234]);
+  });
+
   it("saves each keystroke within its bounds", () => {
     const setValues: number[] = [];
     renderWithContext(

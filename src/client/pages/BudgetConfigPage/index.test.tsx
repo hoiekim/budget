@@ -313,6 +313,27 @@ describe("BudgetConfigPage", () => {
     expect(cursorMonth()).toBe("Dec 2025");
   });
 
+  it("keeps its own focus when pressed, so the arrow keys go on moving the month", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
+    const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientY: 50 };
+    act(() => {
+      chart.focus();
+    });
+    const before = cursorMonth();
+
+    act(() => {
+      fireEvent.pointerDown(chart, { ...mouse, clientX: plotLeft() + 1 });
+    });
+    act(() => {
+      fireEvent.pointerUp(chart, { ...mouse, clientX: plotLeft() + 1 });
+    });
+    expect(cursorMonth()).not.toBe(before);
+    expect(document.activeElement).toBe(chart);
+  });
+
   it("moves the month on a tap or a sideways drag, but not when a finger scrolls the page", () => {
     measureChart();
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
@@ -482,6 +503,9 @@ describe("BudgetConfigPage", () => {
     renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
 
     expect(layerFills().length).toBe(1);
+    // Its own total is the layer's top: no line traces it, and no key.
+    expect(document.querySelector(".CapacityHistory .total")).toBeNull();
+    expect(document.querySelector(".CapacityHistory .legend")).toBeNull();
   });
 
   it("draws a section budgeted as a whole, with its categories left at zero", () => {
