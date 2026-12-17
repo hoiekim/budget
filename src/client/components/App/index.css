@@ -153,6 +153,11 @@ div.LoginPage-error {
 
 div.Router {
   position: relative;
+  /* A page sliding in from the right must not widen the document: iOS
+   * Safari ignores `overflow-x: hidden` on body and zooms the whole app
+   * out to fit it. `clip`, unlike `hidden`, leaves the window the
+   * scroller, so sticky headers still stick. */
+  overflow-x: clip;
 }
 
 div.Router.wideScreen {
