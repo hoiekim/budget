@@ -468,6 +468,28 @@ describe("BudgetConfigPage", () => {
     expect(cursorMonth()).not.toBe(before);
   });
 
+  it("lets a tapping finger go without capturing it", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
+    const captured: number[] = [];
+    chart.setPointerCapture = (pointerId: number) => {
+      captured.push(pointerId);
+    };
+    chart.hasPointerCapture = () => false;
+    const touch = { pointerId: 1, pointerType: "touch", isPrimary: true, clientY: 50 };
+    const before = cursorMonth();
+
+    act(() => {
+      fireEvent.pointerDown(chart, { ...touch, clientX: 5 });
+      fireEvent.pointerUp(chart, { ...touch, clientX: 5 });
+    });
+
+    expect(cursorMonth()).not.toBe(before);
+    expect(captured).toEqual([]);
+  });
+
   it("saves the rows an edit changes, keeping each period's capacity id", async () => {
     const data = buildFamily();
     const { store, context, calls } = buildStoreContext(data);
@@ -693,6 +715,53 @@ describe("BudgetConfigPage", () => {
     expect(pets.roll_over_start_date?.getTime()).toBe(new LocalDate("2025-06-01").getTime());
   });
 
+  it("gives a category a failed Save made the budget's options on retry too", async () => {
+    window.alert = () => {};
+    const data = buildRows(
+      [new Capacity({ capacity_id: "cap-b", month: MAX_FLOAT })],
+      [{ id: "F", name: "Food", month: MAX_FLOAT, categories: [] }],
+    );
+    const budget = data.budgets.get(BUDGET_ID)!;
+    budget.roll_over = true;
+    budget.roll_over_start_date = new LocalDate("2025-06-01");
+    const { store, context } = buildStoreContext(data);
+    const categoryRoute = {
+      path: "/api/category",
+      response: { status: "error", message: "Offline" },
+    };
+    fetchStub = stubFetch([
+      {
+        path: "/api/new-category",
+        response: {
+          status: "success",
+          body: { category: { category_id: "C2", section_id: "F", name: "New Category" } },
+        },
+      },
+      categoryRoute,
+    ]);
+    const { rerenderWithContext } = renderWithContext(<BudgetConfigPage />, context);
+    act(() => {
+      fireEvent.click(screen.getByText(/Add category/));
+    });
+    act(() => {
+      fireEvent.change(document.activeElement as HTMLInputElement, { target: { value: "Vet" } });
+    });
+
+    await save();
+    expect(store.data.categories.get("C2")!.capacities[0].month).toBe(0);
+    act(() => {
+      rerenderWithContext({ ...context, data: store.data });
+    });
+
+    categoryRoute.response = { status: "success", message: "" };
+    await save();
+
+    const vet = store.data.categories.get("C2")!;
+    expect(vet.name).toBe("Vet");
+    expect(vet.capacities.map((c) => c.month)).toEqual([MAX_FLOAT]);
+    expect(vet.roll_over).toBe(true);
+  });
+
   it("saves a period removed on the page, even where the amount carries on across it", async () => {
     const data = buildRows([
       new Capacity({ capacity_id: "cap-b", month: 1000 }),
@@ -857,6 +926,29 @@ describe("BudgetConfigPage", () => {
       "N",
       "F",
     ]);
+  });
+
+  it("keeps the ids of categories added on the page out of the stored order", async () => {
+    await afterLastDrag();
+    const data = buildRows(
+      [new Capacity({ month: 1000 })],
+      [{ id: "F", name: "Food", month: 600, categories: [300, 300] }],
+    );
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+    act(() => {
+      fireEvent.click(screen.getByText(/Add category/));
+    });
+    const dataTransfer = { effectAllowed: "", dropEffect: "" };
+
+    act(() => {
+      fireEvent.dragStart(screen.getByLabelText("Move category Food 1"), { dataTransfer });
+      fireEvent.dragEnter(screen.getByDisplayValue("Food 0").closest(".CategoryEditor")!, {
+        dataTransfer,
+      });
+      fireEvent.dragEnd(screen.getByLabelText("Move category Food 1"), { dataTransfer });
+    });
+
+    expect(JSON.parse(window.localStorage.getItem("categoriesOrder_F")!)).toEqual(["F1", "F0"]);
   });
 
   it("deletes a removed section once, which takes its categories with it", async () => {
