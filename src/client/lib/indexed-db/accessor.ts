@@ -1,6 +1,9 @@
 const DB_NAME = "BudgetApp";
-/** Bump with every store added: IndexedDB creates stores only during an upgrade. */
-export const DB_VERSION = 6;
+/**
+ * Bump with every store added or removed: IndexedDB creates and deletes
+ * stores only during an upgrade. 7 removed `capacityData`.
+ */
+export const DB_VERSION = 7;
 /** How long an open may wait before the page gives up on the cache for now. */
 const OPEN_DEADLINE_MS = 3_000;
 
@@ -33,7 +36,6 @@ export enum StoreName {
   // calculations
   balanceData = "balanceData",
   budgetData = "budgetData",
-  capacityData = "capacityData",
   transactionFamilies = "transactionFamilies",
 }
 
@@ -162,6 +164,13 @@ export class IndexedDbAccessor {
       request.onupgradeneeded = (event) => {
         if (event.oldVersion > 0) this.onUpgradeExisting?.();
         const database = request.result;
+        // A store the app no longer keeps goes, with what an earlier version
+        // left in it: signing out clears only the stores the app knows.
+        Array.from(database.objectStoreNames).forEach((storeName) => {
+          if (!this.stores.includes(storeName as StoreName)) {
+            database.deleteObjectStore(storeName);
+          }
+        });
         this.stores.forEach((storeName) => {
           if (!database.objectStoreNames.contains(storeName)) {
             database.createObjectStore(storeName);

@@ -1,7 +1,6 @@
-//! `getBudgetData` and `getCapacityData`
-//! (`src/client/lib/hooks/calculation/budgets.ts`), with the parts of
-//! `BudgetFamily`, `Capacity`, `BudgetHistory` and `BudgetData`
-//! (`src/client/lib/models/`) they and the budget bars read.
+//! `getBudgetData` (`src/client/lib/hooks/calculation/budgets.ts`), with the
+//! parts of `BudgetFamily`, `Capacity`, `BudgetHistory` and `BudgetData`
+//! (`src/client/lib/models/`) it and the budget bars read.
 
 use indexmap::IndexMap;
 
@@ -330,48 +329,6 @@ pub fn budget_data(inputs: &BudgetInputs, now: JsDate) -> BudgetData {
     data
 }
 
-/// `CapacitySummary`: what a capacity's children plan at its `active_from`.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct CapacitySummary {
-    pub children_total: f64,
-    pub grand_children_total: f64,
-}
-
-/// `getCapacityData(…)`: each budget and section capacity's children's sum,
-/// by capacity id.
-pub fn capacity_data(inputs: &BudgetInputs) -> IndexMap<String, CapacitySummary> {
-    let mut data: IndexMap<String, CapacitySummary> = IndexMap::new();
-    let sum_active_at = |children: &[&Family], date: JsDate| -> f64 {
-        let mut total = 0.0;
-        for child in children {
-            let amount = active_amount(inputs, child, date, Interval::Month);
-            if amount.abs() == MAX_FLOAT {
-                return limitless(amount);
-            }
-            total += amount;
-        }
-        total
-    };
-    for budget in inputs.budgets.values() {
-        let sections = inputs.children(budget);
-        let categories: Vec<&Family> = sections.iter().flat_map(|section| inputs.children(section)).collect();
-        for capacity in &budget.capacities {
-            let date = capacity.active_from.unwrap_or(JsDate(0.0));
-            let summary = data.entry(capacity.capacity_id.clone()).or_default();
-            summary.children_total = sum_active_at(&sections, date);
-            summary.grand_children_total = sum_active_at(&categories, date);
-        }
-    }
-    for section in inputs.sections.values() {
-        let categories = inputs.children(section);
-        for capacity in &section.capacities {
-            let date = capacity.active_from.unwrap_or(JsDate(0.0));
-            data.entry(capacity.capacity_id.clone()).or_default().children_total = sum_active_at(&categories, date);
-        }
-    }
-    data
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::{json, Value};
@@ -499,13 +456,5 @@ mod tests {
         let inputs = inputs(rows);
         let budget = inputs.budgets.get("b").unwrap();
         assert_eq!(active_amount(&inputs, budget, local_date("2026-06-01"), Interval::Year), 4000.0 + 11.0 * 3000.0);
-    }
-
-    #[test]
-    fn capacity_data_sums_children_at_each_capacitys_start() {
-        let inputs = inputs(household());
-        let data = capacity_data(&inputs);
-        assert_eq!(data["bc"], CapacitySummary { children_total: 600.0, grand_children_total: 600.0 });
-        assert_eq!(data["sc"].children_total, 600.0);
     }
 }

@@ -1,7 +1,7 @@
 import { createContext, useContext, Dispatch, SetStateAction } from "react";
 import { LoginGetResponse, MaskedUser } from "client/common";
 import { ViewDate } from "client/common";
-import { ClientRouter, Status, Data, Calculations, CapacityData } from "client";
+import { ClientRouter, Status, Data, Calculations } from "client";
 
 export enum ScreenType {
   Narrow,
@@ -9,17 +9,11 @@ export enum ScreenType {
   Wide,
 }
 
-type CalculateFn = ((data: Data) => void) & {
-  cache: {
-    capacityData: (updater: (current: CapacityData) => CapacityData) => void;
-  };
-};
-
 export interface ContextType {
   data: Data;
   setData: Dispatch<SetStateAction<Data>>;
   calculations: Calculations;
-  calculate: CalculateFn;
+  calculate: (data: Data) => void;
   status: Status;
   user: MaskedUser | undefined;
   setUser: Dispatch<SetStateAction<MaskedUser | undefined>>;
