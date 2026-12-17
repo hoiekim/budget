@@ -40,6 +40,7 @@ import {
   ChartDictionary,
   AccountSnapshotDictionary,
   readSnapshots,
+  type ReadSnapshotsResult,
   HoldingSnapshotDictionary,
   SecuritySnapshotDictionary,
   InstitutionDictionary,
@@ -476,13 +477,7 @@ const fetchRecurrings = async (
   return result;
 };
 
-interface FetchSnapshotsResult {
-  accountSnapshots: AccountSnapshotDictionary;
-  holdingSnapshots: HoldingSnapshotDictionary;
-  securitySnapshots: SecuritySnapshotDictionary;
-  tombstoneAccountSnapshotIds: Set<string>;
-  tombstoneHoldingSnapshotIds: Set<string>;
-  tombstoneSecuritySnapshotIds: Set<string>;
+interface FetchSnapshotsResult extends ReadSnapshotsResult {
   networkFailed: boolean;
 }
 

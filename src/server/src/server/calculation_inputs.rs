@@ -205,7 +205,7 @@ impl<T> Cache<T> {
 
     /// Keeps `inputs`, loaded under `generation`, unless a load under a later
     /// generation is already kept: a slow load must not replace a newer one.
-    fn store(&self, user_id: &str, generation: u64, inputs: Arc<T>) {
+    fn store(&self, user_id: &str, generation: u64, loaded_at: Instant, inputs: Arc<T>) {
         let mut entries = self.entries();
         if entries.get(user_id).is_some_and(|entry| entry.generation > generation) {
             return;
@@ -216,26 +216,28 @@ impl<T> Cache<T> {
                 entries.remove(&oldest);
             }
         }
-        entries.insert(user_id.to_string(), Entry { generation, loaded_at: Instant::now(), inputs });
+        entries.insert(user_id.to_string(), Entry { generation, loaded_at, inputs });
     }
 
     /// The entry for `user_id`, loaded with `load` when there is no current
     /// one. The generation is read before loading: a write landing mid-load
     /// leaves the entry under the older generation, so the next call loads
-    /// again.
+    /// again. `load` gives the inputs and when the oldest of them was read,
+    /// which the entry's age counts from.
     async fn get_or_load<F>(&self, user_id: &str, generation: &AtomicU64, load: F) -> anyhow::Result<Arc<T>>
     where
-        F: std::future::Future<Output = anyhow::Result<T>>,
+        F: std::future::Future<Output = anyhow::Result<(T, Instant)>>,
     {
         let loaded_under = generation.load(Ordering::SeqCst);
         if let Some(inputs) = self.get(user_id, loaded_under) {
             return Ok(inputs);
         }
-        let inputs = Arc::new(load.await?);
+        let (inputs, loaded_at) = load.await?;
+        let inputs = Arc::new(inputs);
         // A write during the load made these stale already: answer with them,
         // as the call began before the write, but keep no entry for them.
         if generation.load(Ordering::SeqCst) == loaded_under {
-            self.store(user_id, loaded_under, inputs.clone());
+            self.store(user_id, loaded_under, loaded_at, inputs.clone());
         }
         Ok(inputs)
     }
@@ -256,12 +258,13 @@ fn portfolio_cache() -> &'static Cache<CachedPortfolio> {
 pub async fn budget_inputs(user: &MaskedUser) -> anyhow::Result<Arc<CachedInputs>> {
     budget_cache()
         .get_or_load(&user.user_id, &GENERATION, async {
+            let loaded_at = Instant::now();
             let rows = load_rows(user).await?;
             logger::info(
                 "Budget inputs loaded",
                 Some(&crate::ctx! { "userId": user.user_id, "transactions": rows.transactions.len() }),
             );
-            Ok(CachedInputs::new(BudgetInputs::new(&rows)))
+            Ok((CachedInputs::new(BudgetInputs::new(&rows)), loaded_at))
         })
         .await
 }
@@ -272,8 +275,9 @@ pub async fn budget_inputs(user: &MaskedUser) -> anyhow::Result<Arc<CachedInputs
 pub async fn portfolio_inputs(user: &MaskedUser) -> anyhow::Result<Arc<CachedPortfolio>> {
     portfolio_cache()
         .get_or_load(&user.user_id, &PORTFOLIO_GENERATION, async {
+            let started = Instant::now();
             let (rows, security_snapshots) = futures::join!(load_portfolio_rows(user), shared_security_snapshots());
-            let (rows, security_snapshots) = (rows?, security_snapshots?);
+            let (rows, (security_snapshots, snapshots_loaded_at)) = (rows?, security_snapshots?);
             logger::info(
                 "Portfolio inputs loaded",
                 Some(&crate::ctx! {
@@ -283,7 +287,8 @@ pub async fn portfolio_inputs(user: &MaskedUser) -> anyhow::Result<Arc<CachedPor
                 }),
             );
             let inputs = PortfolioInputs::from_rows(&rows).with_security_snapshots(security_snapshots);
-            Ok(CachedPortfolio::new(inputs))
+            // As old as its oldest part: the shared snapshots may have been read before.
+            Ok((CachedPortfolio::new(inputs), started.min(snapshots_loaded_at)))
         })
         .await
 }
@@ -292,15 +297,17 @@ type SecuritySnapshots = Arc<IndexMap<String, SecuritySnapshot>>;
 
 /// The security snapshots, which belong to no user: read once for every
 /// user's entry, and again after a write to their table, as an entry is.
-async fn shared_security_snapshots() -> anyhow::Result<SecuritySnapshots> {
+/// With them, when they were read.
+async fn shared_security_snapshots() -> anyhow::Result<(SecuritySnapshots, Instant)> {
     static SHARED: Mutex<Option<(u64, Instant, SecuritySnapshots)>> = Mutex::new(None);
     let loaded_under = PORTFOLIO_GENERATION.load(Ordering::SeqCst);
     let kept = SHARED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().and_then(|(generation, loaded_at, snapshots)| {
-        (*generation == loaded_under && loaded_at.elapsed() < MAX_AGE).then(|| snapshots.clone())
+        (*generation == loaded_under && loaded_at.elapsed() < MAX_AGE).then(|| (snapshots.clone(), *loaded_at))
     });
-    if let Some(snapshots) = kept {
-        return Ok(snapshots);
+    if let Some(kept) = kept {
+        return Ok(kept);
     }
+    let started = Instant::now();
     let (_, securities) = search_snapshots_apart(None, SearchSnapshotsOptions::default());
     let rows = match securities {
         Some(batches) => collect_rows(batches).await?,
@@ -308,9 +315,9 @@ async fn shared_security_snapshots() -> anyhow::Result<SecuritySnapshots> {
     };
     let snapshots = Arc::new(PortfolioInputs::read_security_snapshots(&rows));
     if PORTFOLIO_GENERATION.load(Ordering::SeqCst) == loaded_under {
-        *SHARED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((loaded_under, Instant::now(), snapshots.clone()));
+        *SHARED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((loaded_under, started, snapshots.clone()));
     }
-    Ok(snapshots)
+    Ok((snapshots, started))
 }
 
 async fn collect_rows(batches: SnapshotBatches) -> anyhow::Result<Vec<serde_json::Value>> {
@@ -440,17 +447,27 @@ mod tests {
     #[test]
     fn a_stale_entry_is_not_served() {
         let cache = Cache::default();
-        cache.store("someone", 7, inputs());
+        cache.store("someone", 7, Instant::now(), inputs());
         assert!(cache.get("someone", 7).is_some());
         assert!(cache.get("someone", 8).is_none());
         assert!(cache.get("someone else", 7).is_none());
     }
 
     #[test]
+    fn an_entry_ages_from_when_its_oldest_inputs_were_read() {
+        let cache = Cache::default();
+        // Built just now from shared snapshots read a full MAX_AGE ago: already too old.
+        // (Where the clock can't go back that far, there is nothing to test.)
+        let Some(read_at) = Instant::now().checked_sub(MAX_AGE) else { return };
+        cache.store("someone", 7, read_at, inputs());
+        assert!(cache.get("someone", 7).is_none());
+    }
+
+    #[test]
     fn a_slow_load_does_not_replace_a_newer_one() {
         let cache = Cache::default();
-        cache.store("someone", 8, inputs());
-        cache.store("someone", 7, inputs());
+        cache.store("someone", 8, Instant::now(), inputs());
+        cache.store("someone", 7, Instant::now(), inputs());
         assert!(cache.get("someone", 8).is_some());
     }
 
@@ -458,7 +475,7 @@ mod tests {
     fn the_cache_keeps_at_most_its_limit() {
         let cache = Cache::default();
         for i in 0..MAX_ENTRIES + 5 {
-            cache.store(&format!("user-{i}"), 0, inputs());
+            cache.store(&format!("user-{i}"), 0, Instant::now(), inputs());
         }
         assert_eq!(cache.entries().len(), MAX_ENTRIES);
         assert!(cache.get(&format!("user-{}", MAX_ENTRIES + 4), 0).is_some());

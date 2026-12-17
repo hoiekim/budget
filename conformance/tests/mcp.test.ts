@@ -2796,6 +2796,17 @@ describe("get_monthly_balances, get_holdings_value and get_investment_performanc
       ],
       totals: { value: 1200, cost_basis: 1000, unrealized_gain: 200, value_at_since: 1100, change: 100 },
     });
+    // With no month to compare with, no change.
+    expect(await callTool(token, "get_holdings_value", { month: "2026-01" })).toEqual({
+      month: "2026-01",
+      holdings: [
+        {
+          account_id: brokerage, account_name: "Retirement", security_id: fund, ticker: "TMF", security_name: "Total Market Fund", is_cash: false,
+          quantity: 10, price: 120, value: 1200, cost_basis: 1000, cost_basis_estimated: true, unrealized_gain: 200,
+        },
+      ],
+      totals: { value: 1200, cost_basis: 1000, unrealized_gain: 200 },
+    });
     expect(await callTool(token, "get_holdings_value", { month: "2026-01", account_id: checking })).toEqual({
       month: "2026-01", holdings: [], totals: { value: 0, cost_basis: 0, unrealized_gain: 0 },
     });

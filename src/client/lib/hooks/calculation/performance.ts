@@ -77,7 +77,7 @@ export const computePerformance = (params: {
 
   // User-MWR price index — merges security_snapshots (daily institutional
   // close from Plaid) with the user's own investment_transactions.
-  // Snapshot wins for boundary dates that have one. Txn fills the
+  // On a day with both, the trade's price is the one used. Txn fills the
   // long historical tail predating Plaid's sync. `buildPriceIndex`
   // additionally exposes `priceEntryAt` + `earliestOnOrAfter` for the
   // window-anchor honesty computation below.
