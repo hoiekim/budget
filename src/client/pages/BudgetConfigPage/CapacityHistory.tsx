@@ -35,6 +35,8 @@ const HEIGHT = 160;
 const PAD_TOP = 18;
 const PAD_BOTTOM = 18;
 const MIN_MONTHS = 18;
+/** How far, in pixels, a finger moves before it counts as dragging. */
+const SCRUB_SLOP = 6;
 
 const monthLabel = (key: string, withYear = true) =>
   new LocalDate(key).toLocaleString("en-US", withYear ? { month: "short", year: "numeric" } : { month: "short" });
@@ -62,6 +64,13 @@ const earliestOf = (keys: string[]) => [...keys].sort()[0];
  * Months outside the cursor's period are dimmed, since an amount edited below
  * applies to that whole period.
  */
+interface Layer {
+  node: DraftNode;
+  /** The part of a row's total its rows don't take. */
+  isRest: boolean;
+  valueAt: (period: string) => number;
+}
+
 export const CapacityHistory = ({
   draft,
   order,
@@ -72,7 +81,8 @@ export const CapacityHistory = ({
 }: Props) => {
   const divRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const dragging = useRef(false);
+  /** The press on the chart, while it lasts. */
+  const gesture = useRef<{ x: number; y: number; isScrubbing: boolean } | null>(null);
 
   useEffect(() => {
     const div = divRef.current;
@@ -105,19 +115,43 @@ export const CapacityHistory = ({
   const periodOfMonth = months.map((m) => activePeriodAt(draft.periods, m));
   const values = periodOfMonth.map((p) => valueOf(draft, draft.budget, p));
 
-  // Top layer first, as the rows list them.
-  const sectionLayers: DraftNode[] = order.sections.flatMap((section) => {
-    const categories = order.categoriesOf(section.id);
-    return categories.length ? categories : [section];
+  // One layer per category. A row whose own total is more than its rows
+  // add up to (only while totals don't add up) adds a layer for the rest,
+  // above them, lighter: a section budgeted as a whole, or a budget with
+  // room its sections don't take. Top layer first, as the rows list them.
+  const sumOf = (nodes: DraftNode[], p: string) =>
+    nodes.reduce((sum, n) => sum + valueOf(draft, n, p), 0);
+  const restOf = (node: DraftNode, children: DraftNode[]): Layer => ({
+    node,
+    isRest: children.length > 0,
+    valueAt: (p) => Math.max(valueOf(draft, node, p) - sumOf(children, p), 0),
   });
-  const layerNodes = sectionLayers.length ? sectionLayers : [draft.budget];
-  // Stacked from the bottom: each layer's lower and upper edge per month.
-  const layers: { node: DraftNode; lower: number[]; upper: number[] }[] = [];
+  const layerSpecs: Layer[] = [
+    restOf(draft.budget, order.sections),
+    ...order.sections.flatMap((section) => {
+      const categories = order.categoriesOf(section.id);
+      return [
+        restOf(section, categories),
+        ...categories.map((node) => ({
+          node,
+          isRest: false,
+          valueAt: (p: string) => valueOf(draft, node, p),
+        })),
+      ];
+    }),
+  ];
+  // Stacked from the bottom: each layer's top edge per month, the sum of it
+  // and everything under it. Each is drawn as an area down to zero and painted
+  // top layer first, so the one under it covers its lower part: neighbouring
+  // areas meet without a seam of background between them.
+  const layers: { node: DraftNode; isRest: boolean; upper: number[] }[] = [];
   const stackTop = months.map(() => 0);
-  [...layerNodes].reverse().forEach((node) => {
+  [...layerSpecs].reverse().forEach(({ node, isRest, valueAt }) => {
     const lower = [...stackTop];
-    periodOfMonth.forEach((p, i) => (stackTop[i] += valueOf(draft, node, p)));
-    if (stackTop.some((top, i) => top !== lower[i])) layers.push({ node, lower, upper: [...stackTop] });
+    periodOfMonth.forEach((p, i) => (stackTop[i] += valueAt(p)));
+    if (stackTop.some((top, i) => top !== lower[i])) {
+      layers.unshift({ node, isRest, upper: [...stackTop] });
+    }
   });
 
   const yMax = niceMax(Math.max(...stackTop, 0));
@@ -135,13 +169,6 @@ export const CapacityHistory = ({
   /** A stepped edge through `edge`, one flat run per month, left to right. */
   const stepsOf = (edge: number[]) =>
     edge.map((v, i) => `${i ? "L" : "M"}${xOf(i)},${yOf(v)} L${xOf(i + 1)},${yOf(v)}`).join(" ");
-  /** The same edge right to left, to close a layer's outline back along its bottom. */
-  const stepsBackOf = (edge: number[]) =>
-    edge
-      .map((v, i) => `L${xOf(i + 1)},${yOf(v)} L${xOf(i)},${yOf(v)}`)
-      .reverse()
-      .join(" ");
-
   const baseline = yOf(0);
 
   const monthAt = (clientX: number) => {
@@ -151,18 +178,36 @@ export const CapacityHistory = ({
     return months[i];
   };
 
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    dragging.current = true;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setCursor(monthAt(e.clientX));
-  };
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (!dragging.current) return;
+  // A mouse moves the cursor as soon as it presses. A finger may be
+  // starting to scroll the page instead, so it moves the cursor only once it
+  // goes sideways, or when it lifts without having moved: a tap.
+  const scrub = (e: PointerEvent<HTMLDivElement>) => {
+    if (gesture.current) gesture.current.isScrubbing = true;
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
     const month = monthAt(e.clientX);
     if (month !== cursor) setCursor(month);
   };
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    gesture.current = { x: e.clientX, y: e.clientY, isScrubbing: false };
+    if (e.pointerType === "mouse") scrub(e);
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const press = gesture.current;
+    if (!press) return;
+    if (press.isScrubbing) return scrub(e);
+    const dx = Math.abs(e.clientX - press.x);
+    const dy = Math.abs(e.clientY - press.y);
+    if (dx > SCRUB_SLOP && dx > dy) scrub(e);
+    else if (dy > SCRUB_SLOP) gesture.current = null;
+  };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
-    dragging.current = false;
+    if (gesture.current && !gesture.current.isScrubbing) scrub(e);
+    endPress(e);
+  };
+  const endPress = (e: PointerEvent<HTMLDivElement>) => {
+    gesture.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -194,7 +239,7 @@ export const CapacityHistory = ({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerCancel={endPress}
         onKeyDown={onKeyDown}
         style={{ height: HEIGHT }}
       >
@@ -210,14 +255,20 @@ export const CapacityHistory = ({
                 y2={yOf(yMax * r)}
               />
             ))}
-            {layers.map(({ node, lower, upper }) => (
-              <path
-                key={node.id}
-                className="layer"
-                d={`${stepsOf(upper)} ${stepsBackOf(lower)} Z`}
-                style={{ fill: colors.get(node.id) }}
-              />
-            ))}
+            {layers.map(({ node, isRest, upper }) => {
+              const d = `${stepsOf(upper)} L${xOf(months.length)},${baseline} L0,${baseline} Z`;
+              const fill = colors.get(node.id);
+              // A rest is its row's colour, lighter: half of it over the
+              // chart's own background, which hides the layers above it.
+              return isRest ? (
+                <g key={node.id}>
+                  <path className="underlay" d={d} />
+                  <path className="layer rest" d={d} style={{ fill }} />
+                </g>
+              ) : (
+                <path key={node.id} className="layer" d={d} style={{ fill }} />
+              );
+            })}
             <rect
               className="dim"
               x={0}

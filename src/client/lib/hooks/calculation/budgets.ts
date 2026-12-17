@@ -229,14 +229,14 @@ const oldestDate = new Date(0);
 /**
  * Point-in-time capacity aggregation, keyed by parent capacity version.
  *
- * Each parent capacity version renders its own `BudgetDonut` at
- * `date = capacity.active_from` (see `CapacitiesInput`), and that donut's
- * child slices read `child.getActiveAmount(date)`. So each bucket must hold
- * the sum of its children's amount **active at that same date**: a child
- * versioned more granularly than its parent (e.g. a section bumped for a new
- * period while the budget keeps one "All past" capacity) contributes only its
- * version active at the parent's `active_from`, never the sum of its historical
- * versions — otherwise the donut's center number drifts off its own ring.
+ * Each bucket holds the sum of a parent's children's amounts **active at the
+ * parent capacity's `active_from`**: a child versioned more granularly than
+ * its parent (e.g. a section bumped for a new period while the budget keeps
+ * one "All past" capacity) contributes only its version active then, never
+ * the sum of its historical versions.
+ *
+ * Its readers were the capacity donuts of the old settings pages, which are
+ * gone; nothing reads it now.
  */
 export const getCapacityData = (
   budgets: BudgetDictionary,
@@ -246,8 +246,8 @@ export const getCapacityData = (
   const capacityData = new CapacityData();
 
   // Sum each child's amount active at `date`. A single infinite child
-  // (±MAX_FLOAT) poisons the whole bucket to the sentinel, matching the
-  // BudgetDonut's `isChildrenInfinite` guard and Capacity.getActiveAmount.
+  // (±MAX_FLOAT) poisons the whole bucket to the sentinel, matching
+  // Capacity.getActiveAmount.
   // getActiveAmount already resolves synced children to their derived sum and
   // non-synced children to the stored `month` of the version active at `date`.
   const sumActiveAt = (children: (Section | Category)[], date: Date): number => {

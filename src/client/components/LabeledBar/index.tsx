@@ -1,6 +1,6 @@
 import { Dispatch, SetStateAction } from "react";
 import { MAX_FLOAT, currencyCodeToSymbol, numberToCommaString } from "client/common";
-import { Budget, Category, Section, useReorder, useAppContext } from "client";
+import { Budget, Category, Section, useLongPressReorder, useAppContext } from "client";
 import { Bar } from "client/components";
 import EditButton from "./EditButton";
 import "./index.css";
@@ -13,13 +13,12 @@ interface Props {
   dataId: string;
   barData: BarData;
   iso_currency_code: string;
-  onClickInfo: () => void;
+  /** Opens what the row stands for. Without it the row is not clickable. */
+  onClickInfo?: () => void;
+  /** Shows the edit button, which calls it. */
   onClickEdit?: () => void;
+  /** Lets the row be reordered: press and hold it, then move it. */
   onSetOrder?: Dispatch<SetStateAction<string[]>>;
-  /** Shows the reorder handle in place of the edit button. */
-  hideEditButton?: boolean;
-  /** Shows neither: a row that is neither edited nor reordered here. */
-  hideActions?: boolean;
   /** Extra classes after `LabeledBar`, for a page's own variant of the row. */
   className?: string;
 }
@@ -31,8 +30,6 @@ export const LabeledBar = ({
   onClickInfo,
   onClickEdit,
   onSetOrder,
-  hideEditButton,
-  hideActions,
   className,
 }: Props) => {
   const { calculations, viewDate } = useAppContext();
@@ -54,22 +51,7 @@ export const LabeledBar = ({
   const isInfinite = capacityValue === MAX_FLOAT || capacityValue === -MAX_FLOAT;
   const isIncome = capacityValue < 0;
 
-  const {
-    onDragStart,
-    onDragEnd,
-    onDragEnter,
-    onGotPointerCapture,
-    onTouchHandleStart,
-    onTouchHandleEnd,
-    onPointerEnter,
-    isDragging,
-    isClickAllowed,
-  } = useReorder(dataId, onSetOrder);
-
-  const startEditing = () => {
-    if (isDragging || !isClickAllowed) return;
-    if (onClickEdit) onClickEdit();
-  };
+  const { ref, rowProps, isDragging } = useLongPressReorder(dataId, onSetOrder);
 
   const total = sorted_amount + unsorted_amount;
   const leftover = capacityValue - total;
@@ -87,7 +69,9 @@ export const LabeledBar = ({
 
   const classes = ["LabeledBar"];
   if (className) classes.push(className);
-  if (isDragging) classes.push("dragging");
+  if (onClickInfo) classes.push("clickable");
+  // Not the app's `dragging`, which greys a row out: a lifted row stays readable.
+  if (isDragging) classes.push("lifted");
 
   const symbol = currencyCodeToSymbol(iso_currency_code);
   const formatMoney = (n: number) => `${symbol}${numberToCommaString(Math.abs(n), 0)}`;
@@ -101,15 +85,7 @@ export const LabeledBar = ({
   const isOver = (isIncome ? -leftover : leftover) < 0;
 
   return (
-    <div
-      className={classes.join(" ")}
-      onClick={onClickInfo}
-      draggable={!!onSetOrder}
-      onDragStart={onDragStart}
-      onDragEnter={onDragEnter}
-      onPointerEnter={onPointerEnter}
-      onDragEnd={onDragEnd}
-    >
+    <div ref={ref} className={classes.join(" ")} onClick={onClickInfo} {...rowProps}>
       <div className="title">
         <div className="name">
           <span className="label">{name}</span>
@@ -123,16 +99,7 @@ export const LabeledBar = ({
             {formatMoney(rolled_over_amount)}&nbsp;rolled over
           </span>
         )}
-        {!hideActions && (
-          <EditButton
-            isCompact={!!hideEditButton}
-            onEdit={startEditing}
-            onTouchStart={onTouchHandleStart}
-            onTouchEnd={onTouchHandleEnd}
-            onGotPointerCapture={onGotPointerCapture}
-            style={{ touchAction: "none" }}
-          />
-        )}
+        {onClickEdit && <EditButton onEdit={onClickEdit} aria-label={`Edit ${name}`} />}
       </div>
       <div className="statusBarWithText">
         <Bar
@@ -147,7 +114,8 @@ export const LabeledBar = ({
             <span className="smallText">&nbsp;{total >= 0 ? "spent" : "gained"}</span>
           </div>
           {!isInfinite && (
-            <div className={isOver ? "over" : undefined}>
+            // Earning past an income target is good news: not in red.
+            <div className={isOver && !isIncome ? "over" : undefined}>
               <span className="currentTotal">{formatMoney(leftover)}</span>
               <span className="smallText">&nbsp;{isOver ? "over" : "left"}</span>
             </div>

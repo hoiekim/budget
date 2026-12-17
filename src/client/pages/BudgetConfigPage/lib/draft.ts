@@ -11,8 +11,10 @@ import { Budget, Capacity, Category, Section } from "client";
  * reaches back over all past, has no start and the key `ALL_PAST`.
  *
  * Amounts are kept as monthly magnitudes. Whether they are spent or earned,
- * and whether the family is limited at all, are family-wide options applied
- * when the draft is written.
+ * whether the family is limited at all, and whether totals add up, are
+ * family-wide options. A stored family can mix them row by row, though, and
+ * the page shows only one of each: so a row keeps its own until that option
+ * is changed here or its amount is edited (see `capacitiesOf`).
  */
 export const ALL_PAST = "";
 
@@ -28,6 +30,18 @@ export interface DraftNode {
   isNew: boolean;
   /** Monthly magnitude per period key. A missing key reads as 0. */
   amounts: Record<string, number>;
+  /** A stored row's amounts as the page opened with them. */
+  initialAmounts?: Record<string, number>;
+}
+
+/** The family-wide options and periods as the page opened with them. */
+export interface DraftInitial {
+  periods: string[];
+  isIncome: boolean;
+  isInfinite: boolean;
+  isSynced: boolean;
+  rollOver: boolean;
+  rollOverStartDate: Date;
 }
 
 export interface BudgetDraft {
@@ -38,12 +52,6 @@ export interface BudgetDraft {
   isSynced: boolean;
   rollOver: boolean;
   rollOverStartDate: Date;
-  /**
-   * Whether roll over was changed here. Untouched, each stored row keeps
-   * its own roll-over setting when saved; touched, the family takes the
-   * page's.
-   */
-  rollOverTouched: boolean;
   budget: DraftNode;
   sections: DraftNode[];
   categories: DraftNode[];
@@ -51,6 +59,7 @@ export interface BudgetDraft {
   removedSectionIds: string[];
   /** Stored categories to delete on Save whose section stays. */
   removedCategoryIds: string[];
+  initial: DraftInitial;
 }
 
 export const periodKeyOf = (active_from?: Date): string =>
@@ -152,15 +161,17 @@ export const draftOf = (
 
   const isSynced = isSyncedEntity(budget) && sections.every(isSyncedEntity);
 
+  const rollOver = budget.roll_over;
+  const rollOverStartDate = budget.roll_over_start_date || new ViewDate("month").getStartDate();
+
   const draft: BudgetDraft = {
     periods,
     isIncome,
     isInfinite,
     isSynced: true,
-    rollOver: budget.roll_over,
-    rollOverStartDate:
-      budget.roll_over_start_date || new ViewDate("month").getStartDate(),
-    rollOverTouched: false,
+    rollOver,
+    rollOverStartDate,
+    initial: { periods, isIncome, isInfinite, isSynced, rollOver, rollOverStartDate },
     budget: nodeOf(budget, "budget", "", periods),
     sections: sections.map((s) => nodeOf(s, "section", budget.id, periods)),
     categories: categories.map((c) => nodeOf(c, "category", c.section_id, periods)),
@@ -168,7 +179,7 @@ export const draftOf = (
     removedCategoryIds: [],
   };
 
-  if (isSynced) return draft;
+  if (isSynced) return withInitialAmounts(draft);
 
   // Freeze each synced row's derived total into its own amounts, bottom up,
   // reading the sums while the draft still derives them.
@@ -185,11 +196,21 @@ export const draftOf = (
           periods.map((p) => [p, frozenSections.reduce((sum, s) => sum + (s.amounts[p] ?? 0), 0)]),
         )
       : draft.budget.amounts;
-  return {
+  return withInitialAmounts({
     ...draft,
     isSynced: false,
     sections: frozenSections,
     budget: { ...draft.budget, amounts: budgetAmounts },
+  });
+};
+
+const withInitialAmounts = (draft: BudgetDraft): BudgetDraft => {
+  const remember = (node: DraftNode): DraftNode => ({ ...node, initialAmounts: node.amounts });
+  return {
+    ...draft,
+    budget: remember(draft.budget),
+    sections: draft.sections.map(remember),
+    categories: draft.categories.map(remember),
   };
 };
 
@@ -326,34 +347,88 @@ export const firstUnnamed = (draft: BudgetDraft): DraftNode | undefined =>
   [draft.budget, ...draft.sections, ...draft.categories].find((n) => !n.name.trim());
 
 /**
+ * Whether roll over is as the page opened with it. Then each stored row
+ * keeps its own roll-over setting when saved; changed, the family takes the
+ * page's.
+ */
+export const isRollOverKept = ({ rollOver, rollOverStartDate, initial }: BudgetDraft) =>
+  rollOver === initial.rollOver &&
+  rollOverStartDate.getTime() === initial.rollOverStartDate.getTime();
+
+/** The stored capacity in effect from a period's start, as `getActiveCapacity` reads it. */
+const storedAt = (stored: Capacity[], key: string): Capacity | undefined => {
+  let active: Capacity | undefined;
+  for (const capacity of stored) {
+    const from = periodKeyOf(capacity.active_from);
+    if (from > key) continue;
+    if (!active || from >= periodKeyOf(active.active_from)) active = capacity;
+  }
+  return active;
+};
+
+/**
  * A row's capacities as they will be stored. Each period keeps the id of the
  * stored capacity starting on the same day, so a save churns no ids. A synced
  * row stores the sum it shows now as its advisory `month`.
+ *
+ * The family-wide options reach a stored row only when they were changed on
+ * the page. Until then the row keeps its own: an income row in an expense
+ * family stays income, and a synced section among unsynced rows stays
+ * synced. So does an unlimited row among limited ones, until its amount is
+ * edited; an edited amount is taken as the row's new, limited, unsynced one.
  */
 export const capacitiesOf = (
   draft: BudgetDraft,
   node: DraftNode,
   stored: Capacity[] = [],
 ): Capacity[] => {
-  const sign = draft.isIncome ? -1 : 1;
-  const is_synced = node.kind !== "category" && draft.isSynced;
+  const { initial } = draft;
+  const familySign = draft.isIncome ? -1 : 1;
+  const familySynced = node.kind !== "category" && draft.isSynced;
+  const isTypeKept = draft.isIncome === initial.isIncome;
+  const isLimitKept = draft.isInfinite === initial.isInfinite;
+  const isSyncKept = draft.isSynced === initial.isSynced;
+
   const storedIdAt = (key: string) =>
     stored.find((c) => periodKeyOf(c.active_from) === key)?.capacity_id;
+  const signOf = (base?: Capacity) =>
+    isTypeKept && base && base.month !== 0 ? Math.sign(base.month) : familySign;
 
   if (draft.isInfinite) {
+    // The amounts were not on the page, so an unlimited family that stayed
+    // so keeps every row's capacities, turned over if the type changed.
+    if (isLimitKept && stored.length) {
+      return stored.map(
+        (c) =>
+          new Capacity({ ...c, month: isTypeKept ? c.month : familySign * Math.abs(c.month) }),
+      );
+    }
     // An unlimited family has one capacity reaching over all time.
+    const base = stored[stored.length - 1];
     return [
-      new Capacity({ capacity_id: storedIdAt(ALL_PAST), month: sign * MAX_FLOAT, is_synced }),
+      new Capacity({
+        capacity_id: storedIdAt(ALL_PAST),
+        month: signOf(base) * MAX_FLOAT,
+        is_synced: familySynced,
+      }),
     ];
   }
 
-  return draft.periods.map(
-    (key) =>
-      new Capacity({
-        capacity_id: storedIdAt(key),
-        month: sign * valueOf(draft, node, key),
-        active_from: periodDateOf(key),
-        is_synced,
-      }),
-  );
+  return draft.periods.map((key) => {
+    const base = storedAt(stored, key);
+    const amount = node.amounts[key] ?? 0;
+    const initialKey = key === ALL_PAST ? ALL_PAST : activePeriodAt(initial.periods, key);
+    const initialAmount = node.initialAmounts?.[initialKey];
+    const isAsStored = !!base && initialAmount !== undefined && amount === initialAmount;
+
+    const sign = signOf(base);
+    const isUnlimited = isLimitKept && isAsStored && !!base?.isInfinite;
+    const is_synced = isSyncKept && isAsStored ? !!base?.is_synced : familySynced;
+    return new Capacity({
+      capacity_id: storedIdAt(key),
+      month: sign * (isUnlimited ? MAX_FLOAT : valueOf(draft, node, key)),
+      active_from: periodDateOf(key),
+      is_synced,
+    });
+  });
 };

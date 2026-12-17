@@ -115,14 +115,7 @@ export const BudgetsPage = () => {
     })
     .sort(([a], [b]) => compareByOrder(budgetsOrder, a, b))
     .map(([budget_id, budget]) => {
-      return (
-        <BudgetBar
-          key={budget_id}
-          budget={budget}
-          onSetOrder={setBudgetsOrder}
-          hideEditButton={true}
-        />
-      );
+      return <BudgetBar key={budget_id} budget={budget} onSetOrder={setBudgetsOrder} />;
     });
 
   const onClickAddBudget = async () => {

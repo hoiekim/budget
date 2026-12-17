@@ -139,6 +139,26 @@ describe("BudgetConfigPage", () => {
     expect(document.querySelector(".totalRow .amount.derived")?.textContent).toBe("sum\u00a0$1,500");
   });
 
+  it("labels every section of the page, the name in a row of its own as other settings pages do", () => {
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+
+    const boxes = [...document.querySelectorAll(".Properties > .property")];
+    expect(boxes.length).toBeGreaterThan(0);
+    const labels = boxes.map((box) => box.previousElementSibling);
+    expect(labels.every((label) => label?.classList.contains("propertyLabel"))).toBe(true);
+    expect(labels.map((label) => label?.firstChild?.textContent)).toEqual([
+      "Budget\u00a0Details",
+      "Budget type",
+      "Limit",
+      "Capacity",
+    ]);
+    const nameRow = nameField().closest(".row.keyValue");
+    expect(nameRow?.querySelector(".propertyName")?.textContent).toBe("Name");
+    expect(document.querySelector(".FamilyEditor > .label")?.textContent).toContain(
+      "Sections & categories",
+    );
+  });
+
   it("opens a budget's settings from an old link to one of its categories", () => {
     const data = buildFamily();
     const { context } = buildStoreContext(data, { category_id: "U" } as never);
@@ -148,7 +168,7 @@ describe("BudgetConfigPage", () => {
     expect((document.activeElement as HTMLInputElement | null)?.value).toBe("Utilities");
   });
 
-  it("keeps a pending edit when a recalculation re-renders the same budget", () => {
+  it("keeps a pending edit when a sync or recalculation re-renders the same budget", () => {
     const data = buildFamily();
     const { context } = buildStoreContext(data);
     const { rerenderWithContext } = renderWithContext(<BudgetConfigPage />, context);
@@ -158,8 +178,9 @@ describe("BudgetConfigPage", () => {
       fireEvent.click(rollOverToggle());
     });
 
+    // A sync stores new instances of the same rows; a recalculation follows.
     act(() => {
-      rerenderWithContext({ ...context, calculations: new Calculations() });
+      rerenderWithContext({ ...context, data: buildFamily(), calculations: new Calculations() });
     });
 
     expect(nameField().value).toBe("House");
@@ -218,7 +239,7 @@ describe("BudgetConfigPage", () => {
       fireEvent.click(screen.getByLabelText("Previous month"));
     });
     expect(cursorMonth()).toBe("Feb 2026");
-    expect(screen.getByRole("button", { name: "Start new period in Feb 2026" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New period from Feb 2026" })).toBeTruthy();
   });
 
   it("moves the month with the arrow keys on the chart", () => {
@@ -229,6 +250,41 @@ describe("BudgetConfigPage", () => {
       fireEvent.keyDown(chart, { key: "ArrowLeft" });
     });
     expect(cursorMonth()).toBe("Dec 2025");
+  });
+
+  it("moves the month on a tap or a sideways drag, but not when a finger scrolls the page", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
+    const months = Number(chart.getAttribute("aria-valuemax")) + 1;
+    const xOf = (month: number) => (month + 0.5) * (360 / months);
+    const touch = { pointerId: 1, pointerType: "touch" };
+    const before = cursorMonth();
+
+    // A vertical swipe that starts on the chart: the page scrolls, so the
+    // browser cancels the press.
+    act(() => {
+      fireEvent.pointerDown(chart, { ...touch, clientX: xOf(0), clientY: 50 });
+      fireEvent.pointerMove(chart, { ...touch, clientX: xOf(0), clientY: 20 });
+      fireEvent.pointerCancel(chart, { ...touch, clientX: xOf(0), clientY: 20 });
+    });
+    expect(cursorMonth()).toBe(before);
+
+    // A tap.
+    act(() => {
+      fireEvent.pointerDown(chart, { ...touch, clientX: xOf(1), clientY: 50 });
+      fireEvent.pointerUp(chart, { ...touch, clientX: xOf(1), clientY: 50 });
+    });
+    const tapped = cursorMonth();
+    expect(tapped).not.toBe(before);
+
+    // A sideways drag.
+    act(() => {
+      fireEvent.pointerDown(chart, { ...touch, clientX: xOf(1), clientY: 50 });
+      fireEvent.pointerMove(chart, { ...touch, clientX: xOf(3), clientY: 52 });
+    });
+    expect(cursorMonth()).not.toBe(tapped);
   });
 
   it("stacks each category as a layer in its swatch's colour, in the order the rows are arranged", () => {
@@ -243,15 +299,16 @@ describe("BudgetConfigPage", () => {
     const utilities = swatchOf("Utilities");
     expect(rent).not.toBe(utilities);
     expect(swatchOf("Housing")).not.toBe(rent);
-    // Painted from the bottom: the first row's layer goes on top, last.
-    expect(layerFills()).toEqual([utilities, rent]);
+    // The first row's layer is the top one, painted first so the rest
+    // overlap its lower part.
+    expect(layerFills()).toEqual([rent, utilities]);
 
     // Arranged the other way round on this device: the layers swap, the colours don't.
     cleanup();
     window.localStorage.setItem("categoriesOrder_S", JSON.stringify(["U", "R"]));
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
     expect(swatchOf("Rent")).toBe(rent);
-    expect(layerFills()).toEqual([rent, utilities]);
+    expect(layerFills()).toEqual([utilities, rent]);
   });
 
   it("draws the plan as areas only, with the cursor as the one line over them", () => {
@@ -259,7 +316,12 @@ describe("BudgetConfigPage", () => {
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
 
     const svg = document.querySelector(".CapacityHistory svg")!;
-    expect(svg.querySelectorAll("path.layer").length).toBe(2);
+    const areas = [...svg.querySelectorAll("path.layer")].map((e) => e.getAttribute("d")!);
+    expect(areas.length).toBe(2);
+    // Each area reaches down to the axis, so the one painted over it leaves
+    // no gap of background between them.
+    const baseline = svg.querySelector("line.axis")!.getAttribute("y1");
+    areas.forEach((d) => expect(d).toMatch(new RegExp(`L0,${baseline} Z$`)));
     // No total line, and no dots on it or on the cursor.
     expect(svg.querySelectorAll("path:not(.layer), circle").length).toBe(0);
     expect(svg.querySelectorAll("line.cursor").length).toBe(1);
@@ -280,7 +342,39 @@ describe("BudgetConfigPage", () => {
     expect(layerFills().length).toBe(1);
   });
 
-  it("saves every row of the family, keeping each period's capacity id", async () => {
+  it("draws a section budgeted as a whole, with its categories left at zero", () => {
+    const data = new Data();
+    const budget = new Budget({
+      budget_id: BUDGET_ID,
+      name: "Home",
+      capacities: [new Capacity({ month: 600 })],
+    });
+    const food = new Section({
+      section_id: "F",
+      budget_id: BUDGET_ID,
+      name: "Food",
+      capacities: [new Capacity({ month: 600 })],
+    });
+    const groceries = new Category({ category_id: "G", section_id: "F", name: "Groceries" });
+    data.budgets.set(BUDGET_ID, budget);
+    data.sections.set("F", food);
+    data.categories.set("G", groceries);
+    globalData.budgets.set(BUDGET_ID, budget);
+    globalData.sections.set("F", food);
+    globalData.categories.set("G", groceries);
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+    // The section's $600 its categories don't take: one lighter layer.
+    const rest = document.querySelectorAll<SVGPathElement>(".CapacityHistory path.layer.rest");
+    expect(rest).toHaveLength(1);
+    expect(layerFills()).toEqual([rest[0].style.fill]);
+    // The axis reaches the budget's total.
+    const top = [...document.querySelectorAll(".CapacityHistory .yLabel")].map((e) => e.textContent);
+    expect(top).toContain("$600");
+  });
+
+  it("saves the rows an edit changes, keeping each period's capacity id", async () => {
     const data = buildFamily();
     const { store, context, calls } = buildStoreContext(data);
     fetchStub = stubFetch([
@@ -297,12 +391,9 @@ describe("BudgetConfigPage", () => {
     });
     await save();
 
-    expect(requests()).toEqual([
-      "POST /api/budget",
-      "POST /api/section",
-      "POST /api/category",
-      "POST /api/category",
-    ]);
+    // Rent and the totals it adds to; Utilities reads the same as before.
+    expect(requests()).toEqual(["POST /api/budget", "POST /api/section", "POST /api/category"]);
+    expect(store.data.categories.get("U")).toBe(data.categories.get("U"));
     expect(calls.back).toBe(1);
 
     // The edit lands in the period on screen, before March.
@@ -372,9 +463,6 @@ describe("BudgetConfigPage", () => {
       "GET /api/new-category?parent=S2",
       "POST /api/budget",
       "POST /api/section",
-      "POST /api/section",
-      "POST /api/category",
-      "POST /api/category",
       "POST /api/category",
     ]);
     const pets = store.data.sections.get("S2")!;
@@ -386,6 +474,94 @@ describe("BudgetConfigPage", () => {
     expect(vet.getActiveCapacity(new Date(2026, 0, 31)).month).toBe(40);
     // No temporary id reaches the store.
     expect(Array.from(store.data.sections.keys()).some((id) => id.startsWith("new-"))).toBe(false);
+  });
+
+  it("saves only the budget when only its name changed", async () => {
+    const { context } = buildStoreContext(buildFamily());
+    fetchStub = stubFetch([{ path: "/api/budget", response: { status: "success" } }]);
+    renderWithContext(<BudgetConfigPage />, context);
+
+    act(() => {
+      fireEvent.change(nameField(), { target: { value: "Household" } });
+    });
+    await save();
+
+    expect(requests()).toEqual(["POST /api/budget"]);
+  });
+
+  it("makes an added section once, however often Save is tapped while it runs", async () => {
+    const { store, context } = buildStoreContext(buildFamily());
+    fetchStub = stubFetch([
+      {
+        path: "/api/new-section",
+        response: {
+          status: "success",
+          body: { section: { section_id: "S2", budget_id: BUDGET_ID, name: "New Section" } },
+        },
+      },
+      { path: "/api/budget", response: { status: "success" } },
+      { path: "/api/section", response: { status: "success" } },
+    ]);
+    renderWithContext(<BudgetConfigPage />, context);
+    act(() => {
+      fireEvent.click(screen.getByText(/Add\s+section/));
+    });
+    act(() => {
+      fireEvent.change(document.activeElement as HTMLInputElement, { target: { value: "Pets" } });
+    });
+
+    await act(async () => {
+      const button = screen.getByRole("button", { name: /Save/ });
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+
+    expect(requests().filter((r) => r.startsWith("GET"))).toEqual([
+      `GET /api/new-section?parent=${BUDGET_ID}`,
+    ]);
+    expect([...store.data.sections.values()].filter((s) => s.name === "Pets")).toHaveLength(1);
+  });
+
+  it("saves the rows a failed Save made, rather than making them again", async () => {
+    const alerts: string[] = [];
+    window.alert = (message?: string) => {
+      alerts.push(String(message));
+    };
+    const { store, context } = buildStoreContext(buildFamily());
+    const budgetRoute = { path: "/api/budget", response: { status: "error", message: "Offline" } };
+    fetchStub = stubFetch([
+      {
+        path: "/api/new-section",
+        response: {
+          status: "success",
+          body: { section: { section_id: "S2", budget_id: BUDGET_ID, name: "New Section" } },
+        },
+      },
+      budgetRoute,
+      { path: "/api/section", response: { status: "success" } },
+    ]);
+    const { rerenderWithContext } = renderWithContext(<BudgetConfigPage />, context);
+    act(() => {
+      fireEvent.click(screen.getByText(/Add\s+section/));
+    });
+    act(() => {
+      fireEvent.change(document.activeElement as HTMLInputElement, { target: { value: "Pets" } });
+    });
+
+    await save();
+    expect(alerts).toEqual(["Offline"]);
+    // The section made before the failure is in the store, as the app re-renders with it.
+    expect(store.data.sections.get("S2")?.name).toBe("New Section");
+    act(() => {
+      rerenderWithContext({ ...context, data: store.data });
+    });
+
+    budgetRoute.response = { status: "success", message: "" };
+    await save();
+
+    expect(requests().filter((r) => r.includes("new-section"))).toHaveLength(1);
+    expect(requests().at(-1)).toBe("POST /api/section");
+    expect(store.data.sections.get("S2")?.name).toBe("Pets");
   });
 
   it("won't save a row without a name", async () => {
@@ -447,7 +623,8 @@ describe("BudgetConfigPage", () => {
     });
     await save();
 
-    expect(requests()).toEqual(["POST /api/budget", "DELETE /api/section?id=S"]);
+    // The budget's total is its own once it has no sections: it reads as before.
+    expect(requests()).toEqual(["DELETE /api/section?id=S"]);
     expect(store.data.sections.has("S")).toBe(false);
     expect(store.data.categories.has("R")).toBe(false);
     expect(store.data.categories.has("U")).toBe(false);

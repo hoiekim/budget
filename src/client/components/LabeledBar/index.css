@@ -3,6 +3,48 @@ div.LabeledBar {
   position: relative;
 }
 
+div.LabeledBar.clickable,
+div.LabeledBar.clickable * {
+  cursor: pointer;
+}
+
+/* A row that opens something lightens under the mouse. Its bar's track is
+ * the color it lightens to, so the track lightens with it. Touch screens
+ * get no hover: it would stay on the row last tapped. */
+@media (hover: hover) {
+  div.LabeledBar.clickable:hover {
+    background-color: var(--surface);
+  }
+
+  div.LabeledBar.clickable:hover div.Bar:not(.empty) > .contentWithoutPadding {
+    background-color: var(--hover);
+  }
+
+  div.LabeledBar.clickable:hover div.Bar.empty > .contentWithoutPadding {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--hover),
+      var(--hover) 2px,
+      #0000 2px,
+      #0000 4px
+    );
+  }
+}
+
+/* Lifted by a long press, to be moved among its siblings: raised above
+ * them, and still readable. */
+div.LabeledBar.lifted {
+  z-index: 1;
+  background-color: var(--surfaceRaised);
+  border-radius: 5px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+div.LabeledBar.lifted,
+div.LabeledBar.lifted * {
+  cursor: grabbing;
+}
+
 div.LabeledBar > .title {
   display: flex;
   justify-content: space-between;
@@ -74,11 +116,4 @@ div.EditButton.big > button > span {
   position: absolute;
   left: 8px;
   bottom: -2px;
-}
-
-div.EditButton.small > button > span {
-  font-size: 16px;
-  position: absolute;
-  left: 8px;
-  bottom: 3px;
 }

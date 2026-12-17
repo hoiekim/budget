@@ -75,24 +75,20 @@ export const BudgetDetailPage = () => {
         <div className="BudgetDetail">
           <div className="summary">
             <BudgetBar budget={budget} className="hero" />
-            <button
-              className="unsortedRow"
-              onClick={onClickUnsorted}
-              disabled={!number_of_unsorted_items}
-            >
-              {number_of_unsorted_items ? (
-                <>
-                  <span>
-                    <span className="unsortedDot" aria-hidden="true" />
-                    {number_of_unsorted_items} unsorted transaction
-                    {number_of_unsorted_items === 1 ? "" : "s"}
-                  </span>
-                  <ChevronRightIcon size={12} />
-                </>
-              ) : (
-                <span>All transactions are sorted</span>
-              )}
-            </button>
+            {/* An action only when there is something to sort; otherwise a
+                plain status line, not a disabled button. */}
+            {number_of_unsorted_items ? (
+              <button className="unsortedRow" onClick={onClickUnsorted}>
+                <span>
+                  <span className="unsortedDot" aria-hidden="true" />
+                  {number_of_unsorted_items} unsorted transaction
+                  {number_of_unsorted_items === 1 ? "" : "s"}
+                </span>
+                <ChevronRightIcon size={12} />
+              </button>
+            ) : (
+              <div className="unsortedRow sorted">All transactions are sorted</div>
+            )}
           </div>
 
           {!!(graphData.lines || graphData.areas) && !isInfinite && (

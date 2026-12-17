@@ -2,19 +2,6 @@ div.BudgetConfigPage > div {
   padding: 0 10px;
 }
 
-div.BudgetConfigPage > div.title {
-  margin-top: 10px;
-  display: flex;
-  justify-content: space-between;
-}
-
-div.BudgetConfigPage > div.title > input {
-  transition-duration: 0ms;
-  width: 100%;
-  font-size: 20px;
-  height: 30px;
-}
-
 div.BudgetConfigPage > div.ActionButtons {
   margin-top: 20px;
   margin-bottom: 20px;
@@ -67,13 +54,18 @@ div.CapacityHistory .axis {
   stroke-width: 1;
 }
 
-/* One category's layer. The surface-coloured outline leaves a hairline gap
- * between neighbouring layers, which keeps two layers of close colours apart,
- * as some of the chart colours are for colour-blind readers. */
+/* One category's area: filled only, meeting its neighbours without a gap. */
 div.CapacityHistory .layer {
-  stroke: var(--surface);
-  stroke-width: 1;
-  stroke-linejoin: miter;
+  stroke: none;
+}
+
+div.CapacityHistory .underlay {
+  stroke: none;
+  fill: var(--surface);
+}
+
+div.CapacityHistory .layer.rest {
+  fill-opacity: 0.5;
 }
 
 div.CapacityHistory .cursor {
@@ -135,8 +127,14 @@ div.CapacityProperties div.row.syncRow {
   gap: 10px;
 }
 
+/* The action goes under the period's text when both don't fit beside. */
 div.CapacityProperties div.row.periodRow {
+  flex-wrap: wrap;
   border-top: 1px solid var(--divider);
+}
+
+div.CapacityProperties div.row.periodRow > .periodInfo {
+  flex: 1 1 140px;
 }
 
 div.CapacityProperties .periodInfo,
@@ -152,12 +150,12 @@ div.CapacityProperties .syncInfo {
 div.CapacityProperties > div.property div.row.periodRow > button.periodAction {
   flex-shrink: 0;
   width: auto;
+  margin-left: auto;
   white-space: nowrap;
   height: 32px;
   padding: 0 10px;
   font-size: 13px;
   border-radius: 16px;
-  margin-left: 0;
   text-align: center;
   background-color: var(--surfaceRaised);
   color: var(--textBrighter);
@@ -240,6 +238,7 @@ div.SectionCard > .CategoryEditor {
 div.SectionCard input.name {
   flex: 1;
   min-width: 0;
+  text-overflow: ellipsis;
   height: 28px;
   font-size: 14px;
   background-color: transparent;
@@ -255,15 +254,18 @@ div.SectionCard > .sectionRow > input.name {
   font-weight: 600;
 }
 
+/* Text lines up with the section's name, or a category's, above it. */
 div.SectionCard > .allocation {
-  padding: 0 10px 8px 34px;
+  padding: 0 10px 8px 61px;
   background-color: var(--surfaceRaised);
 }
 
+/* The row's full height to tap, without making the row taller. */
 div.SectionCard button.remove {
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 44px;
+  margin: -8px 0;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -277,8 +279,9 @@ div.SectionCard button.remove:hover {
 
 div.SectionCard .reorderHandle {
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 44px;
+  margin: -8px 0;
   padding: 0;
   background-color: transparent;
   color: var(--textMuted);
@@ -292,8 +295,8 @@ div.SectionCard .reorderHandle.placeholder {
 
 div.SectionCard > button.addCategory {
   width: 100%;
-  height: 40px;
-  padding-left: 52px;
+  height: 44px;
+  padding-left: 77px;
   text-align: left;
   font-size: 14px;
   border-top: 1px solid var(--divider);

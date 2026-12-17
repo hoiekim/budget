@@ -31,7 +31,6 @@ export const CategoryBar = ({ category }: Props) => {
         barData={category}
         iso_currency_code={iso_currency_code}
         onClickInfo={onClickInfo}
-        hideActions={true}
       />
     </div>
   );

@@ -106,6 +106,14 @@ describe("bars on the budget page", () => {
     const { bar, calls } = renderOnBudgetDetail(<BudgetBar budget={budget} />, ScreenType.Narrow);
     fireEvent.click(bar);
     expect(calls.go).toEqual([]);
+    // Nor does it look clickable.
+    expect(bar.classList.contains("clickable")).toBe(false);
+  });
+
+  test("on its own page, the budget's bar has the edit button, which opens its settings", () => {
+    const { bar, calls } = renderOnBudgetDetail(<BudgetBar budget={budget} />, ScreenType.Narrow);
+    fireEvent.click(bar.querySelector<HTMLButtonElement>('button[aria-label="Edit Home"]')!);
+    expect(opened(calls)).toEqual(["budget-config?budget_id=B"]);
   });
 
   test("a rolled-over amount sits on the title row, right of the name and amount", () => {
@@ -123,19 +131,35 @@ describe("bars on the budget page", () => {
     calculations.budgetData.set("T", new Date(2026, 0, 15), { rolled_over_amount: -875 });
     const { router } = buildRouter(PATH.BUDGETS, new URLSearchParams());
     const { container } = renderWithContext(
-      <BudgetBar budget={travel} onSetOrder={() => {}} hideEditButton />,
+      <BudgetBar budget={travel} onSetOrder={() => {}} />,
       buildContext({ data, router, calculations }),
     );
 
     const title = container.querySelector(".LabeledBar > .title")!;
-    // Name and amount, then the rolled-over amount, then the reorder handle.
-    expect([...title.children].map((e) => e.className)).toEqual([
-      "name",
-      "rolled smallText",
-      expect.stringContaining("EditButton"),
-    ]);
+    // Name and amount, then the rolled-over amount: the list's rows have no
+    // reorder handle or edit button beside it.
+    expect([...title.children].map((e) => e.className)).toEqual(["name", "rolled smallText"]);
     expect(title.querySelector(".rolled")?.textContent).toBe("+$875\u00a0rolled over");
     expect(container.querySelector(".statusBarWithText .rolled")).toBeNull();
+  });
+
+  test("spending past a limit is in red, earning past an income target is not", () => {
+    const { router } = buildRouter(PATH.BUDGETS, new URLSearchParams());
+    const overOf = (budget_id: string, month: number, sorted_amount: number) => {
+      const budget = new Budget({ budget_id, name: budget_id, capacities: [new Capacity({ month })] });
+      const data = new Data();
+      data.budgets.set(budget_id, budget);
+      const calculations = new Calculations();
+      calculations.budgetData.set(budget_id, new Date(2026, 0, 15), { sorted_amount });
+      const { container } = renderWithContext(
+        <BudgetBar budget={budget} />,
+        buildContext({ data, router, calculations }),
+      );
+      const left = container.querySelector(".infoText > div:last-child")!;
+      return { text: left.textContent, isRed: left.classList.contains("over") };
+    };
+    expect(overOf("Spent", 500, 600)).toEqual({ text: "$100\u00a0over", isRed: true });
+    expect(overOf("Earned", -5000, -6000)).toEqual({ text: "$1,000\u00a0over", isRed: false });
   });
 
   test("a category always opens its own transactions, even from an old link that named it", () => {

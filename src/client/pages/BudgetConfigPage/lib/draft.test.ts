@@ -12,6 +12,7 @@ import {
 } from "client";
 import {
   ALL_PAST,
+  BudgetDraft,
   activePeriodAt,
   addCategory,
   addPeriod,
@@ -19,6 +20,7 @@ import {
   capacitiesOf,
   draftOf,
   firstUnnamed,
+  isRollOverKept,
   removeNode,
   removePeriod,
   setAmount,
@@ -248,5 +250,117 @@ describe("capacitiesOf", () => {
     expect(written[0].month).toBe(MAX_FLOAT);
     expect(written[0].active_from).toBeUndefined();
     expect(written[0].capacity_id).toBe("cap-s");
+  });
+});
+
+/**
+ * A stored family can mix what the page shows as one option per family.
+ * Opening it and saving it, unedited, must store every row as it was.
+ */
+describe("capacitiesOf, for a family that mixes its rows' options", () => {
+  const family = (rows: { budget: Capacity[]; section: Capacity[]; categories: Capacity[][] }) => {
+    const budget = new Budget({ budget_id: "M", name: "Mixed", capacities: rows.budget });
+    const section = new Section({
+      section_id: "MS",
+      budget_id: "M",
+      name: "Section",
+      capacities: rows.section,
+    });
+    const categories = rows.categories.map(
+      (capacities, i) =>
+        new Category({ category_id: `MC${i}`, section_id: "MS", name: `C${i}`, capacities }),
+    );
+    globalData.budgets.set("M", budget);
+    globalData.sections.set("MS", section);
+    categories.forEach((c) => globalData.categories.set(c.id, c));
+    const draft = draftOf(budget, [section], categories, DEC_15);
+    const written = (draft: BudgetDraft, entity: Budget | Section | Category) =>
+      capacitiesOf(draft, node(draft, entity.id), entity.capacities).map((c) => ({
+        month: c.month,
+        is_synced: c.is_synced,
+      }));
+    return { draft, budget, section, categories, written };
+  };
+
+  it("keeps a limited category limited in a family read as unlimited", () => {
+    const synced = { is_synced: true };
+    const { draft, categories, written } = family({
+      budget: [cap(0, undefined, synced)],
+      section: [cap(0, undefined, synced)],
+      categories: [[cap(1300)], [cap(MAX_FLOAT)]],
+    });
+    expect(draft.isInfinite).toBe(true);
+    expect(written(draft, categories[0])).toEqual([{ month: 1300, is_synced: false }]);
+    expect(written(draft, categories[1])).toEqual([{ month: MAX_FLOAT, is_synced: false }]);
+  });
+
+  it("keeps an unlimited category unlimited until its amount is edited", () => {
+    const { draft, categories, written } = family({
+      budget: [cap(1000)],
+      section: [cap(1000)],
+      categories: [[cap(600)], [cap(MAX_FLOAT)]],
+    });
+    expect(draft.isInfinite).toBe(false);
+    expect(written(draft, categories[1])).toEqual([{ month: MAX_FLOAT, is_synced: false }]);
+
+    const edited = setAmount(draft, categories[1].id, ALL_PAST, 250);
+    expect(written(edited, categories[1])).toEqual([{ month: 250, is_synced: false }]);
+  });
+
+  it("keeps an income category earned in an expense family", () => {
+    const { draft, categories, written } = family({
+      budget: [cap(1000)],
+      section: [cap(1000)],
+      categories: [[cap(1400)], [cap(-400)]],
+    });
+    expect(draft.isIncome).toBe(false);
+    expect(written(draft, categories[0])).toEqual([{ month: 1400, is_synced: false }]);
+    expect(written(draft, categories[1])).toEqual([{ month: -400, is_synced: false }]);
+    // Edited, it keeps being earned.
+    const edited = setAmount(draft, categories[1].id, ALL_PAST, 500);
+    expect(written(edited, categories[1])).toEqual([{ month: -500, is_synced: false }]);
+  });
+
+  it("keeps a synced section synced among unsynced rows", () => {
+    const { draft, section, written } = family({
+      budget: [cap(900)],
+      section: [cap(0, undefined, { is_synced: true })],
+      categories: [[cap(300)], [cap(200)]],
+    });
+    expect(draft.isSynced).toBe(false);
+    expect(written(draft, section)).toEqual([{ month: 500, is_synced: true }]);
+    // An amount typed for it is its own from then on.
+    const edited = setAmount(draft, section.id, ALL_PAST, 650);
+    expect(written(edited, section)).toEqual([{ month: 650, is_synced: false }]);
+  });
+
+  it("gives every row the family's options once they are changed here", () => {
+    const { draft, categories, section, written } = family({
+      budget: [cap(1000)],
+      section: [cap(0, undefined, { is_synced: true })],
+      categories: [[cap(1400)], [cap(-400)]],
+    });
+    const asIncome = { ...draft, isIncome: true };
+    expect(written(asIncome, categories[0])).toEqual([{ month: -1400, is_synced: false }]);
+    expect(written(asIncome, categories[1])).toEqual([{ month: -400, is_synced: false }]);
+    expect(written(setSynced(draft, true), categories[0])).toEqual([
+      { month: 1400, is_synced: false },
+    ]);
+    expect(written(setSynced(draft, true), section)[0].is_synced).toBe(true);
+  });
+
+  it("counts an option changed and changed back as kept", () => {
+    const { draft, section, written } = family({
+      budget: [cap(900)],
+      section: [cap(0, undefined, { is_synced: true })],
+      categories: [[cap(300)], [cap(200)]],
+    });
+    const back = setSynced(setSynced(draft, true), false);
+    expect(written(back, section)).toEqual([{ month: 500, is_synced: true }]);
+
+    expect(isRollOverKept({ ...draft, rollOver: !draft.rollOver })).toBe(false);
+    expect(isRollOverKept({ ...draft, rollOver: draft.rollOver })).toBe(true);
+    const later = new Date(draft.rollOverStartDate.getTime() + 86_400_000 * 40);
+    expect(isRollOverKept({ ...draft, rollOverStartDate: later })).toBe(false);
   });
 });

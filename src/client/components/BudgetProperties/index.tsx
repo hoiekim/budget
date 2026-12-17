@@ -1,6 +1,6 @@
 import { ChangeEventHandler, Dispatch, SetStateAction } from "react";
 import { LocalDate, ViewDate, getDateString } from "client/common";
-import { Properties, Property, PropertyLabel, Row, ToggleInput } from "client/components";
+import { KeyValue, Properties, Property, PropertyLabel, Row, ToggleInput } from "client/components";
 import RadioInputs from "./RadioInputs";
 import "./index.css";
 
@@ -13,11 +13,13 @@ export interface BudgetOptions {
 }
 
 interface Props {
+  name: string;
+  setName: (name: string) => void;
   options: BudgetOptions;
   setOptions: Dispatch<SetStateAction<BudgetOptions>>;
 }
 
-export const BudgetProperties = ({ options, setOptions }: Props) => {
+export const BudgetProperties = ({ name, setName, options, setOptions }: Props) => {
   const { isIncome, isInfinite, rollOver, rollOverStartDate } = options;
 
   const onChangeRollDate: ChangeEventHandler<HTMLInputElement> = (e) => {
@@ -30,6 +32,18 @@ export const BudgetProperties = ({ options, setOptions }: Props) => {
 
   return (
     <Properties className="BudgetProperties">
+      <PropertyLabel>Budget&nbsp;Details</PropertyLabel>
+      <Property>
+        <KeyValue name="Name">
+          <input
+            type="text"
+            aria-label="Budget name"
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </KeyValue>
+      </Property>
       <PropertyLabel>Budget type</PropertyLabel>
       <Property>
         <RadioInputs
@@ -45,6 +59,7 @@ export const BudgetProperties = ({ options, setOptions }: Props) => {
           }}
         />
       </Property>
+      <PropertyLabel>Limit</PropertyLabel>
       <Property>
         <Row>
           <span>Limited budget</span>

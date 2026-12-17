@@ -1,6 +1,6 @@
 // Run with: bun test --preload ./scripts/test-preload.ts reorder.test.ts
 import { describe, expect, it } from "bun:test";
-import { compareByOrder } from "./reorder";
+import { compareByOrder, moveInOrder } from "./reorder";
 
 describe("compareByOrder", () => {
   it("keeps known ids in their stored order", () => {
@@ -44,5 +44,22 @@ describe("compareByOrder", () => {
     expect(compareByOrder(order, "a", "x")).toBe(-1);
     expect(compareByOrder(order, "x", "y")).toBe(0);
     expect(compareByOrder(order, "a", "a")).toBe(0);
+  });
+});
+
+describe("moveInOrder", () => {
+  it("moves an id down to where the target stands", () => {
+    expect(moveInOrder(["a", "b", "c", "d"], "a", "c")).toEqual(["b", "c", "a", "d"]);
+  });
+
+  it("moves an id up to where the target stands", () => {
+    expect(moveInOrder(["a", "b", "c", "d"], "d", "b")).toEqual(["a", "d", "b", "c"]);
+  });
+
+  it("returns the same order when either id is missing or they are the same", () => {
+    const order = ["a", "b"];
+    expect(moveInOrder(order, "x", "a")).toBe(order);
+    expect(moveInOrder(order, "a", "x")).toBe(order);
+    expect(moveInOrder(order, "a", "a")).toBe(order);
   });
 });

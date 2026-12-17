@@ -29,3 +29,10 @@ div.RadioInputs > .option > .checkMark {
 div.RadioInputs.disabled > .option > .checkMark {
   color: var(--textSoft);
 }
+
+/* The name takes the row's width beside its key, as a long name needs. */
+div.BudgetProperties > div.property > div.row.keyValue > input {
+  flex: 1;
+  min-width: 0;
+  margin-left: 10px;
+}

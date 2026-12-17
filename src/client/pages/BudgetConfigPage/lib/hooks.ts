@@ -6,6 +6,7 @@ import {
   Data,
   Budget,
   BudgetDictionary,
+  Capacity,
   Category,
   CategoryDictionary,
   Section,
@@ -13,14 +14,44 @@ import {
   indexedDb,
   StoreName,
 } from "client";
-import { BudgetDraft, DraftNode, capacitiesOf } from "./draft";
+import { BudgetDraft, DraftNode, capacitiesOf, isRollOverKept } from "./draft";
 
 type Entity = Budget | Section | Category;
 
+const timeOf = (date?: Date) => date?.getTime() ?? -Infinity;
+
+const activeAt = (capacities: Capacity[], time: number) => {
+  let active: Capacity | undefined;
+  for (const c of capacities) {
+    const from = timeOf(c.active_from);
+    if (from <= time && (!active || from >= timeOf(active.active_from))) active = c;
+  }
+  return active;
+};
+
 /**
- * Writes a draft: makes the rows added on the page, saves every row of the
- * family, then deletes the rows removed on the page. New rows are made only
- * now, so a cancelled page leaves nothing behind.
+ * Whether two capacity lists read the same in every month: the page gives
+ * every row a capacity for each of the family's periods, which changes
+ * nothing for a row whose amount carries on through them.
+ */
+const readsTheSame = (a: Capacity[], b: Capacity[]) =>
+  [...new Set([...a, ...b].map((c) => timeOf(c.active_from)))].every((time) => {
+    const x = activeAt(a, time);
+    const y = activeAt(b, time);
+    return x?.month === y?.month && !!x?.is_synced === !!y?.is_synced;
+  });
+
+/** Whether saving `edited` would change nothing `stored` already reads as. */
+const isUnchanged = (stored: Entity, edited: Entity) =>
+  stored.name === edited.name &&
+  stored.roll_over === edited.roll_over &&
+  timeOf(stored.roll_over_start_date) === timeOf(edited.roll_over_start_date) &&
+  readsTheSame(stored.capacities, edited.capacities);
+
+/**
+ * Writes a draft: makes the rows added on the page, saves the rows of the
+ * family that changed, then deletes the rows removed on the page. New rows
+ * are made only now, so a page cancelled before Save leaves nothing behind.
  *
  * Everything that reached the server goes into the store in one `setData`,
  * also when a later request fails — the rows already written stay visible
@@ -43,8 +74,9 @@ export const useSaveDraft = () => {
     const deletedCategoryIds: string[] = [];
     let failure: Error | undefined;
 
+    const keepsRollOver = isRollOverKept(draft);
     const rollOverOf = (stored: BudgetFamily | undefined) =>
-      draft.rollOverTouched || !stored
+      !keepsRollOver || !stored
         ? { roll_over: draft.rollOver, roll_over_start_date: draft.rollOverStartDate }
         : { roll_over: stored.roll_over, roll_over_start_date: stored.roll_over_start_date };
 
@@ -85,16 +117,20 @@ export const useSaveDraft = () => {
 
       const madeOf = (node: DraftNode) => made.find((e) => e.id === madeIds.get(node.id));
 
-      const toSave: Entity[] = [edited(storedBudget, draft.budget, storedBudget)];
+      const toSave: Entity[] = [];
+      const save = (stored: Entity | undefined, node: DraftNode, original?: Entity) => {
+        if (!stored) return;
+        const entity = edited(stored, node, original);
+        if (!original || !isUnchanged(original, entity)) toSave.push(entity);
+      };
+      save(storedBudget, draft.budget, storedBudget);
       for (const node of draft.sections) {
         const original = sections.get(node.id);
-        const stored = original ?? (madeOf(node) as Section | undefined);
-        if (stored) toSave.push(edited(stored, node, original));
+        save(original ?? madeOf(node), node, original);
       }
       for (const node of draft.categories) {
         const original = categories.get(node.id);
-        const stored = original ?? (madeOf(node) as Category | undefined);
-        if (stored) toSave.push(edited(stored, node, original));
+        save(original ?? madeOf(node), node, original);
       }
 
       for (const entity of toSave) {

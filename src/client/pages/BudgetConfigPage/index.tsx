@@ -1,4 +1,4 @@
-import { SetStateAction, useState } from "react";
+import { SetStateAction, useRef, useState } from "react";
 import {
   BUDGET_NAME_REQUIRED_MESSAGE,
   CATEGORY_NAME_REQUIRED_MESSAGE,
@@ -104,6 +104,9 @@ export const BudgetConfigPage = () => {
   const order = useFamilyOrder(draft);
   const saveDraft = useSaveDraft();
   const removeBudget = useRemoveBudget();
+  // Save makes the rows added here: a second tap while it runs would make
+  // them twice.
+  const isSaving = useRef(false);
 
   if (!budget || !draft) return <></>;
 
@@ -143,11 +146,7 @@ export const BudgetConfigPage = () => {
         rollOverStartDate: d.rollOverStartDate,
       };
       const next = typeof action === "function" ? action(current) : action;
-      const rollOverTouched =
-        d.rollOverTouched ||
-        next.rollOver !== d.rollOver ||
-        next.rollOverStartDate.getTime() !== d.rollOverStartDate.getTime();
-      return { ...d, ...next, rollOverTouched };
+      return { ...d, ...next };
     });
 
   const budgetTotal = valueOf(draft, draft.budget, period);
@@ -155,6 +154,7 @@ export const BudgetConfigPage = () => {
   const sectionsTotal = draft.sections.reduce((sum, s) => sum + valueOf(draft, s, period), 0);
 
   const onComplete = async () => {
+    if (isSaving.current) return;
     const unnamed = firstUnnamed(draft);
     if (unnamed) {
       window.alert(NAME_REQUIRED_MESSAGES[unnamed.kind]);
@@ -188,6 +188,7 @@ export const BudgetConfigPage = () => {
       if (!window.confirm(message)) return;
     }
 
+    isSaving.current = true;
     try {
       await saveDraft(draft, (draftId, storedId) => {
         setDraft((d) => {
@@ -205,6 +206,8 @@ export const BudgetConfigPage = () => {
       console.error(error);
       window.alert(error instanceof Error ? error.message : "Failed to save budget.");
       return;
+    } finally {
+      isSaving.current = false;
     }
 
     router.back();
@@ -229,18 +232,12 @@ export const BudgetConfigPage = () => {
 
   return (
     <div className="BudgetConfigPage">
-      <div className="title">
-        <input
-          aria-label="Budget name"
-          placeholder="name"
-          value={draft.budget.name}
-          onChange={(e) => {
-            const name = e.target.value;
-            setDraft((d) => d && { ...d, budget: { ...d.budget, name } });
-          }}
-        />
-      </div>
-      <BudgetProperties options={options} setOptions={setOptions} />
+      <BudgetProperties
+        name={draft.budget.name}
+        setName={(name) => setDraft((d) => d && { ...d, budget: { ...d.budget, name } })}
+        options={options}
+        setOptions={setOptions}
+      />
       {!draft.isInfinite && (
         <Properties className="CapacityProperties">
           <PropertyLabel>
@@ -264,7 +261,7 @@ export const BudgetConfigPage = () => {
                 <span className="smallText">
                   {period === ALL_PAST && !nextPeriod
                     ? "One amount for every month"
-                    : "An amount edited below applies to this whole period"}
+                    : "Amounts edited below apply to this whole period"}
                 </span>
               </div>
               {canRemovePeriod ? (
@@ -280,7 +277,7 @@ export const BudgetConfigPage = () => {
                     className="periodAction"
                     onClick={() => setDraft((d) => d && addPeriod(d, cursor))}
                   >
-                    Start new period in {monthLabel(cursor)}
+                    New period from {monthLabel(cursor)}
                   </button>
                 )
               )}

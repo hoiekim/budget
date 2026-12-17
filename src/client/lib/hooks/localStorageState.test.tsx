@@ -69,6 +69,22 @@ describe("useLocalStorageState", () => {
     expect(held.at(-1)).toBe(next);
   });
 
+  it("keeps the very value it holds when the key is changed and changed back", async () => {
+    const next = ["R"];
+    render(<Reader label="detail" next={next} />);
+    act(() => {
+      fireEvent.click(screen.getByText("write detail"));
+    });
+    await settle();
+
+    // Two writes from elsewhere before either is heard: by the time the
+    // notices arrive, the key holds what the reader already has.
+    writeLocalStorage(KEY, JSON.stringify(["U"]));
+    writeLocalStorage(KEY, JSON.stringify(["R"]));
+    await settle();
+    expect(held.at(-1)).toBe(next);
+  });
+
   it("ignores writes to other keys", async () => {
     render(<Reader label="detail" next={[]} />);
 

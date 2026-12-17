@@ -30,12 +30,17 @@ div.BudgetDetail > .summary > div.LabeledBar.hero > .title > .name > .capacity {
   font-size: 14px;
 }
 
-div.BudgetDetail > .summary > button.unsortedRow {
+/* The card's second row, sized like its other rows. As a button it would
+ * otherwise take the app's 24px button height and squeeze its padding. */
+div.BudgetDetail > .summary > .unsortedRow {
   width: 100%;
+  height: auto;
+  min-height: 44px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 10px;
+  gap: 8px;
+  padding: 10px;
   border: none;
   border-top: 1px solid var(--divider);
   border-radius: 0;
@@ -45,7 +50,12 @@ div.BudgetDetail > .summary > button.unsortedRow {
   text-align: left;
 }
 
-div.BudgetDetail > .summary > button.unsortedRow:disabled {
+div.BudgetDetail > .summary > .unsortedRow.sorted {
+  color: var(--textMuted);
+}
+
+div.BudgetDetail > .summary > button.unsortedRow > svg {
+  flex-shrink: 0;
   color: var(--textMuted);
 }
 
@@ -113,8 +123,9 @@ section.SectionBar > button.sectionTitle {
   width: auto;
   max-width: 100%;
   height: auto;
-  min-height: 32px;
-  padding: 5px;
+  min-height: 40px;
+  /* Its text lines up with the card's below. */
+  padding: 5px 10px;
   border: none;
   background-color: transparent;
   font-size: 14px;
@@ -144,10 +155,6 @@ section.SectionBar > .children > div.CategoryBar:not(:last-child) {
   border-bottom: 1px solid var(--divider);
 }
 
-section.SectionBar > .children > div.CategoryBar > div.LabeledBar {
-  cursor: pointer;
-}
-
 section.SectionBar > .children > .noCategories {
   padding: 12px 10px;
 }
@@ -160,4 +167,32 @@ div.BudgetDetail div.Bar:not(.empty) > .contentWithoutPadding {
 
 div.BudgetDetail div.Bar.empty > .contentWithoutPadding {
   background: repeating-linear-gradient(135deg, var(--hover), var(--hover) 2px, #0000 2px, #0000 4px);
+}
+
+/* Hover, on this page's cards: rows lighten a step above the card, as
+ * buttons do, and their bars' tracks a step above that. */
+@media (hover: hover) {
+  div.BudgetDetail > .summary > div.LabeledBar.clickable:hover,
+  section.SectionBar > .children div.LabeledBar.clickable:hover,
+  div.BudgetDetail > .summary > button.unsortedRow:hover {
+    background-color: var(--surfaceRaised);
+  }
+
+  div.BudgetDetail div.LabeledBar.clickable:hover div.Bar:not(.empty) > .contentWithoutPadding {
+    background-color: var(--dividerStrong);
+  }
+
+  div.BudgetDetail div.LabeledBar.clickable:hover div.Bar.empty > .contentWithoutPadding {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--dividerStrong),
+      var(--dividerStrong) 2px,
+      #0000 2px,
+      #0000 4px
+    );
+  }
+
+  section.SectionBar > button.sectionTitle:hover {
+    background-color: var(--surface);
+  }
 }

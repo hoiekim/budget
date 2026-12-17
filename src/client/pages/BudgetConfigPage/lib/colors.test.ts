@@ -33,12 +33,19 @@ const draftWith = (categoryCounts: number[]): BudgetDraft => {
     isSynced: true,
     rollOver: false,
     rollOverStartDate: new Date(2026, 0, 1),
-    rollOverTouched: false,
     budget: row("B", "budget", ""),
     sections,
     categories,
     removedSectionIds: [],
     removedCategoryIds: [],
+    initial: {
+      periods: [""],
+      isIncome: false,
+      isInfinite: false,
+      isSynced: true,
+      rollOver: false,
+      rollOverStartDate: new Date(2026, 0, 1),
+    },
   };
 };
 
