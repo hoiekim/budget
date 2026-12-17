@@ -37,8 +37,6 @@ import {
   HoldingSnapshot,
   SecuritySnapshotDictionary,
   SecuritySnapshot,
-  CapacityData,
-  CapacitySummary,
   Data,
   Calculations,
   HoldingDictionary,
@@ -74,20 +72,6 @@ export const loadBudgetData = async () => {
     budgetData.set(key, new BudgetHistory(value));
   });
   return budgetData;
-};
-
-export const saveCapacityData = async (data: CapacityData) => {
-  const entries = Array.from(data.entries());
-  await indexedDbAccessor.saveMany(StoreName.capacityData, entries);
-};
-
-export const loadCapacityData = async () => {
-  const data = await indexedDbAccessor.load<CapacitySummary>(StoreName.capacityData);
-  const capacityData = new CapacityData();
-  Object.entries(data).forEach(([key, value]) => {
-    capacityData.set(key, value);
-  });
-  return capacityData;
 };
 
 export const saveTransactionFamilies = async (data: TransactionFamilies) => {
@@ -445,12 +429,11 @@ export const loadAllData = async () => {
 };
 
 export const saveAllCalculations = async (data: Calculations) => {
-  const { balanceData, budgetData, transactionFamilies, capacityData } = data;
+  const { balanceData, budgetData, transactionFamilies } = data;
   await Promise.all([
     saveBalanceData(balanceData),
     saveBudgetData(budgetData),
     saveTransactionFamilies(transactionFamilies),
-    saveCapacityData(capacityData),
   ]);
 };
 

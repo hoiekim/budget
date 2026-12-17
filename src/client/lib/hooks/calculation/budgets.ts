@@ -1,8 +1,7 @@
-import { LocalDate, MAX_FLOAT, ViewDate } from "client/common";
+import { LocalDate, ViewDate } from "client/common";
 import {
   TransactionFamilies,
   BudgetData,
-  CapacityData,
   Transaction,
   TransactionDictionary,
   TransferDictionary,
@@ -222,79 +221,4 @@ export const getBudgetData = (
   categories.forEach(accrueRollover);
 
   return { transactionFamilies, budgetData };
-};
-
-const oldestDate = new Date(0);
-
-/**
- * Point-in-time capacity aggregation, keyed by parent capacity version.
- *
- * Each bucket holds the sum of a parent's children's amounts **active at the
- * parent capacity's `active_from`**: a child versioned more granularly than
- * its parent (e.g. a section bumped for a new period while the budget keeps
- * one "All past" capacity) contributes only its version active then, never
- * the sum of its historical versions.
- *
- * Its readers were the capacity donuts of the old settings pages, which are
- * gone; nothing reads it now.
- */
-export const getCapacityData = (
-  budgets: BudgetDictionary,
-  sections: SectionDictionary,
-  categories: CategoryDictionary,
-) => {
-  const capacityData = new CapacityData();
-
-  // Sum each child's amount active at `date`. A single infinite child
-  // (±MAX_FLOAT) poisons the whole bucket to the sentinel, matching
-  // Capacity.getActiveAmount.
-  // getActiveAmount already resolves synced children to their derived sum and
-  // non-synced children to the stored `month` of the version active at `date`.
-  const sumActiveAt = (children: (Section | Category)[], date: Date): number => {
-    let total = 0;
-    for (const child of children) {
-      const amount = child.getActiveAmount(date, "month");
-      if (Math.abs(amount) === MAX_FLOAT) return amount > 0 ? MAX_FLOAT : -MAX_FLOAT;
-      total += amount;
-    }
-    return total;
-  };
-
-  // Group children by parent once (O(sections + categories)) so the aggregation
-  // loops below don't re-scan the full collections per parent.
-  const sectionsByBudget = new Map<string, Section[]>();
-  sections.forEach((section) => {
-    const list = sectionsByBudget.get(section.budget_id);
-    if (list) list.push(section);
-    else sectionsByBudget.set(section.budget_id, [section]);
-  });
-  const categoriesBySection = new Map<string, Category[]>();
-  categories.forEach((category) => {
-    const list = categoriesBySection.get(category.section_id);
-    if (list) list.push(category);
-    else categoriesBySection.set(category.section_id, [category]);
-  });
-
-  budgets.forEach((budget) => {
-    const budgetSections = sectionsByBudget.get(budget.id) || [];
-    const budgetCategories = budgetSections.flatMap(
-      (s) => categoriesBySection.get(s.id) || [],
-    );
-    budget.capacities.forEach((capacity) => {
-      const date = capacity.active_from || oldestDate;
-      const summary = capacityData.get(capacity.id);
-      summary.children_total = sumActiveAt(budgetSections, date);
-      summary.grand_children_total = sumActiveAt(budgetCategories, date);
-    });
-  });
-
-  sections.forEach((section) => {
-    const sectionCategories = categoriesBySection.get(section.id) || [];
-    section.capacities.forEach((capacity) => {
-      const date = capacity.active_from || oldestDate;
-      capacityData.get(capacity.id).children_total = sumActiveAt(sectionCategories, date);
-    });
-  });
-
-  return capacityData;
 };

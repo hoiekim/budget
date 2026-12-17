@@ -7,7 +7,7 @@ test("the store list changes only together with the database version", () => {
   // throws and the app falls back to a cold sync on every load. Changing the
   // stores means bumping DB_VERSION and updating both values here.
   expect({ version: DB_VERSION, stores: Object.values(StoreName) }).toEqual({
-    version: 6,
+    version: 7,
     stores: [
       "institutions",
       "accounts",
@@ -28,7 +28,6 @@ test("the store list changes only together with the database version", () => {
       "recurrings",
       "balanceData",
       "budgetData",
-      "capacityData",
       "transactionFamilies",
     ],
   });
@@ -64,5 +63,69 @@ describe("IndexedDbAccessor without an indexedDB global", () => {
     expect(accessor.skippedWrites).toBe(2);
     expect(warn).not.toHaveBeenCalled();
     expect(await accessor.load(StoreName.accounts)).toEqual({});
+  });
+});
+
+describe("IndexedDbAccessor upgrading a database", () => {
+  const global = globalThis as unknown as { indexedDB?: unknown };
+
+  afterEach(() => {
+    delete global.indexedDB;
+  });
+
+  /**
+   * A stand-in for the browser's IndexedDB whose database is at `oldVersion`
+   * with `stores`. It upgrades on every open, the way a browser does when the
+   * app asks for a newer version, and returns the stores' names as they end.
+   */
+  const installIndexedDb = (oldVersion: number, stores: string[]) => {
+    const names = new Set(stores);
+    const later = (fn: () => void) => setTimeout(fn, 0);
+    const database = {
+      get objectStoreNames() {
+        return Object.assign([...names], { contains: (name: string) => names.has(name) });
+      },
+      createObjectStore: (name: string) => names.add(name),
+      deleteObjectStore: (name: string) => names.delete(name),
+      transaction: () => ({
+        objectStore: () => ({
+          clear: () => {
+            const request: { onsuccess?: () => void } = {};
+            later(() => request.onsuccess?.());
+            return request;
+          },
+        }),
+      }),
+    };
+    global.indexedDB = {
+      open: () => {
+        const request: {
+          result: typeof database;
+          onupgradeneeded?: (event: { oldVersion: number }) => void;
+          onsuccess?: () => void;
+        } = { result: database };
+        later(() => {
+          request.onupgradeneeded?.({ oldVersion });
+          request.onsuccess?.();
+        });
+        return request;
+      },
+    };
+    return names;
+  };
+
+  test("drops the stores the app no longer keeps, and makes the ones it lacks", async () => {
+    // Version 6, cut down: two stores the app keeps and one it dropped.
+    const names = installIndexedDb(6, ["accounts", "budgetData", "capacityData"]);
+    const accessor = new IndexedDbAccessor("TestDb", DB_VERSION);
+    let upgrades = 0;
+    accessor.onUpgradeExisting = () => upgrades++;
+
+    await accessor.clear(StoreName.accounts);
+
+    expect([...names].sort()).toEqual(Object.values(StoreName).sort());
+    expect(names.has("capacityData")).toBe(false);
+    // The stores it made are empty, so the sync starts over.
+    expect(upgrades).toBe(1);
   });
 });

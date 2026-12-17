@@ -144,7 +144,7 @@ export const buildContext = (overrides: Partial<ContextType> = {}): ContextType 
   data: new Data(),
   setData: () => {},
   calculations: new Calculations(),
-  calculate: Object.assign(() => {}, { cache: { capacityData: () => {} } }),
+  calculate: () => {},
   status: new Status(),
   user: undefined,
   setUser: () => {},
@@ -160,7 +160,7 @@ export const buildContext = (overrides: Partial<ContextType> = {}): ContextType 
 /**
  * Render `ui` under a `Context.Provider`. The returned `rerender` re-wraps
  * with a fresh context, which is how a test reproduces the re-render a data
- * sync or a `calculate.cache` update causes in the running app.
+ * sync or a recalculation causes in the running app.
  */
 export const renderWithContext = (
   ui: ReactElement,

@@ -10,7 +10,7 @@
 use std::io::Read;
 
 use budget_server::calculation::bar::bar_figures;
-use budget_server::calculation::budgets::{active_amount, budget_data, capacity_data, CapacitySummary};
+use budget_server::calculation::budgets::{active_amount, budget_data};
 use budget_server::calculation::inputs::{BudgetInputs, InputRows};
 use budget_server::calculation::view_date::{Interval, ViewDate};
 use budget_server::common::date::local_date;
@@ -48,20 +48,6 @@ fn run(case: &Value) -> Value {
         })
         .collect();
 
-    let capacities = capacity_data(&inputs);
-    let totals = |family: &budget_server::calculation::inputs::Family| -> Value {
-        let list: Vec<Value> = family
-            .capacities
-            .iter()
-            .map(|capacity| {
-                let summary = capacities.get(&capacity.capacity_id).copied().unwrap_or(CapacitySummary::default());
-                json!([summary.children_total, summary.grand_children_total])
-            })
-            .collect();
-        json!([family.id, list])
-    };
-    let capacity_totals: Vec<Value> = inputs.budgets.values().chain(inputs.sections.values()).map(totals).collect();
-
     let families: Vec<_> = inputs.budgets.values().chain(inputs.sections.values()).chain(inputs.categories.values()).collect();
     let views: Vec<Value> = case["views"]
         .as_array()
@@ -87,7 +73,7 @@ fn run(case: &Value) -> Value {
         })
         .collect();
 
-    json!({ "histories": histories, "capacities": capacity_totals, "views": views })
+    json!({ "histories": histories, "views": views })
 }
 
 fn main() {

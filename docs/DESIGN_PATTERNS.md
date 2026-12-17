@@ -8,12 +8,12 @@ When cloning or transforming entities for sync operations, **preserve references
 // Bad — cloned capacity gets new ID, lookup returns wrong data
 const cloned = structuredClone(budget);
 delete cloned.capacity_id;
-const data = capacityData.get(cloned.getActiveCapacity().id); // always misses
+const data = totalsByCapacityId.get(cloned.getActiveCapacity().id); // always misses
 
 // Good — capture original reference before cloning
 const originalCapacity = budget.getActiveCapacity();
 const cloned = structuredClone(budget);
-const data = capacityData.get(originalCapacity.id); // correct lookup
+const data = totalsByCapacityId.get(originalCapacity.id); // correct lookup
 ```
 
 When a function both transforms entities and looks up related data, capture all necessary references from the originals first.

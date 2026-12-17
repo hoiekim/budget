@@ -9,7 +9,6 @@ export class Calculations {
 
   balanceData = new BalanceData();
   budgetData = new BudgetData();
-  capacityData = new CapacityData();
   transactionFamilies = new TransactionFamilies();
   holdingsValueData = new HoldingsValueData();
   /** Holding snapshots with the positions derived from transactions; read these, not `data.holdingSnapshots`, to value holdings. */
@@ -149,21 +148,6 @@ export class BalanceData {
   };
 
   forEach = (cb: (history: BalanceHistory, id: string) => void) => this.data.forEach(cb);
-}
-
-export class CapacitySummary {
-  children_total = 0;
-  grand_children_total = 0;
-}
-
-export class CapacityData extends Map<string, CapacitySummary> {
-  override get = (id: string) => {
-    const existing = super.get(id);
-    if (existing) return existing;
-    const newData = new CapacitySummary();
-    this.set(id, newData);
-    return newData;
-  };
 }
 
 /**

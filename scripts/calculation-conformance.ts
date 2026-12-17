@@ -10,15 +10,13 @@
  *
  * - `histories`: every budget-like's months as `getBudgetData` leaves them,
  *   in the order they were made (sums depend on it);
- * - `capacities`: each budget and section capacity's children totals
- *   (`getCapacityData`), by the capacity's place;
  * - `views`: for each view date, every budget-like's capacity,
  *   `getSummary` figures and `getBarFigures` (the bar's left, over and
  *   rolled line), as the budget bars read them.
  */
 import { LocalDate, MAX_FLOAT, ViewDate, type TransferPair } from "client/common";
 import { getBarFigures } from "client/lib/hooks/calculation/bar";
-import { getBudgetData, getCapacityData } from "client/lib/hooks/calculation/budgets";
+import { getBudgetData } from "client/lib/hooks/calculation/budgets";
 import { Account } from "client/lib/models/Account";
 import { Budget } from "client/lib/models/Budget";
 import { Category } from "client/lib/models/Category";
@@ -244,15 +242,6 @@ export const run = (testCase: Case) => {
     ]),
   ]);
 
-  const capacityData = getCapacityData(budgets, sections, categories);
-  const capacities = [...budgets.values(), ...sections.values()].map((family) => [
-    family.id,
-    family.capacities.map((capacity) => {
-      const summary = capacityData.get(capacity.id);
-      return [summary.children_total, summary.grand_children_total];
-    }),
-  ]);
-
   const families = [...budgets.values(), ...sections.values(), ...categories.values()];
   const views = testCase.views.map(({ interval, date }) => {
     const viewDate = new ViewDate(interval, new LocalDate(date));
@@ -273,5 +262,5 @@ export const run = (testCase: Case) => {
     return [interval, date, figures];
   });
 
-  return { histories, capacities, views };
+  return { histories, views };
 };
