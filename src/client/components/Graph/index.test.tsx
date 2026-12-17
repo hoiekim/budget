@@ -37,8 +37,10 @@ describe("Graph", () => {
     expect(rows.children).toHaveLength(4);
     expect(rows.textContent).toBe("");
     const amounts = [...graph.querySelectorAll(".labelsY > div")].map((e) => e.textContent);
-    expect(amounts).toHaveLength(4);
-    expect(amounts.every((amount) => amount?.startsWith("$"))).toBe(true);
+    expect(amounts).toEqual(["$1,000", "$750", "$500", "$250"]);
+    // On the left unless the dates' label says otherwise.
+    expect(graph.classList.contains("left")).toBe(true);
+    expect(graph.classList.contains("right")).toBe(false);
 
     // The plot holds the dates on their lines, and the data: none of it
     // reaches the amounts' column.
