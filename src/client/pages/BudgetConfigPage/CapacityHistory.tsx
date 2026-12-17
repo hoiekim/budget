@@ -213,7 +213,13 @@ export const CapacityHistory = ({
   // goes sideways, or when it lifts without having moved: a tap.
   const moveTo = (clientX: number) => {
     const month = monthAt(clientX);
-    if (month !== cursor) setCursor(month);
+    if (month === cursor) return;
+    // A field below that still has focus would go on showing, and taking
+    // keystrokes for, the period the cursor is leaving: let it go first. A
+    // mouse moves focus only after the press, and a dragging finger never.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !divRef.current?.contains(active)) active.blur();
+    setCursor(month);
   };
   const scrub = (e: PointerEvent<HTMLDivElement>) => {
     if (gesture.current) gesture.current.isScrubbing = true;

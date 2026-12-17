@@ -372,6 +372,87 @@ describe("BudgetConfigPage", () => {
     expect(layerFills()).toEqual([utilities, rent]);
   });
 
+  describe("pressed while an amount has focus", () => {
+    // $2,000, $4,000 from March 2026, with a $300 category; the cursor
+    // starts in January.
+    const render = () => {
+      const data = buildRows(
+        [new Capacity({ month: 2000 }), new Capacity({ month: 4000, active_from: MAR_2026 })],
+        [{ id: "F", name: "Food", month: 300, categories: [300] }],
+      );
+      measureChart();
+      renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+      const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
+      chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
+      const months = Number(chart.getAttribute("aria-valuemax")) + 1;
+      const march = Number(chart.getAttribute("aria-valuenow")) + 2;
+      const marchX = plotLeft() + (march + 0.5) * ((360 - plotLeft()) / months);
+      return { chart, marchX };
+    };
+    const total = () => screen.getByLabelText("Budget total per month") as HTMLInputElement;
+    const category = () =>
+      screen.getByLabelText("Category Food 0 amount per month") as HTMLInputElement;
+    const type = (input: HTMLInputElement, value: string) => {
+      act(() => {
+        input.focus();
+      });
+      act(() => {
+        fireEvent.change(input, { target: { value } });
+      });
+    };
+    const backToJanuary = () => {
+      act(() => {
+        fireEvent.click(screen.getByLabelText("Previous month"));
+        fireEvent.click(screen.getByLabelText("Previous month"));
+      });
+      expect(cursorMonth()).toBe("Jan 2026");
+    };
+
+    it("keeps each month's amounts, and shows the month the mouse picked", () => {
+      const { chart, marchX } = render();
+      const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientY: 50 };
+      for (const [input, typed, march] of [
+        [total, "2500", "4,000"],
+        [category, "350", "300"],
+      ] as const) {
+        type(input(), typed);
+        // Each its own event, as in a browser: the page shows the month the
+        // press picked before the button, going down, moves focus.
+        act(() => {
+          fireEvent.pointerDown(chart, { ...mouse, clientX: marchX });
+        });
+        act(() => {
+          chart.focus();
+        });
+        act(() => {
+          fireEvent.pointerUp(chart, { ...mouse, clientX: marchX });
+        });
+        expect(cursorMonth()).toBe("Mar 2026");
+        expect(input().value).toBe(march);
+        backToJanuary();
+        expect(input().value).toBe(Number(typed).toLocaleString("en-US"));
+      }
+    });
+
+    it("lets go of the amount as a finger drags the month away from it", () => {
+      const { chart, marchX } = render();
+      const touch = { pointerId: 1, pointerType: "touch", isPrimary: true, clientY: 50 };
+      type(category(), "350");
+      // A dragging finger moves no focus of its own.
+      act(() => {
+        fireEvent.pointerDown(chart, { ...touch, clientX: marchX - 40 });
+      });
+      act(() => {
+        fireEvent.pointerMove(chart, { ...touch, clientX: marchX });
+      });
+      expect(cursorMonth()).toBe("Mar 2026");
+      expect(document.activeElement).not.toBe(category());
+      expect(category().value).toBe("300");
+      backToJanuary();
+      expect(category().value).toBe("350");
+    });
+  });
+
   it("draws the plan as areas only, with the cursor as the one line over them", () => {
     measureChart();
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
