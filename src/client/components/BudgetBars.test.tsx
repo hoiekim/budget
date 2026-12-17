@@ -139,7 +139,7 @@ describe("bars on the budget page", () => {
     // reorder handle or edit button beside it.
     expect([...title.children].map((e) => e.className)).toEqual(["name", "rolled"]);
     expect(title.querySelector(".rolled")?.textContent).toBe("+$875\u00a0rolled over");
-    // The amount at the size of the bar's other amounts; only the words after it are smaller.
+    // The words after the amount are set apart from it, to be smaller.
     expect(title.querySelector(".rolled > .smallText")?.textContent).toBe("\u00a0rolled over");
     expect(title.querySelector(".capacity")?.classList.contains("smallText")).toBe(false);
     expect(container.querySelector(".statusBarWithText .rolled")).toBeNull();

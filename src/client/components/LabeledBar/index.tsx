@@ -77,7 +77,7 @@ export const LabeledBar = ({
           <span className="label">{name}</span>
           {!isInfinite && <span className="capacity">{formatMoney(capacityValue)}</span>}
         </div>
-        {/* Every amount on the bar is one size; the words after one are smaller. */}
+        {/* The amount, then the smaller words naming it. */}
         {rolled !== undefined && (
           <span className="rolled">
             {rolled <= 0 ? "+" : "-"}
