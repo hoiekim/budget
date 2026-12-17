@@ -485,6 +485,36 @@ describe("BudgetConfigPage", () => {
     });
   });
 
+  it("fits the months between the amounts and the chart's right edge, dimming none of them", () => {
+    // One period, from before the chart starts and with no end: every
+    // month is in the cursor's period.
+    const data = new Data();
+    const budget = new Budget({
+      budget_id: BUDGET_ID,
+      name: "Home",
+      capacities: [new Capacity({ capacity_id: "cap-b", month: 900 })],
+    });
+    data.budgets.set(BUDGET_ID, budget);
+    globalData.budgets.set(BUDGET_ID, budget);
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+    const svg = document.querySelector(".CapacityHistory svg")!;
+    const left = plotLeft();
+    expect(left).toBeGreaterThan(0);
+    const baseline = svg.querySelector("line.axis")!.getAttribute("y1");
+
+    // The layer runs from the amounts to the chart's right edge, no further.
+    const layers = [...svg.querySelectorAll("path.layer")].map((e) => e.getAttribute("d")!);
+    expect(layers).toHaveLength(1);
+    expect(layers[0]).toMatch(new RegExp(`L360,${baseline} L${left},${baseline} Z$`));
+
+    // Neither dimmed stretch takes any of the months.
+    const dims = [...svg.querySelectorAll("rect.dim")];
+    expect(dims.map((rect) => Number(rect.getAttribute("x")))).toEqual([left, 360]);
+    expect(dims.map((rect) => Number(rect.getAttribute("width")))).toEqual([0, 0]);
+  });
+
   it("picks the month under the pointer, and the first one from beside the amounts", () => {
     measureChart();
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
