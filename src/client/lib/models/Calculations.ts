@@ -263,6 +263,23 @@ export class BudgetHistory {
   };
 
   /**
+   * Sums every month from `start`'s through `end`'s, as `aggregateYear` sums
+   * a year's. Nothing carries into the range, so `rolled_over_amount` is 0.
+   */
+  aggregateMonths = (start: Date, end: Date): BudgetSummary => {
+    const result = new BudgetSummary();
+    const first = this.getKey(start);
+    const last = this.getKey(end);
+    Object.entries(this.data).forEach(([key, value]) => {
+      if (key < first || last < key) return;
+      result.sorted_amount += value.sorted_amount;
+      result.unsorted_amount += value.unsorted_amount;
+      result.number_of_unsorted_items += value.number_of_unsorted_items;
+    });
+    return result;
+  };
+
+  /**
    * Returns an array of budget history indexed by span from `viewDate`
    * (0 is the current period, 1 the previous, and so on).
    *
@@ -373,7 +390,8 @@ export class BudgetData {
    * the year for a year view), and `rolled_over_amount` — the carry-forward,
    * projected past the current month for future views. For a year view
    * the bar shows the carry INTO the year (its January value, matching
-   * aggregateYear), so the rollover is read at that year's January.
+   * aggregateYear), so the rollover is read at that year's January. For all
+   * time the sums run over every month in it, and nothing rolls over into it.
    *
    * One call so a consumer reads all three figures together instead of
    * re-deriving the rollover on a separate flow.
@@ -382,6 +400,8 @@ export class BudgetData {
     const date = viewDate.getEndDate();
     const interval = viewDate.getInterval();
     const history = this.get(budgetLike.id);
+
+    if (interval === "all") return history.aggregateMonths(viewDate.getStartDate(), date);
 
     const base =
       interval === "year"

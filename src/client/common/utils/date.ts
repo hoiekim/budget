@@ -41,27 +41,76 @@ export class IsDate {
   };
 }
 
+/**
+ * The periods the view-date picker offers: a month, a year, or all time.
+ * Budget capacities only ever use `Interval`; "all" is a view, not a rate.
+ */
+export type ViewInterval = Interval | "all";
+
+const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+
+/**
+ * The period every page renders against. A month or a year steps with
+ * `previous` / `next`. All time runs from the first day of the earliest
+ * transaction's month through the end of the current month: it has no
+ * neighbors, so stepping it does nothing, and a chart over it steps by year
+ * (`getStepInterval`).
+ */
 export class ViewDate {
   protected date: Date;
-  protected interval: Interval;
+  protected interval: ViewInterval;
+  /** All time only: where it begins. */
+  protected start?: Date;
 
-  constructor(interval: Interval, date?: Date) {
+  /**
+   * `start` only matters for all time: the date of the earliest transaction.
+   * Without it all time is just the current month. All time always ends at
+   * the end of the current month, whatever `date` says.
+   */
+  constructor(interval: ViewInterval, date?: Date, start?: Date) {
     this.interval = interval;
-    this.date = date ?? new Date();
+    this.date = interval === "all" ? new Date() : (date ?? new Date());
+    if (start) this.start = startOfMonth(start);
     this.current();
   }
 
   getEndDate = () => this.date;
 
   getStartDate = () => {
+    if (this.interval === "all") {
+      const currentMonth = startOfMonth(this.date);
+      return this.start && this.start < currentMonth ? this.start : currentMonth;
+    }
     const clone = this.clone().previous();
     const date = new Date(clone.getEndDate());
     date.setMilliseconds(date.getMilliseconds() + 1);
     return date;
   };
 
-  setInterval = (interval: Interval) => {
+  /**
+   * Where a "from last <period>" change starts: the end of the period
+   * before this one, or for all time the moment before it begins.
+   */
+  getPreviousEndDate = () => {
+    if (this.interval === "all") return new Date(this.getStartDate().getTime() - 1);
+    return this.clone().previous().getEndDate();
+  };
+
+  isAllTime = () => this.interval === "all";
+
+  /** The interval a chart over this period steps by: all time steps by year. */
+  getStepInterval = (): Interval => (this.interval === "all" ? "year" : this.interval);
+
+  /**
+   * The period a point-in-time figure reads, such as a budget's capacity
+   * beside today's balances: this one, or for all time the current month,
+   * where all time ends.
+   */
+  toPointInTime = (): ViewDate => (this.interval === "all" ? new ViewDate("month") : this);
+
+  setInterval = (interval: ViewInterval) => {
     this.interval = interval;
+    if (interval === "all") this.date = new Date();
     this.current();
 
     // When switching from year to month, the stored year-end date (Dec 31)
@@ -93,6 +142,7 @@ export class ViewDate {
         newDate.setFullYear(year + 1);
         break;
       case "month":
+      case "all":
         newDate.setDate(1);
         newDate.setMonth(month + 1);
         break;
@@ -104,9 +154,11 @@ export class ViewDate {
     return this;
   };
 
+  /** Steps forward `n` periods. All time has no next period: a no-op. */
   next = (n = 1) => {
     const N = Math.round(n) + 1;
     const { interval } = this;
+    if (interval === "all") return this;
     const { year, month, date } = this.getComponents();
     const newDate = new Date(year, month, date);
 
@@ -128,9 +180,11 @@ export class ViewDate {
     return this;
   };
 
+  /** Steps back `n` periods. All time has no previous period: a no-op. */
   previous = (n = 1) => {
     const N = Math.round(n) - 1;
     const { interval } = this;
+    if (interval === "all") return this;
     const { year, month, date } = this.getComponents();
     const newDate = new Date(year, month, date);
 
@@ -152,13 +206,15 @@ export class ViewDate {
     return this;
   };
 
-  clone = () => new ViewDate(this.interval, this.date);
+  clone = () => new ViewDate(this.interval, this.date, this.start);
 
   toString = (options?: Intl.DateTimeFormatOptions & { week?: "long" | "short" }) => {
     const { date, interval } = this;
     let defaultOptions = {};
     let finalOptions = {};
     switch (interval) {
+      case "all":
+        return "All Time";
       case "year":
         defaultOptions = { year: "numeric" };
         finalOptions = options || defaultOptions;
@@ -173,14 +229,17 @@ export class ViewDate {
   };
 
   has = (date: Date) => {
+    const { interval } = this;
+    if (interval === "all") return this.getStartDate() <= date && date <= this.date;
     const isDate = new IsDate(this.date);
-    return isDate.within(this.interval).from(date);
+    return isDate.within(interval).from(date);
   };
 
+  /** Periods from `date` to this one, counted by `getStepInterval`. */
   getSpanFrom = (date: Date) => {
-    const { date: thisDate, interval } = this;
+    const { date: thisDate } = this;
 
-    switch (interval) {
+    switch (this.getStepInterval()) {
       case "year":
         return thisDate.getFullYear() - date.getFullYear();
       case "month":

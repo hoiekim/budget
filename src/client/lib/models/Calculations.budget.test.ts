@@ -449,4 +449,27 @@ describe("BudgetData", () => {
       expect(data.getSummary(budget, marchView).number_of_unsorted_items).toBe(59);
     });
   });
+
+  describe("getSummary over all time", () => {
+    test("sums every month from its start through this month; nothing rolls over into it", () => {
+      const data = new BudgetData();
+      const budget = new Budget({ budget_id: "b1", roll_over: true });
+      const now = new Date();
+      const monthsAgo = (n: number) => new Date(now.getFullYear(), now.getMonth() - n, 10);
+      // Before all time starts: left out.
+      data.add("b1", monthsAgo(30), { sorted_amount: 999 });
+      data.add("b1", monthsAgo(24), { sorted_amount: 100, unsorted_amount: 10 });
+      data.add("b1", monthsAgo(13), { sorted_amount: 200, number_of_unsorted_items: 2 });
+      data.add("b1", monthsAgo(0), { sorted_amount: 50, rolled_over_amount: 75 });
+      // Next month's carry, which history keeps: past all time.
+      data.add("b1", monthsAgo(-1), { sorted_amount: 7, rolled_over_amount: 400 });
+
+      const allTime = new ViewDate("all", undefined, monthsAgo(24));
+      const summary = data.getSummary(budget, allTime);
+      expect(summary.sorted_amount).toBe(350);
+      expect(summary.unsorted_amount).toBe(10);
+      expect(summary.number_of_unsorted_items).toBe(2);
+      expect(summary.rolled_over_amount).toBe(0);
+    });
+  });
 });

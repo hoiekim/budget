@@ -1,5 +1,15 @@
 import { describe, test, expect } from "bun:test";
-import { parseViewDateString } from "./viewDate";
+import { renderHook } from "@testing-library/react";
+import { PATH } from "client";
+import { ViewDate } from "client/common";
+import { buildRouter } from "test-render";
+import {
+  InvestmentTransaction,
+  InvestmentTransactionDictionary,
+  Transaction,
+  TransactionDictionary,
+} from "client";
+import { getEarliestTransactionDate, parseViewDateString, useViewDate } from "./viewDate";
 
 describe("parseViewDateString", () => {
   test("YYYY-MM parses to the correct month", () => {
@@ -54,5 +64,68 @@ describe("parseViewDateString", () => {
     expect(interval).toBe("month");
     expect(date.getTime()).toBeGreaterThanOrEqual(before);
     expect(date.getTime()).toBeLessThanOrEqual(after);
+  });
+});
+
+describe("parseViewDateString — all time", () => {
+  test("`all` parses to all time", () => {
+    expect(parseViewDateString("all").interval).toBe("all");
+  });
+});
+
+describe("getEarliestTransactionDate", () => {
+  const transaction = (transaction_id: string, date: string, authorized_date: string | null) =>
+    new Transaction({ transaction_id, date, authorized_date });
+
+  test("the earliest date across cash and investment transactions, authorized first", () => {
+    const transactions = new TransactionDictionary([
+      ["a", transaction("a", "2023-05-02", null)],
+      // Posted later than it was authorized: the list shows, and counts, the authorization.
+      ["b", transaction("b", "2022-03-04", "2022-02-27")],
+    ]);
+    const investments = new InvestmentTransactionDictionary([
+      [
+        "i",
+        new InvestmentTransaction({ investment_transaction_id: "i", date: "2022-06-01" }),
+      ],
+    ]);
+    const earliest = getEarliestTransactionDate(transactions, investments);
+    expect(earliest).toEqual(new Date(2022, 1, 27));
+
+    const olderTrade = new InvestmentTransactionDictionary([
+      [
+        "i",
+        new InvestmentTransaction({ investment_transaction_id: "i", date: "2021-11-30" }),
+      ],
+    ]);
+    expect(getEarliestTransactionDate(transactions, olderTrade)).toEqual(new Date(2021, 10, 30));
+  });
+
+  test("nothing loaded has no earliest date", () => {
+    const none = getEarliestTransactionDate(
+      new TransactionDictionary(),
+      new InvestmentTransactionDictionary(),
+    );
+    expect(none).toBeUndefined();
+  });
+});
+
+describe("useViewDate — all time", () => {
+  const START = new Date(2022, 2, 17);
+
+  test("`view_date=all` reads all time from the earliest transaction's month", () => {
+    const { router } = buildRouter(PATH.BUDGETS, new URLSearchParams("view_date=all"));
+    const { result } = renderHook(() => useViewDate(router, START));
+    const [viewDate] = result.current;
+    expect(viewDate.isAllTime()).toBe(true);
+    expect(viewDate.getStartDate()).toEqual(new Date(2022, 2, 1));
+  });
+
+  test("setting all time writes `view_date=all`", () => {
+    const { router, calls } = buildRouter(PATH.BUDGETS, new URLSearchParams("view_date=2024-06"));
+    const { result } = renderHook(() => useViewDate(router, START));
+    const [, setViewDate] = result.current;
+    setViewDate(new ViewDate("all"));
+    expect(calls.go[0].params?.get("view_date")).toBe("all");
   });
 });

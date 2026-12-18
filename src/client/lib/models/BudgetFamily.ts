@@ -63,6 +63,8 @@ export class BudgetFamily {
       "getActiveCapacity",
       "getActiveAmount",
       "getYearlyAmount",
+      "getAmountOverMonths",
+      "getPeriodAmount",
       "getChildren",
       "getParent",
     ]);
@@ -143,16 +145,39 @@ export class BudgetFamily {
    */
   getYearlyAmount = (date: Date): number => {
     const year = date.getFullYear();
+    return this.getAmountOverMonths(new Date(year, 0, 1), new Date(year, 11, 1));
+  };
+
+  /**
+   * The sum of each month's active capacity, from `start`'s month through
+   * `end`'s, the way `getYearlyAmount` sums a year's twelve. Infinity poisons
+   * the sum to ±MAX_FLOAT.
+   */
+  getAmountOverMonths = (start: Date, end: Date): number => {
     const children = this.getChildren();
+    const month = new ViewDate("month", start);
+    const last = new ViewDate("month", end).getEndDate();
     let total = 0;
-    for (let month = 0; month < 12; month++) {
-      const monthEnd = new ViewDate("month", new Date(year, month, 1)).getEndDate();
+    for (; month.getEndDate() <= last; month.next()) {
+      const monthEnd = month.getEndDate();
       const amount = this.getActiveCapacity(monthEnd).getActiveAmount(monthEnd, "month", children);
       if (Number.isNaN(amount)) continue;
       if (Math.abs(amount) === MAX_FLOAT) return amount > 0 ? MAX_FLOAT : -MAX_FLOAT;
       total += amount;
     }
     return total;
+  };
+
+  /**
+   * The capacity for the whole of `viewDate`'s period: a month's, a year's,
+   * or for all time every month's from its start through the current one,
+   * summed. What a budget bar sets the period's spending against.
+   */
+  getPeriodAmount = (viewDate: ViewDate): number => {
+    const interval = viewDate.getInterval();
+    const end = viewDate.getEndDate();
+    if (interval === "all") return this.getAmountOverMonths(viewDate.getStartDate(), end);
+    return this.getActiveAmount(end, interval);
   };
 
   getChildren = () => {

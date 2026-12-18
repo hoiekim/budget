@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { MAX_FLOAT } from "client/common";
+import { MAX_FLOAT, ViewDate } from "client/common";
 // Prime the model graph before importing the concrete subclasses. Data.ts
 // fully evaluates BudgetFamily before reaching Budget/Section/Category (which
 // `extends BudgetFamily`); importing Budget first instead hits a circular-
@@ -129,5 +129,51 @@ describe("BudgetFamily null capacities", () => {
   test("capacities = undefined degrades the same way", () => {
     const b = new Budget({ capacities: undefined });
     expect(b.capacities).toHaveLength(1);
+  });
+});
+
+describe("BudgetFamily.getPeriodAmount", () => {
+  // All time from three months before this one: four months, this one included.
+  const now = new Date();
+  const allTime = new ViewDate("all", undefined, new Date(now.getFullYear(), now.getMonth() - 3, 9));
+
+  test("all time sums every month's capacity from its start through this month", () => {
+    const b = new Budget({ capacities: [new Capacity({ month: 1000 })] });
+    expect(b.getPeriodAmount(allTime)).toBe(4000);
+  });
+
+  test("all time takes each month's own capacity across a rate change", () => {
+    const changeMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const b = new Budget({
+      capacities: [
+        new Capacity({ month: 1000 }),
+        new Capacity({ month: 3000, active_from: changeMonth }),
+      ],
+    });
+    // Two months at 1000, then last month and this one at 3000.
+    expect(b.getPeriodAmount(allTime)).toBe(8000);
+  });
+
+  test("an unlimited month makes all time unlimited", () => {
+    const b = new Budget({ capacities: [new Capacity({ month: MAX_FLOAT })] });
+    expect(b.getPeriodAmount(allTime)).toBe(MAX_FLOAT);
+  });
+
+  test("a month or a year reads getActiveAmount", () => {
+    const b = new Budget({ capacities: [new Capacity({ month: 1000 })] });
+    expect(b.getPeriodAmount(new ViewDate("month", IN_2026))).toBe(1000);
+    expect(b.getPeriodAmount(new ViewDate("year", IN_2026))).toBe(12000);
+  });
+});
+
+describe("BudgetFamily storage", () => {
+  // Budgets go to IndexedDB by structured clone, which throws on a function:
+  // every method must stay out of the budget's own enumerable properties.
+  test("a budget, section and category clone with no functions on them", () => {
+    for (const family of [new Budget(), new Section(), new Category()]) {
+      const functions = Object.entries(family).filter(([, v]) => typeof v === "function");
+      expect(functions.map(([key]) => key)).toEqual([]);
+      expect(() => structuredClone(family)).not.toThrow();
+    }
   });
 });

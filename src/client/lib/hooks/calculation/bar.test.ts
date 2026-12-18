@@ -43,4 +43,13 @@ describe("getBarFigures", () => {
     expect(limitless.isInfinite).toBe(true);
     expect(limitless.rolled).toBeUndefined();
   });
+
+  test("all time sets its spending against every month's limit, with no rolled line", () => {
+    const now = new Date();
+    // From two months before this one: three months.
+    const allTime = new ViewDate("all", undefined, new Date(now.getFullYear(), now.getMonth() - 2));
+    const figures = getBarFigures(budget(100, true, "2020-01-01"), allTime, spent(250, -200));
+    expect([figures.capacity, figures.leftover, figures.isOver]).toEqual([300, 50, false]);
+    expect(figures.rolled).toBeUndefined();
+  });
 });

@@ -69,12 +69,9 @@ export const getBudgetColumns = (
   const assets: AnnotatedStack[] = [];
   const liabilities: AnnotatedStack[] = [];
 
-  const date = viewDate.getEndDate();
-  const interval = viewDate.getInterval();
-
   budgets.forEach((b) => {
     if (!budgetIds.includes(b.id)) return;
-    const capacity = b.getActiveAmount(date, interval);
+    const capacity = b.getPeriodAmount(viewDate);
     if (Math.abs(capacity) === MAX_FLOAT) return;
     // Rollover projects forward for future views; capacity already does.
     const amount = b.roll_over ? getSummary(b, viewDate).rolled_over_amount : -capacity;

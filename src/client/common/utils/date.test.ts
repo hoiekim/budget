@@ -408,6 +408,81 @@ describe("ViewDate", () => {
   });
 });
 
+describe("ViewDate all time", () => {
+  const now = new Date();
+  const thisMonthEnd = new ViewDate("month").getEndDate();
+  const allTime = () => new ViewDate("all", undefined, new Date(2022, 2, 17)); // Mar 17 2022
+
+  it("runs from the first day of the start's month through the end of this month", () => {
+    const view = allTime();
+    expect(view.getStartDate()).toEqual(new Date(2022, 2, 1));
+    expect(view.getEndDate()).toEqual(thisMonthEnd);
+  });
+
+  it("ends this month whatever date it is given", () => {
+    const view = new ViewDate("all", new Date(2020, 0, 1), new Date(2019, 0, 1));
+    expect(view.getEndDate()).toEqual(thisMonthEnd);
+  });
+
+  it("without a start, or with a start after this month, is just this month", () => {
+    const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    expect(new ViewDate("all").getStartDate()).toEqual(thisMonthStart);
+    const later = new Date(now.getFullYear() + 1, 0, 1);
+    expect(new ViewDate("all", undefined, later).getStartDate()).toEqual(thisMonthStart);
+  });
+
+  it("has every date from its start through its end, and none outside", () => {
+    const view = allTime();
+    expect(view.has(new Date(2022, 2, 1))).toBe(true);
+    expect(view.has(new Date(2024, 6, 4))).toBe(true);
+    expect(view.has(now)).toBe(true);
+    expect(view.has(new Date(2022, 1, 28))).toBe(false);
+    expect(view.has(new Date(now.getFullYear() + 1, 0, 1))).toBe(false);
+  });
+
+  it("does not step: it has no previous or next period", () => {
+    const view = allTime();
+    view.previous();
+    view.next(3);
+    expect(view.getStartDate()).toEqual(new Date(2022, 2, 1));
+    expect(view.getEndDate()).toEqual(thisMonthEnd);
+  });
+
+  it("changes count from the moment before it begins", () => {
+    expect(allTime().getPreviousEndDate()).toEqual(new Date(new Date(2022, 2, 1).getTime() - 1));
+    const month = new ViewDate("month", new Date(2024, 5, 15));
+    const may = new ViewDate("month", new Date(2024, 4, 1));
+    expect(month.getPreviousEndDate()).toEqual(may.getEndDate());
+  });
+
+  it("charts over it step by year, and a point in time reads this month", () => {
+    const view = allTime();
+    expect(view.getStepInterval()).toBe("year");
+    expect(view.getSpanFrom(new Date(now.getFullYear() - 2, 5, 1))).toBe(2);
+    const point = view.toPointInTime();
+    expect(point.getInterval()).toBe("month");
+    expect(point.getEndDate()).toEqual(thisMonthEnd);
+    expect(new ViewDate("year").toPointInTime().getInterval()).toBe("year");
+  });
+
+  it("reads All Time and keeps its start when cloned", () => {
+    const view = allTime();
+    expect(view.toString()).toBe("All Time");
+    expect(view.clone().getStartDate()).toEqual(new Date(2022, 2, 1));
+    expect(view.isAllTime()).toBe(true);
+    expect(new ViewDate("month").isAllTime()).toBe(false);
+  });
+
+  it("switching to a month or a year lands on this one", () => {
+    const toMonth = allTime().setInterval("month");
+    expect(toMonth.getEndDate()).toEqual(thisMonthEnd);
+    const toYear = allTime().setInterval("year");
+    expect(toYear.getEndDate()).toEqual(new ViewDate("year").getEndDate());
+    const fromYear = new ViewDate("year", new Date(2020, 5, 15)).setInterval("all");
+    expect(fromYear.getEndDate()).toEqual(thisMonthEnd);
+  });
+});
+
 describe("IsDate", () => {
   it("should check if within same month", () => {
     const checker = new IsDate(new Date(2024, 5, 15));

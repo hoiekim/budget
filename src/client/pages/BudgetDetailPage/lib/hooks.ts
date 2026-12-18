@@ -8,10 +8,11 @@ export const useBudgetGraph = (budget: Budget) => {
   const { budget_id } = budget;
   const budgetHistory = budgetData.get(budget_id);
 
-  const interval = viewDate.getInterval();
+  // The graph steps as the view does; all time steps by year and ends now.
+  const interval = viewDate.getStepInterval();
   const graphViewDate = useMemo(() => {
     const isFuture = new Date() < viewDate.getEndDate();
-    return isFuture ? viewDate : new ViewDate(interval);
+    return isFuture && !viewDate.isAllTime() ? viewDate : new ViewDate(interval);
   }, [viewDate, interval]);
 
   const graphData: GraphInput = useMemo(() => {

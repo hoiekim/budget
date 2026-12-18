@@ -17,7 +17,7 @@ export const Balance = ({ account }: BalanceProps) => {
 
   const today = new Date();
   const viewDateDate = viewDate.getEndDate();
-  const previousDate = viewDate.clone().previous().getEndDate();
+  const previousDate = viewDate.getPreviousEndDate();
   // Fall back to the live balance for future dates, and for past dates while
   // the cold-load history is still streaming in — flashing $0 there reports a
   // bogus net-worth collapse. Once loaded, missing past data → 0.

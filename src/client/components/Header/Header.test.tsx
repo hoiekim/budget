@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent } from "@testing-library/react";
 import { PATH, PaneStack, ScreenType } from "client";
+import { ViewDate } from "client/common";
 import { buildContext, buildRouter, renderWithContext, resetDom } from "test-render";
 import { Header } from "./index";
 
@@ -11,11 +12,17 @@ afterEach(() => {
 
 const route = (id: string, path: PATH, search = "") => ({ id, path, search });
 
-const renderHeader = (stack: PaneStack, screenType: ScreenType, hiddenRight = 0) => {
+const renderHeader = (
+  stack: PaneStack,
+  screenType: ScreenType,
+  hiddenRight = 0,
+  viewDate?: ViewDate,
+) => {
   const top = stack[stack.length - 1];
   const { router, calls } = buildRouter(top.path, new URLSearchParams(top.search), stack);
   router.hiddenRight = hiddenRight;
-  const result = renderWithContext(<Header />, buildContext({ router, screenType }));
+  const context = buildContext({ router, screenType, ...(viewDate && { viewDate }) });
+  const result = renderWithContext(<Header />, context);
   const tab = (label: string) =>
     [...result.container.querySelectorAll<HTMLElement>(".navigators a")].find(
       (a) => a.textContent === label,
@@ -150,5 +157,20 @@ describe("Header", () => {
     );
     expect(tab("Accounts").classList.contains("selected")).toBe(true);
     expect(tab("Transactions").classList.contains("selected")).toBe(false);
+  });
+
+  test("a month shows its name between steppers; all time has nothing to step to", () => {
+    const stack = [route("p1", PATH.BUDGETS)];
+    const month = renderHeader(stack, ScreenType.Narrow);
+    const picker = () => month.container.querySelector(".datePicker")!;
+    expect(picker().querySelector(".datePickerTrigger")!.textContent).toBe("January 2026");
+    expect(picker().querySelectorAll(".stepper")).toHaveLength(2);
+    cleanup();
+
+    const allTime = new ViewDate("all", undefined, new Date(2022, 2, 1));
+    const all = renderHeader(stack, ScreenType.Narrow, 0, allTime);
+    const allPicker = all.container.querySelector(".datePicker")!;
+    expect(allPicker.querySelector(".datePickerTrigger")!.textContent).toBe("All Time");
+    expect(allPicker.querySelectorAll(".stepper")).toHaveLength(0);
   });
 });

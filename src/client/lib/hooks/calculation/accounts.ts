@@ -480,9 +480,10 @@ export const useAccountGraph = (accounts: Account[], options: UseAccountGraphOpt
   const { balanceData } = calculations;
   const { viewDate: inputViewDate, startDate, useLengthFixer = true } = options;
 
+  // Today's period, stepping as the view does (all time by year).
   const graphViewDate = useMemo(() => {
     if (inputViewDate) return inputViewDate;
-    return new ViewDate(viewDate.getInterval());
+    return new ViewDate(viewDate.getStepInterval());
   }, [viewDate, inputViewDate]);
 
   const { graphData, cursorAmount } = useMemo(() => {

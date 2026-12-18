@@ -1,5 +1,12 @@
 import { useState, useMemo, ReactNode } from "react";
-import { ContextType, Context, useRouter, reduceStatuses, useViewDate } from "client";
+import {
+  ContextType,
+  Context,
+  useRouter,
+  reduceStatuses,
+  useViewDate,
+  getEarliestTransactionDate,
+} from "client";
 import { MaskedUser } from "client/common";
 import { useData, useScreenType } from "./lib";
 
@@ -15,7 +22,12 @@ const AppContext = ({ initialUser, sso, children }: Props) => {
   const [user, setUser] = useState<MaskedUser | undefined>(initialUser);
 
   const router = useRouter(screenType);
-  const [viewDate, setViewDate, resetViewDate] = useViewDate(router);
+  const { transactions, investmentTransactions } = data;
+  const allTimeStart = useMemo(
+    () => getEarliestTransactionDate(transactions, investmentTransactions),
+    [transactions, investmentTransactions],
+  );
+  const [viewDate, setViewDate, resetViewDate] = useViewDate(router, allTimeStart);
 
   const status = reduceStatuses(data?.status, calculations?.status);
 

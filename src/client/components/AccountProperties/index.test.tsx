@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { cleanup, screen } from "@testing-library/react";
 import { Account, Data, Item } from "client";
 import { AccountSubtype, AccountType } from "client/common/lib/plaid-enums";
-import { ItemProvider } from "client/common";
+import { ItemProvider, ViewDate } from "client/common";
 import { buildContext, renderWithContext, resetDom } from "test-render";
 import { AccountProperties } from ".";
 
@@ -11,11 +11,12 @@ afterEach(() => {
   resetDom();
 });
 
-const renderProperties = (account: Account, item: Item) => {
+const renderProperties = (account: Account, item: Item, viewDate?: ViewDate) => {
   const data = new Data();
   data.accounts.set(account.account_id, account);
   data.items.set(item.item_id, item);
-  renderWithContext(<AccountProperties account={account} />, buildContext({ data }));
+  const context = buildContext({ data, ...(viewDate && { viewDate }) });
+  renderWithContext(<AccountProperties account={account} />, context);
 };
 
 /** The text of the `.row` whose key span reads `label`. */
@@ -68,5 +69,31 @@ describe("AccountProperties — Type / Subtype (#768)", () => {
     const typeRow = screen.getByText("Type").closest(".row");
     expect(typeRow?.querySelector("select")?.value).toBe("investment");
     expect(screen.queryByText("Subtype")).toBeNull();
+  });
+});
+
+describe("AccountProperties — the balance's period", () => {
+  const item = new Item({ item_id: "item-checking", provider: ItemProvider.PLAID });
+  const account = new Account({
+    account_id: "acc-checking",
+    name: "Checking",
+    type: AccountType.Depository,
+    subtype: AccountSubtype.Checking,
+    item_id: item.item_id,
+  } as never);
+
+  const propertyNames = () =>
+    [...document.querySelectorAll(".propertyName")].map((e) =>
+      e.textContent?.replace(/\u00a0/g, " "),
+    );
+
+  it("names the month in a month view", () => {
+    renderProperties(account, item);
+    expect(propertyNames()).toContain("Jan 2026 balance");
+  });
+
+  it("reads Current balance in all time, which ends now", () => {
+    renderProperties(account, item, new ViewDate("all", undefined, new Date(2022, 2, 1)));
+    expect(propertyNames()).toContain("Current balance");
   });
 });
