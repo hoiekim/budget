@@ -240,7 +240,9 @@ describe("TransactionProperties — recurring section", () => {
 
       expect(routerCalls.go).toHaveLength(1);
       expect(routerCalls.go[0].path).toBe(PATH.TRANSACTIONS);
-      expect(routerCalls.go[0].params?.toString()).toBe(`recurring_id=${RECURRING_ID}`);
+      expect(routerCalls.go[0].params?.toString()).toBe(
+        `transactions_type=recurring&recurring_id=${RECURRING_ID}`,
+      );
       expect(calls.requests).toEqual([]);
     });
   }

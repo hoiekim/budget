@@ -43,9 +43,9 @@ export type TransactionsPageParams = {
   budget_id?: string;
   account_id?: string;
   category_id?: string;
-  /** One recurring's transactions, from every date: the period picker
-   *  doesn't narrow this view. Linked from a transaction's recurring
-   *  section. */
+  /** One recurring's transactions in the period: the `recurring` type
+   *  narrowed to a single recurring. Linked from a transaction's recurring
+   *  section along with `transactions_type=recurring`. */
   recurring_id?: string;
 };
 
@@ -118,11 +118,6 @@ export const TransactionsPage = () => {
 
     const matchesType = predicates.any(types);
 
-    // One recurring's view spans every date, so the period picker doesn't
-    // narrow it; any other view shows the period picked.
-    const isInView = (e: TransactionRow, date: LocalDate) =>
-      recurring_id ? isInRecurring(e, recurring_id, filterCtx) : viewDate.has(date);
-
     let filtered: TransactionRow[];
 
     if (isInvestment) {
@@ -144,8 +139,10 @@ export const TransactionsPage = () => {
         const hidden = accounts.get(e.account_id)?.hide;
         if (hidden) return false;
         const transactionDate = new LocalDate(e.date);
-        if (!isInView(e, transactionDate)) return false;
+        const within = viewDate.has(transactionDate);
+        if (!within) return false;
         if (!matchesType(e)) return false;
+        if (recurring_id && !isInRecurring(e, recurring_id, filterCtx)) return false;
         if (budget_id && effectiveBudgetId(e) !== budget_id) return false;
         return isSubset(e, filters);
       });
@@ -164,8 +161,10 @@ export const TransactionsPage = () => {
         if (hidden) return false;
         const date = "authorized_date" in e ? e.authorized_date || e.date : e.date;
         const transactionDate = new LocalDate(date);
-        if (!isInView(e, transactionDate)) return false;
+        const within = viewDate.has(transactionDate);
+        if (!within) return false;
         if (!matchesType(e)) return false;
+        if (recurring_id && !isInRecurring(e, recurring_id, filterCtx)) return false;
 
         // A confirmed transfer carries no budget meaning (getBudgetData
         // excludes it — and its splits — from totals), so it must not
@@ -396,8 +395,9 @@ export const TransactionsPage = () => {
       )}
       <TransactionsTable
         transactions={filteredAndSorted}
-        emptyMessage={recurring_id ? "No transactions in this recurring." : undefined}
-        showYears={!!recurring_id}
+        emptyMessage={
+          recurring_id && !recurring ? "This recurring no longer exists." : undefined
+        }
       />
     </div>
   );

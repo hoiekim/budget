@@ -53,6 +53,10 @@ const TYPE_LABELS: Record<TransactionsPageType, string> = {
 
 export const VALID_TYPES = Object.keys(TYPE_LABELS) as TransactionsPageType[];
 
+/** `recurring_id` narrows the `recurring` type to one recurring, so any
+ *  other type selection leaves that recurring's view. */
+const TYPE_DEPENDENT_PARAMS = ["recurring_id"];
+
 /**
  * Parse the `transactions_type` URL param. Stored as a comma-separated
  * list so multiple filters compose in the same param slot. Returns the
@@ -104,15 +108,18 @@ export const TransactionsPageTitle = ({
     toggle,
     clearAll,
     options,
-  } = useMultiSelectQueryFilter("transactions_type", TYPE_LABELS, PATH.TRANSACTIONS);
+  } = useMultiSelectQueryFilter(
+    "transactions_type",
+    TYPE_LABELS,
+    PATH.TRANSACTIONS,
+    TYPE_DEPENDENT_PARAMS,
+  );
 
   const accountName = account?.custom_name || account?.name;
   const budgetName = budget?.name;
   const sectionName = section?.name;
   const categoryName = category?.name;
-  // One recurring's view isn't narrowed by the period picker, so its
-  // subtitle says it spans every date.
-  const recurringName = recurring && `${recurring.merchant_name} · All Dates`;
+  const recurringName = recurring?.merchant_name;
   const subtitle = [recurringName, accountName, categoryName, sectionName, budgetName].find(
     Boolean,
   );

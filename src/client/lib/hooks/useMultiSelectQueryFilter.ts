@@ -6,12 +6,15 @@ interface FilterOption<T extends string> {
   label: string;
 }
 
+const NO_PARAMS: readonly string[] = [];
+
 interface UseMultiSelectQueryFilterResult<T extends string> {
   /** Canonicalized to `Object.keys(labels)` order so the URL is stable regardless of click sequence. */
   selected: T[];
-  /** Toggles membership of `t` in the URL param. Empty selection removes the param. */
+  /** Toggles membership of `t` in the URL param. Empty selection removes the param.
+   * Drops the `dependentParams` too. */
   toggle: (t: T) => void;
-  /** Clears the URL param entirely. */
+  /** Clears the URL param entirely, and the `dependentParams` with it. */
   clearAll: () => void;
   /** Pre-zipped `{ value, label }` array for direct iteration in the JSX. Guaranteed
    * to be in sync with `selected` — the same `labels` record supplies both. */
@@ -51,14 +54,20 @@ interface UseMultiSelectQueryFilterResult<T extends string> {
  * mid-transition should update the destination URL, not the outgoing
  * one.
  *
- * Consumer contract: `labels` should be a stable (module-level) object
- * — passing a fresh reference every render breaks memoized comparisons
- * but won't corrupt the URL.
+ * `dependentParams` names URL params that only mean something under the
+ * current selection; any change to the selection drops them. The
+ * Transactions page's `recurring_id` narrows the `recurring` type to one
+ * recurring, so picking another type leaves that recurring's view.
+ *
+ * Consumer contract: `labels` and `dependentParams` should be stable
+ * (module-level) objects — passing a fresh reference every render breaks
+ * memoized comparisons but won't corrupt the URL.
  */
 export function useMultiSelectQueryFilter<T extends string>(
   paramKey: string,
   labels: Record<T, string>,
   targetPath: PATH,
+  dependentParams: readonly string[] = NO_PARAMS,
 ): UseMultiSelectQueryFilterResult<T> {
   const { router } = useAppContext();
   const { go, path, getActiveParams, params } = router;
@@ -91,16 +100,18 @@ export function useMultiSelectQueryFilter<T extends string>(
       const newParams = new URLSearchParams(params);
       if (next.length === 0) newParams.delete(paramKey);
       else newParams.set(paramKey, next.join(","));
+      dependentParams.forEach((key) => newParams.delete(key));
       go(path, { params: newParams, animate: false });
     },
-    [paramKey, allValues, params, go, path],
+    [paramKey, allValues, dependentParams, params, go, path],
   );
 
   const clearAll = useCallback(() => {
     const newParams = new URLSearchParams(params);
     newParams.delete(paramKey);
+    dependentParams.forEach((key) => newParams.delete(key));
     go(path, { params: newParams, animate: false });
-  }, [paramKey, params, go, path]);
+  }, [paramKey, dependentParams, params, go, path]);
 
   return { selected, toggle, clearAll, options };
 }

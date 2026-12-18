@@ -427,7 +427,10 @@ export const TransactionProperties = ({ transaction }: Props) => {
   // Transactions page.
   const onClickRecurringTransactions = () => {
     if (!existingRecurring) return;
-    const paramObj: TransactionsPageParams = { recurring_id: existingRecurring.recurring_id };
+    const paramObj: TransactionsPageParams = {
+      transactions_type: "recurring",
+      recurring_id: existingRecurring.recurring_id,
+    };
     router.go(PATH.TRANSACTIONS, { params: new URLSearchParams(paramObj) });
   };
 

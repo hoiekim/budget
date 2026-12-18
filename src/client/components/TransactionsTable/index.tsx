@@ -9,17 +9,13 @@ export { getTransactionTitle } from "./transactionTitle";
 
 interface Props {
   transactions: (Transaction | InvestmentTransaction | SplitTransaction)[];
-  /** What an empty list says: a view that isn't one period names its own
-   *  scope. */
+  /** What an empty list says, when the reason isn't the period. */
   emptyMessage?: string;
-  /** Show each row's year under its date, for a list from every date. */
-  showYears?: boolean;
 }
 
 export const TransactionsTable = ({
   transactions,
   emptyMessage = "No transactions in this period.",
-  showYears,
 }: Props) => {
   const { data } = useAppContext();
   const { transfers } = data;
@@ -50,12 +46,11 @@ export const TransactionsTable = ({
             <TransferRow
               key={`transfer_${pair.pair_id}`}
               transactions={data.transactions.resolveTransferSides(pair)}
-              showYear={showYears}
             />
           );
         }
       }
-      return <TransactionRow key={e.id} transaction={e} showYear={showYears} />;
+      return <TransactionRow key={e.id} transaction={e} />;
     })
     .filter((row) => row !== null);
 
