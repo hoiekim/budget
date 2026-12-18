@@ -1,6 +1,6 @@
 import { AccountType } from "client/common/lib/plaid-enums";
 import { useCallback } from "react";
-import { JSONInvestmentTransaction, JSONTransaction, toTitleCase } from "client/common";
+import { JSONInvestmentTransaction, JSONTransaction, Recurring, toTitleCase } from "client/common";
 import {
   Account,
   Budget,
@@ -31,6 +31,7 @@ interface TransactionsPageFilters {
   budget?: Budget;
   section?: Section;
   category?: Category;
+  recurring?: Recurring;
 }
 
 interface TransactionsPageTitleProps {
@@ -89,7 +90,7 @@ export const TransactionsPageTitle = ({
   sortKey,
   onChangeSearchValue,
 }: TransactionsPageTitleProps) => {
-  const { account, budget, section, category } = filters;
+  const { account, budget, section, category, recurring } = filters;
   const { screenType } = useAppContext();
 
   // URL is the source of truth for the type filter. The dropdown reads
@@ -109,7 +110,12 @@ export const TransactionsPageTitle = ({
   const budgetName = budget?.name;
   const sectionName = section?.name;
   const categoryName = category?.name;
-  const subtitle = [accountName, categoryName, sectionName, budgetName].find(Boolean);
+  // One recurring's view isn't narrowed by the period picker, so its
+  // subtitle says it spans every date.
+  const recurringName = recurring && `${recurring.merchant_name} · All Dates`;
+  const subtitle = [recurringName, accountName, categoryName, sectionName, budgetName].find(
+    Boolean,
+  );
 
   const getHeader = useCallback(
     (key: keyof TransactionHeaders | keyof InvestmentTransactionHeaders): string => {

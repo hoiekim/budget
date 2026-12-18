@@ -4,6 +4,7 @@ import { InvestmentTransactionType, InvestmentTransactionSubtype } from "client/
 
 import {
   isAcceptableSuggestion,
+  isInRecurring,
   isSuggestedLabel,
   pickAcceptableTransferPairs,
   TypePredicates,
@@ -505,5 +506,47 @@ describe("recurring filter", () => {
     expect(matchesAnySelectedType(makeSplit("s1", "t1", 3), ["recurring"], ctx)).toBe(true);
     expect(matchesAnySelectedType(makeSplit("s2", "t2", 3), ["recurring"], ctx)).toBe(false);
     expect(matchesAnySelectedType(makeTxn("t2", 10), ["recurring"], ctx)).toBe(false);
+  });
+});
+
+describe("isInRecurring", () => {
+  const ctx: FilterContext = {
+    transfers: new TransferDictionary(),
+    recurrings: new RecurringDictionary(
+      [
+        ["r1", ["t1"]],
+        ["r2", ["t2"]],
+      ].map(([recurring_id, ids]) => [
+        recurring_id as string,
+        {
+          recurring_id,
+          status: "confirmed",
+          transactions: (ids as string[]).map((id) => ({ transaction_id: id }) as never),
+        } as Recurring,
+      ]),
+    ),
+  };
+
+  test("a member of the named recurring and its splits are in it", () => {
+    expect(isInRecurring(makeTxn("t1", 10), "r1", ctx)).toBe(true);
+    expect(isInRecurring(makeSplit("s1", "t1", 3), "r1", ctx)).toBe(true);
+  });
+
+  test("a member of another recurring, its split, and a non-member are not", () => {
+    expect(isInRecurring(makeTxn("t2", 10), "r1", ctx)).toBe(false);
+    expect(isInRecurring(makeSplit("s2", "t2", 3), "r1", ctx)).toBe(false);
+    expect(isInRecurring(makeTxn("t3", 10), "r1", ctx)).toBe(false);
+  });
+
+  test("an unknown recurring has no rows", () => {
+    expect(isInRecurring(makeTxn("t1", 10), "gone", ctx)).toBe(false);
+  });
+
+  test("an investment transaction is never in a recurring", () => {
+    const trade = new InvestmentTransaction({
+      investment_transaction_id: "t1",
+      account_id: "acc-1",
+    });
+    expect(isInRecurring(trade, "r1", ctx)).toBe(false);
   });
 });

@@ -6,6 +6,8 @@ import { getTransactionTitle } from "./transactionTitle";
 interface Props {
   /** Both transactions in the confirmed pair, in server order. */
   transactions: JSONTransaction[];
+  /** Show the year under the date. */
+  showYear?: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ interface Props {
  * The side whose `amount` is positive (Plaid outflow) is the "outgoing"
  * side; falls back to the first if signs are equal.
  */
-const TransferRow = ({ transactions }: Props) => {
+const TransferRow = ({ transactions, showYear }: Props) => {
   const { data, router } = useAppContext();
   const { accounts } = data;
   const { go } = router;
@@ -54,6 +56,7 @@ const TransferRow = ({ transactions }: Props) => {
     <div className="TransactionRow TransferRow">
       <TransactionRowInfo
         date={date}
+        showYear={showYear}
         amount={displayAmount}
         isoCurrency={isoCurrency}
         amountSign="none"

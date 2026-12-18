@@ -24,9 +24,11 @@ import { getTransactionTitle } from "./transactionTitle";
 
 interface Props {
   transaction: Transaction | SplitTransaction;
+  /** Show the year under the date. */
+  showYear?: boolean;
 }
 
-const TransactionRow = ({ transaction }: Props) => {
+const TransactionRow = ({ transaction, showYear }: Props) => {
   const { data, calculations, setData, router } = useAppContext();
   const transferActions = useTransfers();
   const recurringActions = useRecurrings();
@@ -280,6 +282,7 @@ const TransactionRow = ({ transaction }: Props) => {
     <div className="TransactionRow">
       <TransactionRowInfo
         date={authorized_date || date}
+        showYear={showYear}
         amount={displayedAmount}
         isoCurrency={iso_currency_code || ""}
         onClickInfo={onClickInfo}

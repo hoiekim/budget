@@ -163,7 +163,7 @@ const setup = ({
     { path: "/api/transfers", response: { status: "success" } },
     ...extraRoutes,
   ]);
-  const { router } = buildRouter(PATH.TRANSACTION_DETAIL);
+  const { router, calls: routerCalls } = buildRouter(PATH.TRANSACTION_DETAIL);
   const calculations = new Calculations();
   ownSplits.forEach((split) => calculations.transactionFamilies.add("tx-0", split));
   const render = () => (
@@ -172,7 +172,12 @@ const setup = ({
     </Context.Provider>
   );
   const { rerender } = renderWithContext(render(), buildContext());
-  return { store, calls: fetchStub.calls, rerender: () => act(() => rerender(render())) };
+  return {
+    store,
+    calls: fetchStub.calls,
+    routerCalls,
+    rerender: () => act(() => rerender(render())),
+  };
 };
 
 /** The `.property` box under the section label `label`. */
@@ -223,6 +228,27 @@ describe("TransactionProperties — recurring section", () => {
     expect(valueOf("Next Due")).toBe(
       expectedNext.toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric" }),
     );
+  });
+
+  for (const status of ["suggested", "confirmed"] as const) {
+    it(`${status}: See Transactions opens the Transactions page on this recurring`, async () => {
+      const { calls, routerCalls } = setup({ status });
+
+      await act(async () => {
+        fireEvent.click(button(/^See.Transactions$/));
+      });
+
+      expect(routerCalls.go).toHaveLength(1);
+      expect(routerCalls.go[0].path).toBe(PATH.TRANSACTIONS);
+      expect(routerCalls.go[0].params?.toString()).toBe(`recurring_id=${RECURRING_ID}`);
+      expect(calls.requests).toEqual([]);
+    });
+  }
+
+  it("offers no See Transactions on a transaction in no recurring", () => {
+    setup();
+
+    expect(screen.queryByRole("button", { name: /^See.Transactions$/ })).toBeNull();
   });
 
   it("suggested: Confirm posts and the section turns into the confirmed state", async () => {

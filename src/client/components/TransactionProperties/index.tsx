@@ -24,6 +24,8 @@ import {
   useTransfers,
   call,
   indexedDb,
+  PATH,
+  TransactionsPageParams,
 } from "client";
 import {
   DeleteButton,
@@ -419,6 +421,14 @@ export const TransactionProperties = ({ transaction }: Props) => {
   const onChangeRecurringCategory: ChangeEventHandler<HTMLSelectElement> = (e) => {
     if (e.target.value === recurringSelect.selectedCategoryIdLabel) return;
     void saveRecurringLabel(recurringSelect.selectedBudgetIdLabel, e.target.value);
+  };
+
+  // Every transaction in this recurring, from every date, on the
+  // Transactions page.
+  const onClickRecurringTransactions = () => {
+    if (!existingRecurring) return;
+    const paramObj: TransactionsPageParams = { recurring_id: existingRecurring.recurring_id };
+    router.go(PATH.TRANSACTIONS, { params: new URLSearchParams(paramObj) });
   };
 
   const recurringSplits = existingRecurring?.splits ?? [];
@@ -922,6 +932,7 @@ export const TransactionProperties = ({ transaction }: Props) => {
                 )}
               </>
             )}
+            <ButtonRow onClick={onClickRecurringTransactions}>See&nbsp;Transactions</ButtonRow>
             {existingRecurring.status === "suggested" ? (
               <>
                 <ButtonRow

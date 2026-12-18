@@ -5,6 +5,9 @@ interface Props {
   /** ISO date string or any Date-parseable value. Rendered as
    *  `M/D` in en-US locale — every list row uses this shape. */
   date: string;
+  /** Show the date's year under it, for a list that spans more than the
+   *  period in view. */
+  showYear?: boolean;
   /** Absolute value drives the display; `amountSign="auto"` prepends
    *  "+ " when this is negative (app convention: negative = incoming). */
   amount: number;
@@ -36,6 +39,7 @@ interface Props {
  */
 export const TransactionRowInfo = ({
   date,
+  showYear,
   amount,
   isoCurrency,
   amountSign = "auto",
@@ -51,6 +55,7 @@ export const TransactionRowInfo = ({
           month: "numeric",
           day: "numeric",
         })}
+        {showYear && <div className="smallText">{new LocalDate(date).getFullYear()}</div>}
       </div>
       <div className="merchant_name">{children}</div>
       <div className={amountClasses}>
