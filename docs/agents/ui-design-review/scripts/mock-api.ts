@@ -20,12 +20,24 @@
  *   suggested and unpaired transfer.
  * Charts, snapshots and holdings answer an empty list; add rows to a copy of
  * this file when a page needs them.
+ *
+ * Saves are kept in memory until restart: budgets, sections and categories;
+ * transaction, account and split edits; new splits, manual transactions and
+ * manual accounts; transfers paired, confirmed or rejected; recurrings
+ * created, confirmed, changed or dismissed; charts; API keys. Investments,
+ * snapshots, sharing and bank links are not mocked: those calls answer
+ * `failed` with a message, and any route the mock doesn't know is logged as
+ * `mock-api: no handler for …`.
  */
 
 type Json = Record<string, unknown>;
 
 const ok = (body?: unknown) =>
   new Response(JSON.stringify({ status: "success", body }), {
+    headers: { "Content-Type": "application/json" },
+  });
+const failed = (message: string) =>
+  new Response(JSON.stringify({ status: "failed", message }), {
     headers: { "Content-Type": "application/json" },
   });
 
@@ -491,7 +503,10 @@ const labelFor = (n: string, confidence: number | null = 1) => {
   return { budget_id: s.budget_id, category_id: c.category_id, category_confidence: confidence };
 };
 const unlabeled = { budget_id: null, category_id: null, category_confidence: null };
-const daysAgo = (n: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - n);
+// Crafted rows stay in the current month, so the Transactions page's default
+// month shows them all; early in a month several of them share the 1st.
+const daysAgo = (n: number) =>
+  new Date(today.getFullYear(), today.getMonth(), Math.max(1, today.getDate() - n));
 const monthsAgo = (n: number, day: number) =>
   new Date(today.getFullYear(), today.getMonth() - n, day);
 const byId = new Map<string, Json>();
@@ -629,8 +644,10 @@ const series = (
   Array.from({ length: count }, (_, i) => {
     const back = count - 1 - i;
     const tid = back === 0 ? `tx-${key}` : `tx-${key}-${back}`;
+    // Before this month's charge day, the latest charge was last month's.
+    const shift = today.getDate() < day ? 1 : 0;
     craft(tid, {
-      date: monthsAgo(back, day),
+      date: monthsAgo(back + shift, day),
       amount,
       merchant_name: merchant,
       name: raw,
@@ -711,11 +728,36 @@ const json = async (req: Request) => {
   }
 };
 
-const upsert = (list: Json[], key: string, row: Json) => {
-  const i = list.findIndex((r) => r[key] === row[key]);
-  if (i >= 0) list[i] = { ...list[i], ...row };
-  else list.push(row);
+const isObject = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
+
+// A save sends only the fields it changes, and a nested object such as a
+// label or graphOptions only some of its keys, as the server takes them. The
+// row is changed in place, since recurrings and transfers hold the same rows.
+const merge = (list: Json[], key: string, row: Json) => {
+  const old = list.find((r) => r[key] === row[key]);
+  if (!old) {
+    list.push(row);
+    return row;
+  }
+  for (const [k, v] of Object.entries(row)) {
+    const was = old[k];
+    old[k] = isObject(v) && isObject(was) ? { ...was, ...v } : v;
+  }
+  return old;
 };
+
+const remove = (list: Json[], key: string, value: string | null) => {
+  const i = list.findIndex((r) => r[key] === value);
+  if (i >= 0) list.splice(i, 1);
+};
+
+const txById = (transaction_id: unknown) =>
+  transactions.find((t) => t.transaction_id === transaction_id);
+
+const now = () => new Date().toISOString();
+let unknownCount = 0;
+const charts: Json[] = [];
+const apiKeys: Json[] = [];
 
 const port = Number(process.env.MOCK_API_PORT) || 3005;
 
@@ -755,8 +797,9 @@ Bun.serve({
         return ok(transfers);
       case "GET /api/recurrings":
         return ok(recurrings);
-      case "GET /api/snapshots":
       case "GET /api/charts":
+        return ok(charts);
+      case "GET /api/snapshots":
       case "GET /api/securities":
         return ok([]);
       case "GET /api/institutions":
@@ -829,29 +872,211 @@ Bun.serve({
         return ok({ category });
       }
       case "POST /api/budget":
-        upsert(budgets, "budget_id", await json(req));
+        merge(budgets, "budget_id", await json(req));
         return ok();
       case "POST /api/section":
-        upsert(sections, "section_id", await json(req));
+        merge(sections, "section_id", await json(req));
         return ok();
       case "POST /api/category":
-        upsert(categories, "category_id", await json(req));
+        merge(categories, "category_id", await json(req));
         return ok();
       case "DELETE /api/budget":
       case "DELETE /api/section":
       case "DELETE /api/category": {
         const key = path.slice(5);
         const list = key === "budget" ? budgets : key === "section" ? sections : categories;
-        const rid = url.searchParams.get("id");
-        const i = list.findIndex((r) => r[`${key}_id`] === rid);
-        if (i >= 0) list.splice(i, 1);
+        remove(list, `${key}_id`, url.searchParams.get("id"));
         return ok();
       }
+
+      case "POST /api/transaction": {
+        const body = await json(req);
+        if (!txById(body.transaction_id)) return failed("No such transaction.");
+        merge(transactions, "transaction_id", body);
+        return ok();
+      }
+      case "DELETE /api/transaction":
+        remove(transactions, "transaction_id", url.searchParams.get("id"));
+        return ok();
+      case "GET /api/new-transaction": {
+        const account_id = url.searchParams.get("account_id") ?? "";
+        const account = accounts.find((a) => a.account_id === account_id);
+        if (account?.item_id !== "item-manual") {
+          return failed("Manual transaction entry is only allowed on manual accounts.");
+        }
+        const row = craft(`manual-${++unknownCount}`, {
+          date: today,
+          amount: 0,
+          merchant_name: null,
+          name: `Unknown_${unknownCount}`,
+          account_id,
+          label: unlabeled,
+          source: "manual",
+        });
+        return ok({ transaction_id: row.transaction_id, name: row.name });
+      }
+
+      case "GET /api/new-split-transaction":
+        return ok({ split_transaction_id: id("split") });
+      case "POST /api/split-transaction":
+        merge(splitTransactions, "split_transaction_id", {
+          is_deleted: false,
+          ...(await json(req)),
+        });
+        return ok();
+      case "DELETE /api/split-transaction":
+        remove(splitTransactions, "split_transaction_id", url.searchParams.get("id"));
+        return ok();
+
+      case "POST /api/account": {
+        const body = await json(req);
+        if (!accounts.some((a) => a.account_id === body.account_id)) {
+          return failed("No such account.");
+        }
+        merge(accounts, "account_id", body);
+        return ok({ account_id: body.account_id });
+      }
+      case "GET /api/new-account": {
+        const item = url.searchParams.get("item_id") ?? "item-manual";
+        const name = `Unknown_${++unknownCount}`;
+        const row = acct(id("acc"), null, name, ["depository", "checking"], [item, null], [0, 0]);
+        accounts.push(row);
+        return ok({ account_id: row.account_id, name });
+      }
+
+      case "POST /api/transfers/pair": {
+        const body = await json(req);
+        if (typeof body.pair_id === "string") {
+          const pair = transfers.find((t) => t.pair_id === body.pair_id);
+          if (!pair) return failed("No such transfer.");
+          Object.assign(pair, { status: "confirmed", updated: now() });
+          return ok({ pair_id: pair.pair_id });
+        }
+        const a = txById(body.transaction_id_a);
+        const b = txById(body.transaction_id_b);
+        if (!a || !b) return failed("No such transaction.");
+        const pair = {
+          pair_id: id("pair"),
+          status: "confirmed",
+          transactions: [a, b],
+          updated: now(),
+        };
+        transfers.push(pair);
+        return ok({ pair_id: pair.pair_id });
+      }
+      case "DELETE /api/transfers":
+        remove(transfers, "pair_id", url.searchParams.get("id"));
+        return ok();
+
+      case "POST /api/recurrings": {
+        const body = await json(req);
+        const ids = Array.isArray(body.transaction_ids) ? body.transaction_ids : [];
+        let recurring: Json | undefined;
+        if (body.recurring_id === undefined) {
+          const members = ids.map(txById).filter((t): t is Json => !!t);
+          if (!members.length) return failed("No such transactions.");
+          const name = String(body.merchant_name ?? members[0].merchant_name ?? members[0].name);
+          recurring = {
+            recurring_id: id("rec"),
+            merchant_key: name.toLowerCase(),
+            merchant_name: name,
+            cadence: "monthly",
+            is_income: (members[0].amount as number) < 0,
+            status: "confirmed",
+            transactions: members,
+            label: { budget_id: null, category_id: null },
+            splits: [],
+          };
+          recurrings.push(recurring);
+        } else {
+          recurring = recurrings.find((r) => r.recurring_id === body.recurring_id);
+          if (!recurring) return failed("No such recurring.");
+          const members = recurring.transactions as Json[];
+          for (const t of ids.map(txById)) if (t && !members.includes(t)) members.push(t);
+          if (typeof body.merchant_name === "string") recurring.merchant_name = body.merchant_name;
+          if (isObject(body.label)) {
+            recurring.label = { ...(recurring.label as Json), ...body.label };
+          }
+          if (Array.isArray(body.splits)) recurring.splits = body.splits;
+          if (Object.keys(body).length === 1) recurring.status = "confirmed";
+        }
+        recurring.updated = now();
+        return ok({ recurring_id: recurring.recurring_id, recurring });
+      }
+      case "DELETE /api/recurrings": {
+        const recurring_id = url.searchParams.get("id");
+        const transaction_id = url.searchParams.get("transaction_id");
+        const recurring = recurrings.find((r) => r.recurring_id === recurring_id);
+        if (!recurring) return failed("No such recurring.");
+        if (!transaction_id) {
+          remove(recurrings, "recurring_id", recurring_id);
+          return ok();
+        }
+        const members = (recurring.transactions as Json[]).filter(
+          (t) => t.transaction_id !== transaction_id,
+        );
+        if (!members.length) {
+          remove(recurrings, "recurring_id", recurring_id);
+          return ok({ recurring_id });
+        }
+        Object.assign(recurring, { transactions: members, updated: now() });
+        return ok({ recurring_id, recurring });
+      }
+
+      case "GET /api/new-chart":
+        return ok({ chart_id: id("chart") });
+      case "POST /api/chart":
+        merge(charts, "chart_id", await json(req));
+        return ok();
+      case "DELETE /api/chart":
+        remove(charts, "chart_id", url.searchParams.get("id"));
+        return ok();
+
+      case "GET /api/api-keys":
+        return ok({ api_keys: apiKeys });
+      case "POST /api/api-keys": {
+        const body = await json(req);
+        const key_id = id("key");
+        const prefix = `bk_${key_id.slice(-4)}`;
+        apiKeys.push({
+          key_id,
+          user_id: user.user_id,
+          name: String(body.name ?? ""),
+          key_prefix: prefix,
+          scopes: Array.isArray(body.scopes) ? body.scopes : [],
+          created_at: now(),
+          last_used_at: null,
+          expires_at: null,
+        });
+        return ok({ key_id, prefix, plaintext: `${prefix}_mock-key-not-real` });
+      }
+      case "DELETE /api/api-keys":
+        remove(apiKeys, "key_id", url.searchParams.get("key_id"));
+        return ok({ revoked: true });
+
+      case "DELETE /api/login":
+        return ok({});
       case "POST /api/client-error":
         return ok();
     }
-    if (method === "POST" || method === "DELETE") return ok();
-    return ok([]);
+
+    const notMocked = [
+      "/api/new-investment-transaction",
+      "/api/investment-transaction",
+      "/api/validate-ticker",
+      "/api/snapshot",
+      "/api/snapshots/holding",
+      "/api/daily-closes",
+      "/api/plan-statement/import",
+      "/api/sharing/invitation",
+      "/api/sharing/member",
+      "/api/link-token",
+      "/api/public-token",
+      "/api/item",
+    ];
+    if (notMocked.includes(path)) return failed(`The mock API doesn't support ${path}.`);
+    console.warn(`mock-api: no handler for ${method} ${path}`);
+    return failed(`The mock API has no handler for ${method} ${path}.`);
   },
 });
 

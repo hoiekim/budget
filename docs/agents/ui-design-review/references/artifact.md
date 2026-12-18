@@ -6,8 +6,8 @@ so it leads with results and pictures, not process.
 
 ## Build it
 
-1. Copy `assets/artifact-template.html` to `<scratchpad>/artifact/index.html`
-   and put pictures in `<scratchpad>/artifact/img/`. Replace every `TODO`;
+1. Copy `assets/artifact-template.html` to `<scratch>/artifact/index.html`
+   and put pictures in `<scratch>/artifact/img/`. Replace every `TODO`;
    delete sections the job doesn't need and their links in `nav.scroll`.
 2. Name pictures `before-NN-<what>.png` and `after-NN-<what>.png`, with the same
    `NN` for the same view, so a before and its after pair up. Take them at
@@ -59,23 +59,27 @@ so it leads with results and pictures, not process.
 ## Look at it before you share it
 
 Shoot the artifact itself with `shoot.cjs` at 390 and 1280 (base
-`file://<scratchpad>/artifact`, start `/index.html`, full page) and read the
+`file://<scratch>/artifact`, start `/index.html`, full page) and read the
 pictures: missing images, overflowing text, a frame cropping the part that
 matters.
 
-## Publish and update
+## Hand it over
 
-- Before the first publish in a session, call the artifacts `guide` tool with
-  intent `other`, then read its `pages` and `design` topics.
-- Create: `publish_files` with a title, icon `layout`, and files
-  `{as: "index.html", path}` plus one `{as: "img/<name>.png", path}` per
-  picture.
-- Each later round updates the same artifact: `get_artifact` for the live
-  version and `list_files` for what's there, then `publish_files` with `slug`,
-  `base_version`, a short `label` ("Feedback round two"), the new
-  `index.html` and only new or changed pictures. Keep the hero and page
-  sections showing the latest state; keep old rounds below the new one.
-- Tell the user you created or updated the artifact and give its link; don't
-  say it was published (it is private to them).
+The page is self-contained: `index.html` and its `img/` folder, no build step
+and no outside scripts, so any of these works.
+
+- **Without a publishing tool** (a local clone, most CLIs): give the user the
+  path to `<scratch>/artifact/index.html` to open in a browser, or zip the
+  folder if they need to send it on. Put each later round into the same
+  folder, so the one page always shows the latest state.
+- **With a page-publishing tool** (in Claude, the artifacts server's
+  `publish_files`): read that server's own guide before the first publish in a
+  session. Create the page once with `index.html` and one `img/<name>.png` per
+  picture, and update that same page each later round with the new
+  `index.html` and only new or changed pictures. Tell the user you created or
+  updated it and give its link; don't say it was published, since it starts
+  private to them.
+- Either way, keep the hero and page sections showing the latest state, with
+  old feedback rounds below the new one.
 - Screenshots come from the mock data only. Never put the user's real
-  accounts or transactions in an artifact.
+  accounts or transactions in the page.

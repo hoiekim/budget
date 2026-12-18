@@ -63,7 +63,17 @@ element), why it matters to someone using the page, and what to change.
 
 ## Charts
 
-Read the `dataviz` skill before changing a chart. In this app, also:
+General rules:
+
+- One y-axis per chart; two measures of different scale get two charts.
+- Colour follows the entity, never its rank: take series colours in order
+  from `colors` in `src/client/lib/color.ts`, as the Accounts donut and the
+  budget capacity chart do, and keep a series' colour when a filter hides
+  others.
+- Thin marks, recessive grid and axes, a legend once there are two or more
+  series, and numbers in the text colours rather than the series colour.
+
+In this app:
 
 - No gaps of background between stacked areas: draw each down to the baseline,
   top layer first.

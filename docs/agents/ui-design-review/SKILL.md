@@ -47,7 +47,14 @@ sleep 5; curl -s localhost:3100/api/login    # {"status":"success",...} as user 
 - Charts, snapshots and holdings start empty. To add or change data, copy
   `mock-api.ts` into `<scratch>`, edit the copy and run that; the bundled file
   stays as is. Craft rows for the edge cases you want to show.
-- The mock keeps saves in memory until it restarts.
+- Edits and new rows are kept in memory until the mock restarts: budgets,
+  sections and categories; transaction, account and split edits; new splits,
+  manual transactions and manual accounts; transfers paired, confirmed or
+  rejected; recurrings created, confirmed, changed or dismissed; charts and
+  API keys. Investments, snapshots, sharing and bank links aren't mocked and
+  answer `failed` with a message, so a flow through them shows an error, not
+  the app's real behaviour. A route the mock doesn't know prints
+  `mock-api: no handler for …` to its log: read the log when a page breaks.
 
 ## 2. Look before you judge
 
@@ -110,7 +117,8 @@ element), why it matters to someone using the page, and what to change.
   as a browser renders between them.
 - Mutation-check new tests: undo the fix and see each one fail.
 - Run `bun run lint`, `bun run typecheck`, `bun run test:coverage < /dev/null`
-  and `bun run build-client`; format with prettier at print width 100.
+  and `bun run build-client`. ESLint is the only formatter here: don't run
+  prettier, which reflows lines the change doesn't touch.
 - Try CSS in the source files and let Vite reload the page. Styles injected
   at runtime don't always repaint (a select's `text-overflow` doesn't), which
   makes an experiment look like it failed.
@@ -122,8 +130,9 @@ element), why it matters to someone using the page, and what to change.
 Follow `references/artifact.md`: start from `assets/artifact-template.html`,
 pair before and after shots per page, answer feedback point by point, include
 options and the questions you answered, and say what was and wasn't checked.
-Look at the artifact's own screenshots before sharing it. Create it once and
-update the same artifact every round after.
+Look at the artifact's own screenshots before sharing it. If your environment
+can publish pages, create it once and update the same page every round after;
+otherwise hand the user the folder with its `index.html`.
 
 ## 7. Iterate on feedback
 
@@ -149,5 +158,5 @@ closed (`curl localhost:3100` fails). Leave other processes alone.
 
 ## Reporting
 
-End each round with the artifact's link, the main changes in a few lines, the
-questions left for the user, and anything not checked.
+End each round with the artifact's link or path, the main changes in a few
+lines, the questions left for the user, and anything not checked.
