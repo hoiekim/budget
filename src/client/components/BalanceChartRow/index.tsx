@@ -1,7 +1,7 @@
 import { Dispatch, KeyboardEvent, MouseEventHandler, SetStateAction } from "react";
 import { AccountType } from "client/common/lib/plaid-enums";
 import { numberToCommaString, toTitleCase } from "client/common";
-import { BalanceChart, getDisplayBalance, useAppContext } from "client";
+import { BalanceChart, getDisplayBalance, isLiabilityAccount, useAppContext } from "client";
 import { ChartRowShell, QuestionIcon } from "client/components";
 import { ColumnData, StackData, Stacks } from "./Stacks";
 import { AnnotatedStack, getBudgetColumns } from "./lib";
@@ -51,7 +51,7 @@ export const BalanceChartRow = ({
       a.type === AccountType.Brokerage
     ) {
       accountAssets.push(stack);
-    } else if (a.type === AccountType.Credit || a.type === AccountType.Loan) {
+    } else if (isLiabilityAccount(a.type)) {
       accountLiabilities.push(stack);
     }
   });

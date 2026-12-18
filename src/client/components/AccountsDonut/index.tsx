@@ -31,8 +31,9 @@ export const AccountsDonut = ({
         <Donut data={donutData} radius={radius} thickness={10} />
         <div className="centerLabel">
           <span>
+            {balanceTotal < 0 && <>-&nbsp;</>}
             {currencySymbol}
-            &nbsp;{numberToCommaString(balanceTotal, 0)}
+            &nbsp;{numberToCommaString(Math.abs(balanceTotal), 0)}
           </span>
         </div>
       </div>

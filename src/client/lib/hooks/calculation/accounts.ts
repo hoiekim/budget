@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import {
+  AccountType,
   InvestmentTransactionSubtype,
   InvestmentTransactionType,
 } from "client/common/lib/plaid-enums";
@@ -27,6 +28,13 @@ export const getAccountBalance = (account: Account) => {
   // `current` — adding both would double-count cash/buying power.
   return account.balances.current || 0;
 };
+
+/**
+ * Credit and loan balances are owed amounts that Plaid reports as positive
+ * numbers, so a net total must subtract them.
+ */
+export const isLiabilityAccount = (type: AccountType) =>
+  type === AccountType.Credit || type === AccountType.Loan;
 
 /**
  * Resolve the balance to display for an account at a given view date. Falls
