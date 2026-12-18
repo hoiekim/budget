@@ -139,6 +139,10 @@ impl InvestmentTransaction {
         self.kind.as_deref() == Some(kind)
     }
 
+    pub fn share_movement_direction(&self) -> Option<crate::common::investment_transaction_shape::ShareMovementDirection> {
+        crate::common::investment_transaction_shape::share_movement_direction(self.kind.as_deref(), self.quantity)
+    }
+
     pub fn is_trade(&self) -> bool {
         self.is("buy") || self.is("sell")
     }

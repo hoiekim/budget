@@ -19,6 +19,30 @@ pub fn moves_shares(kind: Option<&Json>) -> bool {
     is_text(kind, BUY) || is_text(kind, SELL)
 }
 
+/// The direction shares move on a trade row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ShareMovementDirection {
+    Buy,
+    Sell,
+}
+
+/// Whether a row's shares arrive or leave; `None` when its type moves no shares.
+///
+/// Shares leave when either `type` is `"sell"` or `quantity < 0`, and arrive
+/// only when both agree (a zero or missing quantity leaves `type` as the only
+/// signal).
+pub fn share_movement_direction(kind: Option<&str>, quantity: Option<f64>) -> Option<ShareMovementDirection> {
+    match kind {
+        Some(SELL) => Some(ShareMovementDirection::Sell),
+        Some(BUY) => Some(if quantity.unwrap_or(0.0) < 0.0 {
+            ShareMovementDirection::Sell
+        } else {
+            ShareMovementDirection::Buy
+        }),
+        _ => None,
+    }
+}
+
 /// Whether a row is one this reconciles: hand-entered, and a purchase or a
 /// sale. `source` is the row's origin marker, `None` for `null` or `undefined`.
 pub fn is_normalizable_row(source: Option<&str>, row: &Json) -> bool {
@@ -406,5 +430,17 @@ mod tests {
         assert!(is_canonical(&json!({ "type": "cash", "quantity": 0, "price": 0, "amount": 0 }), Some(true)));
         assert_eq!(IntentField::parse("price"), Some(IntentField::Price));
         assert_eq!(IntentField::parse("amount"), None);
+    }
+
+    #[test]
+    fn share_movement_direction_treats_negative_quantity_buy_as_sell() {
+        assert_eq!(share_movement_direction(Some("buy"), Some(5.0)), Some(ShareMovementDirection::Buy));
+        assert_eq!(share_movement_direction(Some("buy"), Some(0.0)), Some(ShareMovementDirection::Buy));
+        assert_eq!(share_movement_direction(Some("buy"), None), Some(ShareMovementDirection::Buy));
+        assert_eq!(share_movement_direction(Some("buy"), Some(-5.0)), Some(ShareMovementDirection::Sell));
+        assert_eq!(share_movement_direction(Some("sell"), Some(5.0)), Some(ShareMovementDirection::Sell));
+        assert_eq!(share_movement_direction(Some("sell"), Some(-5.0)), Some(ShareMovementDirection::Sell));
+        assert_eq!(share_movement_direction(Some("cash"), Some(-5.0)), None);
+        assert_eq!(share_movement_direction(None, Some(5.0)), None);
     }
 }

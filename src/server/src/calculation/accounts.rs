@@ -224,7 +224,13 @@ fn add_investment_cost_basis(data: &mut BalanceData, inputs: &PortfolioInputs, t
                 let security_id = transaction.security_id.as_deref().unwrap_or("");
                 let position = positions.get(security_id).copied().unwrap_or((0.0, 0.0));
                 positions.insert(security_id, fold_cost_basis(position, transaction));
-                cash = if transaction.is("buy") { js_max(0.0, cash - js_max(0.0, amount)) } else { cash + amount.abs() };
+                cash = if transaction.share_movement_direction()
+                    == Some(crate::common::investment_transaction_shape::ShareMovementDirection::Buy)
+                {
+                    js_max(0.0, cash - js_max(0.0, amount))
+                } else {
+                    cash + amount.abs()
+                };
             } else {
                 let direction = cash_direction(transaction);
                 cash = if direction == 0.0 { js_max(0.0, cash - amount) } else { js_max(0.0, cash + direction * amount.abs()) };
