@@ -6,7 +6,11 @@ import {
   ViewDate,
   ViewInterval,
 } from "client/common";
-import type { InvestmentTransactionDictionary, TransactionDictionary } from "client";
+import type {
+  AccountDictionary,
+  InvestmentTransactionDictionary,
+  TransactionDictionary,
+} from "client";
 import { ClientRouter } from "./router";
 
 /** The `view_date` value for all time. */
@@ -40,20 +44,23 @@ export const parseViewDateString = (
 
 /**
  * Where all time begins: the date of the earliest transaction, cash or
- * investment, by the date the lists show (authorized first). Undefined
- * before any transaction has loaded.
+ * investment, by the date the lists show (authorized first). A hidden
+ * account's transactions are left out, as the lists and budgets leave them
+ * out. Undefined before any transaction has loaded.
  */
 export const getEarliestTransactionDate = (
+  accounts: AccountDictionary,
   transactions: TransactionDictionary,
   investmentTransactions: InvestmentTransactionDictionary,
 ): Date | undefined => {
   let earliest: string | undefined;
-  const consider = (date: string) => {
+  const consider = (account_id: string, date: string) => {
+    if (accounts.get(account_id)?.hide) return;
     const day = date.slice(0, 10);
     if (day && (!earliest || day < earliest)) earliest = day;
   };
-  transactions.forEach((t) => consider(t.authorized_date || t.date));
-  investmentTransactions.forEach((t) => consider(t.date));
+  transactions.forEach((t) => consider(t.account_id, t.authorized_date || t.date));
+  investmentTransactions.forEach((t) => consider(t.account_id, t.date));
   return earliest ? new LocalDate(earliest) : undefined;
 };
 

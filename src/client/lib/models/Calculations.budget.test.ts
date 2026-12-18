@@ -308,6 +308,20 @@ describe("BudgetHistory", () => {
       expect(arr[0].sorted_amount).toBe(300);
     });
 
+    test("all time steps by year, summing each year's months into its span", () => {
+      const history = new BudgetHistory();
+      history.set(new Date(2025, 0, 1), { sorted_amount: 100 });
+      history.set(new Date(2025, 1, 1), { sorted_amount: 200 });
+      history.set(new Date(), { sorted_amount: 50 });
+
+      const viewDate = new ViewDate("all", undefined, new Date(2025, 0, 1));
+      const arr = history.toArray(viewDate);
+
+      const lastYear = new Date().getFullYear() - 2025;
+      expect(arr[0].sorted_amount).toBe(50);
+      expect(arr[lastYear].sorted_amount).toBe(300);
+    });
+
     test("year interval sums all months of a year into its span (matches aggregateYear)", () => {
       const history = new BudgetHistory();
       // 12 months of 2025, each with 500 sorted + 100 unsorted spend.

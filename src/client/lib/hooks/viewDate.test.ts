@@ -4,6 +4,8 @@ import { PATH } from "client";
 import { ViewDate } from "client/common";
 import { buildRouter } from "test-render";
 import {
+  Account,
+  AccountDictionary,
   InvestmentTransaction,
   InvestmentTransactionDictionary,
   Transaction,
@@ -74,8 +76,20 @@ describe("parseViewDateString — all time", () => {
 });
 
 describe("getEarliestTransactionDate", () => {
-  const transaction = (transaction_id: string, date: string, authorized_date: string | null) =>
-    new Transaction({ transaction_id, date, authorized_date });
+  const ACCOUNT_ID = "checking";
+  const accounts = new AccountDictionary([
+    [ACCOUNT_ID, new Account({ account_id: ACCOUNT_ID })],
+  ]);
+  const transaction = (
+    transaction_id: string,
+    date: string,
+    authorized_date: string | null,
+    account_id = ACCOUNT_ID,
+  ) => new Transaction({ transaction_id, account_id, date, authorized_date });
+  const trade = (date: string, account_id = ACCOUNT_ID) =>
+    new InvestmentTransactionDictionary([
+      ["i", new InvestmentTransaction({ investment_transaction_id: "i", account_id, date })],
+    ]);
 
   test("the earliest date across cash and investment transactions, authorized first", () => {
     const transactions = new TransactionDictionary([
@@ -83,26 +97,36 @@ describe("getEarliestTransactionDate", () => {
       // Posted later than it was authorized: the list shows, and counts, the authorization.
       ["b", transaction("b", "2022-03-04", "2022-02-27")],
     ]);
-    const investments = new InvestmentTransactionDictionary([
-      [
-        "i",
-        new InvestmentTransaction({ investment_transaction_id: "i", date: "2022-06-01" }),
-      ],
-    ]);
-    const earliest = getEarliestTransactionDate(transactions, investments);
+    const earliest = getEarliestTransactionDate(accounts, transactions, trade("2022-06-01"));
     expect(earliest).toEqual(new Date(2022, 1, 27));
 
-    const olderTrade = new InvestmentTransactionDictionary([
-      [
-        "i",
-        new InvestmentTransaction({ investment_transaction_id: "i", date: "2021-11-30" }),
-      ],
+    const olderTrade = trade("2021-11-30");
+    expect(getEarliestTransactionDate(accounts, transactions, olderTrade)).toEqual(
+      new Date(2021, 10, 30),
+    );
+  });
+
+  test("a hidden account's transactions don't move the start", () => {
+    const HIDDEN_ID = "old-duplicate";
+    const withHidden = new AccountDictionary([
+      [ACCOUNT_ID, new Account({ account_id: ACCOUNT_ID })],
+      [HIDDEN_ID, new Account({ account_id: HIDDEN_ID, hide: true })],
     ]);
-    expect(getEarliestTransactionDate(transactions, olderTrade)).toEqual(new Date(2021, 10, 30));
+    const transactions = new TransactionDictionary([
+      ["visible", transaction("visible", "2022-03-02", null)],
+      ["hidden", transaction("hidden", "2019-01-05", null, HIDDEN_ID)],
+    ]);
+    const earliest = getEarliestTransactionDate(
+      withHidden,
+      transactions,
+      trade("2018-06-01", HIDDEN_ID),
+    );
+    expect(earliest).toEqual(new Date(2022, 2, 2));
   });
 
   test("nothing loaded has no earliest date", () => {
     const none = getEarliestTransactionDate(
+      accounts,
       new TransactionDictionary(),
       new InvestmentTransactionDictionary(),
     );

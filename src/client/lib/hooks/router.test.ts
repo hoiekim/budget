@@ -327,6 +327,15 @@ describe("preserveViewDateAcrossBack", () => {
     expect(out.get("account_id")).toBe("b");
   });
 
+  test("all time survives Back like any other period", () => {
+    const out = preserveViewDateAcrossBack(
+      p("view_date=all&account_id=a"),
+      p("view_date=2026-05&account_id=b"),
+    );
+    expect(out.get("view_date")).toBe("all");
+    expect(out.get("account_id")).toBe("b");
+  });
+
   test("outgoing view_date wins when restored URL has none", () => {
     // The restored URL predates any period pick (view_date was never set
     // when the entry was pushed). Still fill it in with the current

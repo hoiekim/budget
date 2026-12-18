@@ -287,11 +287,12 @@ export class BudgetHistory {
    * per-span value is the full-year aggregate (via `aggregateYear`) — the same
    * summation `LabeledBar` uses — not a single arbitrary month. Assigning the
    * raw monthly bucket here would be last-write-wins and understate a year's
-   * spending by up to 12x.
+   * spending by up to 12x. All time steps by year too (`getStepInterval`), as
+   * `getSpanFrom` does.
    */
   toArray = (viewDate: ViewDate) => {
     const result: BudgetSummary[] = [];
-    const isYear = viewDate.getInterval() === "year";
+    const isYear = viewDate.getStepInterval() === "year";
     Object.entries(this.data).forEach(([key, value]) => {
       const date = this.getDate(key);
       if (!isDate(date)) return;

@@ -22,10 +22,10 @@ const AppContext = ({ initialUser, sso, children }: Props) => {
   const [user, setUser] = useState<MaskedUser | undefined>(initialUser);
 
   const router = useRouter(screenType);
-  const { transactions, investmentTransactions } = data;
+  const { accounts, transactions, investmentTransactions } = data;
   const allTimeStart = useMemo(
-    () => getEarliestTransactionDate(transactions, investmentTransactions),
-    [transactions, investmentTransactions],
+    () => getEarliestTransactionDate(accounts, transactions, investmentTransactions),
+    [accounts, transactions, investmentTransactions],
   );
   const [viewDate, setViewDate, resetViewDate] = useViewDate(router, allTimeStart);
 
