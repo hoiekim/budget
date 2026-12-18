@@ -22,23 +22,30 @@ const renderOptions = () => {
   return { selected, button };
 };
 
-const touches = (x: number, y: number) => ({ changedTouches: [{ clientX: x, clientY: y }] });
+// x and y differ, so a start point read with its axes swapped misses the slop.
+const START = { x: 50, y: 80 };
+
+const finger = (x: number, y: number, identifier = 0) => ({ identifier, clientX: x, clientY: y });
+const changed = (...touches: ReturnType<typeof finger>[]) => ({ changedTouches: touches });
 
 /**
- * A finger down and up on `target`. When the page lets the `touchend`
- * through, the browser follows it with a click — sent to `clickLandsOn`,
- * which is where iOS sends the click of the second of two quick taps.
- * Returns whether the page cancelled the `touchend`.
+ * A finger down at `START` and up `moved` from it on `target`. When the
+ * page lets the `touchend` through, the browser follows it with a click —
+ * sent to `clickLandsOn`, which is where iOS sends the click of the second
+ * of two quick taps. Returns whether the page cancelled the `touchend`.
  */
 const tap = (
   target: HTMLElement,
   {
     clickLandsOn = target,
-    endAt = { x: 5, y: 5 },
-  }: { clickLandsOn?: HTMLElement; endAt?: { x: number; y: number } } = {},
+    moved = { x: 0, y: 0 },
+  }: { clickLandsOn?: HTMLElement; moved?: { x: number; y: number } } = {},
 ) => {
-  fireEvent.touchStart(target, touches(5, 5));
-  const letThrough = fireEvent.touchEnd(target, touches(endAt.x, endAt.y));
+  fireEvent.touchStart(target, changed(finger(START.x, START.y)));
+  const letThrough = fireEvent.touchEnd(
+    target,
+    changed(finger(START.x + moved.x, START.y + moved.y)),
+  );
   if (letThrough) fireEvent.click(clickLandsOn);
   return !letThrough;
 };
@@ -58,14 +65,19 @@ describe("FilterOption", () => {
   });
 
   it.each([
-    ["vertically", 5, 40],
-    ["horizontally", 40, 5],
+    ["down", 0, 35],
+    ["up", 0, -35],
+    ["right", 35, 0],
+    ["left", -35, 0],
   ])(
     "treats a finger that moved %s past the slop as a scroll: no selection, click left to the browser",
     (_, x, y) => {
       const { selected, button } = renderOptions();
-      fireEvent.touchStart(button("Deposits"), touches(5, 5));
-      const letThrough = fireEvent.touchEnd(button("Deposits"), touches(x, y));
+      fireEvent.touchStart(button("Deposits"), changed(finger(START.x, START.y)));
+      const letThrough = fireEvent.touchEnd(
+        button("Deposits"),
+        changed(finger(START.x + x, START.y + y)),
+      );
       expect(letThrough).toBe(true);
       expect(selected).toEqual([]);
     },
@@ -73,14 +85,36 @@ describe("FilterOption", () => {
 
   it("selects on a small wobble inside the slop", () => {
     const { selected, button } = renderOptions();
-    expect(tap(button("Deposits"), { endAt: { x: 12, y: 0 } })).toBe(true);
+    expect(tap(button("Deposits"), { moved: { x: 7, y: -7 } })).toBe(true);
+    expect(selected).toEqual(["Deposits"]);
+  });
+
+  it("toggles a row once when two fingers press it and lift one after the other", () => {
+    const { selected, button } = renderOptions();
+    const row = button("Deposits");
+    fireEvent.touchStart(row, changed(finger(100, 100, 1)));
+    fireEvent.touchStart(row, changed(finger(105, 100, 2)));
+    fireEvent.touchEnd(row, changed(finger(100, 100, 1)));
+    fireEvent.touchEnd(row, changed(finger(105, 100, 2)));
+    expect(selected).toEqual(["Deposits"]);
+  });
+
+  it("toggles a row once when two fingers press it and lift together", () => {
+    const { selected, button } = renderOptions();
+    const row = button("Deposits");
+    fireEvent.touchStart(row, changed(finger(100, 100, 1)));
+    fireEvent.touchStart(row, changed(finger(105, 100, 2)));
+    fireEvent.touchEnd(row, changed(finger(100, 100, 1), finger(105, 100, 2)));
     expect(selected).toEqual(["Deposits"]);
   });
 
   it("leaves a touchend the browser will not let it cancel to the browser's click", () => {
     const { selected, button } = renderOptions();
-    fireEvent.touchStart(button("Deposits"), touches(5, 5));
-    fireEvent.touchEnd(button("Deposits"), { ...touches(5, 5), cancelable: false });
+    fireEvent.touchStart(button("Deposits"), changed(finger(START.x, START.y)));
+    fireEvent.touchEnd(button("Deposits"), {
+      ...changed(finger(START.x, START.y)),
+      cancelable: false,
+    });
     expect(selected).toEqual([]);
     fireEvent.click(button("Deposits"));
     expect(selected).toEqual(["Deposits"]);

@@ -28,17 +28,18 @@ const TAP_SLOP = 10;
  * twice and the second not at all.
  */
 export const FilterOption = ({ checked, onSelect, children }: Props) => {
-  const tapStart = useRef<{ x: number; y: number }>();
+  // Keyed by finger, so a second finger on the row can't complete the first one's tap.
+  const tapStart = useRef<{ id: number; x: number; y: number }>();
 
   const onTouchStart = (e: TouchEvent<HTMLButtonElement>) => {
-    const { clientX, clientY } = e.changedTouches[0];
-    tapStart.current = { x: clientX, y: clientY };
+    const { identifier, clientX, clientY } = e.changedTouches[0];
+    tapStart.current = { id: identifier, x: clientX, y: clientY };
   };
 
   const onTouchEnd = (e: TouchEvent<HTMLButtonElement>) => {
     const start = tapStart.current;
-    const end = e.changedTouches[0];
-    if (!start || !e.cancelable) return;
+    const end = start && Array.from(e.changedTouches).find((t) => t.identifier === start.id);
+    if (!start || !end || !e.cancelable) return;
     if (Math.abs(end.clientX - start.x) > TAP_SLOP || Math.abs(end.clientY - start.y) > TAP_SLOP) {
       return;
     }
