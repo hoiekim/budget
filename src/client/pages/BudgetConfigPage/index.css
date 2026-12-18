@@ -68,6 +68,41 @@ div.CapacityHistory .layer.rest {
   fill-opacity: 0.5;
 }
 
+/* The budget's own total, set by hand: grey as on the budget's own page,
+   edged in the chart's background to stand off the layers it crosses. */
+div.CapacityHistory .total > path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+div.CapacityHistory .total > .halo {
+  stroke: var(--surface);
+  stroke-width: 4;
+}
+
+div.CapacityHistory .total > .line {
+  stroke: #aaa;
+  stroke-width: 2;
+}
+
+/* In the card's top padding, as far in from its edge as the amounts are. */
+div.CapacityHistory > .legend {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 8px 0 0;
+}
+
+div.CapacityHistory > .legend > span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+  background-color: #aaa;
+}
+
 div.CapacityHistory .cursor {
   stroke: var(--textBrighter);
   stroke-width: 1;

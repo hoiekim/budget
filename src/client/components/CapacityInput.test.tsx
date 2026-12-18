@@ -105,27 +105,135 @@ describe("DynamicCapacityInput with normalize", () => {
 });
 
 describe("CapacityNumberInput with normalize", () => {
-  it("blurs a fractional entry to the normalized display and value", () => {
+  it("saves each keystroke normalized, and leaves the blur only the display to tidy", () => {
     const setValues: number[] = [];
+    const blurValues: number[] = [];
+    const Parent = () => {
+      const [value, setValue] = useState(0);
+      return (
+        <CapacityNumberInput
+          value={value}
+          setValue={(n) => {
+            setValues.push(n);
+            setValue(n);
+          }}
+          fixed={0}
+          normalize={(n) => Math.floor(Math.abs(n))}
+          onBlur={(e) => blurValues.push(e.target.value)}
+        />
+      );
+    };
+    renderWithContext(<Parent />, buildContext());
+    const input = screen.getByDisplayValue("0") as HTMLInputElement;
+    act(() => {
+      fireEvent.change(input, { target: { value: "1234.56" } });
+    });
+    expect(setValues).toEqual([1234]);
+    blurInput(input);
+    expect(input.value).toBe("1,234");
+    expect(setValues).toEqual([1234]);
+    expect(blurValues).toEqual([1234]);
+  });
+
+  it("without a value of its own, blurs to what was typed, tidied", () => {
     const blurValues: number[] = [];
     renderWithContext(
       <CapacityNumberInput
-        value={0}
-        setValue={(n) => setValues.push(n)}
-        fixed={0}
+        aria-label="Amount"
         normalize={(n) => Math.floor(Math.abs(n))}
         onBlur={(e) => blurValues.push(e.target.value)}
       />,
       buildContext(),
     );
-    const input = screen.getByDisplayValue("0") as HTMLInputElement;
+    const input = screen.getByLabelText("Amount") as HTMLInputElement;
+    act(() => {
+      fireEvent.focus(input);
+    });
     act(() => {
       fireEvent.change(input, { target: { value: "1234.56" } });
     });
-    blurInput(input);
+    act(() => {
+      fireEvent.blur(input);
+    });
     expect(input.value).toBe("1,234");
-    expect(setValues[setValues.length - 1]).toBe(1234);
     expect(blurValues).toEqual([1234]);
+  });
+
+  it("saves each keystroke within its bounds", () => {
+    const setValues: number[] = [];
+    renderWithContext(
+      <CapacityNumberInput
+        value={10}
+        setValue={(n) => setValues.push(n)}
+        maxValue={100}
+        minValue={0}
+      />,
+      buildContext(),
+    );
+    const input = screen.getByDisplayValue("10") as HTMLInputElement;
+    act(() => {
+      fireEvent.change(input, { target: { value: "150" } });
+    });
+    act(() => {
+      fireEvent.change(input, { target: { value: "-5" } });
+    });
+    expect(setValues).toEqual([100, 0]);
+  });
+});
+
+// The budget settings page moves its amounts to another month when its
+// chart is pressed, which happens before the field loses focus.
+describe("CapacityNumberInput whose value moves on while it has focus", () => {
+  const Switcher = ({ amounts }: { amounts: Record<string, number> }) => {
+    const [target, setTarget] = useState("a");
+    const [, rerender] = useState(0);
+    return (
+      <>
+        <CapacityNumberInput
+          aria-label="Amount"
+          value={amounts[target]}
+          setValue={(n) => {
+            amounts[target] = n;
+            rerender((r) => r + 1);
+          }}
+          normalize={(n) => Math.floor(Math.abs(n))}
+        />
+        <button onClick={() => setTarget("b")}>Next</button>
+      </>
+    );
+  };
+
+  const focusAndSwitch = (typed?: string) => {
+    const amounts = { a: 100, b: 200 };
+    renderWithContext(<Switcher amounts={amounts} />, buildContext());
+    const input = screen.getByLabelText("Amount") as HTMLInputElement;
+    act(() => {
+      fireEvent.focus(input);
+    });
+    if (typed !== undefined) {
+      act(() => {
+        fireEvent.change(input, { target: { value: typed } });
+      });
+    }
+    act(() => {
+      fireEvent.click(screen.getByText("Next"));
+    });
+    act(() => {
+      fireEvent.blur(input);
+    });
+    return { amounts, input };
+  };
+
+  it("keeps what was typed where it was typed, and shows the value it moved to", () => {
+    const { amounts, input } = focusAndSwitch("150.7");
+    expect(amounts).toEqual({ a: 150, b: 200 });
+    expect(input.value).toBe("200");
+  });
+
+  it("writes nothing when nothing was typed", () => {
+    const { amounts, input } = focusAndSwitch();
+    expect(amounts).toEqual({ a: 100, b: 200 });
+    expect(input.value).toBe("200");
   });
 });
 

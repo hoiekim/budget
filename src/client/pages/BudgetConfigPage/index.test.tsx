@@ -313,6 +313,27 @@ describe("BudgetConfigPage", () => {
     expect(cursorMonth()).toBe("Dec 2025");
   });
 
+  it("keeps its own focus when pressed, so the arrow keys go on moving the month", () => {
+    measureChart();
+    renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
+    const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
+    const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientY: 50 };
+    act(() => {
+      chart.focus();
+    });
+    const before = cursorMonth();
+
+    act(() => {
+      fireEvent.pointerDown(chart, { ...mouse, clientX: plotLeft() + 1 });
+    });
+    act(() => {
+      fireEvent.pointerUp(chart, { ...mouse, clientX: plotLeft() + 1 });
+    });
+    expect(cursorMonth()).not.toBe(before);
+    expect(document.activeElement).toBe(chart);
+  });
+
   it("moves the month on a tap or a sideways drag, but not when a finger scrolls the page", () => {
     measureChart();
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
@@ -372,7 +393,88 @@ describe("BudgetConfigPage", () => {
     expect(layerFills()).toEqual([utilities, rent]);
   });
 
-  it("draws the plan as areas only, with the cursor as the one line over them", () => {
+  describe("pressed while an amount has focus", () => {
+    // $2,000, $4,000 from March 2026, with a $300 category; the cursor
+    // starts in January.
+    const render = () => {
+      const data = buildRows(
+        [new Capacity({ month: 2000 }), new Capacity({ month: 4000, active_from: MAR_2026 })],
+        [{ id: "F", name: "Food", month: 300, categories: [300] }],
+      );
+      measureChart();
+      renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+      const chart = screen.getByRole("slider", { name: "Month the amounts below are for" });
+      chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360 }) as DOMRect;
+      const months = Number(chart.getAttribute("aria-valuemax")) + 1;
+      const march = Number(chart.getAttribute("aria-valuenow")) + 2;
+      const marchX = plotLeft() + (march + 0.5) * ((360 - plotLeft()) / months);
+      return { chart, marchX };
+    };
+    const total = () => screen.getByLabelText("Budget total per month") as HTMLInputElement;
+    const category = () =>
+      screen.getByLabelText("Category Food 0 amount per month") as HTMLInputElement;
+    const type = (input: HTMLInputElement, value: string) => {
+      act(() => {
+        input.focus();
+      });
+      act(() => {
+        fireEvent.change(input, { target: { value } });
+      });
+    };
+    const backToJanuary = () => {
+      act(() => {
+        fireEvent.click(screen.getByLabelText("Previous month"));
+        fireEvent.click(screen.getByLabelText("Previous month"));
+      });
+      expect(cursorMonth()).toBe("Jan 2026");
+    };
+
+    it("keeps each month's amounts, and shows the month the mouse picked", () => {
+      const { chart, marchX } = render();
+      const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientY: 50 };
+      for (const [input, typed, march] of [
+        [total, "2500", "4,000"],
+        [category, "350", "300"],
+      ] as const) {
+        type(input(), typed);
+        // Each its own event, as in a browser: the page shows the month the
+        // press picked before the button, going down, moves focus.
+        act(() => {
+          fireEvent.pointerDown(chart, { ...mouse, clientX: marchX });
+        });
+        act(() => {
+          chart.focus();
+        });
+        act(() => {
+          fireEvent.pointerUp(chart, { ...mouse, clientX: marchX });
+        });
+        expect(cursorMonth()).toBe("Mar 2026");
+        expect(input().value).toBe(march);
+        backToJanuary();
+        expect(input().value).toBe(Number(typed).toLocaleString("en-US"));
+      }
+    });
+
+    it("lets go of the amount as a finger drags the month away from it", () => {
+      const { chart, marchX } = render();
+      const touch = { pointerId: 1, pointerType: "touch", isPrimary: true, clientY: 50 };
+      type(category(), "350");
+      // A dragging finger moves no focus of its own.
+      act(() => {
+        fireEvent.pointerDown(chart, { ...touch, clientX: marchX - 40 });
+      });
+      act(() => {
+        fireEvent.pointerMove(chart, { ...touch, clientX: marchX });
+      });
+      expect(cursorMonth()).toBe("Mar 2026");
+      expect(document.activeElement).not.toBe(category());
+      expect(category().value).toBe("300");
+      backToJanuary();
+      expect(category().value).toBe("350");
+    });
+  });
+
+  it("draws a plan that adds up as areas only, with the cursor as the one line over them", () => {
     measureChart();
     renderWithContext(<BudgetConfigPage />, buildStoreContext(buildFamily()).context);
 
@@ -401,6 +503,9 @@ describe("BudgetConfigPage", () => {
     renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
 
     expect(layerFills().length).toBe(1);
+    // Its own total is the layer's top: no line traces it, and no key.
+    expect(document.querySelector(".CapacityHistory .total")).toBeNull();
+    expect(document.querySelector(".CapacityHistory .legend")).toBeNull();
   });
 
   it("draws a section budgeted as a whole, with its categories left at zero", () => {
@@ -435,21 +540,69 @@ describe("BudgetConfigPage", () => {
     expect(top).toContain("$600");
   });
 
-  it("leaves the budget no room a section's categories take beyond the section's own total", () => {
-    // $1,000 budget, a $600 section whose categories take $800.
-    const data = buildRows(
-      [new Capacity({ month: 1000 })],
-      [{ id: "F", name: "Food", month: 600, categories: [400, 400] }],
-    );
-    measureChart();
-    renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+  describe("with totals set by hand", () => {
+    /** The heights the line runs at, left to right, one per flat run. */
+    const totalLineHeights = () => {
+      const d = document.querySelector(".CapacityHistory .total > .line")!.getAttribute("d")!;
+      const ys = [...d.matchAll(/[ML][\d.]+,([\d.]+)/g)].map((m) => Number(m[1]));
+      return ys.filter((y, i) => y !== ys[i - 1]);
+    };
+    const gridHeights = () =>
+      [...document.querySelectorAll(".CapacityHistory line.grid")].map((e) =>
+        Number(e.getAttribute("y1")),
+      );
+    const legend = () => document.querySelector(".CapacityHistory .legend")?.textContent;
 
-    // The categories stack to $800 and the budget's rest takes it to $1,000.
-    expect(document.querySelectorAll(".CapacityHistory path.layer.rest")).toHaveLength(1);
-    const labels = [...document.querySelectorAll(".CapacityHistory .yLabel")].map(
-      (e) => e.textContent,
-    );
-    expect(labels).toEqual(["$500", "$1,000"]);
+    it("draws the budget's own total as a line, and the room its sections leave as none", () => {
+      // $1,000 budget, a $600 section whose categories take $800.
+      const data = buildRows(
+        [new Capacity({ month: 1000 })],
+        [{ id: "F", name: "Food", month: 600, categories: [400, 400] }],
+      );
+      measureChart();
+      renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+      // The categories alone: $200 of room, but no layer for it, and none
+      // for a section whose categories take more than it has.
+      expect(layerFills()).toHaveLength(2);
+      expect(document.querySelectorAll(".CapacityHistory path.layer.rest")).toHaveLength(0);
+      const labels = [...document.querySelectorAll(".CapacityHistory .yLabel")].map(
+        (e) => e.textContent,
+      );
+      expect(labels).toEqual(["$500", "$1,000"]);
+      expect(totalLineHeights()).toEqual([gridHeights()[1]]);
+      expect(legend()).toBe("Budget total");
+    });
+
+    it("steps the line from period to period, under the sections or over them", () => {
+      // $500, then $1,000 from March 2026, over sections that take $800.
+      const data = buildRows(
+        [new Capacity({ month: 500 }), new Capacity({ month: 1000, active_from: MAR_2026 })],
+        [{ id: "F", name: "Food", month: 800, categories: [400, 400] }],
+      );
+      measureChart();
+      renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+
+      // The axis reaches the higher of the two: the line, from March.
+      const [half, top] = gridHeights();
+      expect(totalLineHeights()).toEqual([half, top]);
+    });
+
+    it("drops the line and its key once totals add up from categories", () => {
+      const data = buildRows(
+        [new Capacity({ month: 1000 })],
+        [{ id: "F", name: "Food", month: 600, categories: [400, 400] }],
+      );
+      measureChart();
+      renderWithContext(<BudgetConfigPage />, buildStoreContext(data).context);
+      expect(document.querySelector(".CapacityHistory .total")).not.toBeNull();
+
+      act(() => {
+        fireEvent.click(screen.getByLabelText("Add up totals from categories"));
+      });
+      expect(document.querySelector(".CapacityHistory .total")).toBeNull();
+      expect(legend()).toBeUndefined();
+    });
   });
 
   it("sets the amounts left of the layers, under their lines, which run under both", () => {

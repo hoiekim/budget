@@ -62,10 +62,10 @@ const earliestOf = (keys: string[]) => [...keys].sort()[0];
 
 /**
  * The budget's capacity month by month: each category a stepped area in its
- * colour, stacked in the order the rows below list them, and nothing drawn
- * over them but the cursor. A section with no categories is a layer of its
- * own, and so is a budget with no sections. With totals set by hand the stack
- * is what the rows hold; the budget's own total is the figure under the chart.
+ * colour, stacked in the order the rows below list them. A section with no
+ * categories is a layer of its own, and so is a budget with no sections.
+ * With totals set by hand the stack is what the sections hold, and the
+ * budget's own total, which may be more or less, is a grey line over it.
  *
  * A cursor marks the month the rows below show. Dragging across the chart,
  * the arrow keys on it, or the buttons under it move it one month at a time.
@@ -123,30 +123,21 @@ export const CapacityHistory = ({
   const periodOfMonth = months.map((m) => activePeriodAt(draft.periods, m));
   const values = periodOfMonth.map((p) => valueOf(draft, draft.budget, p));
 
-  // One layer per category. A row whose own total is more than its rows
-  // add up to (only while totals don't add up) adds a layer for the rest,
-  // above them, lighter: a section budgeted as a whole, or a budget with
-  // room its sections don't take. Top layer first, as the rows list them.
-  // A row stands as high as its own total or its rows', whichever is more,
-  // so a section whose categories take more than it has leaves the budget
-  // no room it doesn't have.
-  const childrenOf = (node: DraftNode) =>
-    node.kind === "budget"
-      ? order.sections
-      : node.kind === "section"
-        ? order.categoriesOf(node.id)
-        : [];
-  const heightOf = (node: DraftNode, p: string): number =>
-    Math.max(valueOf(draft, node, p), sumOf(childrenOf(node), p));
-  const sumOf = (nodes: DraftNode[], p: string): number =>
-    nodes.reduce((sum, n) => sum + heightOf(n, p), 0);
+  // One layer per category. A section whose own total is more than its
+  // categories add up to (only while totals don't add up) adds a layer for
+  // the rest, above them, lighter: a section budgeted as a whole. Top layer
+  // first, as the rows list them. The room a budget's sections leave it is
+  // no layer: its own total is a line, which shows that room and the
+  // sections taking more than it has alike.
+  const sumOf = (nodes: DraftNode[], p: string) =>
+    nodes.reduce((sum, n) => sum + valueOf(draft, n, p), 0);
   const restOf = (node: DraftNode, children: DraftNode[]): Layer => ({
     node,
     isRest: children.length > 0,
     valueAt: (p) => Math.max(valueOf(draft, node, p) - sumOf(children, p), 0),
   });
   const layerSpecs: Layer[] = [
-    restOf(draft.budget, order.sections),
+    ...(order.sections.length ? [] : [restOf(draft.budget, [])]),
     ...order.sections.flatMap((section) => {
       const categories = order.categoriesOf(section.id);
       return [
@@ -173,7 +164,11 @@ export const CapacityHistory = ({
     }
   });
 
-  const yMax = niceMax(Math.max(...stackTop, 0));
+  // The budget's own total, where it can differ from the stack: set by hand
+  // over sections.
+  const totalLine = !draft.isSynced && order.sections.length ? values : undefined;
+
+  const yMax = niceMax(Math.max(...stackTop, ...(totalLine ?? []), 0));
   const symbol = currencyCodeToSymbol(iso_currency_code);
   const ticks = [0.5, 1].map((r) => ({
     value: yMax * r,
@@ -213,7 +208,13 @@ export const CapacityHistory = ({
   // goes sideways, or when it lifts without having moved: a tap.
   const moveTo = (clientX: number) => {
     const month = monthAt(clientX);
-    if (month !== cursor) setCursor(month);
+    if (month === cursor) return;
+    // A field below that still has focus would go on showing, and taking
+    // keystrokes for, the period the cursor is leaving: let it go first. A
+    // mouse moves focus only after the press, and a dragging finger never.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !divRef.current?.contains(active)) active.blur();
+    setCursor(month);
   };
   const scrub = (e: PointerEvent<HTMLDivElement>) => {
     if (gesture.current) gesture.current.isScrubbing = true;
@@ -262,6 +263,11 @@ export const CapacityHistory = ({
 
   return (
     <div className="CapacityHistory">
+      {totalLine && (
+        <div className="legend smallText" aria-hidden="true">
+          <span className="total">Budget total</span>
+        </div>
+      )}
       <div
         ref={divRef}
         className="chart"
@@ -305,6 +311,12 @@ export const CapacityHistory = ({
                 <path key={node.id} className="layer" d={d} style={{ fill }} />
               );
             })}
+            {totalLine && (
+              <g className="total">
+                <path className="halo" d={stepsOf(totalLine)} />
+                <path className="line" d={stepsOf(totalLine)} />
+              </g>
+            )}
             <rect
               className="dim"
               x={left}

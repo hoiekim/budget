@@ -180,6 +180,13 @@ export const CapacityNumberInput = (props: CapacityNumberInputProps) => {
     return prefix ? prefix + " " + commaString : commaString;
   };
 
+  /** A typed number as it's saved: clamped, then normalized. */
+  const tidy = (n: number) => {
+    const maxCapped = maxValue != null ? Math.min(maxValue, n) : n;
+    const minCapped = minValue != null ? Math.max(minValue, maxCapped) : maxCapped;
+    return normalize ? normalize(minCapped) : minCapped;
+  };
+
   const [_value, _setValue] = useState(toDisplayString(value));
 
   useEffect(() => {
@@ -209,7 +216,11 @@ export const CapacityNumberInput = (props: CapacityNumberInputProps) => {
         _setValue(e.target.value);
         const numericValue = +e.target.value.replace(/[$\s,]/g, "");
         if (isNaN(numericValue)) return;
-        if (setValue) setValue(numericValue);
+        // Each keystroke saves, tidied as a blur would tidy it, to the value
+        // the field shows as it's typed. Saving on blur wrote to whatever
+        // the field stood for by then: pressing the budget settings chart
+        // moves the amounts below to another month before focus leaves.
+        if (setValue) setValue(tidy(numericValue));
         if (onChange) onChange(toNumberChangeEvent(e, numericValue));
       }}
       onFocus={(e) => {
@@ -227,11 +238,11 @@ export const CapacityNumberInput = (props: CapacityNumberInputProps) => {
           _setValue(toDisplayString(value));
           return;
         }
-        const maxCappedValue = maxValue != null ? Math.min(maxValue, numberizedValue) : numberizedValue;
-        const minCappedValue = minValue != null ? Math.max(minValue, maxCappedValue) : maxCappedValue;
-        const normalized = normalize ? normalize(minCappedValue) : minCappedValue;
-        _setValue(toDisplayString(normalized));
-        if (setValue) setValue(normalized);
+        const normalized = tidy(numberizedValue);
+        // Typing has saved it already. Show the value the field stands for
+        // now: what was typed, tidied, or another value's if what the field
+        // edits moved on while it had focus.
+        _setValue(toDisplayString(setValue ? value : normalized));
         if (onBlur) onBlur(toNumberFocusEvent(e, normalized));
       }}
     />
