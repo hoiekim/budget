@@ -205,7 +205,13 @@ fn quantities_from_trades(
     }
     let signed = |t: &InvestmentTransaction| {
         let quantity = t.quantity.unwrap_or(0.0).abs();
-        if t.is("buy") { quantity } else { -quantity }
+        if t.share_movement_direction()
+            == Some(crate::common::investment_transaction_shape::ShareMovementDirection::Buy)
+        {
+            quantity
+        } else {
+            -quantity
+        }
     };
     for t in transactions {
         let Some(security_id) = is_asset_trade(t, account_id, cash) else { continue };

@@ -29,6 +29,7 @@ use self::value::{
     three_way, to_number, to_text, Key, Literal, Num,
 };
 use crate::common::constants::PLAN_STATEMENT_ID_PREFIX;
+use crate::common::investment_transaction_shape::{share_movement_direction, ShareMovementDirection};
 use crate::js::{self, Json};
 
 /// `InvestmentTransactionType.Buy` and `.Sell`.
@@ -91,7 +92,12 @@ fn by_id(a: Option<&Json>, b: Option<&Json>) -> f64 {
 
 /// Within a day, shares arrive before any leave, so a same-day sale isn't capped at what came earlier.
 fn buys_first(a: &Movement, b: &Movement) -> f64 {
-    let leaves = |m: &Movement| f64::from(u8::from(!is_text(m.kind.as_ref(), BUY)));
+    let leaves = |m: &Movement| {
+        f64::from(u8::from(
+            share_movement_direction(m.kind.as_ref().and_then(Json::as_str), Some(m.quantity.value()))
+                != Some(ShareMovementDirection::Buy),
+        ))
+    };
     leaves(a) - leaves(b)
 }
 
@@ -114,7 +120,9 @@ struct Running {
 }
 
 fn apply_movement(running: &mut Running, m: &Movement) {
-    if is_text(m.kind.as_ref(), BUY) {
+    if share_movement_direction(m.kind.as_ref().and_then(Json::as_str), Some(m.quantity.value()))
+        == Some(ShareMovementDirection::Buy)
+    {
         running.quantity = Num::Value(running.quantity.value() + m.quantity.value());
         if !running.cost_basis.is_null() {
             running.cost_basis = Num::Value(running.cost_basis.value() + m.amount.value());

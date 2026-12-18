@@ -10,15 +10,17 @@ use super::portfolio::{first_ten, HoldingSnapshot, InvestmentTransaction, Portfo
 use crate::common::constants::DERIVED_HOLDING_SNAPSHOT_PREFIX;
 use crate::common::date::{get_year_month_string, local_date};
 use crate::common::holding_positions::{derive_positions, is_derived_position_transaction_id, DerivePositionsInput};
+use crate::common::investment_transaction_shape::ShareMovementDirection;
 use crate::js::{Json, JsDate};
 
 /// `foldCostBasis`: one transaction folded into a running `(totalCost, totalQuantity)`.
 pub fn fold_cost_basis((mut total_cost, mut total_quantity): (f64, f64), transaction: &InvestmentTransaction) -> (f64, f64) {
     let quantity = transaction.quantity.unwrap_or(0.0);
-    if transaction.is("buy") {
+    let direction = transaction.share_movement_direction();
+    if direction == Some(ShareMovementDirection::Buy) {
         total_cost += transaction.price.unwrap_or(0.0) * quantity + super::portfolio::or_zero(transaction.fees);
         total_quantity += quantity;
-    } else if transaction.is("sell") && total_quantity > 0.0 {
+    } else if direction == Some(ShareMovementDirection::Sell) && total_quantity > 0.0 {
         let sold = quantity.abs();
         total_cost -= (total_cost / total_quantity) * sold;
         total_quantity -= sold;
@@ -331,6 +333,13 @@ mod tests {
         let buy = InvestmentTransaction::from_json(&trade("1", "buy", "2026-01-02", 10.0, 5.0));
         let sell = InvestmentTransaction::from_json(&trade("2", "sell", "2026-01-03", -5.0, 20.0));
         assert_eq!(fold_cost_basis(fold_cost_basis((0.0, 0.0), &buy), &sell), (25.0, 5.0));
+    }
+
+    #[test]
+    fn a_buy_with_negative_quantity_is_folded_as_a_sale() {
+        let buy = InvestmentTransaction::from_json(&trade("1", "buy", "2026-01-02", 10.0, 5.0));
+        let legacy_sale = InvestmentTransaction::from_json(&trade("2", "buy", "2026-01-03", -5.0, 20.0));
+        assert_eq!(fold_cost_basis(fold_cost_basis((0.0, 0.0), &buy), &legacy_sale), (25.0, 5.0));
     }
 
     #[test]
