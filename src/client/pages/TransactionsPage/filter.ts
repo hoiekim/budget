@@ -158,6 +158,16 @@ const isInvestment = (e: AnyRow): e is InvestmentTransaction =>
   e instanceof InvestmentTransaction;
 
 /**
+ * Row in the one recurring a link names (`?recurring_id=`): a member
+ * transaction, or a split of one. The `recurring` type filter's
+ * membership, narrowed to a single recurring. Not applicable to
+ * InvestmentTransaction.
+ */
+export const isInRecurring = (e: AnyRow, recurring_id: string, ctx: FilterContext): boolean =>
+  !isInvestment(e) &&
+  ctx.recurrings.byTransactionId.get(e.transaction_id)?.recurring_id === recurring_id;
+
+/**
  * Per-type predicates for the TransactionsPage type-filter dropdown.
  *
  * The `FilterContext` (today: the transfer dictionary) is captured once

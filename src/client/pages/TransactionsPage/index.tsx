@@ -28,6 +28,7 @@ import { buildSortKey, orderRows, TransactionRow } from "./sort";
 import {
   isAcceptableSuggestion,
   isInConfirmedTransfer,
+  isInRecurring,
   pickAcceptableTransferPairs,
   TypePredicates,
 } from "./filter";
@@ -42,6 +43,10 @@ export type TransactionsPageParams = {
   budget_id?: string;
   account_id?: string;
   category_id?: string;
+  /** One recurring's transactions in the period: the `recurring` type
+   *  narrowed to a single recurring. Linked from a transaction's recurring
+   *  section along with `transactions_type=recurring`. */
+  recurring_id?: string;
 };
 
 export const TransactionsPage = () => {
@@ -67,11 +72,13 @@ export const TransactionsPage = () => {
   const budget_id = params.get("budget_id") || "";
   const section_id = params.get("section_id") || "";
   const category_id = params.get("category_id") || "";
+  const recurring_id = params.get("recurring_id") || "";
 
   const account = accounts.get(account_id);
   const budget = budgets.get(budget_id);
   const section = sections.get(section_id);
   const category = categories.get(category_id);
+  const recurring = recurrings.get(recurring_id);
 
   const isInvestment = account?.type === AccountType.Investment;
 
@@ -135,6 +142,7 @@ export const TransactionsPage = () => {
         const within = viewDate.has(transactionDate);
         if (!within) return false;
         if (!matchesType(e)) return false;
+        if (recurring_id && !isInRecurring(e, recurring_id, filterCtx)) return false;
         if (budget_id && effectiveBudgetId(e) !== budget_id) return false;
         return isSubset(e, filters);
       });
@@ -156,6 +164,7 @@ export const TransactionsPage = () => {
         const within = viewDate.has(transactionDate);
         if (!within) return false;
         if (!matchesType(e)) return false;
+        if (recurring_id && !isInRecurring(e, recurring_id, filterCtx)) return false;
 
         // A confirmed transfer carries no budget meaning (getBudgetData
         // excludes it — and its splits — from totals), so it must not
@@ -207,6 +216,7 @@ export const TransactionsPage = () => {
     budget_id,
     section_id,
     category_id,
+    recurring_id,
     hit,
     searchValue,
     section,
@@ -363,7 +373,7 @@ export const TransactionsPage = () => {
   return (
     <div className="TransactionsPage">
       <TransactionsPageTitle
-        filters={{ account, budget, section, category }}
+        filters={{ account, budget, section, category, recurring }}
         sorter={sorter}
         sortKey={sortKey}
         onChangeSearchValue={setSearchValue}
@@ -383,7 +393,12 @@ export const TransactionsPage = () => {
           </button>
         </div>
       )}
-      <TransactionsTable transactions={filteredAndSorted} />
+      <TransactionsTable
+        transactions={filteredAndSorted}
+        emptyMessage={
+          recurring_id && !recurring ? "This recurring no longer exists." : undefined
+        }
+      />
     </div>
   );
 };

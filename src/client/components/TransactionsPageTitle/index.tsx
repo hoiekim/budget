@@ -1,6 +1,6 @@
 import { AccountType } from "client/common/lib/plaid-enums";
 import { useCallback } from "react";
-import { JSONInvestmentTransaction, JSONTransaction, toTitleCase } from "client/common";
+import { JSONInvestmentTransaction, JSONTransaction, Recurring, toTitleCase } from "client/common";
 import {
   Account,
   Budget,
@@ -31,6 +31,7 @@ interface TransactionsPageFilters {
   budget?: Budget;
   section?: Section;
   category?: Category;
+  recurring?: Recurring;
 }
 
 interface TransactionsPageTitleProps {
@@ -51,6 +52,10 @@ const TYPE_LABELS: Record<TransactionsPageType, string> = {
 };
 
 export const VALID_TYPES = Object.keys(TYPE_LABELS) as TransactionsPageType[];
+
+/** `recurring_id` narrows the `recurring` type to one recurring, so any
+ *  other type selection leaves that recurring's view. */
+const TYPE_DEPENDENT_PARAMS = ["recurring_id"];
 
 /**
  * Parse the `transactions_type` URL param. Stored as a comma-separated
@@ -89,7 +94,7 @@ export const TransactionsPageTitle = ({
   sortKey,
   onChangeSearchValue,
 }: TransactionsPageTitleProps) => {
-  const { account, budget, section, category } = filters;
+  const { account, budget, section, category, recurring } = filters;
   const { screenType } = useAppContext();
 
   // URL is the source of truth for the type filter. The dropdown reads
@@ -103,13 +108,21 @@ export const TransactionsPageTitle = ({
     toggle,
     clearAll,
     options,
-  } = useMultiSelectQueryFilter("transactions_type", TYPE_LABELS, PATH.TRANSACTIONS);
+  } = useMultiSelectQueryFilter(
+    "transactions_type",
+    TYPE_LABELS,
+    PATH.TRANSACTIONS,
+    TYPE_DEPENDENT_PARAMS,
+  );
 
   const accountName = account?.custom_name || account?.name;
   const budgetName = budget?.name;
   const sectionName = section?.name;
   const categoryName = category?.name;
-  const subtitle = [accountName, categoryName, sectionName, budgetName].find(Boolean);
+  const recurringName = recurring?.merchant_name;
+  const subtitle = [recurringName, accountName, categoryName, sectionName, budgetName].find(
+    Boolean,
+  );
 
   const getHeader = useCallback(
     (key: keyof TransactionHeaders | keyof InvestmentTransactionHeaders): string => {

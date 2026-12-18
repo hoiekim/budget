@@ -9,9 +9,14 @@ export { getTransactionTitle } from "./transactionTitle";
 
 interface Props {
   transactions: (Transaction | InvestmentTransaction | SplitTransaction)[];
+  /** What an empty list says, when the reason isn't the period. */
+  emptyMessage?: string;
 }
 
-export const TransactionsTable = ({ transactions }: Props) => {
+export const TransactionsTable = ({
+  transactions,
+  emptyMessage = "No transactions in this period.",
+}: Props) => {
   const { data } = useAppContext();
   const { transfers } = data;
 
@@ -54,7 +59,7 @@ export const TransactionsTable = ({ transactions }: Props) => {
       {transactionRows.length ? (
         <div>{transactionRows}</div>
       ) : (
-        <Placeholder>No transactions in this period.</Placeholder>
+        <Placeholder>{emptyMessage}</Placeholder>
       )}
     </div>
   );
