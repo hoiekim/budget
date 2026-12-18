@@ -5,6 +5,7 @@ import {
   Account,
   AmountInTime,
   Budget,
+  Calculations,
   Capacity,
   Chart,
   Data,
@@ -12,6 +13,7 @@ import {
   ProjectionChart,
   ProjectionChartConfiguration,
   Transaction,
+  inferSavingConfig,
   inferTaxRate,
 } from "client";
 import { buildContext, buildRouter, renderWithContext, resetDom, stubFetch } from "test-render";
@@ -79,14 +81,22 @@ const buildData = (chart: ProjectionChart, inflation: Data["inflation"]) => {
 };
 
 /** `synced` stands in for what the last sync put on `Data.inflation`. */
-const render = (chart: ProjectionChart, synced = { inflation: INFLATION as Data["inflation"] }) => {
+const render = (
+  chart: ProjectionChart,
+  synced = { inflation: INFLATION as Data["inflation"] },
+  calculations?: Calculations,
+) => {
   const { router, calls } = buildRouter(
     PATH.CHART_DETAIL,
     new URLSearchParams({ chart_id: CHART_ID }),
   );
   renderWithContext(
     <ProjectionChartProperties chart={chart} />,
-    buildContext({ data: buildData(chart, synced.inflation), router }),
+    buildContext({
+      data: buildData(chart, synced.inflation),
+      router,
+      ...(calculations ? { calculations } : {}),
+    }),
   );
   return calls;
 };
@@ -210,5 +220,43 @@ describe("ProjectionChartProperties — goal configuration", () => {
     expect(fetchStub.calls.requests[0]).toMatchObject({ url: "/api/chart", method: "POST" });
     expect(input("Living cost").disabled).toBe(true);
     expect(infoButton()).not.toBeNull();
+  });
+});
+
+describe("ProjectionChartProperties — saving configuration", () => {
+  it("in auto mode infers from the accounts the chart draws, leaving a hidden selected one out", () => {
+    // "old" is hidden but still in account_ids. The chart row graphs and
+    // infers from "acc" alone; the values shown here must be the same ones,
+    // or settings show a Plan the chart doesn't draw.
+    const calculations = new Calculations();
+    const thisMonth = new ViewDate("month");
+    for (let i = 24; i >= 0; i--) {
+      const date = thisMonth.clone().previous(i).getEndDate();
+      calculations.balanceData.set("acc", date, 100000 + (24 - i) * 5000);
+      calculations.balanceData.set("old", date, 50000);
+    }
+    const visibleOnly = inferSavingConfig(calculations.balanceData, ["acc"], new ViewDate("month"));
+    const withHidden = inferSavingConfig(
+      calculations.balanceData,
+      ["acc", "old"],
+      new ViewDate("month"),
+    );
+    // The hidden account changes both values, so the assertions below can tell.
+    expect(numberToCommaString(withHidden.contribution, 0)).not.toBe(
+      numberToCommaString(visibleOnly.contribution, 0),
+    );
+
+    render(
+      buildChart({ auto_saving_config: true, account_ids: ["acc", "old"] }),
+      undefined,
+      calculations,
+    );
+
+    expect(input("Initial saving").value).toBe("100,000");
+    expect(input("Initial saving").disabled).toBe(true);
+    expect(input("Monthly contribution").value).toBe(
+      numberToCommaString(visibleOnly.contribution, 0),
+    );
+    expect(input("Monthly contribution").disabled).toBe(true);
   });
 });

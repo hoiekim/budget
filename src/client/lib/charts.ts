@@ -1,4 +1,4 @@
-import { AmountInTime, BalanceData, Data, ProjectionChartConfiguration } from "client";
+import { Account, AmountInTime, BalanceData, Data, ProjectionChartConfiguration } from "client";
 import type { BudgetFamily } from "client/lib/models/BudgetFamily";
 import {
   ChartType,
@@ -23,6 +23,16 @@ export const getChartTypeName = (type: ChartType) => {
 export const chartTypeNames = Object.values(ChartType).map(getChartTypeName);
 
 /**
+ * The selected accounts a chart counts: those in `accountIds` that still
+ * exist and aren't hidden. A stored id can outlive its account's visibility
+ * (the account was hidden or deleted after the chart was configured), so
+ * anything worked out from a chart's selection goes through this to count
+ * the same accounts the chart draws.
+ */
+export const getChartAccounts = (accounts: Data["accounts"], accountIds: string[]): Account[] =>
+  accounts.filter((a) => !a.hide && accountIds.includes(a.id));
+
+/**
  * The selection row of a balance or projection chart's settings, e.g.
  * `"12 selected (11 accounts & 1 budget)"`. Hidden accounts and ids that no
  * longer resolve (a deleted account or budget) aren't counted.
@@ -32,11 +42,18 @@ export const getSelectionLabel = (
   accountIds: string[],
   budgetIds: string[],
 ) => {
-  const accountCount = accounts.filter((a) => !a.hide && accountIds.includes(a.id)).length;
+  const accountCount = getChartAccounts(accounts, accountIds).length;
   const budgetCount = budgets.filter((b) => budgetIds.includes(b.id)).length;
   return `${accountCount + budgetCount} selected (${pluralize(accountCount, "account")} & ${pluralize(budgetCount, "budget")})`;
 };
 
+/**
+ * Initial saving and monthly contribution fitted to the summed balances of
+ * `accountIds`, so the projection's Plan line passes through their balance
+ * this month. Pass the accounts the chart draws (`getChartAccounts`), not the
+ * stored selection: an account counted here but left off the chart puts Plan
+ * above or below the chart's own balance, and Plan then parts from Trajectory.
+ */
 export const inferSavingConfig = (
   balanceData: BalanceData,
   accountIds: string[],

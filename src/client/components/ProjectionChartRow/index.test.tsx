@@ -13,7 +13,7 @@ import {
   ProjectionChartConfiguration,
   ScreenType,
 } from "client";
-import { ChartType } from "client/common";
+import { ChartType, ViewDate } from "client/common";
 import { buildContext, renderWithContext, resetDom } from "test-render";
 import { ProjectionChartRow } from ".";
 
@@ -227,5 +227,46 @@ describe("ProjectionChartRow — auto goal configuration", () => {
       configuration: { ...configuration, auto_goal_config: true },
     });
     expect(scenarioLabels(auto)).toEqual(["Now", "Trajectory", "Plan"]);
+  });
+});
+
+describe("ProjectionChartRow — auto saving configuration", () => {
+  const HIDDEN_ID = "acc-hidden";
+  const resultRows = (container: HTMLElement) =>
+    [...container.querySelectorAll("tbody tr")].map((tr) =>
+      [...tr.querySelectorAll("td:not(.scenario)")].map((td) => td.textContent),
+    );
+
+  it("keeps Plan on Trajectory when a hidden account is still in the stored selection", () => {
+    // A hidden account's id stays in `account_ids`; the graph leaves it out,
+    // so Trajectory continues from the visible balance. The inferred saving
+    // config counted it anyway, which fitted Plan through a balance the chart
+    // doesn't show, and Plan retired months before Trajectory.
+    const data = buildData({});
+    data.accounts.set(
+      HIDDEN_ID,
+      new Account({ account_id: HIDDEN_ID, name: "RSU", hide: true } as never),
+    );
+    const calculations = new Calculations();
+    const thisMonth = new ViewDate("month");
+    for (let i = 24; i >= 0; i--) {
+      const date = thisMonth.clone().previous(i).getEndDate();
+      calculations.balanceData.set(ACC_ID, date, 100000 + (24 - i) * 5000);
+      calculations.balanceData.set(HIDDEN_ID, date, 50000);
+    }
+
+    const container = renderRow(data, [ACC_ID, HIDDEN_ID], {
+      calculations,
+      configuration: {
+        auto_saving_config: true,
+        living_cost: new AmountInTime({ amount: 3000, amountAsOf: new Date() }),
+      },
+    });
+
+    const [now, trajectory, plan] = resultRows(container);
+    // "Now" is the visible account alone.
+    expect(now[1]).toBe("$ 220,000");
+    expect(trajectory).toBeDefined();
+    expect(plan).toEqual(trajectory);
   });
 });

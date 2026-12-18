@@ -11,6 +11,7 @@ import {
   useCompactWhenOverflowing,
   useGoalConfig,
   ProjectionChart,
+  getChartAccounts,
   inferSavingConfig,
   ScreenType,
 } from "client";
@@ -45,17 +46,20 @@ export const ProjectionChartRow = ({
   const { account_ids, auto_saving_config } = configuration;
   const { living_cost, year_over_year_inflation } = useGoalConfig(configuration);
 
+  const selectedAccounts = getChartAccounts(accounts, account_ids);
+
+  // Infer from the accounts the chart graphs, not the stored ids: the
+  // Trajectory line continues from the graphed balance, so a hidden account
+  // counted here alone would lift Plan above it and the two would part.
   const savingConfig = auto_saving_config
-    ? inferSavingConfig(calculations.balanceData, account_ids, new ViewDate("month"))
+    ? inferSavingConfig(
+        calculations.balanceData,
+        selectedAccounts.map((a) => a.id),
+        new ViewDate("month"),
+      )
     : configuration;
 
   const { initial_saving, contribution, anual_percentage_yield } = savingConfig;
-
-  const selectedAccounts = accounts.filter((a) => {
-    const isIncluded = account_ids.includes(a.id);
-    const isHidden = a.hide;
-    return isIncluded && !isHidden;
-  });
 
   const momInflation = Math.pow(year_over_year_inflation, 1 / 12);
   const mpy = Math.pow(anual_percentage_yield, 1 / 12);

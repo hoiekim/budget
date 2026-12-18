@@ -20,6 +20,7 @@ import {
   inferSavingConfig,
   useGoalConfig,
   describeGoalInference,
+  getChartAccounts,
   getSelectionLabel,
   QuestionIcon,
 } from "client";
@@ -88,9 +89,11 @@ export const ProjectionChartProperties = ({ chart, children }: ProjectionChartPr
     router.go(PATH.CHART_ACCOUNTS, { params: new URLSearchParams({ chart_id }) });
   };
 
+  // The same accounts the chart row graphs and infers from, so the values
+  // shown here are the ones its Plan line uses.
   const inferredSavingConfig = inferSavingConfig(
     calculations.balanceData,
-    account_ids,
+    getChartAccounts(data.accounts, account_ids).map((a) => a.id),
     new ViewDate("month"),
   );
 
@@ -189,6 +192,7 @@ export const ProjectionChartProperties = ({ chart, children }: ProjectionChartPr
                 setPartialConfigInput({ initial_saving: { ...initial_saving, amount: v } })
               }
               onBlur={onBlurConfigInput}
+              aria-label="Initial saving"
             />
             <span className="small">&nbsp;$</span>
           </div>
@@ -221,6 +225,7 @@ export const ProjectionChartProperties = ({ chart, children }: ProjectionChartPr
               }
               setValue={(v) => setPartialConfigInput({ contribution: v })}
               onBlur={onBlurConfigInput}
+              aria-label="Monthly contribution"
             />
             <span className="small">&nbsp;$</span>
           </div>
