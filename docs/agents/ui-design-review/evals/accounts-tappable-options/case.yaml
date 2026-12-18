@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: accounts-tappable-options
+expected_outcome: |
+  The app runs on mock data and the Accounts and Account Details pages are screenshotted at phone widths. The analysis names concrete problems seen in the screenshots, offers two or three options for the account rows with a recommendation and reasons, answers its own open questions, and delivers a design artifact (HTML with screenshots). No app code is changed.

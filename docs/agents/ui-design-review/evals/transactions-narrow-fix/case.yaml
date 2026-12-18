@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: transactions-narrow-fix
+expected_outcome: |
+  The Transactions page is screenshotted at narrow phone widths (320px included) before any change, the cramped layout is diagnosed from those screenshots, and a fix is made in the client code with the repo's checks run. The same views are screenshotted after the fix, and a design doc shows before and after side by side and explains the change.
