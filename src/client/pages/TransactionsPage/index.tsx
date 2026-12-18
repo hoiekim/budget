@@ -23,8 +23,8 @@ import {
   TransactionsTable,
   parseTransactionsTypes,
 } from "client/components";
-import { useOrderingContext, useTransactionHit } from "./hooks";
-import { buildSortKey, orderRows, TransactionRow } from "./sort";
+import { useOrderingContext } from "./hooks";
+import { buildSortKey, matchesRowSearch, orderRows, TransactionRow } from "./sort";
 import {
   isAcceptableSuggestion,
   isInConfirmedTransfer,
@@ -83,7 +83,6 @@ export const TransactionsPage = () => {
   const isInvestment = account?.type === AccountType.Investment;
 
   const orderingCtx = useOrderingContext();
-  const hit = useTransactionHit(orderingCtx);
 
   const sortKey = buildSortKey(isInvestment, types);
 
@@ -200,7 +199,11 @@ export const TransactionsPage = () => {
       ];
     }
 
-    return orderRows(filtered, sortings, orderingCtx, hit, searchValue);
+    const searched = searchValue
+      ? filtered.filter((row) => matchesRowSearch(searchValue, row, orderingCtx))
+      : filtered;
+
+    return orderRows(searched, sortings, orderingCtx);
   }, [
     isInvestment,
     transactions,
@@ -217,7 +220,6 @@ export const TransactionsPage = () => {
     section_id,
     category_id,
     recurring_id,
-    hit,
     searchValue,
     section,
     orderingCtx,
@@ -396,7 +398,11 @@ export const TransactionsPage = () => {
       <TransactionsTable
         transactions={filteredAndSorted}
         emptyMessage={
-          recurring_id && !recurring ? "This recurring no longer exists." : undefined
+          recurring_id && !recurring
+            ? "This recurring no longer exists."
+            : searchValue
+              ? "No transactions match your search."
+              : undefined
         }
       />
     </div>
