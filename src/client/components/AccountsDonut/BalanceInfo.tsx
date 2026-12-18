@@ -10,6 +10,9 @@ interface Props {
   isShrunk: boolean;
 }
 
+const toMonthYear = (date: Date) =>
+  date.toLocaleString("en-US", { month: "short", year: "numeric" });
+
 export const BalanceInfo = ({
   balanceTotal,
   currencySymbol,
@@ -24,7 +27,11 @@ export const BalanceInfo = ({
 
   const today = new Date();
   const viewDateSpan = Math.max(-viewDate.getSpanFrom(today), 0);
-  const previousDate = viewDate.clone().previous().getEndDate();
+  const previousDate = viewDate.getPreviousEndDate();
+  // All time has no last period: its change runs from before it began.
+  const changeLabel = viewDate.isAllTime()
+    ? `since ${toMonthYear(viewDate.getStartDate())}`
+    : `from last ${viewDate.getInterval()}`;
 
   // Match the headline total's loading-aware fallback: while history is
   // still streaming, missing previous-period balances fall back to the live
@@ -43,7 +50,7 @@ export const BalanceInfo = ({
         previousAmount={previousAmount}
         currencySymbol={currencySymbol}
       />
-      <div className="label">from&nbsp;last&nbsp;{viewDate.getInterval()}</div>
+      <div className="label">{changeLabel.replaceAll(" ", "\u00a0")}</div>
       {!isShrunk && (
         <>
           <div className="label">in&nbsp;{donutData.length}&nbsp;Accounts</div>

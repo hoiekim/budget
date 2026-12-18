@@ -155,13 +155,12 @@ export const ChartAccountsPage = () => {
 
   const budgetRows = showBudgetSelector
     ? budgetChoices.map((b) => {
-        const date = viewDate.getEndDate();
-        const interval = viewDate.getInterval();
         // Use the derived amount (sums children for synced budgets) for
         // both the display total and the infinite/income classification —
         // stored `month` / `isInfinite` / `isIncome` are stale for synced
-        // rows.
-        const derivedAmount = b.getActiveAmount(date, interval);
+        // rows. A chart's budgets read a point in time: in all time, today's
+        // month, as the balance sheet does.
+        const derivedAmount = b.getPeriodAmount(viewDate.toPointInTime());
         const isInfinite = Math.abs(derivedAmount) === MAX_FLOAT;
         const isIncome = derivedAmount < 0;
         const capacityAmount = Math.abs(derivedAmount);

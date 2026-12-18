@@ -308,6 +308,20 @@ describe("BudgetHistory", () => {
       expect(arr[0].sorted_amount).toBe(300);
     });
 
+    test("all time steps by year, summing each year's months into its span", () => {
+      const history = new BudgetHistory();
+      history.set(new Date(2025, 0, 1), { sorted_amount: 100 });
+      history.set(new Date(2025, 1, 1), { sorted_amount: 200 });
+      history.set(new Date(), { sorted_amount: 50 });
+
+      const viewDate = new ViewDate("all", undefined, new Date(2025, 0, 1));
+      const arr = history.toArray(viewDate);
+
+      const lastYear = new Date().getFullYear() - 2025;
+      expect(arr[0].sorted_amount).toBe(50);
+      expect(arr[lastYear].sorted_amount).toBe(300);
+    });
+
     test("year interval sums all months of a year into its span (matches aggregateYear)", () => {
       const history = new BudgetHistory();
       // 12 months of 2025, each with 500 sorted + 100 unsorted spend.
@@ -447,6 +461,29 @@ describe("BudgetData", () => {
 
       const marchView = new ViewDate("month", new Date(2026, 2, 1));
       expect(data.getSummary(budget, marchView).number_of_unsorted_items).toBe(59);
+    });
+  });
+
+  describe("getSummary over all time", () => {
+    test("sums every month from its start through this month; nothing rolls over into it", () => {
+      const data = new BudgetData();
+      const budget = new Budget({ budget_id: "b1", roll_over: true });
+      const now = new Date();
+      const monthsAgo = (n: number) => new Date(now.getFullYear(), now.getMonth() - n, 10);
+      // Before all time starts: left out.
+      data.add("b1", monthsAgo(30), { sorted_amount: 999 });
+      data.add("b1", monthsAgo(24), { sorted_amount: 100, unsorted_amount: 10 });
+      data.add("b1", monthsAgo(13), { sorted_amount: 200, number_of_unsorted_items: 2 });
+      data.add("b1", monthsAgo(0), { sorted_amount: 50, rolled_over_amount: 75 });
+      // Next month's carry, which history keeps: past all time.
+      data.add("b1", monthsAgo(-1), { sorted_amount: 7, rolled_over_amount: 400 });
+
+      const allTime = new ViewDate("all", undefined, monthsAgo(24));
+      const summary = data.getSummary(budget, allTime);
+      expect(summary.sorted_amount).toBe(350);
+      expect(summary.unsorted_amount).toBe(10);
+      expect(summary.number_of_unsorted_items).toBe(2);
+      expect(summary.rolled_over_amount).toBe(0);
     });
   });
 });

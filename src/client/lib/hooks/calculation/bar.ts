@@ -28,14 +28,15 @@ export interface BarFigures {
  * check compares the two.
  */
 export const getBarFigures = (
-  family: Pick<BudgetFamily, "roll_over" | "roll_over_start_date" | "getActiveAmount">,
+  family: Pick<BudgetFamily, "roll_over" | "roll_over_start_date" | "getPeriodAmount">,
   viewDate: ViewDate,
   summary: Pick<BudgetSummary, "sorted_amount" | "unsorted_amount" | "rolled_over_amount">,
 ): BarFigures => {
   const end = viewDate.getEndDate();
   // For synced capacities the stored `capacity[interval]` is just the
-  // advisory cache, not the live sum, so go through getActiveAmount.
-  const capacity = family.getActiveAmount(end, viewDate.getInterval());
+  // advisory cache, not the live sum, so go through getActiveAmount (which
+  // getPeriodAmount calls for a month or a year).
+  const capacity = family.getPeriodAmount(viewDate);
   const isInfinite = capacity === MAX_FLOAT || capacity === -MAX_FLOAT;
   const isIncome = capacity < 0;
   const { sorted_amount, unsorted_amount, rolled_over_amount } = summary;
@@ -43,7 +44,9 @@ export const getBarFigures = (
   const leftover = capacity - total;
   const isOver = !(0 <= (isIncome ? -leftover : leftover));
   const { roll_over, roll_over_start_date } = family;
+  // Nothing carries into all time: it begins with the first transaction.
   const showsRolled =
+    !viewDate.isAllTime() &&
     !isInfinite &&
     roll_over &&
     !!roll_over_start_date &&

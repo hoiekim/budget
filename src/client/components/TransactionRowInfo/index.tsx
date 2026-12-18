@@ -1,9 +1,11 @@
 import { ReactNode } from "react";
 import { currencyCodeToSymbol, LocalDate, numberToCommaString } from "client/common";
+import { useAppContext } from "client";
 
 interface Props {
   /** ISO date string or any Date-parseable value. Rendered as
-   *  `M/D` in en-US locale — every list row uses this shape. */
+   *  `M/D` in en-US locale — every list row uses this shape — with the
+   *  year under it in all time, where a list spans years. */
   date: string;
   /** Absolute value drives the display; `amountSign="auto"` prepends
    *  "+ " when this is negative (app convention: negative = incoming). */
@@ -43,14 +45,17 @@ export const TransactionRowInfo = ({
   onClickInfo,
   children,
 }: Props) => {
+  const { viewDate } = useAppContext();
   const amountClasses = ["amount", amountClassName].filter(Boolean).join(" ");
+  const localDate = new LocalDate(date);
   return (
     <div className="transactionInfo" onClick={onClickInfo}>
       <div className="authorized_date bigText">
-        {new LocalDate(date).toLocaleString("en-US", {
+        {localDate.toLocaleString("en-US", {
           month: "numeric",
           day: "numeric",
         })}
+        {viewDate.isAllTime() && <div className="smallText">{localDate.getFullYear()}</div>}
       </div>
       <div className="merchant_name">{children}</div>
       <div className={amountClasses}>

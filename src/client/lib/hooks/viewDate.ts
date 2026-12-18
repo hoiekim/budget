@@ -1,6 +1,20 @@
 import { Dispatch, SetStateAction, useCallback, useMemo } from "react";
-import { getYearMonthString, Interval, parseYearMonthString, ViewDate } from "client/common";
+import {
+  getYearMonthString,
+  LocalDate,
+  parseYearMonthString,
+  ViewDate,
+  ViewInterval,
+} from "client/common";
+import type {
+  AccountDictionary,
+  InvestmentTransactionDictionary,
+  TransactionDictionary,
+} from "client";
 import { ClientRouter } from "./router";
+
+/** The `view_date` value for all time. */
+export const ALL_TIME = "all";
 
 /**
  * Pure parser for the `view_date` URL param. Extracted so it can be
@@ -11,13 +25,15 @@ import { ClientRouter } from "./router";
  * - month interval → `YYYY-MM` (7 chars, dashed — `getYearMonthString`
  *   output).
  * - year interval  → `YYYY`     (4 chars — bare year).
+ * - all time       → `all`.
  *
  * Missing / invalid input falls back to today's month; keeps the hook
  * from ever throwing on a hand-edited URL.
  */
 export const parseViewDateString = (
   viewDateString: string,
-): { interval: Interval; date: Date } => {
+): { interval: ViewInterval; date: Date } => {
+  if (viewDateString === ALL_TIME) return { interval: "all", date: new Date() };
   if (viewDateString.length === 4) {
     const year = parseInt(viewDateString);
     if (year) return { interval: "year", date: new Date(year, 0) };
@@ -26,7 +42,33 @@ export const parseViewDateString = (
   return { interval: "month", date: parsed ?? new Date() };
 };
 
-export const useViewDate = (router: ClientRouter) => {
+/**
+ * Where all time begins: the date of the earliest transaction, cash or
+ * investment, by the date the lists show (authorized first). A hidden
+ * account's transactions are left out, as the lists and budgets leave them
+ * out. Undefined before any transaction has loaded.
+ */
+export const getEarliestTransactionDate = (
+  accounts: AccountDictionary,
+  transactions: TransactionDictionary,
+  investmentTransactions: InvestmentTransactionDictionary,
+): Date | undefined => {
+  let earliest: string | undefined;
+  const consider = (account_id: string, date: string) => {
+    if (accounts.get(account_id)?.hide) return;
+    const day = date.slice(0, 10);
+    if (day && (!earliest || day < earliest)) earliest = day;
+  };
+  transactions.forEach((t) => consider(t.account_id, t.authorized_date || t.date));
+  investmentTransactions.forEach((t) => consider(t.account_id, t.date));
+  return earliest ? new LocalDate(earliest) : undefined;
+};
+
+/**
+ * `allTimeStart` is where all time begins (`getEarliestTransactionDate`);
+ * month and year views ignore it.
+ */
+export const useViewDate = (router: ClientRouter, allTimeStart?: Date) => {
   const { path, params, go } = router;
 
   // URL is the source of truth. Read `params.get("view_date")` every
@@ -37,16 +79,22 @@ export const useViewDate = (router: ClientRouter) => {
   // their own `useMemo` deps don't thrash.
   const viewDateString = params.get("view_date") || getYearMonthString();
 
+  // Memoized on the start's time, not the Date, so a data sync that leaves
+  // the earliest transaction where it was keeps the same `ViewDate`.
+  const allTimeStartTime = allTimeStart?.getTime();
   const viewDate = useMemo(() => {
     const { interval, date } = parseViewDateString(viewDateString);
-    return new ViewDate(interval, date);
-  }, [viewDateString]);
+    const start = allTimeStartTime === undefined ? undefined : new Date(allTimeStartTime);
+    return new ViewDate(interval, date, start);
+  }, [viewDateString, allTimeStartTime]);
 
   const setViewDate: Dispatch<SetStateAction<ViewDate>> = useCallback(
     (value) => {
       const resolvedValue = typeof value === "function" ? value(viewDate) : value;
       const newParams = new URLSearchParams(params);
-      if (resolvedValue.getInterval() === "year") {
+      if (resolvedValue.isAllTime()) {
+        newParams.set("view_date", ALL_TIME);
+      } else if (resolvedValue.getInterval() === "year") {
         newParams.set("view_date", resolvedValue.getEndDate().getFullYear().toString());
       } else {
         newParams.set("view_date", getYearMonthString(resolvedValue.getEndDate()));

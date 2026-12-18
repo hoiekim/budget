@@ -84,6 +84,7 @@ export const Header = () => {
 
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const interval = viewDate.getInterval();
+  const isAllTime = viewDate.isAllTime();
   const datePickerLabel = viewDate.toString(
     interval === "year" ? undefined : { year: "numeric", month: "long" },
   );
@@ -98,9 +99,12 @@ export const Header = () => {
           {/* Keeps the date picker centred. */}
           <div className="backButton" />
           <div className="datePicker">
-            <button className="stepper" onClick={onPrev} aria-label="Previous period">
-              <ChevronLeftIcon size={14} />
-            </button>
+            {/* All time has no neighbors to step to. */}
+            {!isAllTime && (
+              <button className="stepper" onClick={onPrev} aria-label="Previous period">
+                <ChevronLeftIcon size={14} />
+              </button>
+            )}
             <button
               className="datePickerTrigger"
               onClick={() => setDatePickerOpen(true)}
@@ -109,9 +113,11 @@ export const Header = () => {
             >
               {datePickerLabel}
             </button>
-            <button className="stepper" onClick={onNext} aria-label="Next period">
-              <ChevronRightIcon size={14} />
-            </button>
+            {!isAllTime && (
+              <button className="stepper" onClick={onNext} aria-label="Next period">
+                <ChevronRightIcon size={14} />
+              </button>
+            )}
           </div>
           <div className="hamburger">
             <a href={PATH.CONFIG} onClick={onClickHamburger}>

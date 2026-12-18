@@ -56,11 +56,12 @@ export const BalanceChartRow = ({
     }
   });
 
+  // A balance sheet is a point in time: in all time, today's month.
   const budgetColumns = getBudgetColumns(
     budgets.toArray(),
     configuration.budget_ids,
     budgetData.getSummary,
-    viewDate,
+    viewDate.toPointInTime(),
   );
   const column1: AnnotatedStack[] = [...accountAssets, ...budgetColumns.assets];
   const column2: AnnotatedStack[] = [...accountLiabilities, ...budgetColumns.liabilities];

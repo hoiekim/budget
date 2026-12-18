@@ -218,7 +218,9 @@ export const AccountProperties = ({ account }: Props) => {
           />
           <br />
           <Property>
-            <KeyValue name={<>{viewDate.toString()}&nbsp;balance</>}>
+            <KeyValue
+              name={<>{viewDate.isAllTime() ? "Current" : viewDate.toString()}&nbsp;balance</>}
+            >
               <div className="amount">
                 <DynamicCapacityInput
                   disabled={isBalanceInputDisabled}
