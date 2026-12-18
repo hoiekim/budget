@@ -2167,16 +2167,19 @@ mod tests {
             let gone = new_charge(&ann, &account, json!({ "is_deleted": true })).await;
             let bobs = new_charge(&bob, &account, json!({})).await;
             let kept = new_recurring(&ann, json!({ "transaction_ids": [gone, live] })).await;
+            // Stored as updated long ago, so a ghost the run retires shows it
+            // was stamped, and one it skips shows it was not.
+            let long_ago = "2001-01-01T00:00:00.000Z";
             let ghosts = [
-                new_recurring(&ann, json!({ "transaction_ids": [gone] })).await,
-                new_recurring(&ann, json!({ "status": "dismissed" })).await,
+                new_recurring(&ann, json!({ "transaction_ids": [gone], "updated": long_ago })).await,
+                new_recurring(&ann, json!({ "status": "dismissed", "updated": long_ago })).await,
                 new_recurring(
                     &ann,
-                    json!({ "status": "suggested", "transaction_ids": [bobs] }),
+                    json!({ "status": "suggested", "transaction_ids": [bobs], "updated": long_ago }),
                 )
                 .await,
             ];
-            let retired = new_recurring(&ann, json!({ "transaction_ids": [gone], "is_deleted": true, "updated": "2001-01-01T00:00:00.000Z" })).await;
+            let retired = new_recurring(&ann, json!({ "transaction_ids": [gone], "is_deleted": true, "updated": long_ago })).await;
             let bobs_ghost = new_recurring(&bob, json!({ "transaction_ids": [gone] })).await;
 
             assert_eq!(detect_for(&ann).await, (0, 0, 0));
@@ -2186,12 +2189,9 @@ mod tests {
             for ghost in &ghosts {
                 let row = stored(ghost).await;
                 assert_eq!(row[IS_DELETED], json!(true));
-                assert_ne!(row[UPDATED], json!("2001-01-01T00:00:00.000Z"));
+                assert_ne!(row[UPDATED], json!(long_ago));
             }
-            assert_eq!(
-                stored(&retired).await[UPDATED],
-                json!("2001-01-01T00:00:00.000Z")
-            );
+            assert_eq!(stored(&retired).await[UPDATED], json!(long_ago));
         })
     }
 
