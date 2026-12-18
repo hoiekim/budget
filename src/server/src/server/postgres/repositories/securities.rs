@@ -83,6 +83,16 @@ pub async fn search_securities(options: SearchSecuritiesOptions) -> anyhow::Resu
     Ok(models.iter().map(security::to_json).collect())
 }
 
+/// The stored security a manually entered ticker names: the most recently
+/// touched row of that ticker on the same side of the crypto/non-crypto
+/// split, so a coin and a same-ticker equity never answer for each other.
+pub async fn get_security_by_ticker(ticker_symbol: &str, security_type: Option<&str>) -> anyhow::Result<Option<Json>> {
+    let is_crypto = security_type == Some("cryptocurrency");
+    let securities =
+        search_securities(SearchSecuritiesOptions { ticker_symbol: Some(ticker_symbol.to_string()), ..Default::default() }).await?;
+    Ok(securities.into_iter().find(|security| (security.get("type").and_then(Json::as_str) == Some("cryptocurrency")) == is_crypto))
+}
+
 /// The securities with these ids, in the order asked; unknown ids are left out.
 pub async fn search_securities_by_id(security_ids: &[String]) -> anyhow::Result<Vec<Json>> {
     let mut results = Vec::new();

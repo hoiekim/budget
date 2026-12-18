@@ -88,7 +88,7 @@ const storedLookup = (security: Record<string, unknown>) => ({
   security_id: security.security_id,
   name: security.name ?? null,
   ticker_symbol: security.ticker_symbol,
-  type: null,
+  type: security.type ?? null,
   close_price: security.close_price,
   close_price_as_of: security.close_price_as_of === null ? null : localDay(new Date()),
   iso_currency_code: security.iso_currency_code,
@@ -190,6 +190,47 @@ describe("POST /validate-ticker", () => {
       expect([body, result.status, result.json]).toEqual([body, 200, failed(message)]);
     }
     expect((await owner.client.request("POST", "/validate-ticker")).json).toEqual(failed("Request body is required"));
+  });
+
+  test("refuses a security_type other than cryptocurrency before anything is looked up", async () => {
+    const owner = await person("vt-type");
+    const symbol = ticker("TYPE");
+    for (const security_type of ["equity", "CRYPTOCURRENCY", "crypto", "", 1, true, ["cryptocurrency"], {}]) {
+      const result = await validate(owner.client, { ticker_symbol: symbol, security_type });
+      expect([security_type, result.json]).toEqual([security_type, failed("Field security_type must be one of: cryptocurrency")]);
+    }
+    expect(stack.upstream.polygon.about(symbol)).toEqual([]);
+  });
+
+  test("looks a cryptocurrency up as Polygon's crypto pair, never the same-ticker equity, and stores its type", async () => {
+    const owner = await person("vt-crypto");
+    const today = localDay(new Date());
+    const symbol = ticker("COIN");
+    const pair = `X:${symbol}USD`;
+    // A stored equity and a listed equity share the ticker; neither may answer for the coin.
+    await seedSecurity(stack, `${symbol}-equity`, { ticker_symbol: symbol, name: "Same Ticker Trust", type: "etf" });
+    stack.upstream.polygon.setTicker(symbol, { detail: { name: "Same Ticker Trust" }, bars: [{ date: today, close: 41 }] });
+    stack.upstream.polygon.setTicker(pair, {
+      detail: { name: "Coin - United States dollar", market: "crypto", currency_name: "United States dollar", currency_symbol: "USD" },
+      bars: [{ date: today, close: 90123.5 }],
+    });
+
+    const result = await validate(owner.client, { ticker_symbol: symbol.toLowerCase(), security_type: "cryptocurrency" });
+    const security = { ...lookedUp(symbol, "Coin - United States dollar", "USD", 90123.5), type: "cryptocurrency" };
+    expect(result.json).toEqual({ status: "success", body: { valid: true, security } });
+    expect(urlsOf(stack.upstream.polygon.about(pair))).toEqual([detailUrl(pair), aggsUrl(pair, today)]);
+    expect(stack.upstream.polygon.about(symbol)).toEqual([]);
+    expect(withoutStamps(await storedRow(stack, "securities", result.body.security!.security_id as string))).toEqual(storedLookup(result.body.security!));
+
+    // From now on the stored coin answers for the coin, and the stored equity, though older, still answers without a type.
+    const coin = await validate(owner.client, { ticker_symbol: symbol, security_type: "cryptocurrency" });
+    expect(coin.body.security).toMatchObject({ security_id: result.body.security!.security_id, type: "cryptocurrency" });
+    for (const untyped of [{}, { security_type: null }]) {
+      const equity = await validate(owner.client, { ticker_symbol: symbol, ...untyped });
+      expect(equity.body.security).toMatchObject({ security_id: `${symbol}-equity`, type: "etf" });
+    }
+    expect(urlsOf(stack.upstream.polygon.about(pair))).toHaveLength(2);
+    expect(stack.upstream.polygon.about(symbol)).toEqual([]);
   });
 
   test("answers a stored security without a lookup, the most recently written of a shared ticker", async () => {

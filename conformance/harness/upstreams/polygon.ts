@@ -55,7 +55,7 @@ export interface PolygonSplit {
 
 export interface PolygonTicker {
   /** What `/v3/reference/tickers/{ticker}` knows; left out, that endpoint answers 404. */
-  detail?: { name: string; currency_name?: string; type?: string; market?: string };
+  detail?: { name: string; currency_name?: string; currency_symbol?: string; type?: string; market?: string };
   /** Daily bars, any order. A range without one answers 200 with no `results`, as Polygon does. */
   bars?: PolygonBar[];
   dividends?: PolygonDividend[];
@@ -342,6 +342,8 @@ export class FakePolygon {
         type: ticker.detail.type ?? "ETF",
         active: true,
         currency_name: ticker.detail.currency_name ?? "usd",
+        // Polygon sends the ISO code alongside a crypto pair's spelled-out quote currency.
+        ...(ticker.detail.currency_symbol !== undefined && { currency_symbol: ticker.detail.currency_symbol }),
       },
       status: "OK",
     });
