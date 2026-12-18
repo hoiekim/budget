@@ -111,6 +111,15 @@ describe("TransactionsPage — one recurring's transactions", () => {
     expect(screen.getByText("This recurring no longer exists.")).toBeDefined();
   });
 
+  it("says the period is empty when the recurring has no charge in it", () => {
+    setup(IN_RECURRING, new ViewDate("month", new Date(2026, 1, 1)));
+
+    expect(shownNames()).toEqual([]);
+    expect(screen.getByText("No transactions in this period.")).toBeDefined();
+    expect(screen.queryByText("This recurring no longer exists.")).toBeNull();
+    expect(subtitle()?.textContent).toBe("Rent");
+  });
+
   it("picking All Transactions leaves the recurring's view", () => {
     const { routerCalls } = setup(IN_RECURRING);
 

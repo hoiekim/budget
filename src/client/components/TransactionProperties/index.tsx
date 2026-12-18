@@ -423,8 +423,6 @@ export const TransactionProperties = ({ transaction }: Props) => {
     void saveRecurringLabel(recurringSelect.selectedBudgetIdLabel, e.target.value);
   };
 
-  // Every transaction in this recurring, from every date, on the
-  // Transactions page.
   const onClickRecurringTransactions = () => {
     if (!existingRecurring) return;
     const paramObj: TransactionsPageParams = {
