@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: transaction-detail-review
+expected_outcome: |
+  The Transaction Details page is opened on mock data and screenshotted on a phone and on a wide screen. The review names concrete problems tied to screenshots, proposes layout options with a recommendation, lists questions it answered itself, and delivers a design artifact with the screenshots. No app code is changed.
