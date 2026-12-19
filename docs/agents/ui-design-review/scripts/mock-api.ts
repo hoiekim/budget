@@ -751,6 +751,12 @@ const remove = (list: Json[], key: string, value: string | null) => {
   if (i >= 0) list.splice(i, 1);
 };
 
+const removeWhere = (list: Json[], predicate: (r: Json) => boolean) => {
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (predicate(list[i])) list.splice(i, 1);
+  }
+};
+
 const inferLabelConfidence = (body: Json): Json => {
   if (!isObject(body.label)) return body;
   if (!("category_id" in body.label) || "category_confidence" in body.label) return body;
@@ -952,9 +958,25 @@ Bun.serve({
         accounts.push(row);
         return ok({ account_id: row.account_id, name });
       }
-      case "DELETE /api/account":
-        remove(accounts, "account_id", url.searchParams.get("id"));
+      case "DELETE /api/account": {
+        const accountId = url.searchParams.get("id");
+        if (accountId) {
+          removeWhere(transactions, (t) => t.account_id === accountId);
+          removeWhere(splitTransactions, (s) => s.account_id === accountId);
+          removeWhere(transfers, (p) =>
+            (p.transactions as Json[]).some((t) => t.account_id === accountId),
+          );
+          for (let i = recurrings.length - 1; i >= 0; i--) {
+            const members = (recurrings[i].transactions as Json[]).filter(
+              (t) => t.account_id !== accountId,
+            );
+            if (!members.length) recurrings.splice(i, 1);
+            else recurrings[i].transactions = members;
+          }
+          remove(accounts, "account_id", accountId);
+        }
         return ok();
+      }
 
       case "POST /api/transfers/pair": {
         const body = await json(req);
@@ -1039,9 +1061,9 @@ Bun.serve({
         const chart_id = id("chart");
         charts.push({
           chart_id,
-          name: "Unnamed",
-          type: null,
-          configuration: "null",
+          name: "New Chart",
+          type: "balance_chart",
+          configuration: "{}",
         });
         return ok({ chart_id });
       }
