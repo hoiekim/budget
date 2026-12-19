@@ -532,7 +532,7 @@ const craft = (
     iso_currency_code: "USD",
     unofficial_currency_code: null,
     date: ymd(r.date),
-    authorized_date: ymd(r.date),
+    authorized_date: r.source === "manual" ? null : ymd(r.date),
     authorized_datetime: null,
     datetime: null,
     pending: false,
@@ -751,6 +751,15 @@ const remove = (list: Json[], key: string, value: string | null) => {
   if (i >= 0) list.splice(i, 1);
 };
 
+const inferLabelConfidence = (body: Json): Json => {
+  if (!isObject(body.label)) return body;
+  if (!("category_id" in body.label) || "category_confidence" in body.label) return body;
+  return {
+    ...body,
+    label: { ...body.label, category_confidence: body.label.category_id ? 1 : 0 },
+  };
+};
+
 const txById = (transaction_id: unknown) =>
   transactions.find((t) => t.transaction_id === transaction_id);
 
@@ -890,7 +899,7 @@ Bun.serve({
       }
 
       case "POST /api/transaction": {
-        const body = await json(req);
+        const body = inferLabelConfidence(await json(req));
         if (!txById(body.transaction_id)) return failed("No such transaction.");
         merge(transactions, "transaction_id", body);
         return ok();
@@ -921,7 +930,7 @@ Bun.serve({
       case "POST /api/split-transaction":
         merge(splitTransactions, "split_transaction_id", {
           is_deleted: false,
-          ...(await json(req)),
+          ...inferLabelConfidence(await json(req)),
         });
         return ok();
       case "DELETE /api/split-transaction":
@@ -943,6 +952,9 @@ Bun.serve({
         accounts.push(row);
         return ok({ account_id: row.account_id, name });
       }
+      case "DELETE /api/account":
+        remove(accounts, "account_id", url.searchParams.get("id"));
+        return ok();
 
       case "POST /api/transfers/pair": {
         const body = await json(req);
@@ -1023,8 +1035,16 @@ Bun.serve({
         return ok({ recurring_id, recurring });
       }
 
-      case "GET /api/new-chart":
-        return ok({ chart_id: id("chart") });
+      case "GET /api/new-chart": {
+        const chart_id = id("chart");
+        charts.push({
+          chart_id,
+          name: "Unnamed",
+          type: null,
+          configuration: "null",
+        });
+        return ok({ chart_id });
+      }
       case "POST /api/chart":
         merge(charts, "chart_id", await json(req));
         return ok();
