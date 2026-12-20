@@ -133,7 +133,7 @@ const text = (value: ReadValue): string | null => (value === null ? null : Strin
  */
 export async function bands(db: Db): Promise<Banded[]> {
   const crypto = new Map<string, { ticker: string | null; name: string | null }>();
-  for (const row of await db.query(Query.table("securities").filter(col("type").eq("cryptocurrency")).columns(["security_id", "ticker_symbol", "name"]))) {
+  for (const row of await db.query(Query.table("securities").whole().filter(col("type").eq("cryptocurrency")).columns(["security_id", "ticker_symbol", "name"]))) {
     crypto.set(String(row.get("security_id")), { ticker: text(row.get("ticker_symbol")), name: text(row.get("name")) });
   }
   if (crypto.size === 0) return [];

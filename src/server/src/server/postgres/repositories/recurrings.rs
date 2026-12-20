@@ -1909,7 +1909,12 @@ mod tests {
                     .set(CADENCE, "monthly")
                     .set(IS_INCOME, false)
                     .set(STATUS, "confirmed")
-                    .set(SPLITS, val(Value::Json(splits.clone())))
+                    .set(
+                        SPLITS,
+                        val(Value::Json(crate::server::postgres::client::to_db_json(
+                            &splits,
+                        ))),
+                    )
                     .set(
                         SPLITS_SINCE,
                         val(recurring::TABLE.value(SPLITS_SINCE, &since).unwrap()),
@@ -2697,7 +2702,12 @@ mod tests {
                 .set(CADENCE, "monthly")
                 .set(IS_INCOME, false)
                 .set(STATUS, "confirmed")
-                .set(SPLITS, val(Value::Json(json!({}))))
+                .set(
+                    SPLITS,
+                    val(Value::Json(crate::server::postgres::client::to_db_json(
+                        &json!({}),
+                    ))),
+                )
                 .set(
                     SPLITS_SINCE,
                     val(recurring::TABLE

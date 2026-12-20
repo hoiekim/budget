@@ -285,6 +285,60 @@ pub fn sqlstate(error: &anyhow::Error) -> Option<String> {
 // Values
 // ---------------------------------------------------------------------------
 
+/// Converts a `hoie_database_client::Json` value into `serde_json::Value`.
+pub fn from_db_json(value: hoie::Json) -> Json {
+    match value {
+        hoie::Json::Null => Json::Null,
+        hoie::Json::Bool(b) => Json::Bool(b),
+        hoie::Json::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Json::Number(i.into())
+            } else if let Some(u) = n.as_u64() {
+                Json::Number(u.into())
+            } else {
+                n.as_f64()
+                    .and_then(serde_json::Number::from_f64)
+                    .map_or(Json::Null, Json::Number)
+            }
+        }
+        hoie::Json::String(s) => Json::String(s),
+        hoie::Json::Array(items) => Json::Array(items.into_iter().map(from_db_json).collect()),
+        hoie::Json::Object(map) => Json::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), from_db_json(v.clone())))
+                .collect(),
+        ),
+    }
+}
+
+/// Converts a `serde_json::Value` into `hoie_database_client::Json`.
+pub fn to_db_json(value: &Json) -> hoie::Json {
+    match value {
+        Json::Null => hoie::Json::Null,
+        Json::Bool(b) => hoie::Json::Bool(*b),
+        Json::Number(n) => {
+            if let Some(u) = n.as_u64() {
+                hoie::Json::Number(hoie::JsonNumber::from(u))
+            } else if let Some(i) = n.as_i64() {
+                hoie::Json::Number(hoie::JsonNumber::from(i))
+            } else {
+                n.as_f64()
+                    .and_then(hoie::JsonNumber::from_f64)
+                    .map_or(hoie::Json::Null, hoie::Json::Number)
+            }
+        }
+        Json::String(s) => hoie::Json::String(s.clone()),
+        Json::Array(items) => hoie::Json::Array(items.iter().map(to_db_json).collect()),
+        Json::Object(map) => {
+            let mut out = hoie::JsonMap::with_capacity(map.len());
+            for (k, v) in map {
+                out.insert(k.clone(), to_db_json(v));
+            }
+            hoie::Json::Object(out)
+        }
+    }
+}
+
 /// A value read from the database as the JSON the rest of the server works on.
 pub fn to_json(value: Value) -> Json {
     match value {
@@ -299,7 +353,8 @@ pub fn to_json(value: Value) -> Json {
         // A JS Date holds whole milliseconds: the microseconds are dropped.
         Value::Timestamp(micros) => JsDate::from_ms((micros as f64 / 1000.0).trunc()).to_json(),
         Value::Date(days) => Json::String(hoie::Date(days).to_string()),
-        Value::Json(mut json) => {
+        Value::Json(json) => {
+            let mut json = from_db_json(json);
             js::normalize_parsed(&mut json);
             json
         }
@@ -449,10 +504,10 @@ pub fn to_value(json: &Json, ty: Option<&Type>) -> anyhow::Result<Value> {
         },
         // A string is JSON text, as Postgres reads a string into a json column.
         Type::Json => match json {
-            Json::String(s) => {
-                Value::Json(js::json_parse(s).ok_or_else(|| mismatch("json", json))?)
-            }
-            other => Value::Json(other.clone()),
+            Json::String(s) => Value::Json(to_db_json(
+                &js::json_parse(s).ok_or_else(|| mismatch("json", json))?,
+            )),
+            other => Value::Json(to_db_json(other)),
         },
         Type::List(element) => match json {
             Json::Array(items) => Value::List(
@@ -481,7 +536,7 @@ fn untyped(json: &Json) -> Value {
         },
         Json::String(s) => Value::Text(s.clone()),
         Json::Array(items) => Value::List(items.iter().map(untyped).collect()),
-        Json::Object(_) => Value::Json(json.clone()),
+        Json::Object(_) => Value::Json(to_db_json(json)),
     }
 }
 
@@ -931,7 +986,10 @@ mod tests {
             json!("abababab-abab-abab-abab-abababababab")
         );
         assert_eq!(
-            to_json(Value::Json(json!({ "b": 1.0, "10": 1, "2": 2 }))).to_string(),
+            to_json(Value::Json(to_db_json(
+                &json!({ "b": 1.0, "10": 1, "2": 2 })
+            )))
+            .to_string(),
             r#"{"2":2,"10":1,"b":1}"#
         );
         assert_eq!(
@@ -959,11 +1017,11 @@ mod tests {
         );
         assert_eq!(
             to_value(&json!({ "a": 1 }), Some(&Type::Json)).unwrap(),
-            Value::Json(json!({ "a": 1 }))
+            Value::Json(to_db_json(&json!({ "a": 1 })))
         );
         assert_eq!(
             to_value(&json!("[1]"), Some(&Type::Json)).unwrap(),
-            Value::Json(json!([1]))
+            Value::Json(to_db_json(&json!([1])))
         );
         assert_eq!(
             to_value(&json!(["a", 1]), Some(&Type::list(Type::Text))).unwrap(),

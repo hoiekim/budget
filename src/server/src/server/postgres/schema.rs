@@ -62,9 +62,9 @@ fn default_value(default: ColumnDefault, ty: ColumnType) -> Value {
             ColumnType::Float => Value::Float(n as f64),
             _ => Value::Int(n),
         },
-        ColumnDefault::Json(text) => {
-            Value::Json(serde_json::from_str(text).unwrap_or(serde_json::Value::Null))
-        }
+        ColumnDefault::Json(text) => Value::Json(crate::server::postgres::client::to_db_json(
+            &serde_json::from_str(text).unwrap_or(serde_json::Value::Null),
+        )),
         ColumnDefault::EmptyList => Value::List(Vec::new()),
         ColumnDefault::Now | ColumnDefault::RandomUuid => unreachable!("an expression default"),
     }
@@ -210,7 +210,9 @@ fn with_inferred_default(column: ColumnDef, ty: ColumnType) -> ColumnDef {
             column.default(Value::Decimal(Decimal::from(0).rescaled(scale)))
         }
         ColumnType::Uuid => column.default_random_uuid(),
-        ColumnType::Json => column.default(Value::Json(serde_json::json!({}))),
+        ColumnType::Json => column.default(Value::Json(
+            crate::server::postgres::client::to_db_json(&serde_json::json!({})),
+        )),
         ColumnType::Timestamp => column.default_now(),
         ColumnType::Date => column.default(Value::Date(
             (hoie::Timestamp::now().micros().div_euclid(86_400_000_000)) as i32,
@@ -261,7 +263,8 @@ impl std::error::Error for SchemaMismatch {}
 /// Stops the migration when existing rows share a key a unique index is
 /// about to forbid, naming every shared key and nothing else of those rows.
 async fn refuse_duplicate_keys<D: Db>(db: &D, table: &str, key: &UniqueKey) -> anyhow::Result<()> {
-    let mut query = Query::table(table);
+    // Migration-time uniqueness check scans every row of the table before creating the index.
+    let mut query = Query::table(table).whole();
     for expr in &key.keys {
         query = query.filter(expr.clone().is_not_null());
     }
@@ -600,7 +603,7 @@ mod tests {
                  Change the rows so no two match, then start again:\n- ann@example.com"
             );
             db.update(
-                hoie::Update::rows(Query::table("users").filter(col("username").eq("b")))
+                hoie::Update::rows(Query::table("users").whole().filter(col("username").eq("b")))
                     .set("email", "bob@example.com"),
             )
             .await

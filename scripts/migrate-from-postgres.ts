@@ -435,8 +435,13 @@ async function copyTable(source: Source, target: Db, table: Table, io: Output, l
 async function* targetPages(target: Db, table: Table, names: string[]): AsyncIterable<Rows> {
   let after: Value[] | null = null;
   for (;;) {
-    let query = Query.table(table.name).columns(names).limit(PAGE);
-    if (after) query = query.range(KeyRange.of(Bound.excluded(after), Bound.Unbounded));
+    const query = (
+      after
+        ? Query.table(table.name).range(KeyRange.of(Bound.excluded(after), Bound.Unbounded))
+        : Query.table(table.name).range(KeyRange.all())
+    )
+      .columns(names)
+      .limit(PAGE);
     const rows = await target.query(query);
     yield rows;
     if (rows.length < PAGE) return;

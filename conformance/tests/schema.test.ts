@@ -114,7 +114,7 @@ const CMP: Record<ast.CmpOp, string> = {
 const ARITH: Record<ast.ArithOp, string> = { add: "+", sub: "-", mul: "*", div: "/", mod: "%" };
 
 /** Kinds that read as one word, needing no parentheses inside another expression. */
-const ATOMS = new Set(["value", "column", "excluded", "old", "depth", "rank", "call", "cast", "list", "agg", "case", "subquery"]);
+const ATOMS = new Set(["value", "column", "excluded", "old", "depth", "rank", "call", "cast", "list", "agg", "case", "subquery", "param"]);
 
 /** An expression as SQL-like text. */
 const render = (node: ast.ExprNode): string => {
@@ -161,6 +161,8 @@ const render = (node: ast.ExprNode): string => {
       return `${node.func}(${node.distinct ? "DISTINCT " : ""}${node.arg ? render(node.arg) : "*"})${node.filter ? ` FILTER (WHERE ${render(node.filter)})` : ""}`;
     case "subquery":
       return `${node.subquery}(${JSON.stringify(node.query, (_, value) => (typeof value === "bigint" ? String(value) : value))})`;
+    case "param":
+      return `$${node.n}`;
   }
 };
 
