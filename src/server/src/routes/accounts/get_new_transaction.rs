@@ -2,11 +2,11 @@
 
 use serde_json::json;
 
-use crate::server::postgres::models::account;
-use crate::server::postgres::repositories::accounts::get_account;
-use crate::server::postgres::repositories::items::get_item;
-use crate::server::postgres::repositories::sharing::get_row_owner;
-use crate::server::postgres::repositories::transactions::{create_manual_transaction, CreateManualTransactionInput};
+use crate::server::database::models::account;
+use crate::server::database::repositories::accounts::get_account;
+use crate::server::database::repositories::items::get_item;
+use crate::server::database::repositories::sharing::get_row_owner;
+use crate::server::database::repositories::transactions::{create_manual_transaction, CreateManualTransactionInput};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 

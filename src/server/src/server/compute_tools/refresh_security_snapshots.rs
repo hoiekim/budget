@@ -11,14 +11,14 @@ use crate::js::{truthy, Json, JsDate, Obj};
 use crate::server::logger;
 use crate::server::market_data::get_latest_close_price_on_or_before_with_fallback;
 use crate::server::polygon::{self, Close, LookupOptions, PolygonErrorKind, PolygonResult};
-use crate::server::postgres::client::{pool, Executor};
-use crate::server::postgres::database::live;
-use crate::server::postgres::models::holding;
-use crate::server::postgres::models::snapshot::{self, SnapshotType};
-use crate::server::postgres::repositories::securities::{
+use crate::server::database::client::{pool, Executor};
+use crate::server::database::database::live;
+use crate::server::database::models::holding;
+use crate::server::database::models::snapshot::{self, SnapshotType};
+use crate::server::database::repositories::securities::{
     search_securities, search_securities_by_id, upsert_securities, SearchSecuritiesOptions,
 };
-use crate::server::postgres::repositories::snapshots::upsert_snapshots;
+use crate::server::database::repositories::snapshots::upsert_snapshots;
 
 /// What one run did, in the order the scheduler logs it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -495,8 +495,8 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::server::postgres::client::test_database;
-    use crate::server::postgres::models::user;
+    use crate::server::database::client::test_database;
+    use crate::server::database::models::user;
 
     #[test]
     fn cash_is_a_cash_type_or_a_currency_ticker() {

@@ -35,8 +35,8 @@ use crate::server::bearer_auth::resolve_bearer_auth;
 use crate::server::connection::{self, IdleTimeout, Tracked};
 use crate::server::logger;
 use crate::server::mcp::{self, initialize_mcp, is_mcp_path, mcp_config, McpConfig, McpRequest, McpResponse};
-use crate::server::postgres::client::configure_pool;
-use crate::server::postgres::{initialize_database, pool};
+use crate::server::database::client::configure_pool;
+use crate::server::database::{initialize_database, pool};
 use crate::server::rate_limit::{
     get_client_ip, pre_session_shed_message, start_rate_limit_cleanup,
 };

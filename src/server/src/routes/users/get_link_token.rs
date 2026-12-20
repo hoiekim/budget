@@ -2,7 +2,7 @@
 
 use crate::server::logger;
 use crate::server::plaid;
-use crate::server::postgres::repositories::items::get_item;
+use crate::server::database::repositories::items::get_item;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{optional_query_string, validation_error};
 

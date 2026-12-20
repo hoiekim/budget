@@ -9,7 +9,7 @@ use crate::js::{Json, Obj};
 use crate::server::compute_tools::sync_plaid::{sync_plaid_transactions, SyncTransactionsResult};
 use crate::server::logger;
 use crate::server::plaid::{get_item, is_plaid_configured, verify_webhook, WebhookVerification};
-use crate::server::postgres::repositories::items::{get_user_item_of, update_item_status, upsert_items, UserItem};
+use crate::server::database::repositories::items::{get_user_item_of, update_item_status, upsert_items, UserItem};
 use crate::server::rate_limit::PLAID_ITEM_KEY_FETCH_RATE_LIMITER;
 use crate::server::realtime::spawn_emit_to_sharing_group;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Reply, Route};

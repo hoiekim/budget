@@ -165,7 +165,7 @@ pub fn origin_tab_payload(headers: &std::collections::HashMap<String, String>) -
 /// on a response path spawns this rather than awaiting it. It never fails:
 /// when the group can't be read, the user alone is told.
 pub async fn emit_to_sharing_group(user_id: &str, domain: &str, origin_tab_id: Option<&str>) {
-    let user_ids = match crate::server::postgres::repositories::sharing::get_sharing_user_ids(user_id, None).await {
+    let user_ids = match crate::server::database::repositories::sharing::get_sharing_user_ids(user_id, None).await {
         Ok(user_ids) => user_ids,
         Err(error) => {
             crate::server::logger::warn(

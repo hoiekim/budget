@@ -1,6 +1,6 @@
 //! `DELETE /transfers`.
 
-use crate::server::postgres::repositories::transfers::reject_transfer_pair;
+use crate::server::database::repositories::transfers::reject_transfer_pair;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validate_fields, validation_error, FieldSpec, FieldType};
 

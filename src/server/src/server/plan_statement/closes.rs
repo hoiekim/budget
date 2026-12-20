@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::js::Json;
 use crate::server::daily_closes::{get_daily_closes, peek_daily_closes, warm_daily_closes, DailyClose, DailyClosesPeek};
 use crate::server::polygon::{self, LookupOptions, PolygonErrorKind, PolygonResult};
-use crate::server::postgres::models::MaskedUser;
+use crate::server::database::models::MaskedUser;
 use crate::server::rate_limit::{POLYGON_LOOKUP_RATE_LIMITER, POLYGON_LOOKUP_SHED_MESSAGE};
 
 fn bars_of(bars: &[DailyClose]) -> Json {

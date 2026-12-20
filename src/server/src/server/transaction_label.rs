@@ -6,9 +6,9 @@
 use crate::js::{Json, Obj};
 use crate::server::infer_label_confidence::infer_label_confidence;
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::transactions::update_transactions;
-use crate::server::postgres::UpsertResult;
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::transactions::update_transactions;
+use crate::server::database::UpsertResult;
 use crate::server::record_category_rejection::{get_prev_label, record_category_rejection};
 
 /// Whether a category change is mirrored into the rejected categories after

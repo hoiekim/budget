@@ -3,7 +3,7 @@
 use crate::js::{Json, Obj};
 use crate::server::logger;
 use crate::server::plaid;
-use crate::server::postgres::repositories::institutions::{search_institutions_by_id, upsert_institutions};
+use crate::server::database::repositories::institutions::{search_institutions_by_id, upsert_institutions};
 use crate::server::rate_limit::INSTITUTION_FALLBACK_RATE_LIMITER;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{js_trim, require_query_string, validation_error};

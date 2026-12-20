@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::js::{Json, Obj};
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
+use crate::server::database::models::MaskedUser;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
     require_body_object, require_query_string, require_string_field, validate_fields, validation_error, FieldSpec, FieldType,

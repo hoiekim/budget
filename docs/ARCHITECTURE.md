@@ -29,7 +29,7 @@ budget/
 │       └── src/
 │           ├── start.rs      # HTTP server
 │           ├── server/       # Server utilities and integrations
-│           │   ├── postgres/     # Database client, schema and operations
+│           │   ├── database/     # Database client, schema and operations
 │           │   ├── plaid/        # Plaid API integration
 │           │   ├── simple_fin/   # SimpleFin API integration
 │           │   ├── sso/          # Optional single sign-on: settings, account linking, events

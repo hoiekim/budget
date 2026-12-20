@@ -4,7 +4,7 @@ use serde_json::json;
 
 use crate::server::infer_label_confidence::infer_label_confidence;
 use crate::server::logger;
-use crate::server::postgres::repositories::split_transactions::update_split_transactions;
+use crate::server::database::repositories::split_transactions::update_split_transactions;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
     require_body_object, require_string_field, validate_fields, validation_error, FieldSpec, FieldType, DECIMAL_15_2_MAX,

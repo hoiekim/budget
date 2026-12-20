@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::js::{num, number_to_string, to_number, Json, Obj};
 use crate::server::bls::CPI_SERIES_ID;
-use crate::server::postgres::repositories::cpi_snapshots::get_cpi_snapshots;
+use crate::server::database::repositories::cpi_snapshots::get_cpi_snapshots;
 
 /// How far back the average reaches, and so how much history the scheduled
 /// backfill keeps.

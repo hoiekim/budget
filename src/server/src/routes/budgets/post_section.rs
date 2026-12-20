@@ -3,7 +3,7 @@
 use crate::common::SECTION_NAME_REQUIRED_MESSAGE;
 use crate::js::{Json, Obj};
 use crate::server::entity_routes::{make_update_entity_route, UpdateEntityOptions};
-use crate::server::postgres::repositories::budgets::update_section;
+use crate::server::database::repositories::budgets::update_section;
 use crate::server::route::{ApiResponse, Route};
 use crate::server::validation::{js_trim, FieldSpec, FieldType};
 

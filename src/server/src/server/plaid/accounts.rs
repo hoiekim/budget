@@ -7,8 +7,8 @@ use serde_json::json;
 use super::util::{error_code_of, get_client, is_ignorable_error_code, is_item_error, logged_value, plaid_error_of};
 use crate::js::{number_to_string, truthy, Json, Obj};
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::items::{update_item_status, upsert_items};
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::items::{update_item_status, upsert_items};
 
 /// The Plaid product an item must have for its holdings to be fetched.
 pub const INVESTMENTS: &str = "investments";

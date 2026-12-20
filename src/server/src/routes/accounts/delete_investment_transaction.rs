@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::server::postgres::repositories::investment_transactions::{delete_investment_transactions, get_investment_transaction};
+use crate::server::database::repositories::investment_transactions::{delete_investment_transactions, get_investment_transaction};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 

@@ -106,8 +106,8 @@ The server brings the database's schema up to date every time it starts
 (and `budget-server migrate` does only that): it compares the tables each
 model declares with the database and adds what is missing.
 
-1. Add the table in `src/server/src/server/postgres/models/`
-2. Add repository in `src/server/src/server/postgres/repositories/`
+1. Add the table in `src/server/src/server/database/models/`
+2. Add repository in `src/server/src/server/database/repositories/`
 3. Declare its columns, keys and indexes in the table's definition
 4. Server startup will create the table, or add the missing columns and indexes
 5. Write `conformance/fixtures/schema.json`, the schema the conformance suite expects, with `bun run test:conformance:update-schema`, and check its diff is the change you made
@@ -124,7 +124,7 @@ model declares with the database and adds what is missing.
 - Changing column types
 - Adding a foreign key or check to a table that already exists (warned about)
 
-See `src/server/src/server/postgres/schema.rs` for implementation details.
+See `src/server/src/server/database/schema.rs` for implementation details.
 
 ### Dark Mode CSS
 

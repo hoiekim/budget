@@ -1,7 +1,7 @@
 //! `POST /chart`.
 
 use crate::server::logger;
-use crate::server::postgres::repositories::charts::update_chart;
+use crate::server::database::repositories::charts::update_chart;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_body_object, require_string_field, validate_fields, validation_error, FieldSpec, FieldType};
 

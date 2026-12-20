@@ -2,9 +2,9 @@
 
 use serde_json::json;
 
-use crate::server::postgres::models::transaction;
-use crate::server::postgres::repositories::sharing::get_row_owner;
-use crate::server::postgres::repositories::split_transactions::{create_split_transaction, CreateSplitTransactionInput};
+use crate::server::database::models::transaction;
+use crate::server::database::repositories::sharing::get_row_owner;
+use crate::server::database::repositories::split_transactions::{create_split_transaction, CreateSplitTransactionInput};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 

@@ -1,10 +1,10 @@
 //! `DELETE /recurrings`.
 
-use crate::server::postgres::models::recurring;
-use crate::server::postgres::repositories::recurrings::{
+use crate::server::database::models::recurring;
+use crate::server::database::repositories::recurrings::{
     dismiss_recurring, remove_from_recurring, RecurringConfirmResult,
 };
-use crate::server::postgres::repositories::sharing::get_row_owner;
+use crate::server::database::repositories::sharing::get_row_owner;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 

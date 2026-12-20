@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 use crate::js::{json_stringify, write_json, Json, Obj};
 use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::logger;
-use crate::server::postgres::models::{MaskedUser, SessionAuth};
+use crate::server::database::models::{MaskedUser, SessionAuth};
 
 /// The body every API response carries: `{ status, body?, message? }`.
 #[derive(Clone, Debug, PartialEq)]

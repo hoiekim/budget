@@ -12,16 +12,16 @@ use crate::common::constants::{TRANSACTIONS, TRANSACTION_PAIRS, TRANSFER_DATE_WI
 use crate::ctx;
 use crate::js::{Json, Obj};
 use crate::server::logger;
-use crate::server::postgres::client::{pool, DbError, Executor, Tx};
-use crate::server::postgres::database::{live, live_in, SearchFilters};
-use crate::server::postgres::models::base::{str_of, Table};
-use crate::server::postgres::models::common::{
+use crate::server::database::client::{pool, DbError, Executor, Tx};
+use crate::server::database::database::{live, live_in, SearchFilters};
+use crate::server::database::models::base::{str_of, Table};
+use crate::server::database::models::common::{
     IS_DELETED, PAIR_ID, STATUS, TRANSACTION_ID_A, TRANSACTION_ID_B, UPDATED, USER_ID,
 };
-use crate::server::postgres::models::transaction_pair::canonicalize_pair_ids;
-use crate::server::postgres::models::{transaction, transaction_pair, user};
-use crate::server::postgres::repositories::sharing::get_sharing_user_ids;
-use crate::server::postgres::repositories::transfers::{pair_index, pairs_naming, SIDES};
+use crate::server::database::models::transaction_pair::canonicalize_pair_ids;
+use crate::server::database::models::{transaction, transaction_pair, user};
+use crate::server::database::repositories::sharing::get_sharing_user_ids;
+use crate::server::database::repositories::transfers::{pair_index, pairs_naming, SIDES};
 
 const BASE_CONFIDENCE: f64 = 0.7;
 const PLAID_TRANSFER_BOOST: f64 = 0.2;
@@ -580,9 +580,9 @@ pub async fn run_transfer_detection() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::server::postgres::client::{sqlstate, test_database};
-    use crate::server::postgres::models::MaskedUser;
-    use crate::server::postgres::repositories::transactions::testing::{
+    use crate::server::database::client::{sqlstate, test_database};
+    use crate::server::database::models::MaskedUser;
+    use crate::server::database::repositories::transactions::testing::{
         new_account, new_pair, new_transaction, new_user, row_of, share, unique_id,
     };
 

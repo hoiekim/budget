@@ -4,7 +4,7 @@ use serde_json::json;
 
 use crate::common::constants::{SHARING_INVITATIONS, SHARING_MEMBERS};
 use crate::js::Obj;
-use crate::server::postgres::repositories::sharing::{
+use crate::server::database::repositories::sharing::{
     accept_sharing_invitation, delete_sharing_invitation, get_sharing, invite_by_email, invite_to_share, remove_sharing_member,
     SharingInvitee, SharingOutcome,
 };

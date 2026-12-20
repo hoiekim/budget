@@ -10,11 +10,11 @@ use serde_json::{json, Map, Value};
 use super::tools::{overwrites, ToolResult};
 use crate::js::{num, Json, Obj};
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
+use crate::server::database::models::MaskedUser;
 use crate::filters;
-use crate::server::postgres::database::shared_with;
-use crate::server::postgres::models::{budget, category, section};
-use crate::server::postgres::repositories::budgets::{
+use crate::server::database::database::shared_with;
+use crate::server::database::models::{budget, category, section};
+use crate::server::database::repositories::budgets::{
     create_budget, create_category, create_section, update_budget, update_category, update_section,
 };
 use crate::server::realtime::spawn_emit_to_sharing_group;

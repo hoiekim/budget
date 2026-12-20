@@ -22,7 +22,7 @@ reads.
 |---|---|
 | The HTTP server | `src/start.rs` |
 | Libraries the routes use | `src/server/<name>.rs` |
-| Data access | `src/server/postgres/…` |
+| Data access | `src/server/database/…` |
 | Endpoints | `src/routes/<group>/<file>.rs` |
 | The part of `src/client/common/…` the server uses | `src/common/…` |
 | JavaScript value semantics | `src/js.rs` |
@@ -66,10 +66,10 @@ into a uuid, date or timestamp column is parsed, a number into a decimal is
 rounded to its scale, as Postgres read the untyped parameters it was given.
 Rows come back as `Obj`: decimals and big integers as numbers, dates as
 `YYYY-MM-DD`, timestamps as ISO strings, json parsed. The header of
-`server/postgres/client.rs` has the rules.
+`server/database/client.rs` has the rules.
 
 **Tables and repositories.** A table is a `static TABLE: Table`
-(`server/postgres/models/<name>.rs`) with the generic statements as methods
+(`server/database/models/<name>.rs`) with the generic statements as methods
 (`query`, `query_one`, `insert`, `update`, `upsert`, `upsert_many`,
 `soft_delete`, …); `filters! { "col" => value }` builds a filter list and
 `UpdateArgs { user_id: Some(…), ..Default::default() }` carries `update`'s

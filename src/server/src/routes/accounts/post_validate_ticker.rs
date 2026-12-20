@@ -7,7 +7,7 @@ use crate::common::utils::get_random_id;
 use crate::js::{self, JsDate, Json, Obj};
 use crate::server::market_data::{get_close_price_with_fallback, get_ticker_detail_with_fallback};
 use crate::server::polygon::{self, LookupOptions, PolygonErrorKind};
-use crate::server::postgres::repositories::securities::{get_security_by_ticker, upsert_securities};
+use crate::server::database::repositories::securities::{get_security_by_ticker, upsert_securities};
 use crate::server::rate_limit::{POLYGON_LOOKUP_RATE_LIMITER, POLYGON_LOOKUP_SHED_MESSAGE};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{optional_security_type, require_body_object, require_ticker_symbol, validation_error};

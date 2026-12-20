@@ -24,14 +24,14 @@ use crate::js::JsDate;
 use crate::server::auth_client::is_local_path;
 use crate::server::bearer_auth::resolve_bearer_scopes;
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::api_keys::create_api_key;
-use crate::server::postgres::repositories::mcp_oauth::{
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::api_keys::create_api_key;
+use crate::server::database::repositories::mcp_oauth::{
     count_unused_clients, get_client, get_code, insert_client, insert_code, mark_client_used, purge_mcp_oauth,
     oldest_unused_client_ids, remove_clients_if_unused, take_code, McpClient, McpCode,
 };
 use crate::server::rate_limit::RateLimiter;
-use crate::server::postgres::repositories::users::get_masked_user_by_id;
+use crate::server::database::repositories::users::get_masked_user_by_id;
 use crate::server::session::parse_cookies;
 use crate::server::validation::js_trim;
 

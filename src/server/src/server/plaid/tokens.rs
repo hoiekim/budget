@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::util::{get_client, PlaidClient};
 use crate::js::{Json, Obj};
-use crate::server::postgres::models::MaskedUser;
+use crate::server::database::models::MaskedUser;
 
 fn host_name() -> String {
     std::env::var("HOST_NAME").unwrap_or_else(|_| "undefined".to_string())

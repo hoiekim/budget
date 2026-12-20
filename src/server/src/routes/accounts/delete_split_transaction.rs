@@ -1,6 +1,6 @@
 //! `DELETE /split-transaction`.
 
-use crate::server::postgres::repositories::split_transactions::delete_split_transactions;
+use crate::server::database::repositories::split_transactions::delete_split_transactions;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validate_fields, validation_error, FieldSpec, FieldType};
 

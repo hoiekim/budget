@@ -10,9 +10,9 @@ use serde_json::json;
 
 use crate::js::{json_stringify, number_to_string, Json, Obj};
 use crate::server::logger;
-use crate::server::postgres::database::shared_with;
-use crate::server::postgres::models::base::str_of;
-use crate::server::postgres::models::{budget, category, transaction, MaskedUser, Row, UpdateArgs};
+use crate::server::database::database::shared_with;
+use crate::server::database::models::base::str_of;
+use crate::server::database::models::{budget, category, transaction, MaskedUser, Row, UpdateArgs};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::is_uuid;
 

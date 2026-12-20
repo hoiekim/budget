@@ -68,7 +68,6 @@ jobs:
       TZ: ${{ matrix.tz }}
       CONFORMANCE_DATABASE_URL: database://:admin@localhost:5454
       TEST_DATABASE_URL: database://:admin@localhost:5454
-      TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
 
     services:
       # The suite makes a database of its own for each server it starts, as
@@ -84,19 +83,6 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
-      # Only for the cutover's copy from Postgres
-      # (scripts/migrate-from-postgres.test.ts): it goes when the script does.
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
 
     steps:
       - name: Checkout
@@ -144,10 +130,6 @@ jobs:
           bun test scripts/portfolio-conformance.test.ts
       - name: Conformance suite
         run: bun conformance/run.ts --tz "$TZ"
-      # The copy from Postgres the cutover runs once, against both databases.
-      - name: Cutover script
-        if: matrix.tz == 'UTC'
-        run: bun test scripts/migrate-from-postgres.test.ts
       # The one-off cleanup of #777's corrupt crypto closes, against hoie-database.
       - name: One-off cleanup script
         if: matrix.tz == 'UTC'

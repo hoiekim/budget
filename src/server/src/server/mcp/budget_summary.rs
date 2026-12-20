@@ -15,7 +15,7 @@ use crate::calculation::view_date::{Interval, ViewDate};
 use crate::common::date::{get_year_month_string, local_date};
 use crate::js::JsDate;
 use crate::server::calculation_inputs::budget_inputs;
-use crate::server::postgres::models::MaskedUser;
+use crate::server::database::models::MaskedUser;
 
 static MONTH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4})-(0[1-9]|1[0-2])$").unwrap());
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}$").unwrap());

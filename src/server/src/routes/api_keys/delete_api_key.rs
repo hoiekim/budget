@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::server::postgres::repositories::api_keys::revoke_api_key;
+use crate::server::database::repositories::api_keys::revoke_api_key;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::require_query_string;
 

@@ -1,7 +1,7 @@
 //! `DELETE /account`.
 
-use crate::server::postgres::repositories::accounts::{delete_accounts, search_accounts_by_id};
-use crate::server::postgres::repositories::items::get_item;
+use crate::server::database::repositories::accounts::{delete_accounts, search_accounts_by_id};
+use crate::server::database::repositories::items::get_item;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 

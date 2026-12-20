@@ -3,9 +3,9 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use crate::server::auth_client::AuthError;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::api_keys::verify_api_key;
-use crate::server::postgres::repositories::users::{get_masked_user_by_id, get_user_by_auth_sub};
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::api_keys::verify_api_key;
+use crate::server::database::repositories::users::{get_masked_user_by_id, get_user_by_auth_sub};
 use crate::server::sso::get_sso;
 
 const BEARER_PREFIX: &str = "Bearer ";

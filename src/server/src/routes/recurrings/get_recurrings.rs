@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::server::postgres::repositories::recurrings::{get_recurrings, GetRecurringsOptions};
+use crate::server::database::repositories::recurrings::{get_recurrings, GetRecurringsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{optional_query_string, validation_error};
 

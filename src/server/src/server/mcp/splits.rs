@@ -13,13 +13,13 @@ use super::tools::{
 use crate::js::{math_round, num, Json};
 use crate::server::infer_label_confidence::infer_label_confidence;
 use crate::server::logger;
-use crate::server::postgres::models::{transaction, MaskedUser};
-use crate::server::postgres::repositories::sharing::get_row_owner;
-use crate::server::postgres::repositories::split_transactions::{
+use crate::server::database::models::{transaction, MaskedUser};
+use crate::server::database::repositories::sharing::get_row_owner;
+use crate::server::database::repositories::split_transactions::{
     create_split_transaction, delete_split_transactions, get_split_transaction, replace_split_transactions,
     search_split_transactions_by_transaction_ids, update_split_transactions, CreateSplitTransactionInput, ReplacedSplits,
 };
-use crate::server::postgres::repositories::transactions::get_transaction;
+use crate::server::database::repositories::transactions::get_transaction;
 use crate::server::realtime::spawn_emit_to_sharing_group;
 use crate::server::validation::{is_uuid_str, DECIMAL_15_2_MAX};
 

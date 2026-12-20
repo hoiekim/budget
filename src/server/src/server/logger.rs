@@ -41,8 +41,8 @@ fn error_name(error: &anyhow::Error) -> &'static str {
     use crate::common::queue::QueueWaitTimeoutError;
     use crate::server::auth_client::AuthError;
     use crate::server::plaid::util::PlaidError;
-    use crate::server::postgres::client::DbError;
-    use crate::server::postgres::models::base::ModelValidationError;
+    use crate::server::database::client::DbError;
+    use crate::server::database::models::base::ModelValidationError;
     use crate::server::sso::config::SsoConfigError;
     error
         .chain()
@@ -170,7 +170,7 @@ macro_rules! ctx {
 mod tests {
     use super::*;
     use crate::server::plaid::util::PlaidError;
-    use crate::server::postgres::client::DbError;
+    use crate::server::database::client::DbError;
 
     #[test]
     fn errors_carry_the_name_of_their_kind() {

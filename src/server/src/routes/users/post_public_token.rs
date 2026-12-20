@@ -12,8 +12,8 @@ use crate::server::plaid::{
     exchange_public_token, forget_unresolvable_institution, get_item, is_plaid_configured, is_queue_wait_timeout, PLAID_BUSY_MESSAGE,
     PLAID_FOREGROUND_WAIT_MS,
 };
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::items::{get_user_item, search_items, to_client_item, upsert_items, SearchItemsOptions};
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::items::{get_user_item, search_items, to_client_item, upsert_items, SearchItemsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::simple_fin::exchange_setup_token;
 use crate::server::validation::{require_query_string, validation_error};
