@@ -785,11 +785,16 @@ fn stale_recurrings(user_id: &str) -> anyhow::Result<Query> {
     // No way in named: the server looks each member up by primary key (the
     // list is the same for every row the subquery reads), where naming the
     // owner's index would read all of the user's transactions per recurring.
-    let a_live_member = exists(Query::table(TRANSACTIONS).alias("t").filter(all([
-        col("t.user_id").eq(val(owner.clone())),
-        col("t.transaction_id").in_list(col(&format!("r.{TRANSACTION_IDS}"))),
-        live_in("t"),
-    ])));
+    let a_live_member = exists(
+        Query::table(TRANSACTIONS)
+            .alias("t")
+            .planned()
+            .filter(all([
+                col("t.user_id").eq(val(owner.clone())),
+                col("t.transaction_id").in_list(col(&format!("r.{TRANSACTION_IDS}"))),
+                live_in("t"),
+            ])),
+    );
     Ok(Query::table(RECURRINGS)
         .alias("r")
         .index("idx_recurrings_user_id_updated", KeyRange::eq([val(owner)]))

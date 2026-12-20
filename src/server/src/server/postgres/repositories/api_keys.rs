@@ -1,5 +1,5 @@
 use base64::Engine;
-use hoie_database_client::{col, Query};
+use hoie_database_client::{col, val, KeyRange, Query};
 use rand::RngCore;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -61,6 +61,10 @@ pub async fn create_api_key(user_id: &str, name: &str, scopes: &[String], expire
 /// The user's keys that are not revoked, newest first, without their hashes.
 pub async fn list_api_keys(user_id: &str) -> anyhow::Result<Vec<Json>> {
     let query = Query::table(api_key::TABLE.name)
+        .index(
+            "idx_api_keys_user_id",
+            KeyRange::eq([val(api_key::TABLE.value("user_id", &json!(user_id))?)]),
+        )
         .columns([
             "key_id",
             "user_id",
@@ -72,7 +76,6 @@ pub async fn list_api_keys(user_id: &str) -> anyhow::Result<Vec<Json>> {
             "revoked_at",
             "expires_at",
         ])
-        .filter(api_key::TABLE.eq("user_id", &json!(user_id))?)
         .filter(col("revoked_at").is_null())
         .order_by(col("created_at").desc());
     let result = pool().query(query).await?;

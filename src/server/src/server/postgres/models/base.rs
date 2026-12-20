@@ -674,7 +674,7 @@ impl Table {
         options: &SearchFilters,
         groups: &SharingGroups,
     ) -> anyhow::Result<Query> {
-        let mut query = Query::table(self.name).columns(self.columns());
+        let mut query = Query::table(self.name).planned().columns(self.columns());
         // A falsy user id (`""`, `null`) adds no condition.
         match &options.user_id {
             Some(Filter::Value(value)) if !crate::js::truthy(value) => {}
@@ -1150,8 +1150,8 @@ impl Table {
             return Ok(Vec::new());
         }
         let mut query = Query::table(self.name)
-            .columns(self.columns())
-            .keys(self.keys_of(ids)?);
+            .keys(self.keys_of(ids)?)
+            .columns(self.columns());
         if self.supports_soft_delete {
             query = query.filter(live());
         }
@@ -1197,7 +1197,7 @@ impl Table {
             value => col(column).eq(val(self.value(column, value)?)),
         };
         let executor = or_pool(client);
-        let mut rows = Query::table(self.name).filter(predicate);
+        let mut rows = Query::table(self.name).planned().filter(predicate);
         if let Some(owner) = owner {
             for condition in self
                 .owner_conditions(&[("user_id", owner)], executor)
@@ -1232,6 +1232,7 @@ impl Table {
         let source = super::table_named(source_table)
             .ok_or_else(|| anyhow::anyhow!("no table {source_table}"))?;
         let related = Query::table(source_table)
+            .planned()
             .filter(source.in_list(match_column, match_values)?)
             .select(select_column, col(select_column));
         let related: Vec<Json> = executor
@@ -1245,7 +1246,9 @@ impl Table {
         if related.is_empty() {
             return Ok(0);
         }
-        let mut rows = Query::table(self.name).filter(self.in_list(column, &related)?);
+        let mut rows = Query::table(self.name)
+            .planned()
+            .filter(self.in_list(column, &related)?);
         if let Some(owner) = owner {
             for condition in self
                 .owner_conditions(&[("user_id", owner)], executor)
@@ -1287,8 +1290,9 @@ impl Table {
         column_value: &Json,
     ) -> anyhow::Result<u64> {
         self.assert_simple_primary_key("hardDeleteByColumn")?;
-        let rows =
-            Query::table(self.name).filter(col(column).eq(val(self.value(column, column_value)?)));
+        let rows = Query::table(self.name)
+            .planned()
+            .filter(col(column).eq(val(self.value(column, column_value)?)));
         let result = pool().delete(Delete::rows(rows)).await?;
         Ok(result.row_count.unwrap_or(0))
     }
@@ -1303,8 +1307,9 @@ impl Table {
         filters: Filters,
     ) -> anyhow::Result<u64> {
         self.assert_simple_primary_key("deleteByCondition")?;
-        let mut rows =
-            Query::table(self.name).filter(compare(column, operator, self.value(column, value)?)?);
+        let mut rows = Query::table(self.name)
+            .planned()
+            .filter(compare(column, operator, self.value(column, value)?)?);
         for (filter_column, filter) in &filters {
             rows = rows.filter(self.condition(filter_column, filter)?);
         }
@@ -1315,7 +1320,7 @@ impl Table {
     /// How many rows `filters` match (`null` matches `IS NULL`), deleted ones
     /// left out where the table soft-deletes.
     pub async fn count(&self, filters: Filters) -> anyhow::Result<u64> {
-        let mut query = Query::table(self.name);
+        let mut query = Query::table(self.name).planned();
         for (column, filter) in &filters {
             query = query.filter(self.condition(column, filter)?);
         }

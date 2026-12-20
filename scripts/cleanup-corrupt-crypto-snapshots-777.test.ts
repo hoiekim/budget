@@ -103,7 +103,7 @@ describe.skipIf(!ADMIN_URL)("against hoie-database", () => {
   let db: Client;
 
   const snapshots = async () => {
-    const rows = await db.query(Query.table("snapshots").columns(["snapshot_id", "is_deleted", "updated"]));
+    const rows = await db.query(Query.table("snapshots").whole().columns(["snapshot_id", "is_deleted", "updated"]));
     return new Map([...rows].map((row) => [String(row.get("snapshot_id")), { deleted: row.get("is_deleted"), updated: (row.get("updated") as Timestamp).micros }]));
   };
 
@@ -180,7 +180,7 @@ describe.skipIf(!ADMIN_URL)("against hoie-database", () => {
       }
     }
     // What a warm client's delta sync reads: changed since its cursor, deleted rows included.
-    const delta = await db.query(Query.table("snapshots").filter(col("updated").ge(cursor)).columns(["snapshot_id", "is_deleted"]));
+    const delta = await db.query(Query.table("snapshots").whole().filter(col("updated").ge(cursor)).columns(["snapshot_id", "is_deleted"]));
     expect([...delta].map((r) => [String(r.get("snapshot_id")), r.get("is_deleted")]).sort()).toEqual(CORRUPT_IDS.map((id) => [id, true]).sort());
   });
 

@@ -74,7 +74,7 @@ jobs:
       # The suite makes a database of its own for each server it starts, as
       # the administrator (conformance/README.md).
       database:
-        image: hoie/database:0.1.5
+        image: hoie/database:0.2.0
         env:
           DATABASE_ADMIN_PASSWORD: admin
         ports:
@@ -179,7 +179,7 @@ jobs:
         run: |
           docker network create budget
           docker run --detach --name database --network budget \
-            --env DATABASE_ADMIN_PASSWORD hoie/database:0.1.5
+            --env DATABASE_ADMIN_PASSWORD hoie/database:0.2.0
           timeout 60 sh -c 'until docker exec database database ping; do sleep 1; done'
           docker exec --env DATABASE_PASSWORD database database create budget
       # Only what the server cannot start without: the database's URL. The

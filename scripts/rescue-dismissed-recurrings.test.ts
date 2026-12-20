@@ -99,7 +99,7 @@ describe.skipIf(!ADMIN_URL)("against hoie-database", () => {
     };
   };
   const all = async () => {
-    const rows = await db.query(Query.table("recurrings").columns(["recurring_id"]));
+    const rows = await db.query(Query.table("recurrings").whole().columns(["recurring_id"]));
     return Object.fromEntries(await Promise.all([...rows].map(async (r) => [String(r.get("recurring_id")), await recurring(String(r.get("recurring_id")))])));
   };
 

@@ -7,7 +7,7 @@
       "devDependencies": {
         "@eslint/js": "^10.0.1",
         "@happy-dom/global-registrator": "^20.14.0",
-        "@hoie/database-client": "0.1.5",
+        "@hoie/database-client": "0.2.0",
         "@testing-library/react": "^16.3.3",
         "@types/bun": "^1.1.0",
         "@types/react": "^18.0.9",
@@ -134,7 +134,7 @@
 
     "@happy-dom/global-registrator": ["@happy-dom/global-registrator@20.14.6", "", { "dependencies": { "@types/node": ">=20.0.0", "happy-dom": "^20.14.6" } }, "sha512-Xd2FwCdm0cAZ+EG0upp69tpxBT9jtvVxaZv1lnbgWsNaZyEuPs0PojYgvCmtQ1RRdRCYCyWTeLjn3Z0aSxDchA=="],
 
-    "@hoie/database-client": ["@hoie/database-client@0.1.5", "", {}, "sha512-FtVIGdaJvgOlZZGhTJ9KVeF1KnWisSwSLeV/3+KALQ3Kn2nbsqr6mla1zfIGB+PtoE8mh9Avq8EgHCD/I3lj6w=="],
+    "@hoie/database-client": ["@hoie/database-client@0.2.0", "", {}, "sha512-hyf29UEyYEOWNtrCAdyWO5ogaFsLRN08k6QE8KPC94yK7UR3c4M/VopWORpUDoY3pYqOmddudlkXMF070jLnkQ=="],
 
     "@humanfs/core": ["@humanfs/core@0.19.2", "", { "dependencies": { "@humanfs/types": "^0.15.0" } }, "sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA=="],
 

@@ -171,7 +171,9 @@ export function parse(argv: string[]): Arguments | string {
  * most recently dismissed first.
  */
 export async function dismissed(db: Db, recurringIds?: string[]): Promise<Dismissed[]> {
-  const base = recurringIds ? Query.table("recurrings").keys(recurringIds.map((id) => [Uuid.parse(id)])) : Query.table("recurrings");
+  const base = recurringIds
+    ? Query.table("recurrings").keys(recurringIds.map((id) => [Uuid.parse(id)]))
+    : Query.table("recurrings").whole();
   const rows = await db.query(
     base
       .filter(all([live(), col("status").eq("dismissed")]))

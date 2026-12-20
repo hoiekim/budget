@@ -38,7 +38,7 @@ one `DATABASE_URL` carries:
 
 ```bash
 docker run -d --name budget-database -p 127.0.0.1:5454:5454 \
-  -e DATABASE_ADMIN_PASSWORD=admin -v budget-database:/data hoie/database:0.1.5
+  -e DATABASE_ADMIN_PASSWORD=admin -v budget-database:/data hoie/database:0.2.0
 docker exec -e DATABASE_PASSWORD=budget budget-database database create budget
 ```
 

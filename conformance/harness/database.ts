@@ -357,7 +357,7 @@ export class Database {
   }
 
   private async select(table: string, where: Where, orderBy?: OrderBy): Promise<Query> {
-    let query = Query.table(table);
+    let query = Query.table(table).whole();
     const condition = await this.condition(table, where);
     if (condition) query = query.filter(condition);
     const orders = orderBy ? parseOrderBy(orderBy) : (await this.table(table)).primaryKey.map((column) => col(column).asc());
