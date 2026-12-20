@@ -519,7 +519,7 @@ describe.skipIf(!POSTGRES_URL || !DATABASE_URL)("a copy from Postgres", () => {
   const holds = async (db: Db, t: Table): Promise<Digest> => {
     const d = new Digest();
     const names = t.columns.map((c) => c.name);
-    for (const row of await db.query(Query.table(t.name).columns(names))) d.add(names.map((n) => row.get(n)));
+    for (const row of await db.query(Query.table(t.name).whole().columns(names))) d.add(names.map((n) => row.get(n)));
     return d;
   };
 
@@ -546,7 +546,7 @@ describe.skipIf(!POSTGRES_URL || !DATABASE_URL)("a copy from Postgres", () => {
       expect({ table: t.name, digest: (await holds(target, t)).value }).toEqual({ table: t.name, digest: want.value });
     }
     // A column added since the Postgres release takes the target's default.
-    const excluded = (await target.query(Query.table("recurrings").columns(["excluded_transaction_ids"]))).objects();
+    const excluded = (await target.query(Query.table("recurrings").whole().columns(["excluded_transaction_ids"]))).objects();
     expect(excluded).toEqual(Array.from({ length: ROWS }, () => ({ excluded_transaction_ids: [] })));
   }, 60_000);
 
@@ -929,7 +929,7 @@ describe.skipIf(!POSTGRES_URL || !DATABASE_URL)("a copy in two phases", () => {
     } finally {
       await pg.unsafe("ALTER TABLE sections ADD CONSTRAINT sections_budget_id_fkey FOREIGN KEY (budget_id) REFERENCES budgets (budget_id) ON DELETE RESTRICT");
     }
-    for (const t of tables) expect({ table: t.name, rows: (await target.client.query(Query.table(t.name))).length }).toEqual({ table: t.name, rows: 0 });
+    for (const t of tables) expect({ table: t.name, rows: (await target.client.query(Query.table(t.name).whole())).length }).toEqual({ table: t.name, rows: 0 });
     expect(existsSync(state)).toBe(false);
   }, 60_000);
 
@@ -1045,18 +1045,18 @@ describe.skipIf(!POSTGRES_URL || !DATABASE_URL)("a sync of a table that points a
       "check notes: 1 rows in Postgres, 1 in hoie-database, the same",
       "every change copied and the same: 3 tables, 4 new, 3 changed, 6 removed",
     ]);
-    expect((await target.query(Query.table("folders").columns(["id", "name", "parent_id"]))).objects()).toEqual([
+    expect((await target.query(Query.table("folders").whole().columns(["id", "name", "parent_id"]))).objects()).toEqual([
       { id: 1, name: "top", parent_id: null },
       { id: 3, name: "b", parent_id: 6 },
       { id: 6, name: "e", parent_id: null },
       { id: 7, name: "self", parent_id: 7 },
       { id: 8, name: "root", parent_id: null },
     ]);
-    expect((await target.query(Query.table("folder_tags").columns(["folder_id", "tag"]))).objects()).toEqual([
+    expect((await target.query(Query.table("folder_tags").whole().columns(["folder_id", "tag"]))).objects()).toEqual([
       { folder_id: 3, tag: "y" },
       { folder_id: 6, tag: "z" },
     ]);
-    expect((await target.query(Query.table("notes").columns(["id", "folder_id", "title"]))).objects()).toEqual([{ id: 1, folder_id: 1, title: "x" }]);
+    expect((await target.query(Query.table("notes").whole().columns(["id", "folder_id", "title"]))).objects()).toEqual([{ id: 1, folder_id: 1, title: "x" }]);
     const whole = await copy(sourceUrl, targetUrl);
     expect({ stderr: whole.stderr, code: whole.code }).toEqual({ stderr: "", code: 0 });
     expect(lines(whole.stdout).filter((l) => l.startsWith("copied "))).toEqual([
