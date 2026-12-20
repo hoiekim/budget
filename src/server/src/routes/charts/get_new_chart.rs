@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use crate::js::{Json, Obj};
-use crate::server::postgres::repositories::charts::create_chart;
+use crate::server::database::repositories::charts::create_chart;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 
 /// Creates a chart with the defaults and answers with its id alone.

@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::server::postgres::repositories::budgets::{get_categories, get_sections, search_budgets};
+use crate::server::database::repositories::budgets::{get_categories, get_sections, search_budgets};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 
 /// The user's budgets, sections and categories, each list whole.

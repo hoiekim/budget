@@ -4,7 +4,7 @@ use crate::common::constants::sso_error;
 use crate::js::{truthy_opt, Json, JsDate};
 use crate::server::auth_client::{login_return_to, AuthError};
 use crate::server::logger;
-use crate::server::postgres::models::SessionAuth;
+use crate::server::database::models::SessionAuth;
 use crate::server::route::{Ctx, HandlerResult, Route};
 use crate::server::session::{build_session_cookie, build_session_data, session_store, SESSION_MAX_AGE_S, SSO_RECHECK_INTERVAL_MS};
 use crate::server::sso::get_sso;

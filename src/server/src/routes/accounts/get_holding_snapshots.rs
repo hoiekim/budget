@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use serde_json::json;
 
 use crate::js::Json;
-use crate::server::postgres::repositories::securities::search_securities_by_id;
-use crate::server::postgres::repositories::snapshots::{get_holding_snapshots, HoldingSnapshotsOptions};
+use crate::server::database::repositories::securities::search_securities_by_id;
+use crate::server::database::repositories::snapshots::{get_holding_snapshots, HoldingSnapshotsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::require_query_string;
 

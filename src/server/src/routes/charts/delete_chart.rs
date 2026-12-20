@@ -1,6 +1,6 @@
 //! `DELETE /chart`.
 
-use crate::server::postgres::repositories::charts;
+use crate::server::database::repositories::charts;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validate_fields, validation_error, FieldSpec, FieldType};
 

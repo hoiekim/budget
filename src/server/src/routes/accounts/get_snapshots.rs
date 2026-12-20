@@ -3,8 +3,8 @@
 use serde_json::json;
 
 use crate::js::{Json, Obj};
-use crate::server::postgres::models::snapshot::SnapshotType;
-use crate::server::postgres::repositories::snapshots::{search_snapshots, SearchSnapshotsOptions};
+use crate::server::database::models::snapshot::SnapshotType;
+use crate::server::database::repositories::snapshots::{search_snapshots, SearchSnapshotsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, JsonStream, Reply, Route, StreamNode};
 use crate::server::validation::{optional_query_string, validate_fields, validation_error, FieldSpec, FieldType};
 

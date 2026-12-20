@@ -13,7 +13,7 @@ use crate::js::Json;
 use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::logger;
 use crate::server::plaid::is_plaid_configured;
-use crate::server::postgres::repositories::items::{get_all_items, update_item_sync_status, SyncResult};
+use crate::server::database::repositories::items::{get_all_items, update_item_sync_status, SyncResult};
 
 use super::auto_suggest::run_auto_suggestions;
 use super::detect_recurrings::run_recurring_detection;

@@ -13,15 +13,15 @@ use super::create_snapshots::{
 use super::sync_plaid::{build_transaction_lookup_maps, find_stored_transaction};
 use crate::common::date::{get_date_string, get_date_time_string, local_date};
 use crate::js::{to_js_string, truthy, Json, JsDate, Obj};
-use crate::server::postgres::client::with_transaction;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::accounts::{search_accounts_by_item_id, upsert_accounts};
-use crate::server::postgres::repositories::holdings::search_holdings_by_account_id;
-use crate::server::postgres::repositories::institutions::upsert_institutions;
-use crate::server::postgres::repositories::investment_transactions::{delete_investment_transactions, upsert_investment_transactions};
-use crate::server::postgres::repositories::items::{get_user_item, upsert_items, UserItem};
-use crate::server::postgres::repositories::split_transactions::delete_split_transactions_by_transaction;
-use crate::server::postgres::repositories::transactions::{
+use crate::server::database::client::with_transaction;
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::accounts::{search_accounts_by_item_id, upsert_accounts};
+use crate::server::database::repositories::holdings::search_holdings_by_account_id;
+use crate::server::database::repositories::institutions::upsert_institutions;
+use crate::server::database::repositories::investment_transactions::{delete_investment_transactions, upsert_investment_transactions};
+use crate::server::database::repositories::items::{get_user_item, upsert_items, UserItem};
+use crate::server::database::repositories::split_transactions::delete_split_transactions_by_transaction;
+use crate::server::database::repositories::transactions::{
     delete_transactions, search_transactions_by_account_id, upsert_transactions, SearchTransactionsByAccountIdOptions,
     TransactionDateRange,
 };

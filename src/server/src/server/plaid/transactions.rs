@@ -10,8 +10,8 @@ use super::util::{error_code_of, get_client, is_ignorable_error_code, is_item_er
 use crate::common::date::{get_date_string, local_date};
 use crate::js::{to_number, truthy, Json, JsDate, Obj};
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::items::{update_item_status, upsert_items};
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::items::{update_item_status, upsert_items};
 
 /// What `get_transactions` gathers: each item with its cursor advanced as far
 /// as its pages went (carrying `plaidError` when a page failed), and every

@@ -3,9 +3,9 @@
 use serde_json::json;
 
 use crate::js::Json;
-use crate::server::postgres::repositories::accounts::{search_accounts, SearchAccountsOptions};
-use crate::server::postgres::repositories::holdings::get_holdings;
-use crate::server::postgres::repositories::items::{search_items, to_client_item, SearchItemsOptions};
+use crate::server::database::repositories::accounts::{search_accounts, SearchAccountsOptions};
+use crate::server::database::repositories::holdings::get_holdings;
+use crate::server::database::repositories::items::{search_items, to_client_item, SearchItemsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 
 /// The connections, accounts and holdings the user can see: their own and

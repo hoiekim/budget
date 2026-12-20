@@ -16,15 +16,15 @@ use crate::ctx;
 use crate::filters;
 use crate::js::{math_round, truthy_opt, Json, JsDate, Obj};
 use crate::server::logger;
-use crate::server::postgres::client::{with_transaction, Executor};
-use crate::server::postgres::database::{live_in, SearchFilters};
-use crate::server::postgres::models::base::str_of;
-use crate::server::postgres::models::common::{
+use crate::server::database::client::{with_transaction, Executor};
+use crate::server::database::database::{live_in, SearchFilters};
+use crate::server::database::models::base::str_of;
+use crate::server::database::models::common::{
     CADENCE, EXCLUDED_TRANSACTION_IDS, IS_DELETED, IS_INCOME, MERCHANT_KEY, MERCHANT_NAME, RECURRING_ID,
     STATUS, TRANSACTION_ID, TRANSACTION_IDS, UPDATED, USER_ID,
 };
-use crate::server::postgres::models::{recurring, transaction, user, Row};
-use crate::server::postgres::repositories::recurrings::label_confirmed_recurring;
+use crate::server::database::models::{recurring, transaction, user, Row};
+use crate::server::database::repositories::recurrings::label_confirmed_recurring;
 
 /// Minimum settled occurrences in a run before it counts as a recurring.
 const MIN_OCCURRENCES: usize = 3;
@@ -1884,11 +1884,11 @@ mod tests {
     // without `TEST_DATABASE_URL`). Every test makes a user, accounts and
     // charges of its own, dated back from today, as a run reads the clock.
 
-    use crate::server::postgres::client::{pool, test_database};
-    use crate::server::postgres::models::common::{
+    use crate::server::database::client::{pool, test_database};
+    use crate::server::database::models::common::{
         LABEL_BUDGET_ID, LABEL_CATEGORY_CONFIDENCE, LABEL_CATEGORY_ID,
     };
-    use crate::server::postgres::models::{account, transaction_pair};
+    use crate::server::database::models::{account, transaction_pair};
 
     /// The object a `json!` literal wrote.
     fn obj(value: Json) -> Obj {

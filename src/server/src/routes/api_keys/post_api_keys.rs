@@ -4,7 +4,7 @@ use serde_json::json;
 
 use crate::js::{js_length, truthy, Json, JsDate};
 use crate::server::logger;
-use crate::server::postgres::repositories::api_keys::create_api_key;
+use crate::server::database::repositories::api_keys::create_api_key;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::js_trim;
 

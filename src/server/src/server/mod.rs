@@ -20,7 +20,7 @@ pub mod password;
 pub mod plaid;
 pub mod plan_statement;
 pub mod polygon;
-pub mod postgres;
+pub mod database;
 pub mod rate_limit;
 pub mod realtime;
 pub mod record_category_rejection;

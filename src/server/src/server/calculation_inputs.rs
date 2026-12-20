@@ -40,16 +40,16 @@ use crate::common::constants::{
 use crate::common::date::get_date_string;
 use crate::js::JsDate;
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::accounts::get_accounts;
-use crate::server::postgres::repositories::budgets::{get_categories, get_sections, search_budgets};
-use crate::server::postgres::repositories::securities::get_securities_for_user;
-use crate::server::postgres::repositories::snapshots::{search_snapshots_apart, SearchSnapshotsOptions, SnapshotBatches};
-use crate::server::postgres::repositories::split_transactions::{
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::accounts::get_accounts;
+use crate::server::database::repositories::budgets::{get_categories, get_sections, search_budgets};
+use crate::server::database::repositories::securities::get_securities_for_user;
+use crate::server::database::repositories::snapshots::{search_snapshots_apart, SearchSnapshotsOptions, SnapshotBatches};
+use crate::server::database::repositories::split_transactions::{
     search_split_transactions, SearchSplitTransactionsOptions,
 };
-use crate::server::postgres::repositories::transactions::{search_transactions, SearchTransactionsOptions};
-use crate::server::postgres::repositories::transfers::{get_transfer_pairs, GetTransferPairsOptions};
+use crate::server::database::repositories::transactions::{search_transactions, SearchTransactionsOptions};
+use crate::server::database::repositories::transfers::{get_transfer_pairs, GetTransferPairsOptions};
 
 /// The tables the budget calculations read, directly or (sharing members) by
 /// deciding whose rows a user sees.

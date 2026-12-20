@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use crate::server::logger;
-use crate::server::postgres::repositories::accounts::update_accounts;
+use crate::server::database::repositories::accounts::update_accounts;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
     require_body_object, require_string_field, validate_fields, validation_error, FieldSpec, FieldType, DECIMAL_15_2_MAX,

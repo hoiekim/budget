@@ -17,7 +17,7 @@ use crate::common::constants::BENCHMARK_TICKER;
 use crate::common::date::{get_year_month_string, local_date};
 use crate::js::JsDate;
 use crate::server::calculation_inputs::{portfolio_inputs, PortfolioFigures};
-use crate::server::postgres::models::MaskedUser;
+use crate::server::database::models::MaskedUser;
 
 static MONTH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4})-(0[1-9]|1[0-2])$").unwrap());
 

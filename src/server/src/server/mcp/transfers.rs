@@ -15,10 +15,10 @@ use super::tools::{
 };
 use crate::js::Json;
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::accounts::get_accounts;
-use crate::server::postgres::repositories::transactions::page_transactions_by_account_id;
-use crate::server::postgres::repositories::transfers::{
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::accounts::get_accounts;
+use crate::server::database::repositories::transactions::page_transactions_by_account_id;
+use crate::server::database::repositories::transfers::{
     confirm_transfer_pair, get_transfer_pairs_naming, has_transfer_pair, pair_transactions, reject_transfer_pair, ConfirmResult,
     PairResult,
 };

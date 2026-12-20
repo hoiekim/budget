@@ -11,7 +11,7 @@ use super::scopes::Access;
 use super::{tools, McpConfig, McpRequest, McpResponse};
 use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
+use crate::server::database::models::MaskedUser;
 
 /// Protocol versions this server speaks, newest first.
 const PROTOCOL_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];

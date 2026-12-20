@@ -15,12 +15,12 @@ use super::tools::{
 use crate::js::{num, Json, Obj};
 use crate::server::recurring_from_transactions::create_from_transactions;
 use crate::server::logger;
-use crate::server::postgres::models::{recurring, transaction, MaskedUser};
-use crate::server::postgres::repositories::recurrings::{
+use crate::server::database::models::{recurring, transaction, MaskedUser};
+use crate::server::database::repositories::recurrings::{
     add_to_recurring, confirm_recurring, dismiss_recurring, get_recurrings, remove_from_recurring, rename_recurring,
     set_recurring_label, set_recurring_splits, GetRecurringsOptions, RecurringConfirmResult, RecurringResult,
 };
-use crate::server::postgres::repositories::sharing::get_row_owner;
+use crate::server::database::repositories::sharing::get_row_owner;
 use crate::server::realtime::spawn_emit_to_sharing_group;
 use crate::server::validation::is_uuid_str;
 

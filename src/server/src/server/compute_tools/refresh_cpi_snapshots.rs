@@ -8,7 +8,7 @@ use crate::js::{to_number, Json, JsDate, Obj};
 use crate::server::bls::{self, BlsErrorKind};
 use crate::server::inflation::{to_month_index, INFLATION_AVERAGE_YEARS};
 use crate::server::logger;
-use crate::server::postgres::repositories::cpi_snapshots::{get_cpi_snapshots, upsert_cpi_snapshots};
+use crate::server::database::repositories::cpi_snapshots::{get_cpi_snapshots, upsert_cpi_snapshots};
 
 /// What one run did, in the order the scheduler logs it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

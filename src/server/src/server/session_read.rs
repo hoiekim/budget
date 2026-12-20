@@ -2,7 +2,7 @@ use std::future::Future;
 
 use crate::server::alarm::{send_alarm, Alarm};
 use crate::server::logger;
-use crate::server::postgres::models::session::SessionData;
+use crate::server::database::models::session::SessionData;
 
 /// `true` for the shape the server issues (`randomUUID()`): hyphenated hex,
 /// either case.

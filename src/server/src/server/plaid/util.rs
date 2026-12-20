@@ -14,7 +14,7 @@ use crate::common::queue::Queue;
 use crate::js::{json_parse, json_stringify, Json};
 use crate::server::alarm::http_client;
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
+use crate::server::database::models::MaskedUser;
 
 /// `PlaidEnvironments.production`.
 pub const PLAID_PRODUCTION: &str = "https://production.plaid.com";

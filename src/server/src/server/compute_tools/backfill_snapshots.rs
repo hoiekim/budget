@@ -10,8 +10,8 @@ use crate::server::compute_tools::refresh_security_snapshots::is_anomalous_close
 use crate::server::logger;
 use crate::server::market_data::get_close_price_with_fallback;
 use crate::server::polygon::{LookupOptions, PolygonErrorKind};
-use crate::server::postgres::repositories::securities::search_securities_by_id;
-use crate::server::postgres::repositories::snapshots::{get_security_snapshots, upsert_snapshots, SecuritySnapshotsOptions};
+use crate::server::database::repositories::securities::search_securities_by_id;
+use crate::server::database::repositories::snapshots::{get_security_snapshots, upsert_snapshots, SecuritySnapshotsOptions};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BackfillSecurityRef {

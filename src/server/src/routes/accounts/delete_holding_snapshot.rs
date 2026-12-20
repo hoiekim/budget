@@ -1,7 +1,7 @@
 //! `DELETE /snapshots/holding`.
 
 use crate::server::logger;
-use crate::server::postgres::repositories::snapshots::{delete_snapshot_by_id, get_holding_snapshot_by_id};
+use crate::server::database::repositories::snapshots::{delete_snapshot_by_id, get_holding_snapshot_by_id};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 

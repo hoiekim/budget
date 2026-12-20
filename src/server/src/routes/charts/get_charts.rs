@@ -1,7 +1,7 @@
 //! `GET /charts`.
 
 use crate::js::Json;
-use crate::server::postgres::repositories::charts::search_charts;
+use crate::server::database::repositories::charts::search_charts;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 
 async fn get_charts(ctx: &mut Ctx) -> HandlerResult {

@@ -14,7 +14,7 @@ The server refuses to start without it, or with a URL that isn't `database://`, 
 
 **Use `Table` class methods instead of statements of your own.**
 
-The `Table` type (`src/server/src/server/postgres/models/base.rs`) provides checked methods for common operations. Each table is a `static TABLE` in its model's module (e.g. `user::TABLE`, `account::TABLE`):
+The `Table` type (`src/server/src/server/database/models/base.rs`) provides checked methods for common operations. Each table is a `static TABLE` in its model's module (e.g. `user::TABLE`, `account::TABLE`):
 
 ```rust
 // Good — use Table methods
@@ -33,11 +33,11 @@ user::TABLE.count(filters! { "email" => Json::Null }).await?;
 let rows = pool().query(Query::table("users").filter(user::TABLE.eq("user_id", &json!(user_id))?)).await?;
 ```
 
-Write a statement with the client's builders (`Query`, `Insert`, `Update`, `Delete` from `hoie_database_client`, run through an `Executor`) for what no method does: joins, aggregations, bulk operations. Give it values through the table, `TABLE.value(column, &json)`, `TABLE.eq`, `TABLE.in_list`, so each is written as the column's declared type. `src/server/src/server/postgres/client.rs` has the conversion rules both ways.
+Write a statement with the client's builders (`Query`, `Insert`, `Update`, `Delete` from `hoie_database_client`, run through an `Executor`) for what no method does: joins, aggregations, bulk operations. Give it values through the table, `TABLE.value(column, &json)`, `TABLE.eq`, `TABLE.in_list`, so each is written as the column's declared type. `src/server/src/server/database/client.rs` has the conversion rules both ways.
 
 ### Owner scope
 
-A data table's rows belong to a user (`user_id`) and are readable and writable by that user and by whoever shares data with them (see SECURITY.md, "Data Sharing"). Say so with `shared_with(user)` wherever a Table method takes the owner, and with `sharing_ids` or `shared_with_expr` in a statement of your own (all in `src/server/src/server/postgres/database.rs`):
+A data table's rows belong to a user (`user_id`) and are readable and writable by that user and by whoever shares data with them (see SECURITY.md, "Data Sharing"). Say so with `shared_with(user)` wherever a Table method takes the owner, and with `sharing_ids` or `shared_with_expr` in a statement of your own (all in `src/server/src/server/database/database.rs`):
 
 ```rust
 account::TABLE.query(filters! { "user_id" => shared_with(user) }, SearchFilters::default(), None).await?;
@@ -59,7 +59,7 @@ A new row's `user_id` is a value, not a scope: write the owner of the row's pare
 
 ## Schema Changes
 
-Tables are declared in `src/server/src/server/postgres/models/` (each `TABLE`'s columns, keys and indexes) and made from those declarations at every start, and by `budget-server migrate` (`schema.rs`). The start adds what the database lacks: a missing table whole, with its indexes, foreign keys and checks; a missing column (a `NOT NULL` one without a default gets one inferred from its type); a missing index. It never drops or changes anything, so the previous release keeps working against the new schema while both run. A column whose type differs from its declaration stops the start; one the schema no longer declares is only warned about, as is a foreign key or check that a table already made lacks. It all happens in one transaction, under the named lock `budget.migrate`, so two copies starting at once don't both change the schema.
+Tables are declared in `src/server/src/server/database/models/` (each `TABLE`'s columns, keys and indexes) and made from those declarations at every start, and by `budget-server migrate` (`schema.rs`). The start adds what the database lacks: a missing table whole, with its indexes, foreign keys and checks; a missing column (a `NOT NULL` one without a default gets one inferred from its type); a missing index. It never drops or changes anything, so the previous release keeps working against the new schema while both run. A column whose type differs from its declaration stops the start; one the schema no longer declares is only warned about, as is a foreign key or check that a table already made lacks. It all happens in one transaction, under the named lock `budget.migrate`, so two copies starting at once don't both change the schema.
 
 A table's `indexes` entries name a column, columns, or an expression (with a `name`, e.g. `lower(email)`), and may be `unique` and partial (`where`). Before creating a unique index, the start looks for rows that already share a key and, if any do, stops with a message listing those keys and nothing else of the rows. The users table has one: `users.email` is unique ignoring letter case, which single sign-on relies on to link accounts by email (see SECURITY.md).
 
@@ -67,15 +67,15 @@ A `VARCHAR(n)` column is text with a check that it holds at most `n` characters;
 
 ## Repository Pattern
 
-Higher-level helpers live in `src/server/src/server/postgres/repositories/` and wrap the tables (e.g. `search_user`, `write_user`, `get_user_by_id`):
+Higher-level helpers live in `src/server/src/server/database/repositories/` and wrap the tables (e.g. `search_user`, `write_user`, `get_user_by_id`):
 
 ```rust
-use crate::server::postgres::repositories::users::{search_user, write_user};
+use crate::server::database::repositories::users::{search_user, write_user};
 ```
 
 ## Transaction Atomicity
 
-Multi-step database operations must be wrapped in transactions. Use the `with_transaction` helper from `src/server/src/server/postgres/client.rs`: it commits when the work succeeds and rolls back when it fails:
+Multi-step database operations must be wrapped in transactions. Use the `with_transaction` helper from `src/server/src/server/database/client.rs`: it commits when the work succeeds and rolls back when it fails:
 
 ```rust
 with_transaction(|tx| Box::pin(async move {
@@ -93,7 +93,7 @@ A transaction is the database's only writer while it runs: it waits for any othe
 - **Nothing else to lock.** Being the only writer serializes what Postgres's advisory locks and `SELECT … FOR UPDATE` serialized; there are neither.
 - **Keep it short**, and await nothing but the database inside it: no HTTP call to Plaid in the middle of a transaction.
 
-See `delete_accounts` in `src/server/src/server/postgres/repositories/accounts.rs` for a real example.
+See `delete_accounts` in `src/server/src/server/database/repositories/accounts.rs` for a real example.
 
 ## Transaction Categorization Columns
 

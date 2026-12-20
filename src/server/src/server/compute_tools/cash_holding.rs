@@ -5,7 +5,7 @@ use serde_json::json;
 use crate::common::date::get_date_string;
 use crate::common::utils::get_random_id;
 use crate::js::{self, JsDate, Json, Obj};
-use crate::server::postgres::repositories::securities::{search_securities, upsert_securities, SearchSecuritiesOptions};
+use crate::server::database::repositories::securities::{search_securities, upsert_securities, SearchSecuritiesOptions};
 
 /// Single canonical ticker for the auto-inferred USD cash holding. Plaid
 /// itself uses tickers like `CUR:USD` for cash-equivalent securities; a

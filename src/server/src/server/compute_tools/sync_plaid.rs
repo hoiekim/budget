@@ -18,16 +18,16 @@ use crate::server::plaid::accounts::{get_accounts, get_holdings};
 use crate::server::plaid::transactions::{get_investment_transactions, get_transactions};
 use crate::server::plaid::util::in_call_order;
 use crate::server::plaid::{PlaidHoldingsResponse, PlaidInvestmentTransactionsResponse, PlaidTransactionsResponse};
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::accounts::search_accounts_by_item_id;
-use crate::server::postgres::repositories::holdings::search_holdings_by_account_id;
-use crate::server::postgres::repositories::investment_transactions::{delete_investment_transactions, upsert_investment_transactions};
-use crate::server::postgres::repositories::items::{get_user_item, upsert_items, UserItem};
-use crate::server::postgres::repositories::rejected_categories::migrate_rejected_categories_on_pending_posted;
-use crate::server::postgres::repositories::split_transactions::{
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::accounts::search_accounts_by_item_id;
+use crate::server::database::repositories::holdings::search_holdings_by_account_id;
+use crate::server::database::repositories::investment_transactions::{delete_investment_transactions, upsert_investment_transactions};
+use crate::server::database::repositories::items::{get_user_item, upsert_items, UserItem};
+use crate::server::database::repositories::rejected_categories::migrate_rejected_categories_on_pending_posted;
+use crate::server::database::repositories::split_transactions::{
     delete_split_transactions_by_transaction, repoint_split_transactions_on_pending_posted,
 };
-use crate::server::postgres::repositories::transactions::{
+use crate::server::database::repositories::transactions::{
     delete_transactions, search_transactions_by_account_id, upsert_transactions, AccountTransactions,
     SearchTransactionsByAccountIdOptions, TransactionDateRange,
 };

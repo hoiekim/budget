@@ -9,7 +9,7 @@ use super::util::{error_code_of, get_client, is_queue_wait_timeout, plaid_error_
 use crate::common::queue::Queue;
 use crate::js::{JsDate, Json, Obj};
 use crate::server::logger;
-use crate::server::postgres::models::MaskedUser;
+use crate::server::database::models::MaskedUser;
 
 /// A sub-cap inside the shared Plaid gate, so one institutions batch cannot
 /// take every slot from the sync paths.

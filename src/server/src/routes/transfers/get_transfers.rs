@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use crate::js::{Json, Obj};
-use crate::server::postgres::repositories::transfers::{get_transfer_pairs, GetTransferPairsOptions};
+use crate::server::database::repositories::transfers::{get_transfer_pairs, GetTransferPairsOptions};
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{optional_query_string, validate_fields, validation_error, FieldSpec, FieldType};
 

@@ -9,11 +9,11 @@ use serde_json::json;
 use crate::filters;
 use crate::js::{num, truthy, Json, JsDate, Obj};
 use crate::server::logger;
-use crate::server::postgres::client::{pool, to_value, Executor};
-use crate::server::postgres::database::{
+use crate::server::database::client::{pool, to_value, Executor};
+use crate::server::database::database::{
     live_in, shared_with_expr, AdditionalWhere, SearchFilters,
 };
-use crate::server::postgres::models::{
+use crate::server::database::models::{
     category, rejected_category, section, split_transaction, transaction, user, UpdateArgs,
 };
 
@@ -892,10 +892,10 @@ async fn get_feature_signal(
 mod tests {
     use super::*;
     use crate::js::math_round;
-    use crate::server::postgres::client::test_database;
-    use crate::server::postgres::models::{MaskedUser, Row, Table};
-    use crate::server::postgres::repositories::rejected_categories::add_rejected_category;
-    use crate::server::postgres::repositories::rejected_categories::testing::{
+    use crate::server::database::client::test_database;
+    use crate::server::database::models::{MaskedUser, Row, Table};
+    use crate::server::database::repositories::rejected_categories::add_rejected_category;
+    use crate::server::database::repositories::rejected_categories::testing::{
         new_category, new_section, new_transaction, new_user, obj, share,
     };
 

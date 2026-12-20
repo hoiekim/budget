@@ -4,12 +4,12 @@ use serde_json::json;
 
 use crate::js::{math_round, num, Json, Obj};
 use crate::server::recurring_from_transactions::create_from_transactions;
-use crate::server::postgres::models::{recurring, transaction, MaskedUser};
-use crate::server::postgres::repositories::recurrings::{
+use crate::server::database::models::{recurring, transaction, MaskedUser};
+use crate::server::database::repositories::recurrings::{
     add_to_recurring, confirm_recurring, get_recurrings, rename_recurring, set_recurring_label, set_recurring_splits,
     GetRecurringsOptions, Recurring, RecurringConfirmResult, RecurringResult,
 };
-use crate::server::postgres::repositories::sharing::get_row_owner;
+use crate::server::database::repositories::sharing::get_row_owner;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{
     js_trim, require_body_object, validate_fields, validation_error, FieldSpec, FieldType, Validation,

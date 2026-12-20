@@ -1,7 +1,7 @@
 //! `GET /securities`.
 
 use crate::js::Json;
-use crate::server::postgres::repositories::securities::get_securities_for_user;
+use crate::server::database::repositories::securities::get_securities_for_user;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 
 /// The securities any holding of the user, or of someone sharing data with

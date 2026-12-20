@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::server::postgres::repositories::api_keys::list_api_keys;
+use crate::server::database::repositories::api_keys::list_api_keys;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 
 /// The caller's keys that are not revoked, newest first, without their hashes.

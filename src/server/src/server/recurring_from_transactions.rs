@@ -7,10 +7,10 @@ use serde_json::json;
 use crate::filters;
 use crate::js::{math_round, truthy, truthy_opt, Json, JsDate};
 use crate::server::compute_tools::detect_recurrings::normalize_merchant_name;
-use crate::server::postgres::database::SearchFilters;
-use crate::server::postgres::models::common::{TRANSACTION_ID, USER_ID};
-use crate::server::postgres::models::{transaction, MaskedUser};
-use crate::server::postgres::repositories::recurrings::{create_recurring, CreateRecurringInput, RecurringResult};
+use crate::server::database::database::SearchFilters;
+use crate::server::database::models::common::{TRANSACTION_ID, USER_ID};
+use crate::server::database::models::{transaction, MaskedUser};
+use crate::server::database::repositories::recurrings::{create_recurring, CreateRecurringInput, RecurringResult};
 
 /// The cadence a median interval (in days) reads as, for a recurring made by
 /// hand: the first whose bound it does not exceed.

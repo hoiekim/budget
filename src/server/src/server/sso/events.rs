@@ -2,9 +2,9 @@
 
 use crate::js::Json;
 use crate::server::auth_client::AuthEvent;
-use crate::server::postgres::repositories::api_keys::{list_api_keys, revoke_api_key};
-use crate::server::postgres::repositories::session::{delete_sessions_by_auth_sid, delete_sessions_by_user_id};
-use crate::server::postgres::repositories::users::get_user_by_auth_sub;
+use crate::server::database::repositories::api_keys::{list_api_keys, revoke_api_key};
+use crate::server::database::repositories::session::{delete_sessions_by_auth_sid, delete_sessions_by_user_id};
+use crate::server::database::repositories::users::get_user_by_auth_sub;
 use crate::server::realtime::{close_subscribers, Which};
 
 /// Event types after which a person may no longer use the app at all.

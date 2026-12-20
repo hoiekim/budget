@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use crate::js::JsDate;
-use crate::server::postgres::client::pool;
+use crate::server::database::client::pool;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 
 async fn get_health(ctx: &mut Ctx) -> HandlerResult {

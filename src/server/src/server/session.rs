@@ -10,9 +10,9 @@ use indexmap::IndexMap;
 use crate::js::{decode_uri_component, encode_uri_component, truthy_opt, JsDate};
 use crate::server::auth_client::AuthError;
 use crate::server::logger;
-use crate::server::postgres::models::session::{SessionAuth, SessionCookie, SessionData};
-use crate::server::postgres::models::MaskedUser;
-use crate::server::postgres::repositories::session::{update_session_auth, PostgresSessionStore};
+use crate::server::database::models::session::{SessionAuth, SessionCookie, SessionData};
+use crate::server::database::models::MaskedUser;
+use crate::server::database::repositories::session::{update_session_auth, PostgresSessionStore};
 use crate::server::sso::{get_sso, Sso};
 
 pub const SESSION_COOKIE_NAME: &str = "session_id";

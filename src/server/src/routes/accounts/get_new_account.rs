@@ -3,10 +3,10 @@
 use serde_json::json;
 
 use crate::js::Json;
-use crate::server::postgres::models::item;
-use crate::server::postgres::repositories::accounts::{create_manual_account, ManualAccountInput};
-use crate::server::postgres::repositories::items::get_item;
-use crate::server::postgres::repositories::sharing::get_row_owner;
+use crate::server::database::models::item;
+use crate::server::database::repositories::accounts::{create_manual_account, ManualAccountInput};
+use crate::server::database::repositories::items::get_item;
+use crate::server::database::repositories::sharing::get_row_owner;
 use crate::server::route::{ApiResponse, Ctx, HandlerResult, Route};
 use crate::server::validation::{require_query_string, validation_error};
 

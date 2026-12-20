@@ -22,7 +22,7 @@ fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments == ["migrate"] {
         let code =
-            match runtime.block_on(budget_server::server::postgres::schema::migrate_command()) {
+            match runtime.block_on(budget_server::server::database::schema::migrate_command()) {
                 Ok(()) => 0,
                 Err(error) => {
                     eprintln!("{error:#}");

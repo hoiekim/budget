@@ -5,10 +5,10 @@ use hoie_database_client::{val, Query};
 use serde_json::json;
 
 use crate::js::{Json, Obj};
-use crate::server::postgres::client::{pool, Executor};
-use crate::server::postgres::database::{live, shared_with_expr};
-use crate::server::postgres::models::{transaction, MaskedUser};
-use crate::server::postgres::repositories::rejected_categories::{
+use crate::server::database::client::{pool, Executor};
+use crate::server::database::database::{live, shared_with_expr};
+use crate::server::database::models::{transaction, MaskedUser};
+use crate::server::database::repositories::rejected_categories::{
     add_rejected_category, remove_rejected_category,
 };
 
@@ -136,9 +136,9 @@ async fn get_prev_label_on(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::server::postgres::client::test_database;
-    use crate::server::postgres::models::rejected_category;
-    use crate::server::postgres::repositories::rejected_categories::testing::{
+    use crate::server::database::client::test_database;
+    use crate::server::database::models::rejected_category;
+    use crate::server::database::repositories::rejected_categories::testing::{
         new_category, new_section, new_transaction, new_user, share,
     };
 
