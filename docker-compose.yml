@@ -3,7 +3,7 @@ version: "3.3"
 
 services:
   database:
-    image: hoie/database:0.1.5
+    image: hoie/database:0.2.0
     environment:
       DATABASE_ADMIN_PASSWORD: budget_database_admin
     restart: unless-stopped
@@ -12,7 +12,7 @@ services:
 
   # Makes budget's database on the first start, and nothing after.
   database-setup:
-    image: hoie/database:0.1.5
+    image: hoie/database:0.2.0
     environment:
       DATABASE_HOST: database
       DATABASE_ADMIN_PASSWORD: budget_database_admin
