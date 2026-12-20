@@ -1,7 +1,7 @@
-//! The data layer, on hoie-database (the module keeps its Postgres-era
-//! name so imports stay as they were).
+//! The data layer, on hoie-database.
 
 pub mod client;
+#[allow(clippy::module_inception)]
 pub mod database;
 pub mod initialize;
 pub mod models;
