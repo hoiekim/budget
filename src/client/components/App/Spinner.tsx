@@ -17,10 +17,19 @@ export const Spinner = () => {
         </svg>
       </div>
       <div className="dots">
-        <div />
-        <div />
-        <div />
-        <div />
+        <svg viewBox="0 0 58 58">
+          <circle
+            className="arc"
+            cx="50%"
+            cy="50%"
+            r="25"
+            fill="none"
+            stroke="#bbb"
+            strokeWidth="5"
+            strokeDasharray="0 6"
+            strokeLinecap="round"
+          />
+        </svg>
       </div>
     </div>
   );
