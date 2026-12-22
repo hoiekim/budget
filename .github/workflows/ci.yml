@@ -138,6 +138,8 @@ jobs:
       - name: One-off recurring rescue script
         if: matrix.tz == 'UTC'
         run: bun test scripts/rescue-dismissed-recurrings.test.ts
+      - name: Mock data seed script
+        run: bun test --preload ./scripts/test-preload.ts scripts/seed.test.ts
 
   # The image CD builds and deploys (Dockerfile), built from the PR and started
   # against hoie-database, so a broken Dockerfile or an image that cannot start
