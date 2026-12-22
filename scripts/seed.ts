@@ -9,6 +9,7 @@
  * Usage:
  *   DATABASE_URL=database://budget:pass@localhost:5454 bun run seed
  */
+import crypto from "crypto";
 import {
   CalendarDate,
   Client,
@@ -23,15 +24,23 @@ import {
   now,
 } from "@hoie/database-client";
 
-const hashPassword = (password: string): Promise<string> =>
-  Bun.password.hash(new TextEncoder().encode(password).subarray(0, 72), {
+export const hashPassword = (password: string): Promise<string> => {
+  const bytes = new TextEncoder().encode(password);
+  const input = bytes.length > 72 ? new Uint8Array(crypto.createHash("sha512").update(bytes).digest()) : bytes;
+  return Bun.password.hash(input, {
     algorithm: "bcrypt",
     cost: 4,
   });
+};
 
 const dateDaysAgo = (daysAgo: number): CalendarDate => {
   const d = new Date(Date.now() - daysAgo * 86_400_000);
   return CalendarDate.fromYmd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+};
+
+const yyyymmddDaysAgo = (daysAgo: number): string => {
+  const d = new Date(Date.now() - daysAgo * 86_400_000);
+  return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}${String(d.getUTCDate()).padStart(2, "0")}`;
 };
 
 const monthKey = (monthsAgo = 0): string => {
@@ -41,9 +50,17 @@ const monthKey = (monthsAgo = 0): string => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 };
 
+export const makeCapacity = (id: string, month: number, activeFrom: string) => ({
+  capacity_id: id,
+  month,
+  active_from: activeFrom,
+});
+
 const ensureUser = async (client: Client, username: string, password: string): Promise<Uuid> => {
   const existing = await client.queryOpt(
-    Query.table("users").whole().filter(col("username").eq(username))
+    Query.table("users")
+      .whole()
+      .filter(col("username").eq(username).and(col("is_deleted").eq(false).or(col("is_deleted").isNull())))
   );
   if (existing) return existing.get("user_id") as Uuid;
 
@@ -172,7 +189,8 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
       );
     }
 
-    const cap = json([{ month: monthKey(0), amount: 3000 }]);
+    const activeFrom = `${monthKey(0)}-01`;
+    const cap = json([makeCapacity("00000000-0000-4000-8000-000000000700", 3000, activeFrom)]);
     await client.insert(
       Insert.into("budgets")
         .columns(["budget_id", "user_id", "name", "iso_currency_code", "capacities", "updated"])
@@ -200,10 +218,10 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
     );
 
     const categories = [
-      { id: IDS.catGroceries, section: IDS.secEssentials, name: "Groceries", amount: 650 },
-      { id: IDS.catUtilities, section: IDS.secEssentials, name: "Utilities", amount: 250 },
-      { id: IDS.catDining, section: IDS.secLifestyle, name: "Dining Out", amount: 350 },
-      { id: IDS.catSubscriptions, section: IDS.secLifestyle, name: "Subscriptions", amount: 80 },
+      { id: IDS.catGroceries, capId: "00000000-0000-4000-8000-000000000701", section: IDS.secEssentials, name: "Groceries", amount: 650 },
+      { id: IDS.catUtilities, capId: "00000000-0000-4000-8000-000000000702", section: IDS.secEssentials, name: "Utilities", amount: 250 },
+      { id: IDS.catDining, capId: "00000000-0000-4000-8000-000000000703", section: IDS.secLifestyle, name: "Dining Out", amount: 350 },
+      { id: IDS.catSubscriptions, capId: "00000000-0000-4000-8000-000000000704", section: IDS.secLifestyle, name: "Subscriptions", amount: 80 },
     ];
     for (const cat of categories) {
       await client.insert(
@@ -214,7 +232,7 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
             userId,
             cat.section,
             cat.name,
-            json([{ month: monthKey(0), amount: cat.amount }]),
+            json([makeCapacity(cat.capId, cat.amount, activeFrom)]),
             now(),
           ])
           .onConflictDoNothing()
@@ -324,8 +342,9 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
       },
     ];
 
+    let insertedTxns = 0;
     for (const tx of txns) {
-      await client.insert(
+      const res = await client.insert(
         Insert.into("transactions")
           .columns([
             "transaction_id",
@@ -339,6 +358,7 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
             "pending",
             "label_budget_id",
             "label_category_id",
+            "label_category_confidence",
             "source",
             "updated",
           ])
@@ -354,17 +374,19 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
             false,
             tx.budget,
             tx.cat,
+            tx.cat ? 1 : null,
             "manual",
             now(),
           ])
           .onConflictDoNothing()
       );
+      insertedTxns += res.affected;
     }
 
     await client.insert(
       Insert.into("transaction_pairs")
         .columns(["pair_id", "user_id", "transaction_id_a", "transaction_id_b", "status", "created_at", "updated"])
-        .values([IDS.pairTransfer, userId, "seed-tx-xfer-out", "seed-tx-xfer-in", "confirmed", now(), now()])
+        .values([IDS.pairTransfer, userId, "seed-tx-xfer-in", "seed-tx-xfer-out", "confirmed", now(), now()])
         .onConflictDoNothing()
     );
 
@@ -520,7 +542,7 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
     for (let day = 29; day >= 0; day -= 1) {
       const snapTs = Timestamp.fromDate(new Date(Date.now() - day * 86_400_000));
       const balance = (24000 + (29 - day) * 45).toFixed(2);
-      await client.insert(
+      const res = await client.insert(
         Insert.into("snapshots")
           .columns([
             "snapshot_id",
@@ -533,10 +555,10 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
             "updated",
           ])
           .values([
-            `seed-snap-brok-${day}`,
+            `${IDS.brokerage}-${yyyymmddDaysAgo(day)}`,
             userId,
             snapTs,
-            "account",
+            "account_balance",
             IDS.brokerage,
             Decimal.parse(balance),
             "USD",
@@ -544,7 +566,7 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
           ])
           .onConflictDoNothing()
       );
-      snapshots += 1;
+      snapshots += res.affected;
     }
 
     await client.insert(
@@ -555,13 +577,13 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
           userId,
           "Net Worth",
           "balance_chart",
-          json({ accountIds: [IDS.checking, IDS.savings, IDS.brokerage, IDS.card] }),
+          json({ account_ids: [IDS.checking, IDS.savings, IDS.brokerage, IDS.card], budget_ids: [] }),
           now(),
         ])
         .onConflictDoNothing()
     );
 
-    return { transactions: txns.length, snapshots };
+    return { transactions: insertedTxns, snapshots };
   } finally {
     await client.close();
   }
