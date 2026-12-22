@@ -58,11 +58,14 @@ export const makeCapacity = (id: string, month: number, activeFrom: string) => (
 
 const ensureUser = async (client: Client, username: string, password: string): Promise<Uuid> => {
   const existing = await client.queryOpt(
-    Query.table("users")
-      .whole()
-      .filter(col("username").eq(username).and(col("is_deleted").eq(false).or(col("is_deleted").isNull())))
+    Query.table("users").whole().filter(col("username").eq(username))
   );
-  if (existing) return existing.get("user_id") as Uuid;
+  if (existing) {
+    if (existing.get("is_deleted") === true) {
+      throw new Error(`User ${username} is soft-deleted; restore it before seeding.`);
+    }
+    return existing.get("user_id") as Uuid;
+  }
 
   const inserted = await client.insert(
     Insert.into("users")
@@ -73,7 +76,7 @@ const ensureUser = async (client: Client, username: string, password: string): P
   return inserted.one().get("user_id") as Uuid;
 };
 
-const IDS = {
+export const SEED_IDS = {
   institution: "seed-inst-demo-bank",
   item: "seed-item-demo-manual",
   checking: "seed-acc-checking",
@@ -94,6 +97,16 @@ const IDS = {
   secVti: "seed-sec-vti",
   secVxus: "seed-sec-vxus",
 };
+const IDS = SEED_IDS;
+
+export const SEED_SNAPSHOT_TYPE = "account_balance";
+export const snapshotIdForSeed = (accountId: string, daysAgo: number): string =>
+  `${accountId}-${yyyymmddDaysAgo(daysAgo)}`;
+export const seedChartConfig = () => ({
+  account_ids: [IDS.checking, IDS.savings, IDS.brokerage, IDS.card],
+  budget_ids: [] as string[],
+});
+export const seedTransferPairIds = (): [string, string] => ["seed-tx-xfer-in", "seed-tx-xfer-out"];
 
 export const seedBudget = async (databaseUrl: string): Promise<{ transactions: number; snapshots: number }> => {
   const client = await Client.connect(configFromUrl(databaseUrl));
@@ -383,10 +396,11 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
       insertedTxns += res.affected;
     }
 
+    const [pairA, pairB] = seedTransferPairIds();
     await client.insert(
       Insert.into("transaction_pairs")
         .columns(["pair_id", "user_id", "transaction_id_a", "transaction_id_b", "status", "created_at", "updated"])
-        .values([IDS.pairTransfer, userId, "seed-tx-xfer-in", "seed-tx-xfer-out", "confirmed", now(), now()])
+        .values([IDS.pairTransfer, userId, pairA, pairB, "confirmed", now(), now()])
         .onConflictDoNothing()
     );
 
@@ -555,10 +569,10 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
             "updated",
           ])
           .values([
-            `${IDS.brokerage}-${yyyymmddDaysAgo(day)}`,
+            snapshotIdForSeed(IDS.brokerage, day),
             userId,
             snapTs,
-            "account_balance",
+            SEED_SNAPSHOT_TYPE,
             IDS.brokerage,
             Decimal.parse(balance),
             "USD",
@@ -577,7 +591,7 @@ export const seedBudget = async (databaseUrl: string): Promise<{ transactions: n
           userId,
           "Net Worth",
           "balance_chart",
-          json({ account_ids: [IDS.checking, IDS.savings, IDS.brokerage, IDS.card], budget_ids: [] }),
+          json(seedChartConfig()),
           now(),
         ])
         .onConflictDoNothing()
