@@ -6,9 +6,12 @@ use crate::filters;
 use crate::server::database::database::shared_with;
 use crate::js::{truthy, Json, Obj};
 use crate::server::database::client::{with_transaction, Executor};
-use crate::server::database::database::{Filters, SearchFilters};
+use crate::server::database::database::{Filter, Filters, SearchFilters};
 use crate::server::database::models::base::{str_of, value_of};
-use crate::server::database::models::{budget, category, section, MaskedUser, Row, Table, UpdateArgs};
+use crate::server::database::models::{
+    account, budget, category, section, split_transaction, transaction, MaskedUser, Row, Table,
+    UpdateArgs,
+};
 
 /// `value || fallback`.
 fn or(value: Option<&Json>, fallback: Json) -> Json {
@@ -75,6 +78,43 @@ pub async fn update_budget(user: &MaskedUser, budget_id: &str, data: &Obj) -> an
     update_owned(&budget::TABLE, user, budget_id, updates).await
 }
 
+async fn clear_category_labels(
+    category_ids: &[Json],
+    owner: &Filter,
+    client: &dyn Executor,
+) -> anyhow::Result<()> {
+    if category_ids.is_empty() {
+        return Ok(());
+    }
+    let columns = ["label_category_id", "label_category_confidence"];
+    transaction::TABLE
+        .bulk_clear_columns_by_column("label_category_id", category_ids, &columns, Some(owner.clone()), Some(client))
+        .await?;
+    split_transaction::TABLE
+        .bulk_clear_columns_by_column("label_category_id", category_ids, &columns, Some(owner.clone()), Some(client))
+        .await?;
+    Ok(())
+}
+
+async fn clear_budget_labels(
+    budget_id: &str,
+    owner: &Filter,
+    client: &dyn Executor,
+) -> anyhow::Result<()> {
+    let ids = [json!(budget_id)];
+    let label_columns = ["label_budget_id", "label_category_id", "label_category_confidence"];
+    transaction::TABLE
+        .bulk_clear_columns_by_column("label_budget_id", &ids, &label_columns, Some(owner.clone()), Some(client))
+        .await?;
+    split_transaction::TABLE
+        .bulk_clear_columns_by_column("label_budget_id", &ids, &label_columns, Some(owner.clone()), Some(client))
+        .await?;
+    account::TABLE
+        .bulk_clear_columns_by_column("label_budget_id", &ids, &["label_budget_id"], Some(owner.clone()), Some(client))
+        .await?;
+    Ok(())
+}
+
 pub async fn delete_budget(user: &MaskedUser, budget_id: &str) -> anyhow::Result<bool> {
     let sections = section::TABLE
         .query(filters! { "user_id" => shared_with(user), "budget_id" => budget_id }, SearchFilters::default(), None)
@@ -86,6 +126,21 @@ pub async fn delete_budget(user: &MaskedUser, budget_id: &str) -> anyhow::Result
     with_transaction(move |client| {
         Box::pin(async move {
             let client: &dyn Executor = client;
+            let category_ids: Vec<Json> = if section_ids.is_empty() {
+                Vec::new()
+            } else {
+                let options = SearchFilters {
+                    in_filters: vec![("section_id".to_string(), section_ids.clone())],
+                    exclude_deleted: Some(false),
+                    ..Default::default()
+                };
+                category::TABLE
+                    .query(filters! { "user_id" => owner.clone() }, options, Some(client))
+                    .await?
+                    .iter()
+                    .map(|category| value_of(category, "category_id"))
+                    .collect()
+            };
             for section_id in &section_ids {
                 category::TABLE.bulk_soft_delete_by_column("section_id", section_id, Some(owner.clone()), Some(client)).await?;
             }
@@ -95,6 +150,10 @@ pub async fn delete_budget(user: &MaskedUser, budget_id: &str) -> anyhow::Result
             }
 
             let deleted = budget::TABLE.bulk_soft_delete(&[json!(budget_id)], &[("user_id", owner.clone())], Some(client)).await?;
+            clear_category_labels(&category_ids, &owner, client).await?;
+            if deleted > 0 {
+                clear_budget_labels(&budget_id, &owner, client).await?;
+            }
             Ok(deleted > 0)
         })
     })
@@ -172,8 +231,19 @@ pub async fn delete_section(user: &MaskedUser, section_id: &str) -> anyhow::Resu
     with_transaction(move |client| {
         Box::pin(async move {
             let client: &dyn Executor = client;
+            let options = SearchFilters {
+                exclude_deleted: Some(false),
+                ..Default::default()
+            };
+            let category_ids: Vec<Json> = category::TABLE
+                .query(filters! { "user_id" => owner.clone(), "section_id" => section_id.clone() }, options, Some(client))
+                .await?
+                .iter()
+                .map(|category| value_of(category, "category_id"))
+                .collect();
             category::TABLE.bulk_soft_delete_by_column("section_id", &json!(section_id), Some(owner.clone()), Some(client)).await?;
             let deleted = section::TABLE.bulk_soft_delete(&[json!(section_id)], &[("user_id", owner.clone())], Some(client)).await?;
+            clear_category_labels(&category_ids, &owner, client).await?;
             Ok(deleted > 0)
         })
     })
@@ -214,5 +284,19 @@ pub async fn update_category(user: &MaskedUser, category_id: &str, data: &Obj) -
 }
 
 pub async fn delete_category(user: &MaskedUser, category_id: &str) -> anyhow::Result<bool> {
-    category::TABLE.soft_delete(&json!(category_id), Some(shared_with(user))).await
+    let owner = shared_with(user);
+    let category_id = category_id.to_string();
+    with_transaction(move |client| {
+        Box::pin(async move {
+            let client: &dyn Executor = client;
+            let deleted = category::TABLE
+                .bulk_soft_delete(&[json!(category_id)], &[("user_id", owner.clone())], Some(client))
+                .await?;
+            if deleted > 0 {
+                clear_category_labels(&[json!(category_id)], &owner, client).await?;
+            }
+            Ok(deleted > 0)
+        })
+    })
+    .await
 }

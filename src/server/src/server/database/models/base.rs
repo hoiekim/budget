@@ -1210,6 +1210,45 @@ impl Table {
         Ok(result.row_count.unwrap_or(0))
     }
 
+    /// Sets each column in `columns` to `NULL` (and stamps `updated`) on live
+    /// rows whose `match_column` is one of `match_values` within `owner`.
+    pub async fn bulk_clear_columns_by_column(
+        &self,
+        match_column: &str,
+        match_values: &[Json],
+        columns: &[&str],
+        owner: Option<Filter>,
+        client: Option<&dyn Executor>,
+    ) -> anyhow::Result<u64> {
+        self.assert_simple_primary_key("bulkClearColumnsByColumn")?;
+        if match_values.is_empty() || columns.is_empty() {
+            return Ok(0);
+        }
+        let predicate = self.in_list(match_column, match_values)?;
+        let executor = or_pool(client);
+        let mut rows = Query::table(self.name).planned().filter(predicate);
+        if self.supports_soft_delete {
+            rows = rows.filter(live());
+        }
+        if let Some(owner) = owner {
+            for condition in self
+                .owner_conditions(&[("user_id", owner)], executor)
+                .await?
+            {
+                rows = rows.filter(condition);
+            }
+        }
+        let mut update = Update::rows(rows);
+        for column in columns {
+            update = update.set(*column, val(Value::Null));
+        }
+        if self.supports_soft_delete {
+            update = update.set("updated", now());
+        }
+        let result = executor.update(update).await?;
+        Ok(result.row_count.unwrap_or(0))
+    }
+
     /// Soft-deletes rows whose `column` matches a row of `source_table`
     /// selected by `match_column` being one of `match_values`. The related
     /// values are read first, through the same executor.
