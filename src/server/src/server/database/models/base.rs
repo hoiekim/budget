@@ -1239,8 +1239,8 @@ impl Table {
             }
         }
         let mut update = Update::rows(rows);
-        for column in columns {
-            update = update.set(*column, val(Value::Null));
+        for &column in columns {
+            update = update.set(column, val(Value::Null));
         }
         if self.supports_soft_delete {
             update = update.set("updated", now());
