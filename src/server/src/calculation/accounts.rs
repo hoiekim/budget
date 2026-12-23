@@ -111,14 +111,16 @@ fn from_transactions(inputs: &PortfolioInputs, today: JsDate) -> BalanceData {
     }
 
     for transaction in inputs.transactions.values() {
-        let Some(account_id) = transaction.account_id.as_deref().filter(|id| accounts.contains_key(*id)) else { continue };
+        let Some(account_id) = transaction.account_id.as_deref() else { continue };
+        let Some(account) = accounts.get(account_id) else { continue };
         let date = transaction.date;
         if today.get_time() < date.get_time() {
             continue;
         }
         let mut month = ViewDate::new(Interval::Month, date);
         month.step_back();
-        data.history(account_id).add(month.end_date(), transaction.amount);
+        let delta = if account.is_liability() { -transaction.amount } else { transaction.amount };
+        data.history(account_id).add(month.end_date(), delta);
     }
 
     for account_id in accounts.keys() {

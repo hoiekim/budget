@@ -61,6 +61,8 @@ pub struct Account {
     pub account_id: String,
     /// `custom_name`, or `name` when that is blank: what the app calls it.
     pub name: Option<String>,
+    /// Plaid account type (`depository`, `credit`, `loan`, `investment`, ...).
+    pub account_type: Option<String>,
     /// `balances.current`, `None` when the account has no live balance.
     pub current: Option<f64>,
     pub use_snapshots: bool,
@@ -84,6 +86,7 @@ impl Account {
             name: string_of(value.get("custom_name"))
                 .filter(|name| !name.trim().is_empty())
                 .or_else(|| string_of(value.get("name"))),
+            account_type: string_of(value.get("type")),
             current: current_of(balances.as_ref()),
             use_snapshots: option("useSnapshots"),
             use_holding_snapshots: option("useHoldingSnapshots"),
@@ -95,6 +98,12 @@ impl Account {
     /// `getAccountBalance`: `current`, or 0.
     pub fn balance(&self) -> f64 {
         or_zero(self.current)
+    }
+
+    /// `isLiabilityAccount`: credit and loan balances are owed amounts that
+    /// Plaid reports as positive numbers.
+    pub fn is_liability(&self) -> bool {
+        matches!(self.account_type.as_deref(), Some("credit" | "loan"))
     }
 }
 

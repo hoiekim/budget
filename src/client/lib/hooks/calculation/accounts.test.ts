@@ -775,6 +775,73 @@ describe("investment balance history from transactions", () => {
       expect(balanceData.get(DEPOSITORY_ID, new Date("2022-03-15"))).toBeCloseTo(900, 2);
     });
   });
+
+  // For liabilities (Credit, Loan), Plaid reports positive amounts for
+  // charges/increases in debt and negative amounts for payments. Stepping back
+  // across a charge lowers the prior balance; stepping back across a payment
+  // raises it.
+  describe("the liability path subtracts transaction amounts", () => {
+    const LIABILITY_ID = "liab1";
+
+    const liabilityBalances = (type: AccountType.Credit | AccountType.Loan, current: number, txns: Transaction[]) =>
+      getBalanceData(
+        new AccountDictionary([
+          [
+            LIABILITY_ID,
+            new Account({
+              account_id: LIABILITY_ID,
+              type,
+              balances: {
+                current,
+                available: null,
+                limit: null,
+                iso_currency_code: "USD",
+                unofficial_currency_code: null,
+              },
+            }),
+          ],
+        ]),
+        new AccountSnapshotDictionary(),
+        new HoldingSnapshotDictionary(),
+        new TransactionDictionary(txns.map((t) => [t.id, t])),
+        new InvestmentTransactionDictionary(),
+      );
+
+    const txn = (id: string, date: string, amount: number) =>
+      new Transaction({
+        transaction_id: id,
+        account_id: LIABILITY_ID,
+        date,
+        amount,
+        name: "Entry",
+      });
+
+    test("a credit card charge lowers every month before it", () => {
+      const balanceData = liabilityBalances(AccountType.Credit, 1000, [
+        txn("c1", "2022-03-10", 300),
+      ]);
+      expect(balanceData.get(LIABILITY_ID, new Date("2022-02-15"))).toBeCloseTo(700, 2);
+      expect(balanceData.get(LIABILITY_ID, new Date("2022-03-15"))).toBeCloseTo(1000, 2);
+    });
+
+    test("a credit card payment raises every month before it", () => {
+      const balanceData = liabilityBalances(AccountType.Credit, 1000, [
+        txn("c1", "2022-03-10", -400),
+      ]);
+      expect(balanceData.get(LIABILITY_ID, new Date("2022-02-15"))).toBeCloseTo(1400, 2);
+      expect(balanceData.get(LIABILITY_ID, new Date("2022-03-15"))).toBeCloseTo(1000, 2);
+    });
+
+    test("a loan account inverts charges and payments across multiple months", () => {
+      const balanceData = liabilityBalances(AccountType.Loan, 10000, [
+        txn("l1", "2022-03-15", -500),
+        txn("l2", "2022-02-15", 200),
+      ]);
+      expect(balanceData.get(LIABILITY_ID, new Date("2022-01-15"))).toBeCloseTo(10300, 2);
+      expect(balanceData.get(LIABILITY_ID, new Date("2022-02-15"))).toBeCloseTo(10500, 2);
+      expect(balanceData.get(LIABILITY_ID, new Date("2022-03-15"))).toBeCloseTo(10000, 2);
+    });
+  });
 });
 describe("isLiabilityAccount", () => {
   test("credit and loan are liabilities", () => {

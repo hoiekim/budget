@@ -66,11 +66,16 @@ const getBalanceDataFromTransactions = (
   // first aggregates transactions to sum amounts for each period
   const translate = (t: Transaction) => {
     const { account_id, authorized_date, date, amount } = t;
-    if (!accounts.has(account_id)) return;
+    const account = accounts.get(account_id);
+    if (!account) return;
     const transactionDate = new LocalDate(authorized_date || date);
     if (today < transactionDate) return;
     const previousMonthDate = new ViewDate("month", transactionDate).previous().getEndDate();
-    balanceData.add(account_id, previousMonthDate, amount);
+    balanceData.add(
+      account_id,
+      previousMonthDate,
+      isLiabilityAccount(account.type) ? -amount : amount,
+    );
   };
 
   transactions.forEach(translate);
