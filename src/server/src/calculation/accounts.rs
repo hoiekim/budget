@@ -301,8 +301,9 @@ fn from_holding_snapshots<'a>(
     holding_snapshots: impl Iterator<Item = &'a HoldingSnapshot>,
     today: JsDate,
 ) -> BalanceData {
+    type ValuedHoldings<'b> = IndexMap<&'b str, (&'b str, f64)>;
     let today_month = get_year_month_string(today);
-    let mut history: IndexMap<String, IndexMap<&str, IndexMap<&str, (&str, f64)>>> = IndexMap::new();
+    let mut history: IndexMap<String, IndexMap<&str, ValuedHoldings<'_>>> = IndexMap::new();
     let mut unvalued: IndexMap<String, IndexMap<&str, HashSet<&str>>> = IndexMap::new();
     for snapshot in holding_snapshots {
         if !inputs.accounts.contains_key(&snapshot.account_id) {
