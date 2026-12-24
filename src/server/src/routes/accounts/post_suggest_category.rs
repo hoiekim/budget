@@ -161,6 +161,23 @@ fn ids_of(rows: &[Row], primary_key: &str) -> HashSet<String> {
     rows.iter().map(|row| str_of(row, primary_key).to_string()).collect()
 }
 
+/// Skip reason when a transaction already carries a user-owned label, or
+/// `None` when a suggestion may write to it.
+fn protected_label_reason(existing: &Row) -> Option<&'static str> {
+    let confidence = existing.get("label_category_confidence").and_then(Json::as_f64);
+    if confidence == Some(1.0) {
+        return Some("Refusing to overwrite user-confirmed label (confidence = 1.0).");
+    }
+    let has_category = existing
+        .get("label_category_id")
+        .and_then(Json::as_str)
+        .is_some_and(|category_id| !category_id.is_empty());
+    if has_category && confidence.is_none() {
+        return Some("Refusing to overwrite user-assigned label (confidence is null).");
+    }
+    None
+}
+
 /// A suggestion that passed every check, with the columns it writes.
 struct Pending {
     index: usize,
@@ -245,8 +262,8 @@ async fn post_suggest_category(ctx: &mut Ctx) -> HandlerResult {
             results[index] = Some(Outcome::Skipped(id, "Transaction not found or not owned by this user.".into()));
             continue;
         };
-        if existing.get("label_category_confidence").and_then(Json::as_f64) == Some(1.0) {
-            results[index] = Some(Outcome::Skipped(id, "Refusing to overwrite user-confirmed label (confidence = 1.0).".into()));
+        if let Some(reason) = protected_label_reason(existing) {
+            results[index] = Some(Outcome::Skipped(id, reason.into()));
             continue;
         }
         let unknown = |label: &Option<Json>, known: &HashSet<String>| match label {
@@ -364,5 +381,34 @@ mod tests {
         let a = json!("3f2504e0-4f89-41d3-9a0c-0305e82c3301");
         let labels = [Some(a.clone()), Some(json!("not-a-uuid")), None, Some(Json::Null), Some(a.clone())];
         assert_eq!(distinct_uuids(labels.iter().map(Option::as_ref)), vec![a]);
+    }
+
+    #[test]
+    fn protects_confirmed_and_null_confidence_category_labels_only() {
+        let row = |value: Json| value.as_object().cloned().unwrap();
+        assert_eq!(
+            protected_label_reason(&row(json!({ "label_category_id": "cat-1", "label_category_confidence": 1.0 }))),
+            Some("Refusing to overwrite user-confirmed label (confidence = 1.0).")
+        );
+        assert_eq!(
+            protected_label_reason(&row(json!({ "label_category_id": "cat-1", "label_category_confidence": null }))),
+            Some("Refusing to overwrite user-assigned label (confidence is null).")
+        );
+        assert_eq!(
+            protected_label_reason(&row(json!({ "label_category_id": "cat-1" }))),
+            Some("Refusing to overwrite user-assigned label (confidence is null).")
+        );
+        assert_eq!(
+            protected_label_reason(&row(json!({ "label_category_id": null, "label_category_confidence": null }))),
+            None
+        );
+        assert_eq!(
+            protected_label_reason(&row(json!({ "label_category_id": "", "label_category_confidence": null }))),
+            None
+        );
+        assert_eq!(
+            protected_label_reason(&row(json!({ "label_category_id": "cat-1", "label_category_confidence": 0.6 }))),
+            None
+        );
     }
 }

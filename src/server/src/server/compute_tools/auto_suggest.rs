@@ -19,11 +19,17 @@ use crate::server::database::models::{
 
 /// Compare-and-swap guard for both the transactions and split-transactions
 /// UPDATEs. The engine must only overwrite a row that is STILL unlabeled
-/// (`label_category_confidence IS NULL`), never one a user just confirmed
-/// between the fetch and the per-row apply. Both apply sites thread this one
-/// definition, and tests assert it.
+/// (`label_category_confidence IS NULL` and `label_category_id IS NULL`),
+/// never one a user confirmed or previously assigned a category to.
 pub fn cas_null_confidence() -> AdditionalWhere {
     AdditionalWhere::new("label_category_confidence", Json::Null)
+}
+
+pub fn cas_unlabeled() -> [AdditionalWhere; 2] {
+    [
+        cas_null_confidence(),
+        AdditionalWhere::new("label_category_id", Json::Null),
+    ]
 }
 
 /// pg_trgm similarity threshold for `merchant_name` / `name` matching.
@@ -222,7 +228,15 @@ struct UnlabeledTarget {
 
 async fn fetch_unlabeled(user_id: &str) -> anyhow::Result<Vec<UnlabeledTarget>> {
     let rows = transaction::TABLE
-        .query(filters! { "user_id" => user_id, "label_category_confidence" => Json::Null }, SearchFilters::default(), None)
+        .query(
+            filters! {
+                "user_id" => user_id,
+                "label_category_confidence" => Json::Null,
+                "label_category_id" => Json::Null
+            },
+            SearchFilters::default(),
+            None,
+        )
         .await?;
     let now = JsDate::now();
     let one_week_ago = now.set_date(now.get_date() - 7);
@@ -246,14 +260,13 @@ fn label_update(label_category_id: &Json, label_budget_id: &Json, confidence: f6
 }
 
 // Compare-and-swap: the UPDATE only matches rows that are STILL unlabeled
-// (`label_category_confidence IS NULL`). Between the unlabeled fetch and this
-// per-row call, a user may have confirmed the row in the UI (writing
-// `confidence = 1`). Without the guard the engine would overwrite that
-// confirmation with its own sub-1.0 suggestion and replace the user's chosen
-// category and budget with the engine's pick.
+// (`label_category_confidence IS NULL` and `label_category_id IS NULL`).
+// Between the unlabeled fetch and this per-row call, a user may have confirmed
+// or assigned the row in the UI. Without the guard the engine would overwrite
+// their chosen category and budget with its own sub-1.0 suggestion.
 async fn apply_label(transaction_id: &str, user_id: &str, signal: &FeatureSignal, confidence: f64) -> anyhow::Result<()> {
     let data = label_update(&signal.label_category_id, &signal.label_budget_id, confidence);
-    let guard = [cas_null_confidence()];
+    let guard = cas_unlabeled();
     transaction::TABLE
         .update(&json!(transaction_id), &data, UpdateArgs { user_id: Some(user_id.into()), extra_where: &guard, ..Default::default() })
         .await?;
@@ -286,6 +299,7 @@ fn unlabeled_splits(user_id: &str) -> anyhow::Result<Query> {
         .filter(
             col("st.label_category_confidence")
                 .is_null()
+                .and(col("st.label_category_id").is_null())
                 .and(live_in("st")),
         )
         .join(parent)
@@ -323,7 +337,7 @@ async fn fetch_unlabeled_splits(user_id: &str) -> anyhow::Result<Vec<UnlabeledTa
 // fetch and the apply keeps their label.
 async fn apply_label_to_split(split_transaction_id: &str, user_id: &str, signal: &FeatureSignal, confidence: f64) -> anyhow::Result<()> {
     let data = label_update(&signal.label_category_id, &signal.label_budget_id, confidence);
-    let guard = [cas_null_confidence()];
+    let guard = cas_unlabeled();
     split_transaction::TABLE
         .update(
             &json!(split_transaction_id),
@@ -1574,8 +1588,11 @@ mod tests {
                 new_split(&ann, &recent, json!({})).await,
                 new_split(&ann, &six_days, json!({})).await,
             ];
+            let (_, section) = new_section(&ann).await;
+            let assigned = new_category(&ann, &section).await;
             new_split(&ann, &recent, json!({ "label_category_confidence": 1 })).await;
             new_split(&ann, &recent, json!({ "label_category_confidence": 0 })).await;
+            new_split(&ann, &recent, json!({ "label_category_id": assigned })).await;
             let deleted_split = new_split(&ann, &recent, json!({})).await;
             assert!(split_transaction::TABLE
                 .soft_delete(&json!(deleted_split), None)
@@ -1644,19 +1661,31 @@ mod tests {
                 max_per_row: 0.0,
             };
             let labeled = json!({ "label_category_id": confirmed, "label_budget_id": budget, "label_category_confidence": 1 });
-            let (unlabeled_tx, labeled_tx) = (
+            let legacy_labeled = json!({ "label_category_id": confirmed, "label_budget_id": budget, "date": days_ago(1) });
+            let (unlabeled_tx, labeled_tx, legacy_tx) = (
                 new_transaction(&ann, json!({})).await,
                 new_transaction(&ann, labeled.clone()).await,
+                new_transaction(&ann, legacy_labeled).await,
             );
-            let (unlabeled_split, labeled_split) = (
+            let (unlabeled_split, labeled_split, legacy_split) = (
                 new_split(&ann, &unlabeled_tx, json!({})).await,
                 new_split(&ann, &unlabeled_tx, labeled).await,
+                new_split(&ann, &unlabeled_tx, json!({ "label_category_id": confirmed, "label_budget_id": budget })).await,
             );
+
+            assert!(!fetch_unlabeled(&ann.user_id)
+                .await
+                .unwrap()
+                .iter()
+                .any(|target| target.id == legacy_tx));
 
             apply_label(&unlabeled_tx, &ann.user_id, &signal, 0.7)
                 .await
                 .unwrap();
             apply_label(&labeled_tx, &ann.user_id, &signal, 0.7)
+                .await
+                .unwrap();
+            apply_label(&legacy_tx, &ann.user_id, &signal, 0.7)
                 .await
                 .unwrap();
             apply_label_to_split(&unlabeled_split, &ann.user_id, &signal, 0.7)
@@ -1665,9 +1694,13 @@ mod tests {
             apply_label_to_split(&labeled_split, &ann.user_id, &signal, 0.7)
                 .await
                 .unwrap();
+            apply_label_to_split(&legacy_split, &ann.user_id, &signal, 0.7)
+                .await
+                .unwrap();
 
             let written = (json!(suggested), json!(budget), json!(0.7));
             let kept = (json!(confirmed), json!(budget), json!(1));
+            let kept_legacy = (json!(confirmed), json!(budget), Json::Null);
             assert_eq!(
                 label(&label_of(&transaction::TABLE, &unlabeled_tx).await),
                 written
@@ -1677,12 +1710,20 @@ mod tests {
                 kept
             );
             assert_eq!(
+                label(&label_of(&transaction::TABLE, &legacy_tx).await),
+                kept_legacy
+            );
+            assert_eq!(
                 label(&label_of(&split_transaction::TABLE, &unlabeled_split).await),
                 written
             );
             assert_eq!(
                 label(&label_of(&split_transaction::TABLE, &labeled_split).await),
                 kept
+            );
+            assert_eq!(
+                label(&label_of(&split_transaction::TABLE, &legacy_split).await),
+                kept_legacy
             );
         })
     }
