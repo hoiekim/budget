@@ -137,6 +137,7 @@ export const seedLabeledRows = async (stack: Stack, user_id: string, tag: string
     date: "2026-03-04",
     label_budget_id: budget_id,
     label_category_id: category_id,
+    label_category_confidence: 1,
   });
   await stack.db.insert("split_transactions", {
     split_transaction_id: ids.split_transaction_id,
@@ -147,6 +148,7 @@ export const seedLabeledRows = async (stack: Stack, user_id: string, tag: string
     date: "2026-03-04",
     label_budget_id: budget_id,
     label_category_id: category_id,
+    label_category_confidence: 1,
   });
   await stack.db.insert("investment_transactions", {
     investment_transaction_id: ids.investment_transaction_id,
@@ -178,10 +180,11 @@ export const storedLabels = async (stack: Stack, ids: LabeledRows): Promise<Reco
   const pick = (row: StoredRow | undefined, columns: string[]) =>
     row && Object.fromEntries(["is_deleted", ...columns].map((column) => [column, row[column]]));
   const both = ["label_budget_id", "label_category_id"];
+  const withConfidence = [...both, "label_category_confidence"];
   return {
     account: pick(await storedRow(stack, "accounts", ids.account_id), ["label_budget_id"]),
-    transaction: pick(await storedRow(stack, "transactions", ids.transaction_id), both),
-    split: pick(await storedRow(stack, "split_transactions", ids.split_transaction_id), both),
+    transaction: pick(await storedRow(stack, "transactions", ids.transaction_id), withConfidence),
+    split: pick(await storedRow(stack, "split_transactions", ids.split_transaction_id), withConfidence),
     investment: pick(await storedRow(stack, "investment_transactions", ids.investment_transaction_id), both),
     recurring: pick(await storedRow(stack, "recurrings", ids.recurring_id), both),
     rejected: (await stack.db.rows("rejected_categories", { transaction_id: ids.transaction_id })).map((row) => row.category_id),

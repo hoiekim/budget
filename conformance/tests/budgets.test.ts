@@ -836,8 +836,8 @@ describe("DELETE /budget", () => {
     const before = await rows();
     expect(before.labels).toEqual({
       account: { is_deleted: false, label_budget_id: budget },
-      transaction: { is_deleted: false, label_budget_id: budget, label_category_id: c1 },
-      split: { is_deleted: false, label_budget_id: budget, label_category_id: c1 },
+      transaction: { is_deleted: false, label_budget_id: budget, label_category_id: c1, label_category_confidence: 1 },
+      split: { is_deleted: false, label_budget_id: budget, label_category_id: c1, label_category_confidence: 1 },
       investment: { is_deleted: false, label_budget_id: budget, label_category_id: c1 },
       recurring: { is_deleted: false, label_budget_id: budget, label_category_id: c1 },
       rejected: [c1],
@@ -857,6 +857,12 @@ describe("DELETE /budget", () => {
       c1: gone(before.c1),
       c2: gone(before.c2),
       c3: gone(before.c3),
+      labels: {
+        ...before.labels,
+        account: { is_deleted: false, label_budget_id: null },
+        transaction: { is_deleted: false, label_budget_id: null, label_category_id: null, label_category_confidence: null },
+        split: { is_deleted: false, label_budget_id: null, label_category_id: null, label_category_confidence: null },
+      },
     });
     // One transaction: every row it touched carries the same time, the category deleted earlier included.
     const stamps = [after.budget, after.s1, after.s2, after.c1, after.c2, after.c3].map((row) => row.updated);
@@ -945,13 +951,23 @@ describe("DELETE /section", () => {
 
     const after = await rows();
     const gone = (row: StoredRow) => ({ ...row, is_deleted: true, updated: expect.any(String) });
-    expect(after).toEqual({ ...before, section: gone(before.section), c1: gone(before.c1), c2: gone(before.c2) });
+    expect(after).toEqual({
+      ...before,
+      section: gone(before.section),
+      c1: gone(before.c1),
+      c2: gone(before.c2),
+      labels: {
+        ...before.labels,
+        transaction: { is_deleted: false, label_budget_id: budget, label_category_id: null, label_category_confidence: null },
+        split: { is_deleted: false, label_budget_id: budget, label_category_id: null, label_category_confidence: null },
+      },
+    });
     expect(new Set([after.section, after.c1, after.c2].map((row) => row.updated)).size).toBe(1);
     expect(updatedLater(after.c2, before.c2)).toBe(true);
     expect(after.labels).toEqual({
       account: { is_deleted: false, label_budget_id: budget },
-      transaction: { is_deleted: false, label_budget_id: budget, label_category_id: c1 },
-      split: { is_deleted: false, label_budget_id: budget, label_category_id: c1 },
+      transaction: { is_deleted: false, label_budget_id: budget, label_category_id: null, label_category_confidence: null },
+      split: { is_deleted: false, label_budget_id: budget, label_category_id: null, label_category_confidence: null },
       investment: { is_deleted: false, label_budget_id: budget, label_category_id: c1 },
       recurring: { is_deleted: false, label_budget_id: budget, label_category_id: c1 },
       rejected: [c1],
@@ -988,7 +1004,7 @@ describe("DELETE /section", () => {
 });
 
 describe("DELETE /category", () => {
-  test("deletes that category alone, and leaves the rows labeled with it as they are", async () => {
+  test("deletes that category alone and clears transaction and split category labels", async () => {
     const budget = await newBudget(admin);
     const section = await newSection(admin, budget);
     const [category, sibling] = [await newCategory(admin, section), await newCategory(admin, section)];
@@ -1004,11 +1020,19 @@ describe("DELETE /category", () => {
 
     expect((await admin.delete("/category", { query: { id: category } })).json).toEqual(SUCCESS);
     const after = await rows();
-    expect(after).toEqual({ ...before, category: { ...before.category, is_deleted: true, updated: expect.any(String) } });
+    expect(after).toEqual({
+      ...before,
+      category: { ...before.category, is_deleted: true, updated: expect.any(String) },
+      labels: {
+        ...before.labels,
+        transaction: { is_deleted: false, label_budget_id: budget, label_category_id: null, label_category_confidence: null },
+        split: { is_deleted: false, label_budget_id: budget, label_category_id: null, label_category_confidence: null },
+      },
+    });
     expect(after.labels).toEqual({
       account: { is_deleted: false, label_budget_id: budget },
-      transaction: { is_deleted: false, label_budget_id: budget, label_category_id: category },
-      split: { is_deleted: false, label_budget_id: budget, label_category_id: category },
+      transaction: { is_deleted: false, label_budget_id: budget, label_category_id: null, label_category_confidence: null },
+      split: { is_deleted: false, label_budget_id: budget, label_category_id: null, label_category_confidence: null },
       investment: { is_deleted: false, label_budget_id: budget, label_category_id: category },
       recurring: { is_deleted: false, label_budget_id: budget, label_category_id: category },
       rejected: [category],
