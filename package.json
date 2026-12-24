@@ -10,7 +10,7 @@
     "start": "bun run build && bun run start-server",
     "start-server": "./build/server/budget-server",
     "build": "bun run build-server && bun run build-client",
-    "build-client": "vite build",
+    "build-client": "vite build && bun scripts/check-sw.ts",
     "build-server": "cargo build --release --bin budget-server && mkdir -p build/server && cp target/release/budget-server build/server/budget-server",
     "dev": "bun run dev-client & bun run dev-server",
     "dev-client": "vite",

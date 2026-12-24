@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { isApiPath, isConnectorPath } from "client/common/utils";
+import { isApiPath, isConnectorPath } from "client/common/utils/paths";
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE_NAME = "budget-v1";
