@@ -41,16 +41,22 @@ export class DateLabel extends GraphLabel {
     const { viewDate } = this;
     const [min, max] = range;
     const gridPosition = min + ((max - min) * i) / division;
-    const prevGridPosition = min + ((max - min) * (i - 1)) / division;
+    // Grid renders i = division - 1 down to 0 left-to-right, so the tick to the
+    // left of i (the older one already seen by the reader) is i + 1.
+    const olderGridPosition = min + ((max - min) * (i + 1)) / division;
 
     const movedViewDate = viewDate.clone().previous(gridPosition);
     const currentYear = movedViewDate.getComponents().year;
 
-    const previousMovedViewDate = viewDate.clone().previous(prevGridPosition);
-    const previousYear = previousMovedViewDate.getComponents().year;
+    const olderMovedViewDate = viewDate.clone().previous(olderGridPosition);
+    const olderYear = olderMovedViewDate.getComponents().year;
 
     const options: DateLocaleOptions = {};
-    if (!i || previousYear !== currentYear) options.year = "2-digit";
+    // division - 1 renders blank in Grid, so division - 2 is the leftmost
+    // visible tick and must always anchor its year.
+    if (i === Math.max(0, division - 2) || olderYear !== currentYear) {
+      options.year = "2-digit";
+    }
 
     switch (viewDate.getInterval()) {
       case "year":
