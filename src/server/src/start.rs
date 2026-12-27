@@ -820,6 +820,7 @@ pub async fn run() -> anyhow::Result<()> {
     };
     logger::info(&format!("{signal} received — shutting down gracefully"), None);
     crate::server::compute_tools::schedule::stop_scheduled_sync();
+    realtime::close_all();
     logger::info("HTTP server closed", None);
     // Requests already being handled finish their writes before the pool closes.
     if !connection::settle(SHUTDOWN_DRAIN_LIMIT).await {

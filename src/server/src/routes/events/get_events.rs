@@ -13,6 +13,7 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 use tokio_util::sync::CancellationToken;
 
 use crate::js::{json_stringify, parse_int, Json};
+use crate::server::connection;
 use crate::server::logger;
 use crate::server::realtime::{
     current_event_id, get_events_since, register_subscriber, subscriber_count, unregister_subscriber, EventsSince, Subscriber,
@@ -236,7 +237,7 @@ async fn get_events(ctx: &mut Ctx) -> HandlerResult {
         .take_while(|chunk| futures::future::ready(chunk.is_some()))
         .filter_map(futures::future::ready)
         .boxed();
-    Ok(Reply::Raw(RawResponse { status: 200, headers: sse_headers(), body: RawBody::Stream(body) }))
+    Ok(Reply::Raw(RawResponse { status: 200, headers: sse_headers(), body: RawBody::Stream(connection::track_stream(body)) }))
 }
 
 pub fn routes() -> Vec<Route> {

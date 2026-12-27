@@ -54,6 +54,12 @@ struct Registry {
     counter_base: f64,
 }
 
+impl Registry {
+    fn all_subscribers(&self) -> Vec<Arc<Subscriber>> {
+        self.subscribers.values().flat_map(|list| list.iter().cloned()).collect()
+    }
+}
+
 static REGISTRY: LazyLock<Mutex<Registry>> = LazyLock::new(|| {
     Mutex::new(Registry {
         subscribers: HashMap::new(),
@@ -227,6 +233,15 @@ pub fn unregister_subscriber(user_id: &str, subscriber: &Arc<Subscriber>) {
 
 pub fn subscriber_count(user_id: &str) -> usize {
     REGISTRY.lock().unwrap().subscribers.get(user_id).map(|list| list.len()).unwrap_or(0)
+}
+
+/// Closes every open event stream so active responses flush their final chunk
+/// before shutdown exits.
+pub fn close_all() {
+    let subscribers = REGISTRY.lock().unwrap().all_subscribers();
+    for subscriber in subscribers {
+        (subscriber.close)();
+    }
 }
 
 /// Buffers a `<domain>-updated` event for the user and sends it to every open tab.
@@ -589,5 +604,36 @@ mod tests {
         assert!(mutation_side_effect_domains("DELETE", "/investment-transaction").is_empty());
         assert!(mutation_side_effect_domains("GET", "/plan-statement/import").is_empty());
         assert!(mutation_side_effect_domains("GET", "/recurrings").is_empty());
+    }
+
+    #[test]
+    fn all_subscribers_collects_every_users_subscribers_without_holding_the_lock() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let mut registry = Registry {
+            subscribers: HashMap::new(),
+            buffers: HashMap::new(),
+            counters: HashMap::new(),
+            counter_base: 0.0,
+        };
+        let closed = Arc::new(AtomicUsize::new(0));
+        for user_id in ["user-a", "user-b"] {
+            let closed_for_close = closed.clone();
+            let sub = Arc::new(Subscriber {
+                send: Box::new(|_, _, _| Ok(())),
+                close: Box::new(move || {
+                    closed_for_close.fetch_add(1, Ordering::SeqCst);
+                }),
+                auth_sid: None,
+            });
+            registry.subscribers.entry(user_id.to_string()).or_default().push(sub);
+        }
+
+        let snapshot = registry.all_subscribers();
+        assert_eq!(snapshot.len(), 2);
+        for sub in snapshot {
+            (sub.close)();
+        }
+        assert_eq!(closed.load(Ordering::SeqCst), 2);
     }
 }

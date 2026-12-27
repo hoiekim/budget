@@ -17,6 +17,8 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use futures::stream::BoxStream;
+use futures::Stream;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::Notify;
 use tokio::time::Instant;
@@ -182,6 +184,26 @@ where
     task.await.ok()
 }
 
+/// Counts a response stream as in-flight until the stream is dropped.
+struct TrackedStream<S> {
+    inner: S,
+    _in_flight: InFlight,
+}
+
+impl<S: Stream + Unpin> Stream for TrackedStream<S> {
+    type Item = S::Item;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Pin::new(&mut self.inner).poll_next(cx)
+    }
+}
+
+/// Wraps a long-lived response stream so [`settle`] waits for it to finish
+/// and be dropped before shutdown exits.
+pub fn track_stream<T: 'static>(inner: BoxStream<'static, T>) -> BoxStream<'static, T> {
+    Box::pin(TrackedStream { inner, _in_flight: InFlight::start() })
+}
+
 /// Waits until no handler is running, or `limit` has passed. Whether they all finished.
 pub async fn settle(limit: Duration) -> bool {
     let deadline = Instant::now() + limit;
@@ -253,5 +275,14 @@ mod tests {
         caller.abort();
         assert!(settle(Duration::from_secs(5)).await);
         assert!(done.await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_tracked_stream_keeps_settle_waiting_until_dropped() {
+        use futures::StreamExt;
+        let stream = track_stream(futures::stream::pending::<()>().boxed());
+        assert!(!settle(Duration::from_millis(20)).await);
+        drop(stream);
+        assert!(settle(Duration::from_secs(5)).await);
     }
 }
