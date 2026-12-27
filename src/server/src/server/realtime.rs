@@ -52,12 +52,7 @@ struct Registry {
     /// Every user's ids start here: the process's boot time, so an id from
     /// before a restart reads as a gap.
     counter_base: f64,
-}
-
-impl Registry {
-    fn all_subscribers(&self) -> Vec<Arc<Subscriber>> {
-        self.subscribers.values().flat_map(|list| list.iter().cloned()).collect()
-    }
+    shutting_down: bool,
 }
 
 static REGISTRY: LazyLock<Mutex<Registry>> = LazyLock::new(|| {
@@ -66,12 +61,13 @@ static REGISTRY: LazyLock<Mutex<Registry>> = LazyLock::new(|| {
         buffers: HashMap::new(),
         counters: HashMap::new(),
         counter_base: JsDate::now_ms(),
+        shutting_down: false,
     })
 });
 
 /// Fixes the id base at start-up rather than at the first event.
 pub fn initialize() {
-    drop(REGISTRY.lock().unwrap());
+    REGISTRY.lock().unwrap().shutting_down = false;
 }
 
 pub struct EventsSince {
@@ -216,8 +212,13 @@ pub fn spawn_emit_to_sharing_group(user_id: &str, domain: &str, origin_tab_id: O
     let _ = group_emitter().send(GroupEmit { user_id: user_id.to_string(), domain: domain.to_string(), origin_tab_id });
 }
 
-pub fn register_subscriber(user_id: &str, subscriber: Arc<Subscriber>) {
-    REGISTRY.lock().unwrap().subscribers.entry(user_id.to_string()).or_default().push(subscriber);
+pub fn register_subscriber(user_id: &str, subscriber: Arc<Subscriber>) -> bool {
+    let mut registry = REGISTRY.lock().unwrap();
+    if registry.shutting_down {
+        return false;
+    }
+    registry.subscribers.entry(user_id.to_string()).or_default().push(subscriber);
+    true
 }
 
 pub fn unregister_subscriber(user_id: &str, subscriber: &Arc<Subscriber>) {
@@ -233,15 +234,6 @@ pub fn unregister_subscriber(user_id: &str, subscriber: &Arc<Subscriber>) {
 
 pub fn subscriber_count(user_id: &str) -> usize {
     REGISTRY.lock().unwrap().subscribers.get(user_id).map(|list| list.len()).unwrap_or(0)
-}
-
-/// Closes every open event stream so active responses flush their final chunk
-/// before shutdown exits.
-pub fn close_all() {
-    let subscribers = REGISTRY.lock().unwrap().all_subscribers();
-    for subscriber in subscribers {
-        (subscriber.close)();
-    }
 }
 
 /// Buffers a `<domain>-updated` event for the user and sends it to every open tab.
@@ -314,6 +306,7 @@ pub fn close_subscribers(which: Which<'_>) {
 pub fn close_all_subscribers() {
     let all: Vec<Arc<Subscriber>> = {
         let mut registry = REGISTRY.lock().unwrap();
+        registry.shutting_down = true;
         registry.subscribers.drain().flat_map(|(_, list)| list).collect()
     };
     for subscriber in all {
@@ -333,7 +326,9 @@ mod tests {
     static TURN: Mutex<()> = Mutex::new(());
 
     fn turn() -> MutexGuard<'static, ()> {
-        TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        let guard = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        initialize();
+        guard
     }
 
     static USERS: AtomicUsize = AtomicUsize::new(0);
@@ -604,36 +599,5 @@ mod tests {
         assert!(mutation_side_effect_domains("DELETE", "/investment-transaction").is_empty());
         assert!(mutation_side_effect_domains("GET", "/plan-statement/import").is_empty());
         assert!(mutation_side_effect_domains("GET", "/recurrings").is_empty());
-    }
-
-    #[test]
-    fn all_subscribers_collects_every_users_subscribers_without_holding_the_lock() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-
-        let mut registry = Registry {
-            subscribers: HashMap::new(),
-            buffers: HashMap::new(),
-            counters: HashMap::new(),
-            counter_base: 0.0,
-        };
-        let closed = Arc::new(AtomicUsize::new(0));
-        for user_id in ["user-a", "user-b"] {
-            let closed_for_close = closed.clone();
-            let sub = Arc::new(Subscriber {
-                send: Box::new(|_, _, _| Ok(())),
-                close: Box::new(move || {
-                    closed_for_close.fetch_add(1, Ordering::SeqCst);
-                }),
-                auth_sid: None,
-            });
-            registry.subscribers.entry(user_id.to_string()).or_default().push(sub);
-        }
-
-        let snapshot = registry.all_subscribers();
-        assert_eq!(snapshot.len(), 2);
-        for sub in snapshot {
-            (sub.close)();
-        }
-        assert_eq!(closed.load(Ordering::SeqCst), 2);
     }
 }

@@ -13,7 +13,6 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 use tokio_util::sync::CancellationToken;
 
 use crate::js::{json_stringify, parse_int, Json};
-use crate::server::connection;
 use crate::server::logger;
 use crate::server::realtime::{
     current_event_id, get_events_since, register_subscriber, subscriber_count, unregister_subscriber, EventsSince, Subscriber,
@@ -154,14 +153,22 @@ async fn get_events(ctx: &mut Ctx) -> HandlerResult {
     // The subscriber is registered before the replay is read, holding back
     // what it receives, so replay stays ordered strictly before any live
     // event and nothing emitted in between is lost or sent twice.
-    {
+    let registered = {
         let _opening = OPENING.lock().unwrap();
         if subscriber_count(&user_id) >= MAX_SUBSCRIBERS_PER_USER {
             ctx.status = 429;
             return Ok(ApiResponse::failed("Too many open event streams for this user.").into());
         }
         *stream.subscriber.lock().unwrap() = Some(subscriber.clone());
-        register_subscriber(&user_id, subscriber);
+        register_subscriber(&user_id, subscriber)
+    };
+    if !registered {
+        stream.cleanup();
+        let body = UnboundedReceiverStream::new(receiver)
+            .take_while(|chunk| futures::future::ready(chunk.is_some()))
+            .filter_map(futures::future::ready)
+            .boxed();
+        return Ok(Reply::Raw(RawResponse { status: 200, headers: sse_headers(), body: RawBody::Stream(body) }));
     }
 
     // Prime the connection so the browser fires `onopen` immediately and any
@@ -237,7 +244,7 @@ async fn get_events(ctx: &mut Ctx) -> HandlerResult {
         .take_while(|chunk| futures::future::ready(chunk.is_some()))
         .filter_map(futures::future::ready)
         .boxed();
-    Ok(Reply::Raw(RawResponse { status: 200, headers: sse_headers(), body: RawBody::Stream(connection::track_stream(body)) }))
+    Ok(Reply::Raw(RawResponse { status: 200, headers: sse_headers(), body: RawBody::Stream(body) }))
 }
 
 pub fn routes() -> Vec<Route> {

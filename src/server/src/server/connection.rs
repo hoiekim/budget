@@ -17,8 +17,6 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use futures::stream::BoxStream;
-use futures::Stream;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::Notify;
 use tokio::time::Instant;
@@ -151,11 +149,11 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for Tracked<T> {
 static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
 static SETTLED: Notify = Notify::const_new();
 
-/// Counts a handler from the moment it starts until it is dropped.
-struct InFlight;
+/// Counts a handler or connection from the moment it starts until it is dropped.
+pub struct InFlight;
 
 impl InFlight {
-    fn start() -> Self {
+    pub fn start() -> Self {
         IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
         InFlight
     }
@@ -182,26 +180,6 @@ where
         handler.await
     });
     task.await.ok()
-}
-
-/// Counts a response stream as in-flight until the stream is dropped.
-struct TrackedStream<S> {
-    inner: S,
-    _in_flight: InFlight,
-}
-
-impl<S: Stream + Unpin> Stream for TrackedStream<S> {
-    type Item = S::Item;
-
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        Pin::new(&mut self.inner).poll_next(cx)
-    }
-}
-
-/// Wraps a long-lived response stream so [`settle`] waits for it to finish
-/// and be dropped before shutdown exits.
-pub fn track_stream<T: 'static>(inner: BoxStream<'static, T>) -> BoxStream<'static, T> {
-    Box::pin(TrackedStream { inner, _in_flight: InFlight::start() })
 }
 
 /// Waits until no handler is running, or `limit` has passed. Whether they all finished.
@@ -278,11 +256,67 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_tracked_stream_keeps_settle_waiting_until_dropped() {
+    async fn graceful_shutdown_flushes_chunked_eof_before_settle_returns() {
+        use bytes::Bytes;
         use futures::StreamExt;
-        let stream = track_stream(futures::stream::pending::<()>().boxed());
-        assert!(!settle(Duration::from_millis(20)).await);
-        drop(stream);
+        use http_body_util::StreamBody;
+        use hyper::body::Frame;
+        use hyper::server::conn::http1;
+        use hyper::service::service_fn;
+        use hyper::Response;
+        use hyper_util::rt::TokioIo;
+        use std::convert::Infallible;
+        use tokio::io::AsyncReadExt;
+        use tokio::sync::{mpsc, Notify};
+        use tokio_stream::wrappers::UnboundedReceiverStream;
+        use tokio_util::sync::CancellationToken;
+
+        let (client, server) = tokio::io::duplex(4096);
+        let (chunks_tx, chunks_rx) = mpsc::unbounded_channel::<Option<Bytes>>();
+        let shutdown = CancellationToken::new();
+        let headers_sent = Arc::new(Notify::new());
+        let headers_sent_srv = headers_sent.clone();
+        let shutdown_srv = shutdown.clone();
+
+        tokio::spawn(async move {
+            let io = TokioIo::new(server);
+            let rx_opt = std::sync::Mutex::new(Some(chunks_rx));
+            let service = service_fn(move |_req| {
+                let rx = rx_opt.lock().unwrap().take().expect("single request");
+                let stream = UnboundedReceiverStream::new(rx)
+                    .take_while(|c| futures::future::ready(c.is_some()))
+                    .filter_map(|c| futures::future::ready(c.map(|b| Ok::<_, Infallible>(Frame::data(b)))));
+                headers_sent_srv.notify_one();
+                async move { Ok::<_, Infallible>(Response::new(StreamBody::new(stream))) }
+            });
+            let _in_flight = InFlight::start();
+            let mut conn = std::pin::pin!(http1::Builder::new().serve_connection(io, service));
+            tokio::select! {
+                _ = conn.as_mut() => {}
+                _ = shutdown_srv.cancelled() => {
+                    conn.as_mut().graceful_shutdown();
+                    let _ = conn.await;
+                }
+            }
+        });
+
+        let (mut client_read, mut client_write) = tokio::io::split(client);
+        client_write.write_all(b"GET /api/events HTTP/1.1\r\nHost: localhost\r\n\r\n").await.unwrap();
+        let _ = chunks_tx.send(Some(Bytes::from_static(b": connected\n\n")));
+        headers_sent.notified().await;
+
+        let mut buf = [0u8; 512];
+        let n = client_read.read(&mut buf).await.unwrap();
+        let first = String::from_utf8_lossy(&buf[..n]);
+        assert!(first.contains("200 OK"), "expected 200 OK, got: {first}");
+
+        shutdown.cancel();
+        let _ = chunks_tx.send(None);
         assert!(settle(Duration::from_secs(5)).await);
+
+        let mut rest = Vec::new();
+        client_read.read_to_end(&mut rest).await.unwrap();
+        let tail = String::from_utf8_lossy(&rest);
+        assert!(tail.ends_with("0\r\n\r\n"), "expected chunked EOF, got: {tail:?}");
     }
 }
