@@ -779,6 +779,7 @@ pub async fn run() -> anyhow::Result<()> {
     let listener = listen(port)?;
     logger::info("Budget app server is up", Some(&crate::ctx! { "port": listener.local_addr()?.port() }));
 
+    let shutdown = tokio_util::sync::CancellationToken::new();
     let accept = async {
         loop {
             let (stream, peer) = match listener.accept().await {
@@ -789,7 +790,9 @@ pub async fn run() -> anyhow::Result<()> {
                 }
             };
             let _ = stream.set_nodelay(true);
+            let shutdown = shutdown.clone();
             tokio::spawn(async move {
+                let _in_flight = connection::InFlight::start();
                 let idle_timeout = IdleTimeout::default();
                 let io = TokioIo::new(Tracked::new(stream, idle_timeout.clone()));
                 let service = {
@@ -809,7 +812,17 @@ pub async fn run() -> anyhow::Result<()> {
                     })
                 };
                 // A connection that fails mid-flight has nobody left to answer.
-                idle_timeout.serve(http1::Builder::new().serve_connection(io, service)).await;
+                let mut conn = std::pin::pin!(http1::Builder::new().serve_connection(io, service));
+                let serve = async {
+                    tokio::select! {
+                        _ = conn.as_mut() => {}
+                        _ = shutdown.cancelled() => {
+                            conn.as_mut().graceful_shutdown();
+                            let _ = conn.await;
+                        }
+                    }
+                };
+                idle_timeout.serve(serve).await;
             });
         }
     };
@@ -819,7 +832,9 @@ pub async fn run() -> anyhow::Result<()> {
         _ = accept => unreachable!("the accept loop never ends"),
     };
     logger::info(&format!("{signal} received — shutting down gracefully"), None);
+    shutdown.cancel();
     crate::server::compute_tools::schedule::stop_scheduled_sync();
+    realtime::close_all_subscribers();
     logger::info("HTTP server closed", None);
     // Requests already being handled finish their writes before the pool closes.
     if !connection::settle(SHUTDOWN_DRAIN_LIMIT).await {

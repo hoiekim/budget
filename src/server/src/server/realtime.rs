@@ -52,6 +52,7 @@ struct Registry {
     /// Every user's ids start here: the process's boot time, so an id from
     /// before a restart reads as a gap.
     counter_base: f64,
+    shutting_down: bool,
 }
 
 static REGISTRY: LazyLock<Mutex<Registry>> = LazyLock::new(|| {
@@ -60,12 +61,13 @@ static REGISTRY: LazyLock<Mutex<Registry>> = LazyLock::new(|| {
         buffers: HashMap::new(),
         counters: HashMap::new(),
         counter_base: JsDate::now_ms(),
+        shutting_down: false,
     })
 });
 
 /// Fixes the id base at start-up rather than at the first event.
 pub fn initialize() {
-    drop(REGISTRY.lock().unwrap());
+    REGISTRY.lock().unwrap().shutting_down = false;
 }
 
 pub struct EventsSince {
@@ -210,8 +212,13 @@ pub fn spawn_emit_to_sharing_group(user_id: &str, domain: &str, origin_tab_id: O
     let _ = group_emitter().send(GroupEmit { user_id: user_id.to_string(), domain: domain.to_string(), origin_tab_id });
 }
 
-pub fn register_subscriber(user_id: &str, subscriber: Arc<Subscriber>) {
-    REGISTRY.lock().unwrap().subscribers.entry(user_id.to_string()).or_default().push(subscriber);
+pub fn register_subscriber(user_id: &str, subscriber: Arc<Subscriber>) -> bool {
+    let mut registry = REGISTRY.lock().unwrap();
+    if registry.shutting_down {
+        return false;
+    }
+    registry.subscribers.entry(user_id.to_string()).or_default().push(subscriber);
+    true
 }
 
 pub fn unregister_subscriber(user_id: &str, subscriber: &Arc<Subscriber>) {
@@ -299,6 +306,7 @@ pub fn close_subscribers(which: Which<'_>) {
 pub fn close_all_subscribers() {
     let all: Vec<Arc<Subscriber>> = {
         let mut registry = REGISTRY.lock().unwrap();
+        registry.shutting_down = true;
         registry.subscribers.drain().flat_map(|(_, list)| list).collect()
     };
     for subscriber in all {
@@ -318,7 +326,9 @@ mod tests {
     static TURN: Mutex<()> = Mutex::new(());
 
     fn turn() -> MutexGuard<'static, ()> {
-        TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        let guard = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        initialize();
+        guard
     }
 
     static USERS: AtomicUsize = AtomicUsize::new(0);
