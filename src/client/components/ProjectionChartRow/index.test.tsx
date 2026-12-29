@@ -1,5 +1,5 @@
 // Run with: bun test --preload ./scripts/test-preload.ts index.test.tsx
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { cleanup } from "@testing-library/react";
 import {
   Account,
@@ -65,6 +65,41 @@ const renderRow = (
   );
   return container;
 };
+
+describe("ProjectionChartRow — date labels", () => {
+  afterEach(() => setSystemTime());
+
+  const datesFrom = (year: number) => {
+    const now = new Date(2026, 5, 15);
+    setSystemTime(now);
+    const calculations = new Calculations();
+    calculations.balanceData.set(ACC_ID, now, 100000);
+    const container = renderRow(buildData({}), [ACC_ID], {
+      calculations,
+      configuration: {
+        initial_saving: new AmountInTime({ amount: 100000, amountAsOf: new Date(year, 0, 1) }),
+        living_cost: new AmountInTime({ amount: 0, amountAsOf: now }),
+      },
+    });
+    return [...container.querySelectorAll(".Grid .vertical > div")]
+      .map((cell) => cell.textContent ?? "")
+      .filter(Boolean);
+  };
+
+  it("shows distinct months when the projection stays within one year", () => {
+    const dates = datesFrom(2026);
+    expect(dates.map((date) => date.replace(/ 26$/, ""))).toEqual([
+      "Apr", "Jun", "Aug", "Oct", "Dec",
+    ]);
+    expect(dates.join(" ")).toContain("26");
+  });
+
+  it("keeps year labels when the projection spans multiple years", () => {
+    const dates = datesFrom(2025);
+    expect(new Set(dates).size).toBe(5);
+    for (const date of dates) expect(date).toMatch(/^\d{4}$/);
+  });
+});
 
 describe("ProjectionChartRow — scenario labels", () => {
   it("labels each table row with its scenario instead of colour alone", () => {

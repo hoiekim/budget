@@ -153,7 +153,8 @@ export const ProjectionChartRow = ({
       ? planGraphViewDate
       : currentGraphViewDate;
 
-  while ((latestViewDate.getEndDate().getFullYear() - startDate.getFullYear()) % 6) {
+  const startYear = startDate.getFullYear();
+  while ((latestViewDate.getEndDate().getFullYear() - startYear) % 6) {
     graphData.lines!.forEach(({ sequence }, i) => {
       if (!i) return;
       const lastValue = sequence[sequence.length - 1];
@@ -162,6 +163,11 @@ export const ProjectionChartRow = ({
     });
     latestViewDate.next();
   }
+
+  const labelX =
+    latestViewDate.getEndDate().getFullYear() === startYear
+      ? new DateLabel(latestViewDate)
+      : new DateLabel(latestViewDate, { year: "numeric", month: undefined });
 
   return (
     <ChartRowShell
@@ -174,7 +180,7 @@ export const ProjectionChartRow = ({
       <Graph
         height={150}
         input={graphData}
-        labelX={new DateLabel(latestViewDate, { year: "numeric", month: undefined })}
+        labelX={labelX}
         labelY={new MoneyLabel("USD")}
       />
       {showTable && (
