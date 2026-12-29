@@ -1,26 +1,60 @@
-import { defineConfig } from "vite";
+import { build, defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
+const clientDir = path.resolve(__dirname, "./src/client");
+const outDir = path.resolve(__dirname, "./build/client");
+
+const buildServiceWorker = (): Plugin => {
+  let mode = "production";
+  return {
+    name: "build-service-worker",
+    apply: "build",
+    configResolved(config) {
+      mode = config.mode;
+    },
+    async writeBundle() {
+      await build({
+        configFile: false,
+        mode,
+        root: clientDir,
+        publicDir: false,
+        resolve: {
+          alias: {
+            client: clientDir,
+          },
+        },
+        build: {
+          outDir,
+          emptyOutDir: false,
+          rollupOptions: {
+            input: path.resolve(clientDir, "sw.ts"),
+            output: {
+              format: "iife",
+              entryFileNames: "sw.js",
+              inlineDynamicImports: true,
+            },
+          },
+        },
+      });
+    },
+  };
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), buildServiceWorker()],
   resolve: {
     alias: {
-      client: path.resolve(__dirname, "./src/client"),
+      client: clientDir,
     },
   },
   root: "src/client",
   build: {
-    outDir: "../../build/client",
+    outDir,
     emptyOutDir: true,
     rollupOptions: {
       input: {
         main: "src/client/index.html",
-        sw: "src/client/sw.ts",
-      },
-      output: {
-        entryFileNames: (chunk) =>
-          chunk.name === "sw" ? "[name].js" : "assets/[name]-[hash].js",
       },
     },
   },
