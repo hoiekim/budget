@@ -12,7 +12,6 @@ import {
   AccountSnapshotDictionary,
   BalanceData,
   GraphInput,
-  HoldingSnapshot,
   HoldingSnapshotDictionary,
   InvestmentTransaction,
   InvestmentTransactionDictionary,
@@ -339,60 +338,99 @@ const getBalanceDataFromHoldingSnapshots = (
   accounts: AccountDictionary,
   holdingSnapshots: HoldingSnapshotDictionary,
 ): BalanceData => {
-  // Group holding snapshots by yearMonth and account_id
-  // Structure: { yearMonth: { account_id: { holding_id: HoldingSnapshot } } }
-  const snapshotHistory: {
-    [yearMonth: string]: { [account_id: string]: { [holding_id: string]: HoldingSnapshot } };
-  } = {};
+  // Maps preserve insertion order even for numeric-string IDs, matching the
+  // server's Rust calculation mirror.
+  const snapshotHistory = new Map<string, Map<string, Map<string, { date: string; value: number }>>>();
+  const unvaluedHistory = new Map<string, Map<string, Set<string>>>();
 
-  const today = new Date();
+  const todayYearMonth = getYearMonthString(new Date());
 
-  // Aggregate holding snapshots, keeping the latest snapshot per holding per period
   holdingSnapshots.forEach((holdingSnapshot) => {
     const { snapshot, holding } = holdingSnapshot;
     const { date } = snapshot;
-    const { account_id, holding_id } = holding;
+    const { account_id, holding_id, institution_value } = holding;
 
-    // Skip if account doesn't exist in our accounts dictionary
     if (!accounts.has(account_id)) return;
 
-    const snapshotDate = new LocalDate(date);
+    const key = getYearMonthString(new LocalDate(date));
     // Same month-granularity as the account-snapshot tier above: a holding
     // snapshot dated later in the current month still belongs to it.
-    if (getYearMonthString(snapshotDate) > getYearMonthString(today)) return;
+    if (key > todayYearMonth) return;
 
-    const key = getYearMonthString(snapshotDate);
-
-    if (!snapshotHistory[key]) {
-      snapshotHistory[key] = {};
+    // Missing/non-numeric values must not masquerade as explicit 0 holdings or
+    // overwrite an earlier valid snapshot for the same holding.
+    if (typeof institution_value !== "number" || Number.isNaN(institution_value)) {
+      let byAccount = unvaluedHistory.get(key);
+      if (!byAccount) {
+        byAccount = new Map();
+        unvaluedHistory.set(key, byAccount);
+      }
+      let unvaluedHoldings = byAccount.get(account_id);
+      if (!unvaluedHoldings) {
+        unvaluedHoldings = new Set();
+        byAccount.set(account_id, unvaluedHoldings);
+      }
+      unvaluedHoldings.add(holding_id);
+      return;
     }
-    if (!snapshotHistory[key][account_id]) {
-      snapshotHistory[key][account_id] = {};
+
+    let accountHoldings = snapshotHistory.get(key);
+    if (!accountHoldings) {
+      accountHoldings = new Map();
+      snapshotHistory.set(key, accountHoldings);
+    }
+    let holdings = accountHoldings.get(account_id);
+    if (!holdings) {
+      holdings = new Map();
+      accountHoldings.set(account_id, holdings);
     }
 
-    const existingHolding = snapshotHistory[key][account_id][holding_id];
-    if (!existingHolding || existingHolding.snapshot.date < date) {
-      snapshotHistory[key][account_id][holding_id] = holdingSnapshot;
+    const existingHolding = holdings.get(holding_id);
+    if (!existingHolding || existingHolding.date < date) {
+      holdings.set(holding_id, { date, value: institution_value });
     }
   });
 
-  // Transform into balance data by summing holding values per account
+  // Walk months chronologically so a partial month tops up prior holdings
+  // instead of replacing the account balance with only the holdings updated that month.
   const balanceData = new BalanceData();
+  const latestByAccount = new Map<string, Map<string, number>>();
+  const sortedMonths = Array.from(snapshotHistory.keys()).sort();
 
-  Object.entries(snapshotHistory).forEach(([yearMonth, accountHoldings]) => {
-    // Get a representative date for this month
+  for (const yearMonth of sortedMonths) {
     const monthDate = new LocalDate(`${yearMonth}-15`);
+    const accountHoldings = snapshotHistory.get(yearMonth)!;
 
-    for (const [accountId, holdings] of Object.entries(accountHoldings)) {
-      // Sum up all holding values for this account in this period
+    for (const [accountId, holdings] of accountHoldings) {
+      let latestHoldings = latestByAccount.get(accountId);
+      if (!latestHoldings) {
+        latestHoldings = new Map();
+        latestByAccount.set(accountId, latestHoldings);
+      }
+
+      for (const [holdingId, entry] of holdings) {
+        latestHoldings.set(holdingId, entry.value);
+      }
+
+      const unvaluedHoldings = unvaluedHistory.get(yearMonth)?.get(accountId);
+      if (unvaluedHoldings) {
+        let hasUnvaluedWithoutPrior = false;
+        for (const holdingId of unvaluedHoldings) {
+          if (!latestHoldings.has(holdingId)) {
+            hasUnvaluedWithoutPrior = true;
+            break;
+          }
+        }
+        if (hasUnvaluedWithoutPrior) continue;
+      }
+
       let totalValue = 0;
-      for (const holdingSnapshot of Object.values(holdings)) {
-        // Use institution_value which is quantity * price
-        totalValue += holdingSnapshot.holding.institution_value || 0;
+      for (const value of latestHoldings.values()) {
+        totalValue += value;
       }
       balanceData.set(accountId, monthDate, totalValue);
     }
-  });
+  }
 
   return balanceData;
 };

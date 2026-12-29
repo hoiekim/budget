@@ -2,6 +2,8 @@
 //! account's balance by month, from account snapshots, then holding
 //! snapshots, then transactions, as the account graphs show it.
 
+use std::collections::HashSet;
+
 use indexmap::IndexMap;
 
 use super::holdings::fold_cost_basis;
@@ -299,8 +301,10 @@ fn from_holding_snapshots<'a>(
     holding_snapshots: impl Iterator<Item = &'a HoldingSnapshot>,
     today: JsDate,
 ) -> BalanceData {
+    type ValuedHoldings<'b> = IndexMap<&'b str, (&'b str, f64)>;
     let today_month = get_year_month_string(today);
-    let mut history: IndexMap<String, IndexMap<&str, IndexMap<&str, &HoldingSnapshot>>> = IndexMap::new();
+    let mut history: IndexMap<String, IndexMap<&str, ValuedHoldings<'_>>> = IndexMap::new();
+    let mut unvalued: IndexMap<String, IndexMap<&str, HashSet<&str>>> = IndexMap::new();
     for snapshot in holding_snapshots {
         if !inputs.accounts.contains_key(&snapshot.account_id) {
             continue;
@@ -309,20 +313,45 @@ fn from_holding_snapshots<'a>(
         if month > today_month {
             continue;
         }
+        let Some(value) = snapshot.institution_value.filter(|value| !value.is_nan()) else {
+            unvalued
+                .entry(month)
+                .or_default()
+                .entry(snapshot.account_id.as_str())
+                .or_default()
+                .insert(snapshot.holding_id.as_str());
+            continue;
+        };
         let holdings = history.entry(month).or_default().entry(snapshot.account_id.as_str()).or_default();
         match holdings.get(snapshot.holding_id.as_str()) {
-            Some(existing) if existing.date >= snapshot.date => {}
+            Some((existing_date, _)) if *existing_date >= snapshot.date.as_str() => {}
             _ => {
-                holdings.insert(&snapshot.holding_id, snapshot);
+                holdings.insert(snapshot.holding_id.as_str(), (snapshot.date.as_str(), value));
             }
         }
     }
 
+    let mut months: Vec<&String> = history.keys().collect();
+    months.sort();
+
+    let mut latest_by_account: IndexMap<&str, IndexMap<&str, f64>> = IndexMap::new();
     let mut data = BalanceData::default();
-    for (month, accounts) in &history {
+    for month in months {
         let month_date = local_date(&format!("{month}-15"));
+        let accounts = &history[month];
         for (account_id, holdings) in accounts {
-            let total = holdings.values().fold(0.0, |sum, snapshot| sum + or_zero(snapshot.institution_value));
+            let latest = latest_by_account.entry(*account_id).or_default();
+            for (holding_id, (_, value)) in holdings {
+                latest.insert(*holding_id, *value);
+            }
+            let has_unvalued_without_prior = unvalued
+                .get(month)
+                .and_then(|by_account| by_account.get(account_id))
+                .is_some_and(|ids| ids.iter().any(|id| !latest.contains_key(id)));
+            if has_unvalued_without_prior {
+                continue;
+            }
+            let total: f64 = latest.values().sum();
             data.set(account_id, month_date, total);
         }
     }
@@ -417,5 +446,62 @@ mod tests {
         assert!(js_max(0.0, f64::NAN).is_nan());
         assert!(js_max(-0.0, 0.0).is_sign_positive());
         assert!(js_max(0.0, -0.0).is_sign_positive());
+    }
+
+    #[test]
+    fn holding_snapshots_carry_unsnapshotted_holdings_forward_across_months() {
+        let rows = PortfolioRows {
+            accounts: vec![json!({ "account_id": "a", "type": "investment", "balances": { "current": null } })],
+            snapshots: vec![
+                // Inserted out of chronological order.
+                json!({ "snapshot": { "snapshot_id": "s4", "date": "2025-06-15" }, "holding": { "account_id": "a", "security_id": "sec2", "institution_value": 450 } }),
+                json!({ "snapshot": { "snapshot_id": "s3", "date": "2025-02-15" }, "holding": { "account_id": "a", "security_id": "sec1", "institution_value": 650 } }),
+                json!({ "snapshot": { "snapshot_id": "s1", "date": "2025-01-15" }, "holding": { "account_id": "a", "security_id": "sec1", "institution_value": 600 } }),
+                json!({ "snapshot": { "snapshot_id": "s2", "date": "2025-01-15" }, "holding": { "account_id": "a", "security_id": "sec2", "institution_value": 400 } }),
+            ],
+            ..PortfolioRows::default()
+        };
+        let inputs = PortfolioInputs::from_rows(&rows);
+        let data = balance_data(&inputs, inputs.holding_snapshots.values(), local_date("2025-06-20"));
+        assert_eq!(
+            months(&data, "a"),
+            vec![
+                ("2025-01".into(), 1000.0),
+                ("2025-02".into(), 1050.0),
+                ("2025-03".into(), 1050.0),
+                ("2025-04".into(), 1050.0),
+                ("2025-05".into(), 1050.0),
+                ("2025-06".into(), 1100.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn holding_snapshots_defer_unvalued_months_and_honor_explicit_zero() {
+        let rows = PortfolioRows {
+            accounts: vec![json!({ "account_id": "a", "type": "investment", "balances": { "current": null } })],
+            snapshots: vec![
+                json!({ "snapshot": { "snapshot_id": "a1", "date": "2025-01-15" }, "account": { "account_id": "a", "balances": { "current": 1000 } } }),
+                json!({ "snapshot": { "snapshot_id": "h1", "date": "2025-02-15" }, "holding": { "account_id": "a", "security_id": "sec1", "institution_value": 300 } }),
+                json!({ "snapshot": { "snapshot_id": "h2", "date": "2025-02-15" }, "holding": { "account_id": "a", "security_id": "sec2", "institution_value": null } }),
+                json!({ "snapshot": { "snapshot_id": "h3", "date": "2025-03-15" }, "holding": { "account_id": "a", "security_id": "sec2", "institution_value": 750 } }),
+                json!({ "snapshot": { "snapshot_id": "h4", "date": "2025-04-05" }, "holding": { "account_id": "a", "security_id": "sec1", "institution_value": 400 } }),
+                json!({ "snapshot": { "snapshot_id": "h5", "date": "2025-04-20" }, "holding": { "account_id": "a", "security_id": "sec1", "institution_value": null } }),
+                json!({ "snapshot": { "snapshot_id": "h6", "date": "2025-05-15" }, "holding": { "account_id": "a", "security_id": "sec1", "institution_value": 0 } }),
+            ],
+            ..PortfolioRows::default()
+        };
+        let inputs = PortfolioInputs::from_rows(&rows);
+        let data = balance_data(&inputs, inputs.holding_snapshots.values(), local_date("2025-05-20"));
+        assert_eq!(
+            months(&data, "a"),
+            vec![
+                ("2025-01".into(), 1000.0),
+                ("2025-02".into(), 1000.0),
+                ("2025-03".into(), 1050.0),
+                ("2025-04".into(), 1150.0),
+                ("2025-05".into(), 750.0),
+            ]
+        );
     }
 }

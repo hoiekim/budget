@@ -18,6 +18,7 @@ import {
   AccountSnapshot,
   AccountSnapshotDictionary,
   BalanceData,
+  HoldingSnapshot,
   HoldingSnapshotDictionary,
   InvestmentTransaction,
   InvestmentTransactionDictionary,
@@ -857,5 +858,247 @@ describe("isLiabilityAccount", () => {
       AccountType.Other,
     ].map(isLiabilityAccount);
     expect(nonLiabilities).toEqual([false, false, false, false]);
+  });
+});
+
+describe("holding snapshot balance carry-forward", () => {
+  const ACCOUNT_ID = "inv1";
+  const OTHER_ACCOUNT_ID = "inv2";
+
+  const makeAccount = (accountId = ACCOUNT_ID, current: number | null = null) =>
+    new Account({
+      account_id: accountId,
+      type: AccountType.Investment,
+      balances: {
+        current: current as number,
+        available: 0,
+        limit: null,
+        iso_currency_code: "USD",
+        unofficial_currency_code: null,
+      },
+    });
+
+  const holdingSnap = (
+    id: string,
+    date: string,
+    securityId: string,
+    institutionValue: number | null | undefined,
+    accountId = ACCOUNT_ID,
+  ) =>
+    new HoldingSnapshot({
+      snapshot: { snapshot_id: id, date },
+      holding: {
+        account_id: accountId,
+        security_id: securityId,
+        holding_id: `${accountId}_${securityId}`,
+        quantity: institutionValue === 0 ? 0 : 1,
+        institution_price: 0,
+        institution_price_as_of: null,
+        institution_value: institutionValue as number,
+        cost_basis: null,
+        iso_currency_code: "USD",
+        unofficial_currency_code: null,
+      },
+    });
+
+  const accountSnap = (id: string, date: string, current: number, accountId = ACCOUNT_ID) =>
+    new AccountSnapshot({
+      snapshot: { snapshot_id: id, date },
+      account: {
+        account_id: accountId,
+        type: AccountType.Investment,
+        balances: {
+          current,
+          available: 0,
+          limit: null,
+          iso_currency_code: "USD",
+          unofficial_currency_code: null,
+        },
+      },
+    });
+
+  const buyTxn = (id: string, date: string, securityId: string, quantity: number, price: number) =>
+    new InvestmentTransaction({
+      investment_transaction_id: id,
+      account_id: ACCOUNT_ID,
+      security_id: securityId,
+      date,
+      name: "Buy",
+      quantity,
+      amount: quantity * price,
+      price,
+      type: InvestmentTransactionType.Buy,
+      subtype: InvestmentTransactionSubtype.Buy,
+    });
+
+  const balancesFor = ({
+    accounts = [makeAccount()],
+    accountSnapshots = [] as AccountSnapshot[],
+    holdingSnapshots = [] as HoldingSnapshot[],
+    investmentTransactions = [] as InvestmentTransaction[],
+  }) =>
+    getBalanceData(
+      new AccountDictionary(accounts.map((a) => [a.id, a])),
+      new AccountSnapshotDictionary(accountSnapshots.map((s) => [s.id, s])),
+      new HoldingSnapshotDictionary(holdingSnapshots.map((s) => [s.id, s])),
+      new TransactionDictionary(),
+      new InvestmentTransactionDictionary(investmentTransactions.map((t) => [t.id, t])),
+    );
+
+  const at = (balanceData: BalanceData, yearMonth: string, accountId = ACCOUNT_ID) =>
+    balanceData.get(accountId, new Date(`${yearMonth}-15`));
+
+  test("single holding update carries unsnapshotted holdings forward across months regardless of input order", () => {
+    const balanceData = balancesFor({
+      holdingSnapshots: [
+        // Deliberately inserted in reverse chronological order.
+        holdingSnap("h-jun-2", "2025-06-15", "sec2", 450),
+        holdingSnap("h-feb-1", "2025-02-15", "sec1", 650),
+        holdingSnap("h-jan-1", "2025-01-15", "sec1", 600),
+        holdingSnap("h-jan-2", "2025-01-15", "sec2", 400),
+      ],
+    });
+
+    expect(at(balanceData, "2025-01")).toBe(1000);
+    expect(at(balanceData, "2025-02")).toBe(1050);
+    expect(at(balanceData, "2025-03")).toBe(1050);
+    expect(at(balanceData, "2025-04")).toBe(1050);
+    expect(at(balanceData, "2025-05")).toBe(1050);
+    expect(at(balanceData, "2025-06")).toBe(1100);
+  });
+
+  test("adding a new holding adds to prior holdings without dropping earlier months", () => {
+    const balanceData = balancesFor({
+      holdingSnapshots: [
+        holdingSnap("h-jan-1", "2025-01-15", "sec1", 600),
+        holdingSnap("h-jan-2", "2025-01-15", "sec2", 400),
+        holdingSnap("h-feb-3", "2025-02-15", "sec3", 250),
+      ],
+    });
+
+    expect(at(balanceData, "2025-01")).toBe(1000);
+    expect(at(balanceData, "2025-02")).toBe(1250);
+  });
+
+  test("null institution_value with no prior snapshot defers the month while retaining valid siblings for later months", () => {
+    const balanceData = balancesFor({
+      accountSnapshots: [accountSnap("a-jan", "2025-01-15", 1000)],
+      holdingSnapshots: [
+        holdingSnap("h-feb-1", "2025-02-15", "sec1", 300),
+        holdingSnap("h-feb-2", "2025-02-15", "sec2", null),
+        holdingSnap("h-mar-2", "2025-03-15", "sec2", 750),
+      ],
+    });
+
+    expect(at(balanceData, "2025-01")).toBe(1000);
+    expect(at(balanceData, "2025-02")).toBe(1000);
+    expect(at(balanceData, "2025-03")).toBe(1050);
+  });
+
+  test("undefined and NaN institution_value with no prior snapshot fall back to the transaction tier", () => {
+    const withUndefined = balancesFor({
+      investmentTransactions: [
+        buyTxn("t1", "2025-01-10", "sec1", 10, 50),
+        buyTxn("t2", "2025-02-10", "sec2", 10, 50),
+      ],
+      holdingSnapshots: [
+        holdingSnap("h-feb-1", "2025-02-15", "sec1", 400),
+        holdingSnap("h-feb-2", "2025-02-15", "sec2", undefined),
+      ],
+    });
+    expect(at(withUndefined, "2025-02")).toBe(1000);
+
+    const withNaN = balancesFor({
+      investmentTransactions: [
+        buyTxn("t1", "2025-01-10", "sec1", 10, 50),
+        buyTxn("t2", "2025-02-10", "sec2", 10, 50),
+      ],
+      holdingSnapshots: [
+        holdingSnap("h-feb-1", "2025-02-15", "sec1", 400),
+        holdingSnap("h-feb-2", "2025-02-15", "sec2", Number.NaN),
+      ],
+    });
+    expect(at(withNaN, "2025-02")).toBe(1000);
+  });
+
+  test("null, undefined, and NaN values do not overwrite a prior valid snapshot or a same-month earlier valid snapshot", () => {
+    const balanceData = balancesFor({
+      holdingSnapshots: [
+        holdingSnap("h-jan-1", "2025-01-15", "sec1", 600),
+        holdingSnap("h-jan-2", "2025-01-15", "sec2", 400),
+        holdingSnap("h-feb-1", "2025-02-15", "sec1", null),
+        holdingSnap("h-feb-2", "2025-02-15", "sec2", 450),
+        holdingSnap("h-mar-1-ok", "2025-03-05", "sec1", 700),
+        holdingSnap("h-mar-1-null", "2025-03-20", "sec1", null),
+        holdingSnap("h-apr-1-undef", "2025-04-15", "sec1", undefined),
+        holdingSnap("h-may-1-nan", "2025-05-15", "sec1", Number.NaN),
+      ],
+    });
+
+    expect(at(balanceData, "2025-01")).toBe(1000);
+    expect(at(balanceData, "2025-02")).toBe(1050);
+    expect(at(balanceData, "2025-03")).toBe(1150);
+    expect(at(balanceData, "2025-04")).toBe(1150);
+    expect(at(balanceData, "2025-05")).toBe(1150);
+  });
+
+  test("explicit zero institution_value updates sold holdings instead of carrying forward stale value", () => {
+    const partialExit = balancesFor({
+      holdingSnapshots: [
+        holdingSnap("h-jan-1", "2025-01-15", "sec1", 600),
+        holdingSnap("h-jan-2", "2025-01-15", "sec2", 400),
+        holdingSnap("h-feb-1", "2025-02-15", "sec1", 0),
+        holdingSnap("h-mar-2", "2025-03-15", "sec2", 450),
+      ],
+    });
+    expect(at(partialExit, "2025-01")).toBe(1000);
+    expect(at(partialExit, "2025-02")).toBe(400);
+    expect(at(partialExit, "2025-03")).toBe(450);
+
+    const fullExit = balancesFor({
+      holdingSnapshots: [
+        holdingSnap("h-jan-1", "2025-01-15", "sec1", 600),
+        holdingSnap("h-feb-1", "2025-02-15", "sec1", 0),
+      ],
+    });
+    expect(at(fullExit, "2025-01")).toBe(600);
+    expect(at(fullExit, "2025-02")).toBe(0);
+  });
+
+  test("full holding snapshot coverage replaces transactions while account snapshots still take precedence", () => {
+    const balanceData = balancesFor({
+      investmentTransactions: [
+        buyTxn("t1", "2025-01-10", "sec1", 10, 50),
+        buyTxn("t2", "2025-01-15", "sec2", 10, 50),
+      ],
+      accountSnapshots: [accountSnap("a-feb", "2025-02-20", 1300)],
+      holdingSnapshots: [
+        holdingSnap("h-jan-1", "2025-01-15", "sec1", 600),
+        holdingSnap("h-jan-2", "2025-01-15", "sec2", 550),
+        holdingSnap("h-feb-1", "2025-02-15", "sec1", 650),
+        holdingSnap("h-mar-2", "2025-03-15", "sec2", 600),
+      ],
+    });
+
+    expect(at(balanceData, "2025-01")).toBe(1150);
+    expect(at(balanceData, "2025-02")).toBe(1300);
+    expect(at(balanceData, "2025-03")).toBe(1250);
+  });
+
+  test("carry-forward and unvalued deferral are isolated per account", () => {
+    const balanceData = balancesFor({
+      accounts: [makeAccount(ACCOUNT_ID), makeAccount(OTHER_ACCOUNT_ID)],
+      holdingSnapshots: [
+        holdingSnap("h-a-jan", "2025-01-15", "sec1", 600, ACCOUNT_ID),
+        holdingSnap("h-a-feb", "2025-02-15", "sec2", null, ACCOUNT_ID),
+        holdingSnap("h-b-jan", "2025-01-15", "sec1", 200, OTHER_ACCOUNT_ID),
+        holdingSnap("h-b-feb", "2025-02-15", "sec1", 250, OTHER_ACCOUNT_ID),
+      ],
+    });
+
+    expect(at(balanceData, "2025-01", ACCOUNT_ID)).toBe(600);
+    expect(at(balanceData, "2025-02", ACCOUNT_ID)).toBe(600);
+    expect(at(balanceData, "2025-01", OTHER_ACCOUNT_ID)).toBe(200);
+    expect(at(balanceData, "2025-02", OTHER_ACCOUNT_ID)).toBe(250);
   });
 });
