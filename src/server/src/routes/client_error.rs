@@ -23,9 +23,10 @@ async fn post_client_error(ctx: &mut Ctx) -> HandlerResult {
 
     logger::error("Client error reported", Some(&crate::ctx! { "url": url, "message": message }), None);
 
-    // A dedicated cooldown bucket, so client report volume is not charged to
-    // the server-side alarm sources.
-    let mut alarm = Alarm::error("client.js_error", "Client JS Error").with_key("client-error");
+    // A dedicated cooldown bucket per user, so client report volume is not charged to
+    // the server-side alarm sources and one user's reports do not suppress another's.
+    let user_id = ctx.user().map(|u| u.user_id.as_str()).unwrap_or("anon");
+    let mut alarm = Alarm::error("client.js_error", "Client JS Error").with_key(format!("client-error:{user_id}"));
     let mut lines = Vec::new();
     if !url.is_empty() {
         lines.push(format!("**URL:** {url}"));

@@ -83,7 +83,7 @@ describe("an alarm, with the monitor set up", () => {
       severity: "error",
       title: "Client JS Error",
       detail: "TypeError: x is undefined\nat render (app.js:1:2)\nat main (app.js:9:9)",
-      key: "client-error",
+      key: expect.stringMatching(/^client-error:[0-9a-f-]+$/),
       fields: { url: "https://budget.example.test/accounts" },
       threshold: ">0",
     });
@@ -96,8 +96,8 @@ describe("an alarm, with the monitor set up", () => {
     await report({ message: "third" }, "10.7.0.2");
     const events = stack.upstream.monitor.events();
     expect(events.map((event) => [event.detail, event.key, event.fields])).toEqual([
-      ["second", "client-error", undefined],
-      ["third", "client-error", undefined],
+      ["second", expect.stringMatching(/^client-error:[0-9a-f-]+$/), undefined],
+      ["third", expect.stringMatching(/^client-error:[0-9a-f-]+$/), undefined],
     ]);
     expect(events[0].id).not.toBe(events[1].id);
     expect(stack.upstream.discord.posts()).toHaveLength(0);

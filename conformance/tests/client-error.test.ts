@@ -51,6 +51,27 @@ describe("POST /client-error", () => {
     expect(stack.upstream.discord.posts()).toHaveLength(sent);
   });
 
+  test("a report from another user is not suppressed by the cooldown", async () => {
+    const demo = await stack.login("demo");
+    const sentBefore = stack.upstream.discord.posts().length;
+    const result = await demo.request("POST", "/client-error", {
+      body: { message: "error from demo user" },
+      headers: { "X-Real-IP": "10.6.0.4" },
+    });
+    expect(result.status).toBe(200);
+    expect(result.json).toEqual({ status: "success" });
+    expect(stack.upstream.discord.posts()).toHaveLength(sentBefore + 1);
+
+    // Another report from the same user within the cooldown window is suppressed.
+    const secondResult = await demo.request("POST", "/client-error", {
+      body: { message: "second error from demo user" },
+      headers: { "X-Real-IP": "10.6.0.5" },
+    });
+    expect(secondResult.status).toBe(200);
+    expect(secondResult.json).toEqual({ status: "success" });
+    expect(stack.upstream.discord.posts()).toHaveLength(sentBefore + 1);
+  });
+
   test("accepts any body shape, falling back field by field", async () => {
     const send = (body: unknown, contentType = "application/json") =>
       admin.request("POST", "/client-error", {
