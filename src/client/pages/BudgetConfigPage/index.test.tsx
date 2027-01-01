@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { LocalDate, MAX_FLOAT } from "client/common";
 import {
@@ -25,7 +25,13 @@ const originalConfirm = window.confirm;
 const originalAlert = window.alert;
 const originalResizeObserver = globalThis.ResizeObserver;
 
+// The chart ends a few months from today, so by the real date the periods of 2026 leave it.
+beforeEach(() => {
+  setSystemTime(new Date(2026, 5, 15));
+});
+
 afterEach(() => {
+  setSystemTime();
   cleanup();
   fetchStub?.restore();
   fetchStub = undefined;
