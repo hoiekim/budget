@@ -72,7 +72,7 @@ export const inferSavingConfig = (
       maxLength = balanceArray.length;
     }
     // Credit/loan balances are debt owed, so they subtract from savings.
-    const type = accountTypes[id];
+    const type = accountTypes[accountId];
     const sign = type === AccountType.Credit || type === AccountType.Loan ? -1 : 1;
     startValue += sign * (balanceArray[maxLength - 1] || 0);
     endValue += sign * (balanceArray[0] || 0);
