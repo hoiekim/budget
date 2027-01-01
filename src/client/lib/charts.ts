@@ -1,4 +1,5 @@
 import { Account, AmountInTime, BalanceData, Data, ProjectionChartConfiguration } from "client";
+import { AccountType } from "client/common/lib/plaid-enums";
 import type { BudgetFamily } from "client/lib/models/BudgetFamily";
 import {
   ChartType,
@@ -58,6 +59,7 @@ export const inferSavingConfig = (
   balanceData: BalanceData,
   accountIds: string[],
   viewDate: ViewDate,
+  accountTypes: Record<string, AccountType> = {},
 ): Omit<ProjectionChartConfiguration, "living_cost" | "year_over_year_inflation"> => {
   let maxLength = 0;
   let startValue = 0;
@@ -69,8 +71,11 @@ export const inferSavingConfig = (
       startValue = 0;
       maxLength = balanceArray.length;
     }
-    startValue += balanceArray[maxLength - 1] || 0;
-    endValue += balanceArray[0] || 0;
+    // Credit/loan balances are debt owed, so they subtract from savings.
+    const type = accountTypes[accountId];
+    const sign = type === AccountType.Credit || type === AccountType.Loan ? -1 : 1;
+    startValue += sign * (balanceArray[maxLength - 1] || 0);
+    endValue += sign * (balanceArray[0] || 0);
   });
 
   const n = maxLength - 1;

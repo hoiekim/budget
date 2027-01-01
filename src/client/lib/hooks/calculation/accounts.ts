@@ -523,12 +523,20 @@ interface UseAccountGraphOptions {
   startDate?: Date;
   viewDate?: ViewDate;
   useLengthFixer?: boolean;
+  /** Subtract credit/loan balances instead of adding them (net-worth view). */
+  invertLiabilities?: boolean;
 }
 
 export const useAccountGraph = (accounts: Account[], options: UseAccountGraphOptions = {}) => {
   const { viewDate, calculations } = useAppContext();
   const { balanceData } = calculations;
-  const { viewDate: inputViewDate, startDate, useLengthFixer = true } = options;
+  const {
+    viewDate: inputViewDate,
+    startDate,
+    useLengthFixer = true,
+    invertLiabilities = false,
+  } =
+    options;
 
   // Today's period, stepping as the view does (all time by year).
   const graphViewDate = useMemo(() => {
@@ -538,7 +546,8 @@ export const useAccountGraph = (accounts: Account[], options: UseAccountGraphOpt
 
   const { graphData, cursorAmount } = useMemo(() => {
     const flattened: number[] = [];
-    accounts.forEach(({ id }) => {
+    accounts.forEach(({ id, type }) => {
+      const sign = invertLiabilities && isLiabilityAccount(type) ? -1 : 1;
       const balanceArray = balanceData.get(id).toArray(graphViewDate);
       const maxLength = startDate
         ? graphViewDate.getSpanFrom(startDate) + 1
@@ -546,7 +555,7 @@ export const useAccountGraph = (accounts: Account[], options: UseAccountGraphOpt
 
       for (let i = 0; i < maxLength; i++) {
         if (flattened[i] === undefined) flattened[i] = 0;
-        flattened[i] += balanceArray[i] || 0;
+        flattened[i] += sign * (balanceArray[i] || 0);
       }
     });
 
@@ -571,7 +580,15 @@ export const useAccountGraph = (accounts: Account[], options: UseAccountGraphOpt
     const graphData: GraphInput = { lines: [{ sequence, color: "#097" }], points };
 
     return { graphData, cursorAmount };
-  }, [accounts, balanceData, startDate, useLengthFixer, graphViewDate, viewDate]);
+  }, [
+    accounts,
+    balanceData,
+    startDate,
+    useLengthFixer,
+    invertLiabilities,
+    graphViewDate,
+    viewDate,
+  ]);
 
   return { graphViewDate, graphData, cursorAmount };
 };

@@ -11,6 +11,7 @@ import {
 import { AmountInTime, BalanceData, Budget, Capacity } from "client";
 import type { BudgetFamily } from "client/lib/models/BudgetFamily";
 import { estimateIncomeTax, MAX_FLOAT, TAX_YEAR, ViewDate } from "client/common";
+import { AccountType } from "client/common/lib/plaid-enums";
 
 const makeBalanceData = (arrays: Record<string, number[]>): BalanceData =>
   ({
@@ -46,6 +47,27 @@ describe("inferSavingConfig", () => {
     const result = inferSavingConfig(makeBalanceData({ acc: [1200, 1100, 1000] }), ["acc"], viewDate);
     expect(isFinite(result.contribution)).toBe(true);
     expect(isNaN(result.contribution)).toBe(false);
+  });
+
+  it("subtracts credit and loan balances from savings", () => {
+    const result = inferSavingConfig(
+      makeBalanceData({
+        checking: [10000, 9000],
+        card: [2000, 1000],
+        loan: [3000, 4000],
+      }),
+      ["checking", "card", "loan"],
+      viewDate,
+      {
+        checking: AccountType.Depository,
+        card: AccountType.Credit,
+        loan: AccountType.Loan,
+      },
+    );
+    // Oldest net balance: 9000 - 1000 (card) - 4000 (loan)
+    expect(result.initial_saving.amount).toBe(4000);  
+      const monthlyYield = Math.pow(result.anual_percentage_yield, 1 / 12);
+    expect(result.contribution).toBeCloseTo(5000 - 4000 * monthlyYield, 10); // Newest net: 10000 - 2000 (card) - 3000 (loan) = 5000
   });
 
   it("sums oldest balances across multiple accounts", () => {

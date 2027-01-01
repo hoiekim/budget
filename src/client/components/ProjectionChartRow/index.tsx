@@ -56,6 +56,7 @@ export const ProjectionChartRow = ({
         calculations.balanceData,
         selectedAccounts.map((a) => a.id),
         new ViewDate("month"),
+        Object.fromEntries(selectedAccounts.map((a) => [a.id, a.type])),
       )
     : configuration;
 
@@ -81,6 +82,7 @@ export const ProjectionChartRow = ({
     startDate,
     viewDate: new ViewDate("month"),
     useLengthFixer: false,
+    invertLiabilities: true,
   });
 
   // Guard on the list actually graphed, not the stored `account_ids`:
