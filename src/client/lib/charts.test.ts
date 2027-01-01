@@ -65,7 +65,9 @@ describe("inferSavingConfig", () => {
       },
     );
     // Oldest net balance: 9000 - 1000 (card) - 4000 (loan)
-    expect(result.initial_saving.amount).toBe(4000);
+    expect(result.initial_saving.amount).toBe(4000);  
+      const monthlyYield = Math.pow(result.anual_percentage_yield, 1 / 12);
+    expect(result.contribution).toBeCloseTo(5000 - 4000 * monthlyYield, 10); // Newest net: 10000 - 2000 (card) - 3000 (loan) = 5000
   });
 
   it("sums oldest balances across multiple accounts", () => {
