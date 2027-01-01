@@ -91,10 +91,12 @@ export const ProjectionChartProperties = ({ chart, children }: ProjectionChartPr
 
   // The same accounts the chart row graphs and infers from, so the values
   // shown here are the ones its Plan line uses.
+  const chartAccounts = getChartAccounts(data.accounts, account_ids); 
   const inferredSavingConfig = inferSavingConfig(
     calculations.balanceData,
-    getChartAccounts(data.accounts, account_ids).map((a) => a.id),
+    chartAccounts.map((a) => a.id),
     new ViewDate("month"),
+    Object.fromEntries(chartAccounts.map((a) => [a.id, a.type])),
   );
 
   const onChangeAutoConfig: ChangeEventHandler<HTMLInputElement> = (e) => {
